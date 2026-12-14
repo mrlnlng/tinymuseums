@@ -6,6 +6,7 @@ local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
 local State = require "lua.paint_state"
 local Stroke = require "lua.paint_strokes"
+local Pigments = require "lua.paint_pigments"
 local Mix = require "lua.paint_mix"
 local DemoPaint = require "lua.demo_paint"
 local Canvas = require "main.paint.canvas"
@@ -232,109 +233,386 @@ local function notice_chips(self, root, x, y, w)
   return true
 end
 
-local function controls(self, width, height)
-  local s, r, root = self.screen, self.art, self.controls
-  local function button(...) return UI.button(self, root, ...) end
-  local horizontal = self.horizontal
-  local rail = horizontal and math.min(258, width * 0.28) or math.min(630, width - 28)
-  local x = horizontal and (r.x + r.w + 24) or (width - rail) / 2
-  local y = horizontal and r.y or (r.y + r.h + 15)
-  if horizontal then
-    UI.box(s, root, x - 12, y - 10, rail + 24, math.min(height - y + 2, 286), UI.CREAM)
-  else
-    UI.box(s, root, 0, y - 8, width, height - y + 8, UI.CREAM)
+local CRIMSON, CRIMSON_DK, SHEET, PILL_BORDER = 0xc22252, 0x8e1a3c, 0xfffaf0, 0xecd8b0
+local FLESH, FLESH_DK, FIELD = 0xf1ccA0, 0xe3b588, 0xfff6e2
+
+-- A rounded rectangle from two boxes and four discs (radius r, clipped to h/2).
+local function rrect(s, root, x, y, w, h, r, color)
+  r = math.min(r, h / 2, w / 2)
+  UI.box(s, root, x + r, y, w - 2 * r, h, color)
+  UI.box(s, root, x, y + r, w, h - 2 * r, color)
+  UI.circle(s, root, x, y, 2 * r, color)
+  UI.circle(s, root, x + w - 2 * r, y, 2 * r, color)
+  UI.circle(s, root, x, y + h - 2 * r, 2 * r, color)
+  return UI.circle(s, root, x + w - 2 * r, y + h - 2 * r, 2 * r, color)
+end
+
+-- Capsule button: shadow, border, fill, label. Registers the tap when `action` is given.
+local function capsule(self, root, label, x, y, w, h, action, o)
+  o = o or {}
+  local s = self.screen
+  local fill = o.fill or SHEET
+  if o.shadow then rrect(s, root, x, y + 4, w, h, h / 2, o.shadow) end
+  if o.border then rrect(s, root, x, y, w, h, h / 2, o.border) end
+  local b = o.border and 2 or 0
+  local n = rrect(s, root, x + b, y + b, w - 2 * b, h - 2 * b, h / 2, fill)
+  local size = o.size or 16
+  if label then
+    UI.label(s, root, label, x, y + (h - size) / 2 - 3, w, size, { center = true, heading = o.heading ~= false,
+      color = o.ink or UI.INK })
   end
-  local chip = math.min(42, (rail - 30) / 4)
-  local brush_x = x + (rail - 4 * chip - 18) / 2
-  for i = 1, #Stroke.BRUSH_WIDTHS do
-    local brush = i - 1
-    local cx = brush_x + (i - 1) * (chip + 6)
-    local selected = self.brush == brush
-    local ring = UI.circle(s, root, cx, y, chip, selected and UI.WINE or 0xe5c998)
-    UI.circle(s, root, cx + 3, y + 3, chip - 6, selected and UI.PINK or 0xfff6e6)
-    local dot = ({ 4, 7, 12, 19 })[i]
-    UI.circle(s, root, cx + (chip - dot) / 2, y + (chip - dot) / 2, dot, UI.WINE)
-    self.buttons[#self.buttons + 1] = { node = ring, x = cx, y = y, w = chip, h = chip,
-      action = function() self.brush = brush; self.dirty = true end }
+  if action then self.buttons[#self.buttons + 1] = { node = n, action = action, label = label, x = x, y = y, w = w, h = h } end
+  return n
+end
+
+local function disc_button(self, root, x, y, size, action, fill, ring, shadow)
+  local s = self.screen
+  if shadow then UI.circle(s, root, x, y + 3, size, shadow) end
+  UI.circle(s, root, x, y, size, ring)
+  local n = UI.circle(s, root, x + 3, y + 3, size - 6, fill)
+  if action then self.buttons[#self.buttons + 1] = { node = n, action = action, x = x, y = y, w = size, h = size } end
+  return n
+end
+
+local function cross(s, root, cx, cy, size, color)
+  local t = math.max(3, size * 0.16)
+  UI.spin(UI.box(s, root, cx - size / 2, cy - t / 2, size, t, color), 45)
+  UI.spin(UI.box(s, root, cx - size / 2, cy - t / 2, size, t, color), -45)
+end
+
+local function palette_glyph(s, root, cx, cy, size)
+  UI.circle(s, root, cx - size / 2, cy - size / 2, size, 0xfff6e8)
+  for _, d in ipairs({ { -0.2, -0.15 }, { 0.12, -0.2 }, { 0.2, 0.1 } }) do
+    UI.circle(s, root, cx + d[1] * size - size * 0.08, cy + d[2] * size - size * 0.08, size * 0.16, CRIMSON)
   end
-  local wells_y = y + 53
-  local cols = horizontal and 6 or (width < 535 and 6 or 12)
-  local step = rail / cols
-  local well_w = math.min(40, step - 4)
-  for well = 0, 11 do
-    local recipe = self.state:available(well)
-    local cx = x + (well % cols) * step + (step - well_w) / 2
-    local cy = wells_y + math.floor(well / cols) * 44
-    local chosen = well == self.well
-    local col = UI.PINK
-    if recipe then
-      local rgb = Mix.mix_color(recipe)
-      col = rgb[1] * 65536 + rgb[2] * 256 + rgb[3]
+end
+
+local function undo_glyph(s, root, cx, cy, size)
+  UI.circle(s, root, cx - size / 2, cy - size / 2, size, UI.INK)
+  UI.circle(s, root, cx - size / 2 + 3, cy - size / 2 + 3, size - 6, 0xfff6e8)
+  UI.box(s, root, cx - size * 0.1, cy - size / 2 - 1, size * 0.6, size * 0.4, 0xfff6e8)
+  UI.spin(UI.box(s, root, cx - size * 0.1, cy - size * 0.5, size * 0.3, 4, UI.INK), 0)
+  UI.spin(UI.box(s, root, cx - size * 0.3, cy - size * 0.58, size * 0.3, 4, UI.INK), 40)
+end
+
+-- Selected-well name from its recipe, e.g. "Sky Blue 2 + Lemon 1".
+local function recipe_name(recipe)
+  local names = {}
+  for _, part in ipairs(recipe or {}) do
+    local p = Pigments.PIGMENTS[part[1] + 1]
+    if p then names[#names + 1] = #recipe > 1 and (p.name .. " " .. part[2]) or p.name end
+  end
+  return table.concat(names, " + ")
+end
+
+local function lighten(hex)
+  local r, g, b = math.floor(hex / 65536), math.floor(hex / 256) % 256, hex % 256
+  return math.floor(r + (255 - r) * 0.22) * 65536 + math.floor(g + (255 - g) * 0.22) * 256 + math.floor(b + (255 - b) * 0.22)
+end
+
+local function rgb_of(recipe)
+  local rgb = Mix.mix_color(recipe)
+  return rgb[1] * 65536 + rgb[2] * 256 + rgb[3]
+end
+
+-- One well drawn as a blob of paint (or a dashed plus when empty); the chosen one is ringed with a check.
+local function well_blob(self, root, well, cx, cy, size, hit)
+  local s = self.screen
+  local recipe = self.state:available(well)
+  local chosen = well == self.well
+  local x, y = cx - size / 2, cy - size / 2
+  if recipe then
+    local col = rgb_of(recipe)
+    if chosen then
+      UI.circle(s, root, x - 5, y - 5, size + 10, CRIMSON)
+      UI.circle(s, root, x - 3, y - 3, size + 6, 0xffffff)
     end
-    local size = math.min(well_w, 32)
-    cx = cx + (well_w - size) / 2
-    local ring = UI.circle(s, root, cx, cy, size, chosen and UI.WINE or 0xbfa181)
-    UI.circle(s, root, cx + 2, cy + 2, size - 4, recipe and col or 0xfff7e7)
-    self.buttons[#self.buttons + 1] = { node = ring, x = cx, y = cy, w = size, h = size, well = well,
+    UI.circle(s, root, x + 1, y + 3, size, UI.shade(col, 0.72))
+    local n = UI.circle(s, root, x, y, size, col)
+    UI.circle(s, root, x + size * 0.18, y + size * 0.14, size * 0.3, lighten(col))
+    UI.circle(s, root, x + size * 0.55, y + size * 0.6, size * 0.34, UI.shade(col, 0.93))
+    if chosen then UI.tick(s, root, cx, cy, size * 0.5, 0xffffff) end
+    self.buttons[#self.buttons + 1] = { node = n, x = cx - hit / 2, y = cy - hit / 2, w = hit, h = hit, well = well,
+      action = function() self.well = well; self.dirty = true end }
+  else
+    UI.circle(s, root, x, y, size, 0xc79b72)
+    local n = UI.circle(s, root, x + 1.5, y + 1.5, size - 3, chosen and 0xfff2de or FLESH_DK)
+    UI.box(s, root, cx - size * 0.2, cy - 1, size * 0.4, 2, 0x8a5a3c)
+    UI.box(s, root, cx - 1, cy - size * 0.2, 2, size * 0.4, 0x8a5a3c)
+    self.buttons[#self.buttons + 1] = { node = n, x = cx - hit / 2, y = cy - hit / 2, w = hit, h = hit, well = well,
       action = function() self.well = well; self.dirty = true end }
   end
-  local actions_y = wells_y + math.ceil(12 / cols) * 44
-  local half = (rail - 8) / 2
-  button("Undo", x, actions_y, half, 42, function() undo(self) end)
-  button("Palette", x + half + 8, actions_y, half, 42, State.palette_ready and function()
-    open_palette(self, self.well)
-  end or nil)
-  if Session.hooks and html5 then
-    html5.run(("window.__tmPaintPaletteButton={x:%f,y:%f};window.__tmPaintSign={x:%f,y:%f}"):format(
-      x + half * 1.5 + 8, actions_y + 21, x + half * 1.5 + 8, actions_y + 71))
+end
+
+local function mixed_count(self)
+  local n = 0
+  for well = 0, 11 do if self.state:available(well) then n = n + 1 end end
+  return n
+end
+
+-- Brush discs + undo (with its stroke-count badge).
+local function brush_row(self, root, x, y, chip, gap, with_divider)
+  local s = self.screen
+  local cx = x
+  for i = 1, #Stroke.BRUSH_WIDTHS do
+    local brush = i - 1
+    local selected = self.brush == brush
+    disc_button(self, root, cx, y, chip, function() self.brush = brush; self.dirty = true end,
+      selected and 0xffa0be or 0xfff6e6, selected and 0xffa0be or PILL_BORDER, selected and nil or 0xc9b79a)
+    local dot = ({ 4, 8, 14, 22 })[i] * chip / 44
+    UI.circle(s, root, cx + (chip - dot) / 2, y + (chip - dot) / 2, dot, selected and 0x6a1236 or 0x6d402e)
+    cx = cx + chip + gap
   end
-  button("Scrape", x, actions_y + 50, half, 42, function() self.confirm = "scrape"; self.dirty = true end)
-  button("Sign", x + half + 8, actions_y + 50, half, 42, function() self.confirm = "sign"; self.title = ""; self.dirty = true end,
-    { primary = true })
-  local note_y = math.min(height - 24, actions_y + 100)
-  if not notice_chips(self, root, x, note_y, rail) then
-    local label = NOTICE[self.state.notice] or (self.state.inflight and "Saving…" or (#self.state.pending > 0 and "Unsaved strokes" or "Saved"))
-    UI.label(s, root, label, x, note_y, rail, 13, { center = true })
+  if with_divider then
+    UI.box(s, root, cx + 3, y + 6, 1, chip - 12, PILL_BORDER)
+    cx = cx + 16
+  end
+  disc_button(self, root, cx, y, chip, function() undo(self) end, 0xfff6e6, PILL_BORDER, 0xc9b79a)
+  undo_glyph(s, root, cx + chip / 2, y + chip / 2, chip * 0.42)
+  local n = #(self.state.entries or {})
+  if n > 0 then
+    local bs = 22
+    UI.circle(s, root, cx + chip - bs + 5, y - 5, bs, 0xd9ad22)
+    UI.circle(s, root, cx + chip - bs + 7, y - 3, bs - 4, UI.GOLD)
+    UI.label(s, root, tostring(math.min(n, 99)), cx + chip - bs + 5, y - 5 + (bs - 11) / 2 - 2, bs, 11,
+      { center = true, heading = true })
+  end
+  return cx + chip
+end
+
+local function sign_up(self)
+  msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" })
+end
+
+local function sign_button(self, root, x, y, w, h, label)
+  return capsule(self, root, label, x, y, w, h, function() self.confirm = "sign"; self.title = ""; self.dirty = true end,
+    { fill = CRIMSON, shadow = CRIMSON_DK, ink = 0xfff6e8, size = h > 48 and 19 or 17 })
+end
+
+local function toast(self, root, r)
+  local s = self.screen
+  local text = NOTICE[self.state.notice]
+  if not text then return end
+  local w, h = math.min(r.w - 16, 300), 30
+  local x, y = r.x + (r.w - w) / 2, r.y + 8
+  rrect(s, root, x, y, w, h, 15, SHEET)
+  if not notice_chips(self, root, x, y + 5, w) then
+    UI.label(s, root, text, x, y + 8, w, 13, { center = true })
+  end
+end
+
+-- Top bar: crimson close disc, canvas-name pill, and the "Easels n/m" pill (opens the portfolio).
+local function topbar(self, root, x, y, w, h)
+  local s = self.screen
+  local view = self.state.view or {}
+  local slots = view.slots
+  local name = self.practice and "Practice easel" or (self.state.canvas and self.state.canvas.label) or "Easel"
+  local tag = self.practice and "This device" or (self.portfolio and "Easel" or (slots and ("Easels " .. slots.used .. "/" .. slots.total) or "Easels"))
+  UI.circle(s, root, x, y + 3, h, CRIMSON_DK)
+  UI.circle(s, root, x, y, h, 0xfff1da)
+  local d = disc_button(self, root, x + 2, y + 2, h - 4, function() close(self) end, CRIMSON, CRIMSON)
+  cross(s, root, x + h / 2, y + h / 2, h * 0.34, 0xfff6e8)
+  local tw = math.min(150, math.max(96, (w - h) * 0.4))
+  local nw = w - h - tw - 16
+  capsule(self, root, name, x + h + 8, y, nw, h, nil, { border = PILL_BORDER, fill = 0xfff6e2, size = 15 })
+  capsule(self, root, tag, x + h + 16 + nw, y, tw, h, not self.practice and function()
+    self.portfolio = not self.portfolio
+    self.status, self.state.notice = nil, nil
+    self.dirty = true
+    if self.portfolio then self.state:load(function() self.dirty = true end) end
+  end or nil, { border = PILL_BORDER, fill = 0xfff6e2, size = 15 })
+end
+
+local function controls(self, width, height)
+  local s, r, root = self.screen, self.art, self.controls
+  local horizontal = self.horizontal
+  local guest = self.practice
+  toast(self, root, r)
+  local sign_cx, sign_cy, pal_cx, pal_cy
+  if horizontal then
+    local P = self.panel
+    rrect(s, root, P.x, P.y, P.w, P.h, 26, PILL_BORDER)
+    rrect(s, root, P.x + 3, P.y + 3, P.w - 6, P.h - 6, 24, SHEET)
+    local ix, iw = P.x + 14, P.w - 28
+    local y = P.y + 10
+    topbar(self, root, ix, y, iw, 44)
+    y = y + 52
+    local chip = 42
+    local gap = math.max(6, (iw - 5 * chip - 20) / 4)
+    brush_row(self, root, ix + 4, y, chip, gap, false)
+    y = y + chip + 8
+    -- palette strip: 6 columns x 2 rows of blobs, thumb hole, palette disc
+    local strip_w = iw - 52
+    local strip_h = 84
+    rrect(s, root, ix, y, strip_w, strip_h, 34, FLESH)
+    rrect(s, root, ix, y + strip_h * 0.5, strip_w, strip_h * 0.5, 34, FLESH_DK)
+    rrect(s, root, ix, y, strip_w, strip_h * 0.65, 34, FLESH)
+    UI.circle(s, root, ix + 10, y + strip_h / 2 - 11, 22, 0xfff8ee)
+    local step = (strip_w - 46) / 6
+    for well = 0, 11 do
+      well_blob(self, root, well, ix + 42 + (well % 6) * step + step / 2 - 4, y + 22 + math.floor(well / 6) * 40, 28, 38)
+    end
+    pal_cx, pal_cy = ix + iw - 22, y + strip_h / 2
+    disc_button(self, root, pal_cx - 22, pal_cy - 22, 44, State.palette_ready and function()
+      open_palette(self, self.well)
+    end or nil, CRIMSON, 0xfff1da, CRIMSON_DK)
+    palette_glyph(s, root, pal_cx, pal_cy, 22)
+    y = y + strip_h + 10
+    local bh = 44
+    if guest then
+      local half = (iw - 8) / 2
+      sign_button(self, root, ix, y, half, bh, "Sign")
+      capsule(self, root, "Sign up", ix + half + 8, y, half, bh, function() sign_up(self) end,
+        { fill = 0xffa0be, shadow = 0xdd7898, size = 17 })
+      sign_cx, sign_cy = ix + half / 2, y + bh / 2
+    else
+      sign_button(self, root, ix, y, iw, bh, "Sign")
+      sign_cx, sign_cy = ix + iw / 2, y + bh / 2
+    end
+  else
+    local st = self.sheet_top
+    local sh = height - st + 40
+    -- the selected mix row, under the shelf
+    local my = r.y + r.h + 22
+    local recipe = self.state:available(self.well)
+    UI.circle(s, root, 14, my - 1, 56, 0xffa0be)
+    UI.circle(s, root, 17, my + 2, 50, 0xfff1da)
+    UI.circle(s, root, 20, my + 5, 44, recipe and rgb_of(recipe) or 0xe9d2b3)
+    if recipe then
+      UI.label(s, root, recipe_name(recipe), 84, my + 18, width - 84 - 80, 15, { heading = true, color = 0xfff1da })
+    end
+    pal_cx, pal_cy = width - 38, my + 28
+    disc_button(self, root, pal_cx - 24, pal_cy - 24, 48, State.palette_ready and function()
+      open_palette(self, self.well)
+    end or nil, CRIMSON, 0xfff1da, CRIMSON_DK)
+    palette_glyph(s, root, pal_cx, pal_cy, 24)
+    -- the cream sheet
+    rrect(s, root, 0, st, width, sh, 28, SHEET)
+    rrect(s, root, (width - 44) / 2, st + 9, 44, 5, 2.5, 0xdcc8a0)
+    local chip = 44
+    local total = 5 * chip + 3 * 10 + 33
+    local by = st + 24
+    brush_row(self, root, (width - total) / 2, by, chip, 10, true)
+    local cy = by + chip + 8
+    UI.label(s, root, "Your wells", 28, cy, 150, 13, { color = 0x8a5a3c })
+    local count = mixed_count(self)
+    local cap = guest and (count .. " basic colours") or (count .. " of 12 mixed")
+    UI.label(s, root, cap, width - 28 - 7 * #cap, cy, 7 * #cap + 4, 13, { color = 0x8a5a3c })
+    local pw, ph = math.min(272, width - 56), 158
+    local px, py = (width - pw) / 2, cy + 18
+    rrect(s, root, px, py, pw, ph, 70, FLESH_DK)
+    rrect(s, root, px, py, pw, ph - 6, 70, FLESH)
+    UI.circle(s, root, px + 14, py + 44, 22, 0xfff8ee)
+    local step = (pw - 70) / 4
+    for well = 0, 11 do
+      well_blob(self, root, well, px + 52 + (well % 4) * step + step / 2 - 2, py + 32 + math.floor(well / 4) * 48, 34, 46)
+    end
+    UI.spin(UI.box(s, root, px + pw + 2, py + 30, 5, 80, 0x7a4b34), -8)
+    local y = py + ph + 12
+    sign_button(self, root, 28, y, width - 56, 52, "Sign your painting")
+    sign_cx, sign_cy = width / 2, y + 26
+    if guest then
+      y = y + 62
+      rrect(s, root, 28, y, width - 56, 74, 22, 0xefc4d2)
+      rrect(s, root, 30, y + 2, width - 60, 70, 20, 0xfff0f4)
+      UI.label(s, root, "Sign up to keep your painting", 44, y + 10, width - 56 - 120, 14,
+        { heading = true, color = CRIMSON, wrap = true })
+      UI.label(s, root, "For now it stays on this device.", 44, y + 48, width - 56 - 120, 12)
+      capsule(self, root, "Sign up", width - 28 - 108, y + 15, 100, 44, function() sign_up(self) end,
+        { fill = 0xffa0be, shadow = 0xdd7898, size = 16 })
+    else
+      UI.label(s, root, "Signing is final. Nothing can be added after.", 0, y + 58, width, 13, { center = true })
+    end
+  end
+  if Session.hooks and html5 and sign_cx then
+    html5.run(("window.__tmPaintPaletteButton={x:%f,y:%f};window.__tmPaintSign={x:%f,y:%f}"):format(
+      pal_cx, pal_cy, sign_cx, sign_cy))
   end
 end
 
 local function modal(self, width, height)
   local s, root, action = self.screen, self.controls, self.confirm
   self.buttons = {}
-  local w = math.min(430, width - 30)
-  local h = action == "sign" and 224 or 172
-  local x, y = (width - w) / 2, (height - h) / 2
-  local overlay = UI.box(s, root, 0, 0, width, height, UI.INK)
+  local overlay = UI.box(s, root, 0, 0, width, height, 0x1c0610)
   gui.set_alpha(overlay, 0.62)
-  UI.box(s, root, x, y, w, h, UI.CREAM)
-  UI.label(s, root, action == "sign" and "Sign this painting?" or "Scrape this canvas?", x, y + 13, w, 25,
-    { center = true, heading = true })
-  UI.label(s, root, action == "sign"
-    and "Signing ends painting and undo. The appraiser will take a look."
-    or "This uses up the canvas. You can keep painting if you change your mind.", x + 19, y + 53, w - 38, 16, { wrap = true })
-  if action == "sign" then
-    if self.wall then
-      UI.label(s, root, "Wall spot selected", x + 16, y + 147, w - 32, 12, { center = true })
-    end
-    UI.button(self, root, self.title ~= "" and self.title or "Give it a name (optional)", x + 16, y + 103, w - 32, 42,
-      function() self.edit_title = true; gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false) end, { color = 0xfffaf1 })
-  end
-  UI.button(self, root, "Keep painting", x + 16, y + h - 58, (w - 42) / 2, 44, function()
+  local compact = height < 560
+  local sheet = width <= 600 and not compact
+  local w = sheet and width or math.min(width - 24, compact and 620 or 460)
+  local h = compact and math.min(height - 16, 262) or math.min(height, action == "sign" and 415 or 250)
+  local x = (width - w) / 2
+  local y = sheet and height - h or (height - h) / 2
+  rrect(s, root, x, y, w, h + (sheet and 40 or 0), 28, SHEET)
+  if sheet then rrect(s, root, (width - 44) / 2, y + 9, 44, 5, 2.5, 0xdcc8a0) end
+  local signing = action == "sign"
+  local title = signing and "SIGN THIS PAINTING?" or "SCRAPE THIS CANVAS?"
+  local ty = compact and y + 10 or y + 34
+  UI.label(s, root, title, x, ty, w, compact and 20 or 24, { center = true, heading = true, color = CRIMSON })
+  local by = y + h - (compact and 50 or 126)
+  local bw = compact and (w - 44) / 2 or w - 32
+  local bx = x + 16
+  local keep = function()
     self.confirm, self.edit_title, self.wall = nil, nil, nil
     gui.hide_keyboard()
     self.dirty = true
-  end)
-  local sign_label = not self.wall and #(self.state.view.portfolio or {}) >= 24 and "Choose wall spot" or "Sign it"
-  if action == "sign" and Session.hooks and html5 then
-    html5.run(("window.__tmPaintConfirm={x:%f,y:%f,wall:%s}"):format(
-      x + w * 0.75, y + h - 36, tostring(self.wall ~= nil)))
   end
-  UI.button(self, root, action == "sign" and sign_label or "Scrape", x + w / 2 + 5, y + h - 58, (w - 42) / 2, 44,
-    function()
-      self.edit_title = nil
-      gui.hide_keyboard()
-      finish(self, action)
-    end, { primary = true })
+  local sign_label = not self.wall and #(self.state.view.portfolio or {}) >= 24 and "Choose wall spot" or "Sign it"
+  local go = function()
+    self.edit_title = nil
+    gui.hide_keyboard()
+    finish(self, action)
+  end
+  if signing then
+    local ry = ty + (compact and 30 or 50)
+    local tw, th = compact and 84 or 124, compact and 63 or 93
+    UI.box(s, root, x + 16, ry, tw, th, 0x8a5a3c)
+    local thumb = UI.box(s, root, x + 19, ry + 3, tw - 6, th - 6, 0xffffff)
+    gui.set_texture(thumb, "art")
+    gui.play_flipbook(thumb, "canvas")
+    gui.set_scale(thumb, vmath.vector3(1, -1, 1))
+    local fx = x + 16 + tw + 12
+    local fw = x + w - 16 - fx
+    UI.label(s, root, "Give it a name (optional)", fx, ry - 2, fw, 13, { color = 0x8a5a3c })
+    local fh = compact and 38 or 46
+    local fy = ry + 20
+    local field = function() self.edit_title = true; gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false) end
+    rrect(s, root, fx, fy, fw, fh, fh / 2, 0xffa0be)
+    rrect(s, root, fx + 3, fy + 3, fw - 6, fh - 6, (fh - 6) / 2, CRIMSON)
+    local inner = rrect(s, root, fx + 5, fy + 5, fw - 10, fh - 10, (fh - 10) / 2, 0xffffff)
+    self.buttons[#self.buttons + 1] = { node = inner, action = field, x = fx, y = fy, w = fw, h = fh }
+    UI.label(s, root, self.title ~= "" and self.title or "", fx + 14, fy + (fh - 15) / 2 - 3, fw - 70, 15, { heading = true })
+    local cnt = utf8 and utf8.len(self.title) or #self.title
+    UI.label(s, root, (cnt or #self.title) .. "/40", fx + fw - 54, fy + (fh - 13) / 2 - 2, 44, 13, { center = true, color = 0x8a5a3c })
+    if not compact then
+      local ny = ry + th + 14
+      rrect(s, root, x + 16, ny, w - 32, 76, 20, PILL_BORDER)
+      rrect(s, root, x + 18, ny + 2, w - 36, 72, 18, 0xfff4de)
+      UI.label(s, root, "Once signed, the paint is dry. You can't add, change or undo anything. After that, the appraiser takes a gentle look.",
+        x + 52, ny + 10, w - 36 - 52 - 14, 14, { wrap = true })
+      UI.box(s, root, x + 32, ny + 36, 12, 10, CRIMSON)
+    else
+      UI.label(s, root, "Once signed, the paint is dry. After that, the appraiser takes a gentle look.",
+        x + 16, ry + th + 10, w - 32, 12, { wrap = true })
+    end
+    if self.wall then UI.label(s, root, "Wall spot selected", x + 16, by - 18, w - 32, 12, { center = true }) end
+  else
+    UI.label(s, root, "This uses up the canvas. You can keep painting if you change your mind.",
+      x + 24, ty + 40, w - 48, 15, { wrap = true })
+  end
+  local bh = compact and 42 or 52
+  local gy = compact and by or by
+  if compact then
+    capsule(self, root, "Not yet, keep painting", bx, gy, bw, bh, keep, { border = 0xdcc29a, fill = SHEET, size = 15 })
+    capsule(self, root, signing and sign_label or "Scrape", bx + bw + 12, gy, bw, bh, go,
+      { fill = CRIMSON, shadow = CRIMSON_DK, ink = 0xfff6e8, size = 16 })
+  else
+    capsule(self, root, signing and sign_label or "Scrape", bx, gy, bw, bh, go,
+      { fill = CRIMSON, shadow = CRIMSON_DK, ink = 0xfff6e8, size = 18 })
+    capsule(self, root, "Not yet, keep painting", bx, gy + 66, bw, 50, keep, { border = 0xdcc29a, fill = SHEET, size = 16 })
+  end
+  if signing and Session.hooks and html5 then
+    html5.run(("window.__tmPaintConfirm={x:%f,y:%f,wall:%s}"):format(
+      compact and bx + bw + 12 + bw / 2 or bx + bw / 2, gy + bh / 2, tostring(self.wall ~= nil)))
+  end
 end
 
 local function draw_portfolio(self, width, height)
@@ -395,27 +673,34 @@ draw = function(self)
   gui.set_parent(root, self.root)
   self.controls, self.buttons = root, {}
   UI.place(self.background, s, 0, 0, width, height)
+  gui.set_color(self.background, UI.rgb(self.practice and 0x3d2a30 or 0x4a0f22))
   self.art = nil
   gui.set_enabled(self.clip, self.state.canvas ~= nil and not self.portfolio)
-  local name = self.state.canvas and self.state.canvas.label or "Easel"
-  UI.label(s, root, name, 0, 18, width, 27, { center = true, heading = true, color = UI.CREAM })
-  UI.button(self, root, "Close", 13, 13, 66, 40, function() close(self) end, { color = UI.GOLD, size = 14 })
-  UI.button(self, root, self.portfolio and "Easel" or "Portfolio", width - 99, 13, 86, 40, function()
-    self.portfolio = not self.portfolio
-    self.status, self.state.notice = nil, nil
-    self.dirty = true
-    if self.portfolio then self.state:load(function() self.dirty = true end) end
-  end, { color = UI.GOLD, size = 14 })
+  local horizontal = width > height * 1.15
+  local canvas_view = self.state.canvas ~= nil and not self.portfolio
+  if not (canvas_view and horizontal) then topbar(self, root, 13, 13, width - 26, 46) end
   if self.portfolio then
     draw_portfolio(self, width, height)
   elseif self.state.canvas then
-    local horizontal = width > height * 1.15
     self.horizontal = horizontal
-    local available = horizontal and width - math.min(258, width * 0.28) - 72 or width - 24
-    local max_h = horizontal and height - 85 or height - 334
-    local w = math.min(available, math.max(112, max_h * 4 / 3), self.state.canvas.w * 3)
-    local x = horizontal and math.max(16, (available - w) / 2 + 12) or (width - w) / 2
-    local y = 69
+    local w, x, y
+    if horizontal then
+      local panel_w = math.min(392, math.max(300, width * 0.3))
+      local available = width - panel_w - 16 - 26 - 10
+      local max_h = height - 48
+      w = math.min(available, math.max(112, max_h * 4 / 3), self.state.canvas.w * 3)
+      x = 16 + (available - w) / 2
+      y = 18 + math.max(0, (max_h - w * 0.75) / 2)
+      local px = math.min(x + w + 26, width - 10 - panel_w)
+      local ph = math.min(height - 20, 262)
+      self.panel = { x = px, y = math.max(10, y - 8 + (w * 0.75 - ph) / 2), w = panel_w, h = ph }
+    else
+      self.sheet_top = height - (self.practice and 420 or 372)
+      local max_h = self.sheet_top - 69 - 95
+      w = math.min(width - 24, math.max(112, max_h * 4 / 3), self.state.canvas.w * 3)
+      x = (width - w) / 2
+      y = 69
+    end
     if self.palette_canvas then
       local region = self.palette_canvas
       y = math.max(65, region.y + 50)
@@ -434,11 +719,12 @@ draw = function(self)
     gui.play_flipbook(self.paper, "canvas")
     -- Keep the paint and its mask above the background and below the sign confirmation.
     gui.move_below(self.clip, root)
-    UI.box(s, root, r.x - 4, r.y - 4, r.w + 8, 4, 0xc18e55)
-    UI.box(s, root, r.x - 4, r.y + r.h, r.w + 8, 4, 0xae763e)
-    UI.box(s, root, r.x - 4, r.y, 4, r.h, 0xc18e55)
-    UI.box(s, root, r.x + r.w, r.y, 4, r.h, 0xae763e)
-    UI.box(s, root, r.x - 7, r.y + r.h + 6, r.w + 14, 7, 0xa86d3d)
+    UI.box(s, root, r.x - 5, r.y - 5, r.w + 10, 5, 0xc18e55)
+    UI.box(s, root, r.x - 5, r.y + r.h, r.w + 10, 5, 0xa8703f)
+    UI.box(s, root, r.x - 5, r.y, 5, r.h, 0xb98a52)
+    UI.box(s, root, r.x + r.w, r.y, 5, r.h, 0xa8703f)
+    rrect(s, root, r.x - 10, r.y + r.h + 11, r.w + 20, 11, 5.5, 0x5a3a24)
+    rrect(s, root, r.x - 10, r.y + r.h + 10, r.w + 20, 9, 4.5, 0xb07a45)
     if not self.palette_visible then controls(self, width, height) end
     if self.confirm then modal(self, width, height) end
   else

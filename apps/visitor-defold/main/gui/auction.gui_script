@@ -9,9 +9,7 @@ local Overlays = require "lua.overlays"
 local UI = require "main.paint.ui"
 local Desk = require "lua.auction_desk"
 
-local TABS = { "Offer", "Your sales" }
 local PRESS = hash("press")
-local ROW = 46
 local draw
 
 local function hit(x, y, r) return x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h end
@@ -56,7 +54,7 @@ local function offer(self)
   request(self, "POST", "/api/auction/lots", { paintingId = self.selected, reserve = self.reserve }, function(data, status)
     self.waiting = false
     if status == 200 then
-      self.selected, self.tab, self.offset = nil, 2, 0
+      self.selected, self.tab, self.scroll = nil, 2, 0
       self.status = "Hammond has it. Percy will bring word."
       load(self)
     else
@@ -78,6 +76,215 @@ local function withdraw(self, id)
   draw(self)
 end
 
+-- Painting redesign R5 (output/paint-mocks/05*.png): colours are paint.css's.
+local CRIMSON, PINK, LIP, TRACK, BORDER, SHEET, SOFT, GOLDEN = 0xc22252, 0xffa0be, 0xe27aa0, 0xf2e2c4, 0xecdcb8, 0xfffaf0, 0xfff3d9, 0xffe98f
+local function round(s, root, x, y, w, h, color, r)
+  r = math.min(r or h / 2, w / 2, h / 2)
+  local n = UI.box(s, root, x, y, w, h, color)
+  gui.set_texture(n, "talk")
+  gui.play_flipbook(n, "dot") -- a white disc: pill.png is pink and would tint every colour
+  gui.set_slice9(n, vmath.vector4(17, 17, 17, 17))
+  local k = math.max(r, 2) / 17
+  gui.set_size(n, vmath.vector3(w * s.css / k, h * s.css / k, 0))
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  return n
+end
+local function card(s, root, x, y, w, h, fill, r)
+  round(s, root, x, y, w, h, BORDER, r)
+  round(s, root, x + 2, y + 2, w - 4, h - 4, fill, (r or h / 2) - 2)
+end
+local function right(s, root, text, xr, y, w, size, o)
+  local n = UI.label(s, root, text, xr - w, y, w, size, o)
+  gui.set_pivot(n, gui.PIVOT_NE)
+  gui.set_position(n, vmath.vector3(s.left + xr * s.css, s.top - y * s.css, 0))
+  return n
+end
+local function stamp(s, root, x, y, h)
+  round(s, root, x, y, h * 0.8, h, 0xd9b98a, 2)
+  round(s, root, x + 1.5, y + 1.5, h * 0.8 - 3, h - 3, PINK, 2)
+end
+local function thumb(s, root, x, y, size, tint)
+  round(s, root, x, y, size, size, 0x8a5a3c, size * 0.14)
+  round(s, root, x + 3, y + 3, size - 6, size - 6, tint or 0xf3e3c6, size * 0.1)
+end
+-- A raised pill button: lip under, face over, label centred.
+local function pill(self, root, text, x, y, w, h, face, lip, ink, size, action, heading)
+  local s = self.screen
+  if lip then round(s, root, x, y + 3, w, h, lip) end
+  round(s, root, x, y, w, h, face)
+  UI.label(s, root, text, x, y + (h - size) / 2 - 3, w, size, { center = true, heading = heading ~= false, color = ink })
+  UI.hit_area(self, x, y - math.max(0, 44 - h) / 2, w, math.max(44, h), action)
+end
+
+local function sheet_header(self, root, x, y, w, compact)
+  local s = self.screen
+  local top = compact and y + 46 or y + 130
+  UI.box(s, root, x, y + 12, w, top - y - 12, SHEET) -- covers content scrolled underneath
+  local av = compact and 34 or 56
+  local ay = compact and y + 6 or y + 16
+  UI.circle(s, root, x + 14, ay, av, 0x6d402e)
+  UI.circle(s, root, x + 14 + 3, ay + 3, av - 6, 0xf0dcc0)
+  local face = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_parent(face, root)
+  UI.place(face, s, x + 14 + av * 0.14, ay + av * 0.2, av * 0.72, av * 0.6)
+  gui.set_texture(face, "faces")
+  if not pcall(gui.play_flipbook, face, "portrait-sprig") then gui.set_color(face, UI.rgb(0xf0dcc0)) end
+  local tsize = compact and 17 or 22
+  UI.label(s, root, "HAMMOND’S DESK", x + 14 + av + 12, ay + (compact and 7 or 12), w - 120, tsize, { heading = true, color = CRIMSON })
+  local cx, cy = x + w - 14 - 44, compact and y + 2 or y + 14
+  round(s, root, cx, cy + 3, 44, 44, 0xdcc7a1)
+  round(s, root, cx, cy, 44, 44, SOFT)
+  UI.spin(UI.box(s, root, cx + 11, cy + 21, 22, 3, 0x6d402e), 45)
+  UI.spin(UI.box(s, root, cx + 11, cy + 21, 22, 3, 0x6d402e), -45)
+  UI.hit_area(self, cx, cy, 44, 44, function() close(self) end)
+  local tw, th = compact and 190 or w - 28, compact and 34 or 46
+  local tx = compact and x + w - 14 - 44 - 8 - tw or x + 14
+  local ty = compact and y + 6 or y + 76
+  if compact then tx = math.max(x + 14 + av + 140, tx) end
+  round(s, root, tx, ty, tw, th, TRACK)
+  for i, title in ipairs({ "List a painting", "Your sales" }) do
+    local tab, bx = i, tx + 3 + (i - 1) * (tw - 6) / 2
+    local on = self.tab == i
+    pill(self, root, title, bx, ty + 3, (tw - 6) / 2, th - 9, on and PINK or TRACK, on and LIP or nil, on and 0x6d402e or 0x8a6a50, compact and 12 or 14,
+      function() self.tab, self.scroll, self.status = tab, 0, nil; draw(self) end)
+  end
+  return top
+end
+
+local function offer_tab(self, root, x, y, w, state)
+  local s = self.screen
+  local p = x + 14
+  local iw = w - 28
+  local item
+  for _, q in ipairs(state.paintings) do if q.id == self.selected then item = q end end
+  if not item then
+    UI.label(s, root, "Nothing is ready to offer. Sign a painting at your easel first.", p, y + 8, iw, 14, { wrap = true })
+    return y + 60, nil
+  end
+  thumb(s, root, p, y, 72)
+  UI.label(s, root, item.title or "Untitled", p + 86, y + 6, iw - 86, 17, { heading = true })
+  UI.label(s, root, (item.canvasId or ""):sub(1, 1):upper() .. (item.canvasId or ""):sub(2), p + 86, y + 30, iw - 86, 12)
+  card(s, root, p + 86, y + 46, 130, 28, SHEET)
+  UI.circle(s, root, p + 86 + 12, y + 53, 14, 0x6d402e)
+  UI.circle(s, root, p + 86 + 14, y + 55, 10, SHEET)
+  UI.label(s, root, "Pick another", p + 86 + 30, y + 52, 100, 11, { heading = true })
+  UI.hit_area(self, p + 86, y + 41, 130, 44, function()
+    for i, q in ipairs(state.paintings) do
+      if q.id == item.id then self.selected = state.paintings[i % #state.paintings + 1].id; draw(self); return end
+    end
+  end)
+  y = y + 86
+  card(s, root, p, y, iw, 150, SOFT, 18)
+  UI.label(s, root, "THE APPRAISER SAYS", p + 14, y + 12, iw - 120, 10, { heading = true, color = CRIMSON })
+  right(s, root, "a gentle guess", p + iw - 14, y + 11, 120, 11)
+  UI.label(s, root, "Quality", p + 14, y + 36, 70, 13)
+  local n, word = Desk.stars(item.appraisal)
+  for i = 1, 5 do
+    local star = UI.box(s, root, p + iw - 14 - 62 - 5 * 22 + (i - 1) * 22, y + 32, 20, 20, i <= n and 0xe8b43c or 0xf1e0b8)
+    gui.set_texture(star, "talk")
+    gui.play_flipbook(star, "star")
+  end
+  right(s, root, word, p + iw - 14, y + 36, 62, 12, { heading = true })
+  UI.box(s, root, p + 14, y + 62, iw - 28, 1, BORDER)
+  UI.label(s, root, "Buyers usually offer about", p + 14, y + 70, iw - 28, 13)
+  local bar_y = y + 90
+  card(s, root, p + 12, bar_y, iw - 24, 34, GOLDEN, 17)
+  local a = item.appraisal or {}
+  local mid = p + iw / 2
+  for i, v in ipairs({ a.low or 0, a.high or 0 }) do
+    local bx = i == 1 and mid - 14 - 4 - 64 - 34 or mid + 14 + 4 - 4 + 0
+    bx = i == 1 and mid - 82 or mid + 18
+    card(s, root, bx, bar_y + 4, 64, 26, SHEET, 13)
+    stamp(s, root, bx + 8, bar_y + 9, 15)
+    UI.label(s, root, tostring(v), bx + 24, bar_y + 8, 36, 13, { heading = true })
+  end
+  UI.label(s, root, "to", mid - 12, bar_y + 8, 24, 13, { heading = true, center = true })
+  UI.label(s, root, "It is only a guess. On the day, some people decide.", p + 14, y + 128, iw - 28, 11)
+  y = y + 164
+  UI.label(s, root, "Reserve", p, y + 2, 100, 13, { heading = true })
+  right(s, root, "the least you’d happily accept", p + iw, y + 3, 190, 11)
+  y = y + 26
+  local bw = (iw - 3 * 8) / 4
+  for i, r in ipairs(Desk.RESERVES) do
+    local id, on = r.id, self.reserve == r.id
+    local bx = p + (i - 1) * (bw + 8)
+    if on then round(s, root, bx, y + 3, bw, 40, LIP) else card(s, root, bx, y, bw, 40, SHEET) end
+    if on then round(s, root, bx, y, bw, 40, PINK) end
+    UI.label(s, root, r.label, bx, y + 11, bw, 14, { heading = true, center = true })
+    UI.hit_area(self, bx, y - 2, bw, 44, function() self.reserve = id; draw(self) end)
+  end
+  y = y + 50
+  UI.label(s, root, Desk.reserve_line(self.reserve, item.appraisal), p, y, iw, 12, { wrap = true })
+  y = y + 40
+  card(s, root, p, y, iw, 86, SOFT, 18)
+  local rows = { "On show for a day, no rush", ("Lots on show: %d of 2"):format(math.min(2, Desk.open_count(state) + 1)), "The auction house keeps 10% when it sells" }
+  for i, t in ipairs(rows) do
+    local ry, ix = y + 10 + (i - 1) * 24, p + 14
+    if i == 1 then UI.spin(UI.box(s, root, ix + 2, ry + 8, 14, 4, 0x6d402e), 45)
+    elseif i == 2 then card(s, root, ix + 1, ry + 2, 16, 12, SOFT, 2)
+    else UI.circle(s, root, ix + 1, ry + 1, 16, 0x6d402e); UI.circle(s, root, ix + 3, ry + 3, 12, SOFT) end
+    UI.label(s, root, t, ix + 28, ry + 1, iw - 56, 13)
+  end
+  return y + 100, item
+end
+
+local function sales_tab(self, root, x, y, w, state)
+  local s = self.screen
+  local p = x + 14
+  local iw = w - 28
+  local open_lots, past = {}, {}
+  for _, l in ipairs(state.lots) do table.insert(l.status == "open" and open_lots or past, l) end
+  if #state.lots == 0 then
+    UI.label(s, root, "No sales yet.", p, y + 8, iw, 14)
+    return y + 40
+  end
+  if #open_lots > 0 then
+    UI.label(s, root, "ON SHOW NOW", p, y, 200, 11, { heading = true, color = CRIMSON })
+    y = y + 22
+  end
+  for _, l in ipairs(open_lots) do
+    card(s, root, p, y, iw, 96, SHEET, 18)
+    thumb(s, root, p + 10, y + 10, 76)
+    UI.label(s, root, l.title or "Untitled", p + 100, y + 12, iw - 112, 16, { heading = true })
+    UI.label(s, root, "On show, no rush", p + 100, y + 36, iw - 112, 12)
+    local chip = "Reserve: " .. Desk.reserve_name(l)
+    round(s, root, p + 100, y + 60, 24 + #chip * 7, 24, 0xffef83)
+    UI.label(s, root, chip, p + 100, y + 65, 24 + #chip * 7, 11, { heading = true, center = true })
+    y = y + 108
+    local id = l.id
+    card(s, root, p, y, 190, 44, SHEET)
+    UI.label(s, root, "Take it back", p, y + 13, 190, 15, { center = true, heading = true })
+    UI.hit_area(self, p, y, 190, 44, not self.waiting and function() withdraw(self, id) end or nil)
+    UI.label(s, root, "Nothing to do but wait. Percy will bring word.", p + 200, y + 3, iw - 200, 11, { wrap = true })
+    y = y + 56
+  end
+  if #past > 0 then
+    UI.label(s, root, "PAST SALES", p, y, 200, 11, { heading = true, color = CRIMSON })
+    y = y + 22
+  end
+  for _, l in ipairs(past) do
+    card(s, root, p, y, iw, 88, SOFT, 18)
+    thumb(s, root, p + 10, y + 10, 68)
+    UI.label(s, root, l.title or "Untitled", p + 92, y + 10, iw - 104, 15, { heading = true })
+    if l.status == "sold" then
+      UI.label(s, root, "Some people bought it", p + 92, y + 33, iw - 104, 12)
+      local price = tostring(tonumber(l.price) or 0)
+      local pw = 44 + #price * 9
+      card(s, root, p + 92, y + 52, pw, 28, SHEET, 14)
+      stamp(s, root, p + 100, y + 58, 15)
+      UI.label(s, root, price, p + 120, y + 57, pw - 28, 13, { heading = true })
+      if (tonumber(l.payout) or 0) > 0 then UI.label(s, root, ("you got %d"):format(l.payout), p + 92 + pw + 10, y + 58, 100, 12) end
+    else
+      UI.label(s, root, l.status == "withdrawn" and "You took it back" or "Not this time. It is back in your portfolio", p + 92, y + 33, iw - 104, 12, { wrap = true })
+      if l.status == "unsold" then UI.label(s, root, "No fee", p + 92, y + 58, 100, 13, { heading = true }) end
+    end
+    y = y + 98
+  end
+  card(s, root, p, y + 4, iw, 56, SOFT, 18)
+  UI.label(s, root, "Buyers are always “some people”. Nobody bids against you, and there is no clock to watch.", p + 12, y + 14, iw - 24, 12, { wrap = true, center = true })
+  return y + 70
+end
+
 draw = function(self)
   if not self.open then return end
   self.screen = live_screen()
@@ -87,90 +294,45 @@ draw = function(self)
   gui.set_parent(self.content, self.root)
   self.buttons = {}
   local root, width, height = self.content, s.css_w, s.css_h
-  local shade = UI.box(s, root, 0, 0, width, height, UI.INK)
-  gui.set_alpha(shade, 0.64)
-  local w, h = math.min(620, width - 22), math.min(height - 20, 680)
-  local x, y = (width - w) / 2, (height - h) / 2
-  UI.box(s, root, x, y, w, h, UI.CREAM)
-  UI.label(s, root, "Auction desk", x + 13, y + 12, w - 88, 27, { heading = true })
-  UI.button(self, root, "Close", x + w - 74, y + 8, 63, 36, function() close(self) end, { size = 13, color = UI.GOLD })
+  local shade = UI.box(s, root, 0, 0, width, height, 0x741633)
+  gui.set_alpha(shade, 0.86)
+  local compact = s.sideways or height < 420
+  local w = math.min(560, width)
+  local x = (width - w) / 2
+  local y = compact and 4 or 24
+  local h = height - y
+  round(s, root, x, y, w, h + 40, SHEET, compact and 14 or 30)
+  UI.box(s, root, x, y + 30, w, h + 10, SHEET) -- the disc's edge pixels are see-through; only the top corners need the round
   local state = self.state
-  if state and self.member then
-    UI.label(s, root, ("Sales allowance left this week: %d stamps"):format(state.allowance), x + 15, y + 49, w - 30, 13)
-  end
-  local tabw = (w - 34) / 2
-  for i, title in ipairs(TABS) do
-    local tab = i
-    UI.button(self, root, title, x + 12 + (i - 1) * (tabw + 10), y + 70, tabw, 38, function()
-      self.tab, self.offset, self.status = tab, 0, nil
-      draw(self)
-    end, { primary = self.tab == tab })
-  end
-  local top = y + 118
-  local bottom = y + h - 10
+  local bar = (self.tab == 1 and state and self.member and #state.paintings > 0) and (compact and 52 or 72) or 0
+  local top = y + (compact and 46 or 130)
+  local bottom = y + h - bar
+  local item, content_end
+  self.scroll = self.scroll or 0
   if self.loading then
-    UI.label(s, root, "Opening the desk…", x + 15, top, w - 30, 15)
+    UI.label(s, root, "Opening the desk…", x + 15, top + 8, w - 30, 15)
   elseif not self.member then
-    UI.label(s, root, "Members can offer paintings. Sign in to bring one.", x + 15, top, w - 30, 15, { wrap = true })
+    UI.label(s, root, "Members can offer paintings. Sign in to bring one.", x + 15, top + 8, w - 30, 15, { wrap = true })
   elseif not state then
-    UI.label(s, root, self.status or "", x + 15, top, w - 30, 14, { wrap = true, color = UI.WINE })
+    UI.label(s, root, self.status or "", x + 15, top + 8, w - 30, 14, { wrap = true, color = UI.WINE })
   else
-    local side = s.sideways
-    local list_w = side and (w - 24) * 0.5 or w - 24
-    local controls_h = (self.tab == 1 and not side) and 150 or 0
-    local list_h = bottom - top - controls_h - 34
-    local rows = math.max(1, math.floor(list_h / ROW))
-    local items = self.tab == 1 and state.paintings or state.lots
-    self.offset = math.max(0, math.min(math.max(0, #items - rows), self.offset))
-    if #items == 0 then
-      UI.label(s, root, self.tab == 1 and "Nothing is ready to offer. Sign a painting at your easel first." or "No sales yet.",
-        x + 15, top, list_w, 14, { wrap = true })
-    end
-    for i = 1, rows do
-      local item = items[self.offset + i]
-      if not item then break end
-      local ry = top + (i - 1) * ROW
-      local chosen = self.tab == 1 and self.selected == item.id
-      UI.box(s, root, x + 12, ry, list_w, ROW - 4, chosen and 0xffe0a8 or (i % 2 == 0 and 0xf7e3c5 or 0xfff7e9))
-      UI.label(s, root, item.title or "Untitled", x + 20, ry + 4, list_w - 112, 15)
-      if self.tab == 1 then
-        UI.label(s, root, Desk.range(item.appraisal), x + 20, ry + 24, list_w - 112, 12)
-        local id = item.id
-        UI.button(self, root, chosen and "Chosen" or "Choose", x + 12 + list_w - 92, ry + 3, 82, 36,
-          function() self.selected = id; draw(self) end, { size = 14, color = chosen and UI.GOLD or UI.PINK })
-      else
-        UI.label(s, root, Desk.lot_line(item), x + 20, ry + 24, list_w - 112, 12)
-        if item.status == "open" then
-          local id = item.id
-          UI.button(self, root, "Withdraw", x + 12 + list_w - 92, ry + 3, 82, 36,
-            not self.waiting and function() withdraw(self, id) end or nil, { size = 13 })
-        end
-      end
-    end
-    if #items > rows then
-      local by = top + rows * ROW + 2
-      UI.label(s, root, (self.offset + 1) .. "–" .. math.min(#items, self.offset + rows) .. " of " .. #items, x + 14, by + 8, 120, 12)
-      UI.button(self, root, "<", x + 12 + list_w - 80, by, 34, 30, function() self.offset = self.offset - rows; draw(self) end, { size = 15 })
-      UI.button(self, root, ">", x + 12 + list_w - 40, by, 34, 30, function() self.offset = self.offset + rows; draw(self) end, { size = 15 })
-    end
-    if self.tab == 1 then
-      local cx = side and x + 12 + list_w + 12 or x + 12
-      local cw = side and w - 24 - list_w - 12 or w - 24
-      local cy = side and top or bottom - controls_h + 6
-      local bw = (cw - 3 * 6) / 4
-      for i, r in ipairs(Desk.RESERVES) do
-        local id = r.id
-        UI.button(self, root, r.label, cx + (i - 1) * (bw + 6), cy, bw, 38,
-          function() self.reserve = id; draw(self) end, { size = 12, primary = self.reserve == id })
-        if self.reserve == id then UI.label(s, root, r.note, cx, cy + 44, cw, 13, { wrap = true }) end
-      end
-      local ready = self.selected ~= nil and not self.waiting
-      UI.button(self, root, self.waiting and "Offering…" or "Offer to Hammond", cx, cy + 80, cw, 42,
-        ready and function() offer(self) end or nil, { primary = ready, size = 16 })
-    end
+    if self.tab == 1 and not self.selected and state.paintings[1] then self.selected = state.paintings[1].id end
+    local cy = top + 8 - self.scroll
     if self.status then
-      UI.label(s, root, self.status, x + 12, bottom - 18, w - 24, 13, { color = UI.WINE })
+      UI.label(s, root, self.status, x + 14, cy, w - 28, 12, { color = UI.WINE, wrap = true })
+      cy = cy + 22
     end
+    if self.tab == 1 then content_end, item = offer_tab(self, root, x, cy, w, state)
+    else content_end = sales_tab(self, root, x, cy, w, state) end
+    self.max_scroll = math.max(0, content_end + self.scroll - bottom + 8)
+  end
+  sheet_header(self, root, x, y, w, compact)
+  if bar > 0 then
+    UI.box(s, root, x, bottom, w, bar + 40, SHEET)
+    UI.box(s, root, x, bottom, w, 1, BORDER)
+    local ready = item ~= nil and not self.waiting
+    pill(self, root, self.waiting and "Offering…" or "Put it on show", x + 14, bottom + (compact and 6 or 10), w - 28, compact and 40 or 48,
+      ready and CRIMSON or 0xd9a8b6, ready and 0x9c1a3e or nil, 0xfff6e8, compact and 15 or 18, ready and function() offer(self) end or nil)
   end
   if Session.hooks and html5 then
     html5.run(("window.__tmAuction={x:%f,y:%f,w:%f,h:%f,tab:%d,layoutW:%f,layoutH:%f,lots:%d,paintings:%d}")
@@ -183,7 +345,7 @@ local function open(self)
   self.open, self.loading, self.waiting = true, true, false
   self.generation = self.generation + 1
   self.was_paint = Overlays.open.paint
-  self.tab, self.offset, self.selected, self.reserve, self.status, self.member, self.state = 1, 0, nil, "fair", nil, nil, nil
+  self.tab, self.scroll, self.selected, self.reserve, self.status, self.member, self.state = 1, 0, nil, "fair", nil, nil, nil
   gui.set_enabled(self.root, true)
   Overlays.set("paint", true)
   msg.post(".", "acquire_input_focus")
@@ -241,13 +403,23 @@ function on_input(self, id, action)
   local x, y = UI.point(self.screen, gx, gy)
   if id == PRESS and action.pressed then
     self.pressed = nil
-    for _, b in ipairs(self.buttons) do if hit(x, y, b) then self.pressed = b; break end end
+    self.drag_y, self.dragging = y, false
+    for i = #self.buttons, 1, -1 do if hit(x, y, self.buttons[i]) then self.pressed = self.buttons[i]; break end end
   elseif id == PRESS and action.released then
     local pressed = self.pressed
-    self.pressed = nil
-    if pressed and hit(x, y, pressed) then pressed.action() end
+    self.pressed, self.drag_y = nil, nil
+    if pressed and not self.dragging and hit(x, y, pressed) then pressed.action() end
+    self.dragging = false
+  elseif id == nil and self.drag_y and (self.pressed or self.dragging or math.abs(y - self.drag_y) > 8) then
+    -- Drag to scroll the sheet; past a few px the press stops being a tap.
+    if self.dragging or math.abs(y - self.drag_y) > 8 then
+      self.dragging, self.pressed = true, nil
+      self.scroll = math.max(0, math.min(self.max_scroll or 0, self.scroll - (y - self.drag_y)))
+      self.drag_y = y
+      draw(self)
+    end
   elseif (id == hash("wheel_up") or id == hash("wheel_down")) and action.pressed then
-    self.offset = self.offset + (id == hash("wheel_down") and 1 or -1)
+    self.scroll = math.max(0, math.min(self.max_scroll or 0, self.scroll + (id == hash("wheel_down") and 40 or -40)))
     draw(self)
   end
   return true

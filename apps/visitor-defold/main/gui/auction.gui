@@ -11,7 +11,11 @@ textures {
   name: "talk"
   texture: "/assets/npc-talk/npc-talk.atlas"
 }
+textures {
+  name: "faces"
+  texture: "/main/npcs/faces.atlas"
+}
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
-max_nodes: 192
+max_nodes: 640
 max_dynamic_textures: 16

@@ -1,0 +1,199 @@
+images {
+  image: "/assets/dobo/i_alert.png"
+}
+images {
+  image: "/assets/dobo/i_alert_gold.png"
+}
+images {
+  image: "/assets/dobo/i_bell.png"
+}
+images {
+  image: "/assets/dobo/i_bell_dot.png"
+}
+images {
+  image: "/assets/dobo/i_bolt.png"
+}
+images {
+  image: "/assets/dobo/i_book.png"
+}
+images {
+  image: "/assets/dobo/i_calendar.png"
+}
+images {
+  image: "/assets/dobo/i_calendar_done.png"
+}
+images {
+  image: "/assets/dobo/i_cap.png"
+}
+images {
+  image: "/assets/dobo/i_check_blue.png"
+}
+images {
+  image: "/assets/dobo/i_close.png"
+}
+images {
+  image: "/assets/dobo/i_coin.png"
+}
+images {
+  image: "/assets/dobo/i_face.png"
+}
+images {
+  image: "/assets/dobo/i_gear.png"
+}
+images {
+  image: "/assets/dobo/i_gem.png"
+}
+images {
+  image: "/assets/dobo/i_hanger.png"
+}
+images {
+  image: "/assets/dobo/i_heart.png"
+}
+images {
+  image: "/assets/dobo/i_heart_broken.png"
+}
+images {
+  image: "/assets/dobo/i_heart_dark.png"
+}
+images {
+  image: "/assets/dobo/i_heart_gold.png"
+}
+images {
+  image: "/assets/dobo/i_heart_gold_half.png"
+}
+images {
+  image: "/assets/dobo/i_heart_half.png"
+}
+images {
+  image: "/assets/dobo/i_heart_maroon.png"
+}
+images {
+  image: "/assets/dobo/i_heart_split.png"
+}
+images {
+  image: "/assets/dobo/i_help.png"
+}
+images {
+  image: "/assets/dobo/i_home.png"
+}
+images {
+  image: "/assets/dobo/i_info.png"
+}
+images {
+  image: "/assets/dobo/i_level.png"
+}
+images {
+  image: "/assets/dobo/i_lock.png"
+}
+images {
+  image: "/assets/dobo/i_mail.png"
+}
+images {
+  image: "/assets/dobo/i_mail_cat.png"
+}
+images {
+  image: "/assets/dobo/i_medal_gold.png"
+}
+images {
+  image: "/assets/dobo/i_medal_pink.png"
+}
+images {
+  image: "/assets/dobo/i_medal_silver.png"
+}
+images {
+  image: "/assets/dobo/i_medal_star_gold.png"
+}
+images {
+  image: "/assets/dobo/i_medal_star_pink.png"
+}
+images {
+  image: "/assets/dobo/i_medal_star_silver.png"
+}
+images {
+  image: "/assets/dobo/i_menu.png"
+}
+images {
+  image: "/assets/dobo/i_mic.png"
+}
+images {
+  image: "/assets/dobo/i_mic_off.png"
+}
+images {
+  image: "/assets/dobo/i_pause.png"
+}
+images {
+  image: "/assets/dobo/i_pencil.png"
+}
+images {
+  image: "/assets/dobo/i_people.png"
+}
+images {
+  image: "/assets/dobo/i_pin_blue.png"
+}
+images {
+  image: "/assets/dobo/i_pin_green.png"
+}
+images {
+  image: "/assets/dobo/i_pin_red.png"
+}
+images {
+  image: "/assets/dobo/i_pin_yellow.png"
+}
+images {
+  image: "/assets/dobo/i_plus.png"
+}
+images {
+  image: "/assets/dobo/i_plus_gold.png"
+}
+images {
+  image: "/assets/dobo/i_plus_green.png"
+}
+images {
+  image: "/assets/dobo/i_plus_square.png"
+}
+images {
+  image: "/assets/dobo/i_plus_teal.png"
+}
+images {
+  image: "/assets/dobo/i_potion.png"
+}
+images {
+  image: "/assets/dobo/i_save.png"
+}
+images {
+  image: "/assets/dobo/i_shades.png"
+}
+images {
+  image: "/assets/dobo/i_shirt.png"
+}
+images {
+  image: "/assets/dobo/i_shoe.png"
+}
+images {
+  image: "/assets/dobo/i_shop.png"
+}
+images {
+  image: "/assets/dobo/i_shorts.png"
+}
+images {
+  image: "/assets/dobo/i_sound.png"
+}
+images {
+  image: "/assets/dobo/i_sound_off.png"
+}
+images {
+  image: "/assets/dobo/i_star.png"
+}
+images {
+  image: "/assets/dobo/i_target.png"
+}
+images {
+  image: "/assets/dobo/i_tick.png"
+}
+images {
+  image: "/assets/dobo/i_timer.png"
+}
+images {
+  image: "/assets/dobo/i_trophy.png"
+}
+extrude_borders: 2

@@ -7,6 +7,7 @@ local Art = require "lua.dobo_art"
 
 local M = {}
 M.TEXTURE = "dobo"
+M.ICONS = "doboicons"      -- the outline glyph set (names "i_<name>"); a .gui that draws glyphs declares this texture as well
 local SCALE = Art.SCALE
 M.INK = 0x502d27           -- the pack's outline brown, for text on cream/wood
 M.CREAM = 0xfffeeb
@@ -14,7 +15,7 @@ M.CREAM = 0xfffeeb
 -- A picture stretched to (w, h); `color` (0xRRGGBB) tints it, nil keeps it as drawn.
 function M.image(s, root, name, x, y, w, h, color, alpha)
   local n = UI.box(s, root, x, y, w, h, color or 0xffffff)
-  gui.set_texture(n, M.TEXTURE)
+  gui.set_texture(n, Art.icons[name] and M.ICONS or M.TEXTURE)
   gui.play_flipbook(n, name)
   if alpha then gui.set_color(n, UI.rgb(color or 0xffffff, alpha)) end
   return n
@@ -79,6 +80,26 @@ function M.icon(s, root, name, cx, cy, size, ring)
   return M.image(s, root, (ring and "iconr_" or "icon_") .. name, cx - a.w * k / 2, cy - a.h * k / 2, a.w * k, a.h * k)
 end
 
+-- A glyph from the outline icon set by name (see lua/dobo_art.lua `icons`: home, gear, mail, heart, pencil, star, ...), height `size`,
+-- centred on (cx, cy). Needs the `doboicons` texture in the .gui.
+function M.glyph(s, root, name, cx, cy, size)
+  local a = Art.icons["i_" .. name]
+  local k = size / a.h
+  return M.image(s, root, "i_" .. name, cx - a.w * k / 2, cy - a.h * k / 2, a.w * k, a.h * k)
+end
+
+-- A horizontally stretched strip (label_*, header_*, tab_long_*/tab_short_*, bar_*, bar_bg, separator): the ends keep their
+-- painted size, the whole thing scaled to height h. Returns node.
+function M.strip(s, root, name, x, y, w, h)
+  local a = Art.art[name]
+  local k = h * s.css / a.th
+  local n = M.image(s, root, name, x, y, w, h)
+  gui.set_slice9(n, vmath.vector4(a.slice[1], 0, a.slice[3], 0))
+  gui.set_size(n, vmath.vector3(w * s.css / k, a.th, 0))
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  return n
+end
+
 -- dir = left | right | up | down, tone = wood | cream; k scales the natural size.
 function M.arrow(s, root, dir, tone, cx, cy, k)
   return M.at(s, root, "arrow_" .. dir .. "_" .. (tone or "wood"), cx, cy, k)
@@ -93,8 +114,9 @@ end
 
 -- An inventory slot (selected = the lit one) of edge `size`.
 function M.slot(s, root, x, y, size, selected)
-  local a = Art.art[selected and "slot_sel" or "slot"]
-  return M.image(s, root, selected and "slot_sel" or "slot", x, y, size * a.w / a.h, size)
+  local name = selected and "slotsel_wood" or "slot_wood"
+  local a = Art.art[name]
+  return M.image(s, root, name, x, y, size * a.w / a.h, size)
 end
 
 -- Button with a centred label: the owner's hit list (owner.buttons) gets { node, action, label, x, y, w, h }, like UI.button.

@@ -5,6 +5,8 @@
 local FirstVisit = require "lua.first_visit"
 local Screen = require "lua.screen"
 local Session = require "main.session"
+local Dobo = require "main.ui_kit.dobo"
+local DoboArt = require "lua.dobo_art"
 
 local INK = vmath.vector4(109 / 255, 64 / 255, 46 / 255, 1) -- --ink
 local TEXT = 32 -- ui.font size
@@ -42,7 +44,11 @@ local function layout(self, S, text)
   gui.set_text(self.label, label)
   gui.set_scale(self.label, vmath.vector3(px * 3 / TEXT, px * 3 / TEXT, 1))
   local hand_w, hand_h = 2.9 * px, 3.625 * px
-  local chev_w, chev_h = 0.8 * px, 1.2 * px
+  -- The kit's arrows keep their drawn 12:25.67 proportions (the old chevron box was 0.8 x 1.2 and
+  -- stretched the art sideways).
+  local arrow = DoboArt.art.arrow_left_wood
+  local chev_h = 1.2 * px
+  local chev_w = chev_h * arrow.w / arrow.h
   local tw = metrics(px, label)
   -- .swipe-hint padding: 0.7em 1.2em 0.6em, so 2.4em across (the old 1.4em left the card a
   -- CSS em narrower than the web's max-content width).
@@ -65,11 +71,25 @@ local function layout(self, S, text)
   gui.set_position(self.label, vmath.vector3(0, (h / 2 - (3 + 5.175 * px)) * 3, 0))
 end
 
+-- A UI-kit piece in the card's local units (three per CSS px: the card scales them into the stage).
+-- Dobo.panel/arrow place their boxes from the scene root in stage CSS px, so the card's own children
+-- build the same art and 9-slice here instead.
+local function piece(parent, name)
+  local a = DoboArt.art[name]
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(a.w * 3, a.h * 3, 0))
+  gui.set_texture(n, Dobo.TEXTURE)
+  gui.play_flipbook(n, name)
+  if a.slice then gui.set_slice9(n, vmath.vector4(a.slice[1], a.slice[2], a.slice[3], a.slice[4])) end
+  if parent then
+    gui.set_parent(n, parent)
+    gui.set_inherit_alpha(n, true)
+  end
+  return n
+end
+
 function init(self)
-  self.card = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
-  gui.set_texture(self.card, "firstvisit")
-  gui.play_flipbook(self.card, "hint-card")
-  gui.set_slice9(self.card, vmath.vector4(60, 60, 60, 60))
+  -- The card is the kit's cream surface; the hand is still the firstvisit illustration (the pack has none).
+  self.card = piece(nil, "box_cream")
   gui.set_scale(self.card, vmath.vector3(1 / 3, 1 / 3, 1))
   local function node(anim)
     local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
@@ -79,10 +99,10 @@ function init(self)
     gui.set_inherit_alpha(n, true)
     return n
   end
-  -- The web's two Chevrons point away from each other (the right one is mirrored with scale -1 1).
-  self.left_chev = node("swipe-chevron")
-  self.right_chev = node("swipe-chevron")
-  gui.set_scale(self.right_chev, vmath.vector3(-1, 1, 1))
+  -- The web's two Chevrons point away from each other; the kit has a drawn arrow for each direction,
+  -- so the right one is no longer a mirrored left.
+  self.left_chev = piece(self.card, "arrow_left_wood")
+  self.right_chev = piece(self.card, "arrow_right_wood")
   self.hand = node("swipe-hand")
   self.label = gui.new_text_node(vmath.vector3(), "")
   gui.set_font(self.label, "button") -- .swipe-hint-text is --font-button (Inspiratiq)

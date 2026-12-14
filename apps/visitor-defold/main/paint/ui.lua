@@ -65,4 +65,47 @@ function M.point(s, gx, gy)
   return (gx - s.left) / s.css, (s.top - gy) / s.css
 end
 
+-- Shop helpers (additive): picture-first widgets drawn from boxes and circles.
+function M.shade(hex, f)
+  local r, g, b = math.floor(hex / 65536), math.floor(hex / 256) % 256, hex % 256
+  return math.floor(r * f) * 65536 + math.floor(g * f) * 256 + math.floor(b * f)
+end
+
+function M.spin(node, deg)
+  gui.set_rotation(node, vmath.vector3(0, 0, deg))
+  return node
+end
+
+-- Invisible tap target registered with the owner's button list.
+function M.hit_area(owner, x, y, w, h, action)
+  if action then owner.buttons[#owner.buttons + 1] = { action = action, x = x, y = y, w = w, h = h } end
+end
+
+-- Stamp coin: a gold disc with a ring and just the number.
+function M.coin(s, root, x, y, size, value, color)
+  local gold = color or M.GOLD
+  M.circle(s, root, x, y, size, M.shade(gold, 0.72))
+  M.circle(s, root, x + size * 0.08, y + size * 0.08, size * 0.84, gold)
+  M.circle(s, root, x + size * 0.18, y + size * 0.18, size * 0.64, M.shade(gold, 0.93))
+  local text = tostring(value)
+  local fs = math.max(8, size * (#text >= 3 and 0.38 or 0.46))
+  M.label(s, root, text, x - size * 0.2, y + (size - fs) / 2 - 1, size * 1.4, fs, { center = true })
+end
+
+-- A row of small pips; the first `filled` are solid.
+function M.pips(s, root, cx, y, n, filled, size)
+  local gap = size * 0.55
+  local x = cx - (n * size + (n - 1) * gap) / 2
+  for i = 1, n do
+    M.circle(s, root, x + (i - 1) * (size + gap), y, size, i <= filled and M.INK or 0xe3d5c2)
+  end
+end
+
+-- A drawn tick centred on cx, cy.
+function M.tick(s, root, cx, cy, size, color)
+  local t = size * 0.18
+  M.spin(M.box(s, root, cx - size * 0.38, cy + size * 0.02, size * 0.34, t, color), -45)
+  M.spin(M.box(s, root, cx - size * 0.12, cy - size * 0.04, size * 0.66, t, color), 45)
+end
+
 return M

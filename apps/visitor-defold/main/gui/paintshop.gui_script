@@ -10,7 +10,9 @@ local Pigments = require "lua.paint_pigments"
 local Mix = require "lua.paint_mix"
 
 local TABS = { "Paints", "Canvases", "Easels" }
-local TIERS = { basic = "Basic", studio = "Studio", heritage = "Heritage" }
+local CELL_H = 112
+local GOLD_DEEP, WOOD, GREEN = 0xd9a520, 0xc99a5b, 0x4f9a5a
+local KIT = { 0, 1, 2, 3, 4 }
 local EASELS = { 150, 300, 500, 800 }
 local PRESS = hash("press")
 local draw
@@ -107,26 +109,127 @@ local function items(self)
   local list = {}
   if self.tab == 1 then
     for _, p in ipairs(Pigments.PIGMENTS) do
-      local cu = (self.inventory.tubes or {})[tostring(p.id)] or 0
-      list[#list + 1] = { id = "tube:" .. p.id, pigment = p.id, title = p.name, price = p.price,
-        sub = TIERS[p.tier] .. " · " .. (self.member and (math.floor(cu / 100) .. " u on hand") or (p.tube_units .. " u per tube")) }
+      -- Paintings left with this colour (new shape); old centi-unit numbers are capped by the pips.
+      local left = (self.inventory.tubes or {})[tostring(p.id)] or 0
+      list[#list + 1] = { id = "tube:" .. p.id, kind = "tube", pigment = p.id, tier = p.tier, price = p.price, left = left }
     end
   elseif self.tab == 2 then
     for _, id in ipairs(Paint.ORDER) do
       local canvas = Paint.CANVASES[id]
-      local n = (self.inventory.canvases or {})[id] or 0
-      list[#list + 1] = { id = "canvas:" .. id, title = canvas.label, price = canvas.price,
-        sub = canvas.w .. " × " .. canvas.h .. " px" .. (self.member and (" · " .. n .. " on hand") or "") }
+      list[#list + 1] = { id = "canvas:" .. id, kind = "canvas", canvas = canvas, price = canvas.price,
+        count = (self.inventory.canvases or {})[id] or 0 }
     end
   else
     for i, price in ipairs(EASELS) do
       local id = "easel:" .. (i + 2)
-      list[#list + 1] = { id = id, title = "Easel " .. (i + 2), price = price,
-        sub = "Adds one painting slot", owned = self.owned[id] }
+      list[#list + 1] = { id = id, kind = "easel", slots = i + 2, price = price, owned = self.owned[id] }
     end
   end
   return list
 end
+
+-- All pictures below are drawn in a 1x reference cell and scaled by k.
+-- A tube: cap, shoulder, body in the pigment's colour, crimped tail. The tier shows on the tube itself.
+local function draw_tube(s, root, x, y, k, color, tier)
+  local dark = UI.shade(color, 0.7)
+  local cap = tier == "heritage" and GOLD_DEEP or 0xd9d2c4
+  UI.box(s, root, x + 5 * k, y, 14 * k, 9 * k, cap)
+  UI.box(s, root, x + 2 * k, y + 9 * k, 20 * k, 4 * k, color)
+  UI.box(s, root, x, y + 13 * k, 24 * k, 44 * k, color)
+  gui.set_alpha(UI.box(s, root, x + 4 * k, y + 15 * k, 3 * k, 38 * k, 0xffffff), 0.35)
+  UI.box(s, root, x, y + 57 * k, 24 * k, 3 * k, tier == "heritage" and GOLD_DEEP or dark)
+  UI.box(s, root, x + 2 * k, y + 60 * k, 20 * k, 7 * k, dark)
+  UI.box(s, root, x + 2 * k, y + 63 * k, 20 * k, 1 * k, UI.shade(dark, 0.75))
+  if tier == "studio" then
+    UI.box(s, root, x, y + 26 * k, 24 * k, 9 * k, UI.CREAM)
+    UI.box(s, root, x, y + 29 * k, 24 * k, 3 * k, UI.WINE)
+  elseif tier == "heritage" then
+    UI.box(s, root, x, y + 13 * k, 24 * k, 2 * k, GOLD_DEEP)
+    UI.box(s, root, x, y + 53 * k, 24 * k, 2 * k, GOLD_DEEP)
+    local sx, sy = x + 27 * k, y + 5 * k
+    UI.box(s, root, sx - 1 * k, sy - 6 * k, 2 * k, 12 * k, 0xfff3b0)
+    UI.box(s, root, sx - 6 * k, sy - 1 * k, 12 * k, 2 * k, 0xfff3b0)
+    UI.spin(UI.box(s, root, sx - 0.8 * k, sy - 4 * k, 1.6 * k, 8 * k, GOLD_DEEP), 45)
+    UI.spin(UI.box(s, root, sx - 0.8 * k, sy - 4 * k, 1.6 * k, 8 * k, GOLD_DEEP), -45)
+  end
+end
+
+-- A bold dab and smear of the colour beside its tube.
+local function draw_dab(s, root, x, y, k, color)
+  UI.circle(s, root, x, y, 28 * k, color)
+  UI.circle(s, root, x + 12 * k, y + 14 * k, 22 * k, color)
+  UI.circle(s, root, x + 2 * k, y + 36 * k, 12 * k, color)
+  UI.circle(s, root, x + 12 * k, y + 40 * k, 14 * k, color)
+  UI.circle(s, root, x + 24 * k, y + 42 * k, 10 * k, color)
+  UI.circle(s, root, x + 8 * k, y + 6 * k, 8 * k, UI.shade(color, 1.25))
+end
+
+local function tube_cell(self, s, root, left, top, cw, k, item)
+  local color = tint({ { item.pigment, 1 } })
+  local gx = left + (cw - 62 * k) / 2
+  draw_dab(s, root, gx + 30 * k, top + 16 * k, k, color)
+  draw_tube(s, root, gx, top + 2 * k, k, color, item.tier)
+  if self.member then UI.pips(s, root, left + cw / 2, top + 72 * k, 5, math.min(5, math.max(0, item.left)), 7 * k) end
+  UI.coin(s, root, left + cw / 2 - 12 * k, top + 84 * k, 24 * k, item.price, item.fn and UI.GOLD or 0xe3d5c2)
+end
+
+local function canvas_cell(self, s, root, left, top, cw, k, item)
+  local c = item.canvas
+  local u = math.min(0.3, (cw - 12) / 320, 74 * k / 240)
+  local w, h = c.w * u, c.h * u
+  local base = top + 76 * k
+  local cx = left + cw / 2
+  UI.box(s, root, cx - w / 2 + 2, base - h + 2, w, h, 0xd8c7a8)
+  UI.box(s, root, cx - w / 2 - 1.5, base - h - 1.5, w + 3, h + 3, UI.INK)
+  UI.box(s, root, cx - w / 2, base - h, w, h, 0xfffaf0)
+  if self.member and item.count > 0 then
+    local n, mw = math.min(6, item.count), 11 * k
+    local mh = mw * c.h / c.w
+    local step = mw * 0.55
+    local x0 = cx - ((n - 1) * step + mw) / 2
+    for i = 1, n do
+      UI.box(s, root, x0 + (i - 1) * step - 1, base + 5 * k - 1, mw + 2, mh + 2, UI.INK)
+      UI.box(s, root, x0 + (i - 1) * step, base + 5 * k, mw, mh, 0xfffaf0)
+    end
+  end
+  UI.coin(s, root, cx - 12 * k, top + 90 * k, 22 * k, item.price, item.fn and UI.GOLD or 0xe3d5c2)
+end
+
+local function easel_cell(self, s, root, left, top, cw, k, item)
+  local cx = left + cw / 2
+  local bw = math.min(64 * k, cw - 12)
+  local bh = bw * 0.72
+  local ty = top + 4 * k
+  -- legs, then the board and its top bar
+  UI.spin(UI.box(s, root, cx - bw * 0.36 - 2 * k, ty + bh - 2 * k, 4 * k, 36 * k, 0x8a5a2b), 9)
+  UI.spin(UI.box(s, root, cx + bw * 0.36 - 2 * k, ty + bh - 2 * k, 4 * k, 36 * k, 0x8a5a2b), -9)
+  UI.box(s, root, cx - 1.5 * k, ty + bh, 3 * k, 30 * k, 0x6b431f)
+  UI.box(s, root, cx - bw / 2 - 3 * k, ty - 4 * k, bw + 6 * k, 5 * k, 0x8a5a2b)
+  UI.box(s, root, cx - bw / 2, ty, bw, bh, WOOD)
+  -- the painting slots as little frames; the slot this easel adds is highlighted
+  local per, gap = 3, 4 * k
+  local fw = (bw - gap * 4) / 3
+  local fh = fw * 0.75
+  for i = 1, item.slots do
+    local col, row = (i - 1) % per, math.floor((i - 1) / per)
+    local fx = cx - bw / 2 + gap + col * (fw + gap)
+    local fy = ty + gap + row * (fh + gap)
+    if i == item.slots and not item.owned then
+      UI.box(s, root, fx - 1.5 * k, fy - 1.5 * k, fw + 3 * k, fh + 3 * k, UI.WINE)
+      UI.box(s, root, fx, fy, fw, fh, UI.GOLD)
+    else
+      UI.box(s, root, fx, fy, fw, fh, 0xfff7e9)
+    end
+  end
+  if item.owned then
+    UI.circle(s, root, cx + bw / 2 - 8 * k, ty - 10 * k, 20 * k, GREEN)
+    UI.tick(s, root, cx + bw / 2 + 2 * k, ty, 14 * k, 0xffffff)
+  else
+    UI.coin(s, root, cx - 12 * k, top + 86 * k, 22 * k, item.price, item.fn and UI.GOLD or 0xe3d5c2)
+  end
+end
+
+local CELLS = { tube = tube_cell, canvas = canvas_cell, easel = easel_cell }
 
 draw = function(self)
   if not self.open then return end
@@ -146,8 +249,8 @@ draw = function(self)
   UI.box(s, root, x, y, w, h, UI.CREAM)
   UI.label(s, root, "Ochre’s paint shop", x + 13, y + 12, w - 88, 27, { heading = true })
   UI.button(self, root, "Close", x + w - 74, y + 8, 63, 36, function() close(self) end, { size = 13, color = UI.GOLD })
-  local tag = self.balance and (self.balance .. " stamps") or (self.loading and "Opening the shop…" or "")
-  if tag ~= "" then UI.label(s, root, tag, x + 15, y + 49, w - 30, 14) end
+  if self.balance then UI.coin(s, root, x + 14, y + 46, 20, self.balance)
+  elseif self.loading then UI.label(s, root, "Opening the shop…", x + 15, y + 49, w - 30, 14) end
   local tabw = (w - 44) / 3
   for i, title in ipairs(TABS) do
     local tab = i
@@ -160,24 +263,33 @@ draw = function(self)
   local y0 = y + 127
   if self.member and not self.inventory.starterKitClaimed and not self.loading then
     UI.box(s, root, x + 12, y0, w - 24, 48, 0xffe0a8)
-    UI.label(s, root, "Free starter kit", x + 22, y0 + 13, w - 130, 16)
+    for i, id in ipairs(KIT) do
+      draw_tube(s, root, x + 22 + (i - 1) * 21, y0 + 4, 0.6, tint({ { id, 1 } }), "basic")
+    end
+    local px = x + 22 + 5 * 21 + 12
+    UI.box(s, root, px - 1, y0 + 11, 38, 28, UI.INK)
+    UI.box(s, root, px, y0 + 12, 36, 26, 0xfffaf0)
     UI.button(self, root, "Collect", x + w - 101, y0 + 4, 82, 40,
       function() buy(self, "kit") end, { color = UI.GOLD })
     y0 = y0 + 56
   elseif not self.member and not self.loading and self.tab == 1 then
     local color = #self.sample > 0 and tint(self.sample) or UI.GOLD
+    UI.circle(s, root, x + 12, y0 - 2, 36, UI.INK)
     UI.circle(s, root, x + 14, y0, 32, color)
-    UI.label(s, root, "Tap paints to try a mix", x + 55, y0 + 5, w - 66, 15)
     y0 = y0 + 42
   end
 
   local footer = y + h - 51
   local list = items(self)
-  local row_h = 54
-  local columns = s.sideways and 2 or 1
-  local rows = math.max(1, math.floor((footer - y0) / row_h))
+  local avail = footer - y0 - 2
+  local k = math.max(0.5, math.min(1, avail / CELL_H))
+  local rows = math.max(1, math.floor(avail / CELL_H))
+  local row_h = rows > 1 and avail / rows or CELL_H * k
+  local listw = w - 24
+  local columns = self.tab == 2 and 3 or (self.tab == 3 and 4 or math.max(1, math.floor(listw / (84 * k))))
+  columns = math.max(1, math.min(columns, math.floor(listw / (60 * k))))
   local per_page = rows * columns
-  local cell = w / columns
+  local cell = listw / columns
   local max = math.max(0, #list - per_page)
   self.offset = math.max(0, math.min(max, self.offset))
   self.visible_rows = per_page
@@ -187,26 +299,22 @@ draw = function(self)
     local item = list[self.offset + i]
     if not item or self.loading then break end
     local top = y0 + math.floor((i - 1) / columns) * row_h
-    local left = x + (i - 1) % columns * cell
-    UI.box(s, root, left + 12, top, cell - 24, 50, i % 2 == 0 and 0xf7e3c5 or 0xfff7e9)
+    local left = x + 12 + (i - 1) % columns * cell
     local id, price, pigment = item.id, item.price, item.pigment
-    local swatch = pigment and tint({ { pigment, 1 } }) or 0xe6be83
-    UI.circle(s, root, left + 19, top + 10, 27, swatch)
-    UI.label(s, root, item.title, left + 54, top + 4, cell - 154, 16)
-    UI.label(s, root, item.sub, left + 54, top + 25, cell - 152, 12)
-    local cost = item.owned and "Owned" or (self.member and tostring(price) or (pigment and "Try" or tostring(price)))
+    local picked = false
+    for _, part in ipairs(self.sample) do if part[1] == pigment then picked = true end end
+    UI.box(s, root, left + 2, top, cell - 4, row_h - 4, picked and 0xf7e3c5 or 0xfff7e9)
     local available = self.member and not item.owned and self.balance and self.balance >= price and not self.waiting
     local fn
     if available then fn = function() buy(self, id, price) end
     elseif not self.member and pigment ~= nil then fn = function() sample(self, pigment) end end
-    UI.button(self, root, cost, left + cell - 90, top + 6, 69, 38, fn,
-      { size = 15, color = (available or fn) and UI.GOLD or 0xe3d5c2 })
+    item.fn = (available or (not self.member and pigment ~= nil)) and fn or nil
+    CELLS[item.kind](self, s, root, left + 2, top, cell - 4, k, item)
+    UI.hit_area(self, left + 2, top, cell - 4, row_h - 4, fn)
   end
 
   if self.status then UI.label(s, root, self.status, x + 12, footer + 1, w - 24, 13, { wrap = true, color = UI.WINE }) end
-  if not self.member and not self.loading and not self.status then
-    UI.label(s, root, "Members keep their paintings.", x + 13, footer + 6, w - 26, 14)
-  elseif #list > per_page and not self.loading and not self.status then
+  if #list > per_page and not self.loading and not self.status then
     UI.label(s, root, (self.offset + 1) .. "–" .. (self.offset + per_page) .. " of " .. #list, x + 11, footer + 10, w - 22, 13, { center = true })
   end
   if max > 0 and not self.loading then

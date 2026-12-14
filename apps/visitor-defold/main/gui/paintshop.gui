@@ -16,6 +16,10 @@ textures {
   texture: "/main/gui/economy.atlas"
 }
 textures {
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
+}
+textures {
   name: "paintart"
   texture: "/assets/paint-art/paintart.atlas"
 }

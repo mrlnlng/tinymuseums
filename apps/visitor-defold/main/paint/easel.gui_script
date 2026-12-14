@@ -56,7 +56,11 @@ local function end_stroke(self, cancel)
   if not cancel and self.state:add(live.stroke) then
     self.last_stroke = socket.gettime()
   else
-    if not cancel then self.state.notice = "no_paint" end
+    if not cancel then
+      local recipe, missing = self.state:available(live.stroke.well)
+      self.state.notice = (not recipe or #missing > 0) and "no_paint" or "bad_strokes"
+      self.state.notice_pigments = recipe and #missing > 0 and missing or nil
+    end
     if self.canvas then self.canvas:reset(self.state.entries) end
   end
   self.dirty = true
@@ -195,6 +199,7 @@ local function finish(self, action)
       choose_wall(self, "sign", self.state.id)
       return
     end
+    if not ok and action == "sign" and result.error == "no_paint" then self.confirm = nil end -- chips show in the notice
     if ok then
       if self.wall and self.source then msg.post(self.source, "paint_refresh") end
       self.confirm, self.wall = nil, nil
@@ -212,6 +217,19 @@ local function open_palette(self, well)
   self.state:flush(function()
     if self.open then msg.post("bootstrap:/palette#palette", "open", { well = well }) end
   end)
+end
+
+-- The "no paint" notice as colour chips: the colours that ran out. False when there is nothing to show this way.
+local function notice_chips(self, root, x, y, w)
+  local ids = self.state.notice == "no_paint" and self.state.notice_pigments or nil
+  if not ids or #ids == 0 then return false end
+  local chip, gap = 20, 6
+  local x0 = x + (w - (#ids * chip + (#ids - 1) * gap)) / 2
+  for k, id in ipairs(ids) do
+    local rgb = Mix.mix_color({ { id, 1 } })
+    UI.circle(self.screen, root, x0 + (k - 1) * (chip + gap), y - 3, chip, rgb[1] * 65536 + rgb[2] * 256 + rgb[3])
+  end
+  return true
 end
 
 local function controls(self, width, height)
@@ -244,12 +262,12 @@ local function controls(self, width, height)
   local step = rail / cols
   local well_w = math.min(40, step - 4)
   for well = 0, 11 do
-    local cu, recipe = self.state:available(well)
+    local recipe = self.state:available(well)
     local cx = x + (well % cols) * step + (step - well_w) / 2
     local cy = wells_y + math.floor(well / cols) * 44
     local chosen = well == self.well
     local col = UI.PINK
-    if recipe and cu > 0 then
+    if recipe then
       local rgb = Mix.mix_color(recipe)
       col = rgb[1] * 65536 + rgb[2] * 256 + rgb[3]
     end
@@ -257,10 +275,6 @@ local function controls(self, width, height)
     cx = cx + (well_w - size) / 2
     local ring = UI.circle(s, root, cx, cy, size, chosen and UI.WINE or 0xbfa181)
     UI.circle(s, root, cx + 2, cy + 2, size - 4, recipe and col or 0xfff7e7)
-    if recipe then
-      UI.label(s, root, tostring(math.floor(cu / 100)), cx, cy + 8, size, 12,
-        { center = true, color = col < 0x777777 and 0xffffff or UI.INK })
-    end
     self.buttons[#self.buttons + 1] = { node = ring, x = cx, y = cy, w = size, h = size, well = well,
       action = function() self.well = well; self.dirty = true end }
   end
@@ -277,8 +291,11 @@ local function controls(self, width, height)
   button("Scrape", x, actions_y + 50, half, 42, function() self.confirm = "scrape"; self.dirty = true end)
   button("Sign", x + half + 8, actions_y + 50, half, 42, function() self.confirm = "sign"; self.title = ""; self.dirty = true end,
     { primary = true })
-  local label = NOTICE[self.state.notice] or (self.state.inflight and "Saving…" or (#self.state.pending > 0 and "Unsaved strokes" or "Saved"))
-  UI.label(s, root, label, x, math.min(height - 24, actions_y + 100), rail, 13, { center = true })
+  local note_y = math.min(height - 24, actions_y + 100)
+  if not notice_chips(self, root, x, note_y, rail) then
+    local label = NOTICE[self.state.notice] or (self.state.inflight and "Saving…" or (#self.state.pending > 0 and "Unsaved strokes" or "Saved"))
+    UI.label(s, root, label, x, note_y, rail, 13, { center = true })
+  end
 end
 
 local function modal(self, width, height)
@@ -617,20 +634,21 @@ local function paint_point(self, x, y)
 end
 
 local function begin_stroke(self, x, y)
-  local rem, recipe = self.state:available(self.well)
+  local recipe, missing = self.state:available(self.well)
   local width = Stroke.BRUSH_WIDTHS[self.brush + 1]
   local points = { paint_point(self, x, y) }
-  if not recipe or rem < Stroke.stroke_cu(points, width) then
+  if not recipe or #missing > 0 then
     self.state.notice, self.dirty = "no_paint", true
+    self.state.notice_pigments = recipe and missing or nil
     return
   end
-  self.state.notice = nil
+  self.state.notice, self.state.notice_pigments = nil, nil
   local now = socket.gettime()
   local t = math.min(Stroke.T_MAX, math.floor(math.max(0, now - (self.last_stroke or now)) * 10))
   local stroke = { points = points, brush = self.brush, well = self.well, t = t }
   local path = { points = points, width = width, rgb = Mix.mix_color(recipe) }
   self.canvas.raster:push(path)
-  self.live = { stroke = stroke, path = path, remaining = rem, length = 0 }
+  self.live = { stroke = stroke, path = path }
 end
 
 local function extend(self, x, y)
@@ -641,11 +659,7 @@ local function extend(self, x, y)
   local dx, dy = p[1] - last[1], p[2] - last[2]
   local d2 = dx * dx + dy * dy
   if d2 < 4 then return end
-  local width = live.path.width
-  local length = live.length + Stroke.isqrt(d2 * 1000000)
-  local cu = math.max(100, math.floor((length * width + 785 * width * width + 1999) / 2000))
-  if cu > live.remaining or #points >= Stroke.MAX_POINTS then end_stroke(self, false); return end
-  live.length = length
+  if #points >= Stroke.MAX_POINTS then end_stroke(self, false); return end
   points[#points + 1] = p
 end
 

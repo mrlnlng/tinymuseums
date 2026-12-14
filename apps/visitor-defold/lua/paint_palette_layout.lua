@@ -14,7 +14,7 @@
 --
 -- Result fields: mode, panel, canvas, wells[1..12], well_labels[1..12], well_label_inside,
 --   rack{ rect, cells[1..per_page], cell_w, cell_h, per_row, rows, per_page, dots },
---   swatch, parts_bar, stepper{ minus, value, plus }, chips[1..3], uses, primary, scrape.
+--   swatch, parts_bar, uses (the notice area), primary (Mix), scrape (clear).
 -- Tubes beyond rack.per_page are reached by swiping / mouse-dragging / wheel over rack.rect; rack.dots is
 -- the (non-interactive) page indicator strip. Wells are 6x2 (sheet, dock) or 4x3 (rail).
 -- Text rects are at least LABEL_H tall: Sniglet body at ~14 px plus leading.
@@ -60,15 +60,9 @@ local function rack(x, y, cw, rows)
   }, h + 2 + 6
 end
 
-local function stepper(x, y)
-  return {
-    minus = rect(x, y, 44, 44), value = rect(x + 48, y, 64, 44), plus = rect(x + 116, y, 44, 44),
-  }
-end
-
--- One column: wells (6x2, labels below), rack, recipe, stepper + chips, uses, button + scrape.
+-- One column: wells (6x2, labels below), rack, recipe, notice area, Mix button + scrape.
 local function stack(x, y, cw, rack_rows)
-  local out = { wells = {}, well_labels = {}, well_label_inside = false, chips = {} }
+  local out = { wells = {}, well_labels = {}, well_label_inside = false }
   local size = clamp(math.floor((cw - 5 * GRID_GAP) / 6), M.MIN_TOUCH, 56)
   local gx = x + math.floor((cw - (6 * size + 5 * GRID_GAP)) / 2)
   local pitch = size + M.LABEL_H + GAP
@@ -89,10 +83,6 @@ local function stack(x, y, cw, rack_rows)
   out.parts_bar = rect(x + 64, cy + 6, cw - 64, 44)
   cy = cy + 56 + GRID_GAP
 
-  out.stepper = stepper(x, cy)
-  for i = 0, 2 do out.chips[i + 1] = rect(x + 168 + i * 54, cy, 48, 44) end
-  cy = cy + 44 + GAP
-
   out.uses = rect(x, cy, cw, 40)
   cy = cy + 40 + GRID_GAP
 
@@ -103,12 +93,12 @@ local function stack(x, y, cw, rack_rows)
   return out, cy - y
 end
 
--- Right rail for sideways phones: column A = wells 4x3 (labels inside), chips, uses; column B = rack,
--- recipe, stepper, primary, scrape. Returns the content and the rail width.
+-- Right rail for sideways phones: column A = wells 4x3 (labels inside), uses; column B = rack,
+-- recipe, primary, scrape. Returns the content and the rail width.
 local function rail(x, y, panel_h)
-  local out = { wells = {}, well_labels = {}, well_label_inside = true, chips = {} }
+  local out = { wells = {}, well_labels = {}, well_label_inside = true }
   local inner_h = panel_h - 2 * 6
-  local size = clamp(math.floor((inner_h - GAP - 44 - GAP - 54 - 2 * GAP) / 3), M.MIN_TOUCH, 48)
+  local size = clamp(math.floor((inner_h - GAP - 54 - 2 * GAP) / 3), M.MIN_TOUCH, 48)
   local a_w = 4 * size + 3 * GAP
   local b_w = 3 * TUBE_MIN_W + 2 * GAP + 4
   local ax, by = x + PAD, y + 6
@@ -120,9 +110,7 @@ local function rail(x, y, panel_h)
   end
   out.well_size = size
   local cy = by + 3 * size + 2 * GAP + GAP
-  local chip_w = math.floor((a_w - 2 * GAP) / 3)
-  for i = 0, 2 do out.chips[i + 1] = rect(ax + i * (chip_w + GAP), cy, chip_w, 44) end
-  out.uses = rect(ax, cy + 44 + GAP, a_w, 54)
+  out.uses = rect(ax, cy, a_w, 54)
 
   local bx = ax + a_w + PAD
   local ry = by
@@ -131,8 +119,6 @@ local function rail(x, y, panel_h)
   ry = ry + rh + GAP
   out.swatch = rect(bx, ry, 44, 44)
   out.parts_bar = rect(bx + 52, ry, b_w - 52, 44)
-  ry = ry + 44 + GAP
-  out.stepper = stepper(bx, ry)
   ry = ry + 44 + GAP
   out.primary = rect(bx, ry, b_w, 44)
   ry = ry + 44 + GAP
@@ -186,9 +172,6 @@ function M.interactive(l)
   for i, r in ipairs(l.wells) do add("well" .. i, r) end
   for i, r in ipairs(l.rack.cells) do add("tube" .. i, r) end
   add("parts_bar", l.parts_bar)
-  add("minus", l.stepper.minus)
-  add("plus", l.stepper.plus)
-  for i, r in ipairs(l.chips) do add("chip" .. i, r) end
   add("primary", l.primary)
   add("scrape", l.scrape)
   return list
@@ -202,7 +185,6 @@ function M.visible(l)
   add("rack", l.rack.rect)
   add("dots", l.rack.dots)
   add("swatch", l.swatch)
-  add("value", l.stepper.value)
   add("uses", l.uses)
   add("panel", l.panel)
   add("canvas", l.canvas)

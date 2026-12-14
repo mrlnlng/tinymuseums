@@ -1,4 +1,4 @@
--- Easel state and member-scoped autosave outbox. The server confirms every paint debit.
+-- Easel state and member-scoped autosave outbox. Paint is only used up when a painting is signed (server side).
 local Strokes = require "lua.paint_strokes"
 local Pots = require "lua.paint_pots"
 local Mix = require "lua.paint_mix"
@@ -33,7 +33,7 @@ function M:set_member(member)
   self.member = member
   self.id, self.canvas, self.inflight, self.after_save, self.save_failed, self.reconcile = nil, nil, nil, nil, nil, nil
   self.view, self.entries, self.pending, self.pots = {}, {}, {}, {}
-  self.notice = nil
+  self.notice, self.notice_pigments = nil, nil
 end
 
 function M:request(method, path, body, done)
@@ -124,6 +124,7 @@ function M:create(canvas_id, done)
   self:request("POST", PAINT .. "/paintings", { canvasId = canvas_id }, function(body, status)
     if status == 201 then
       self.pots = body.state.pots
+      if body.state.tubes then self.view.tubes = body.state.tubes end
       self:resume(body.paintingId, done)
     else
       self.notice = body.error or "offline"
@@ -132,27 +133,24 @@ function M:create(canvas_id, done)
   end)
 end
 
+-- The recipe in a well, or nil. Strokes cost nothing inside a painting; only an empty well or a colour with
+-- no paintings left (tubes[pid] == 0) refuses one. Returns recipe, then the pigment ids that ran out.
 function M:available(well)
   local pot = self.pots[well + 1]
-  if type(pot) ~= "table" then return 0 end
-  local cu = pot.cu
-  for _, entry in ipairs(self.pending) do
-    if entry.stroke.well == well then cu = cu - entry.cu end
-  end
-  return math.max(0, cu), pot.recipe
+  if type(pot) ~= "table" then return nil, {} end
+  return pot.recipe, Pots.missing(pot.recipe, (self.view or {}).tubes)
 end
 
 function M:add(stroke, restoring)
   if not self.canvas or #self.entries >= Strokes.MAX_STROKES then return nil end
-  local remaining, recipe = self:available(stroke.well)
-  local cu = Strokes.stroke_cu(stroke.points, Strokes.BRUSH_WIDTHS[stroke.brush + 1])
-  if remaining < cu then return nil end
+  local recipe, missing = self:available(stroke.well)
+  if not recipe or #missing > 0 then return nil end
   local encoded = Strokes.encode_strokes({ stroke }, self.canvas)
   if not encoded then return nil end
   local estimated = self.bytes + #encoded
   for _, entry in ipairs(self.pending) do estimated = estimated + entry.bytes end
   if estimated > Strokes.MAX_BYTES then return nil end
-  local entry = { stroke = stroke, recipe = recipe, cu = cu, bytes = #encoded }
+  local entry = { stroke = stroke, recipe = recipe, bytes = #encoded }
   self.pending[#self.pending + 1] = entry
   self.entries[#self.entries + 1] = entry
   self.idle = 0
@@ -256,6 +254,8 @@ function M:finish(action, body, done)
         self.id, self.canvas, self.entries = nil, nil, {}
       else
         self.notice = result.error or "offline"
+        self.notice_pigments = result.error == "no_paint" and result.pigments or nil
+        if result.error == "no_paint" then self:load() end -- the painting stays active; refresh the tubes
       end
       done(status == 200, result)
     end)

@@ -1,45 +1,21 @@
--- Lua mirror of packages/core/src/paint/pots.ts (pigment catalogue data from pigments.ts).
--- Integer-only pot maths, checked against fixtures/pot-golden.json.
---
--- Recipe = { {pigment_id, parts}, ... } (1-4 distinct pigments, parts 1-10). A pot is
--- { recipe = <reduced+sorted recipe>, cu = <centi-units> }; an empty well is nil.
--- Error results are tables: { error = 'code' } with the same codes as the TS module:
--- bad_recipe, bad_units, bad_amount, well_busy, cap, empty, no_paint.
+-- Lua mirror of packages/core/src/paint/pots.ts (the "uses" model).
+-- A pot is only a recipe: { recipe = <reduced+sorted recipe> }; an empty well is nil/false. A bought colour covers
+-- PAINTINGS_PER_TUBE paintings; tubes[pid] counts the paintings left. Nothing is used up inside a painting.
+local Data = require "lua.paint_pigments"
+
 local M = {}
 
-M.CU_PER_UNIT = 100
-M.POT_CAP_CU = 500 * M.CU_PER_UNIT
-M.MAX_MIX_UNITS = 200
+M.PAINTINGS_PER_TUBE = Data.PAINTINGS_PER_TUBE
 M.MAX_RECIPE_PIGMENTS = 4
 M.MAX_PARTS = 10
-
--- Indexed by pigment id + 1 (ids are stable row order in pigments.ts).
-local PIGMENTS = {
-  { price = 10, tube_units = 100 }, -- 0  Lemon Yellow
-  { price = 10, tube_units = 100 }, -- 1  Warm Red
-  { price = 10, tube_units = 100 }, -- 2  Sky Blue
-  { price = 10, tube_units = 100 }, -- 3  Titanium White
-  { price = 10, tube_units = 100 }, -- 4  Lamp Black
-  { price = 10, tube_units = 100 }, -- 5  Yellow Ochre
-  { price = 10, tube_units = 100 }, -- 6  Burnt Umber
-  { price = 25, tube_units = 100 }, -- 7  Ultramarine
-  { price = 25, tube_units = 100 }, -- 8  Rose Madder
-  { price = 25, tube_units = 100 }, -- 9  Viridian
-  { price = 25, tube_units = 100 }, -- 10 Cerulean
-  { price = 25, tube_units = 100 }, -- 11 Cadmium Orange
-  { price = 25, tube_units = 100 }, -- 12 Dioxazine Violet
-  { price = 60, tube_units = 50 },  -- 13 Lapis Lazuli
-  { price = 60, tube_units = 50 },  -- 14 Vermilion
-  { price = 60, tube_units = 50 },  -- 15 Tyrian Purple
-  { price = 60, tube_units = 50 },  -- 16 Malachite
-}
+local PIGMENT_COUNT = #Data.PIGMENTS
 
 local function is_int (v, lo, hi)
   return type(v) == 'number' and v == math.floor(v) and v >= lo and v <= hi
 end
 
 local function is_pigment_id (v)
-  return is_int(v, 0, #PIGMENTS - 1)
+  return is_int(v, 0, PIGMENT_COUNT - 1)
 end
 
 local function gcd (a, b)
@@ -85,87 +61,29 @@ function M.recipe_key (recipe)
   return table.concat(parts, ',')
 end
 
--- Largest-remainder split of units*100 cu over the recipe, in the order given.
-function M.mix_split (recipe, units)
-  local total = units * M.CU_PER_UNIT
-  local p = 0
-  for i = 1, #recipe do p = p + recipe[i][2] end
-  local split, order = {}, {}
-  local sum = 0
-  for i = 1, #recipe do
-    local parts = recipe[i][2]
-    split[i] = math.floor((total * parts) / p)
-    sum = sum + split[i]
-    order[i] = { index = i, rem = (total * parts) % p, id = recipe[i][1] }
-  end
-  local left = total - sum
-  table.sort(order, function (a, b)
-    if a.rem ~= b.rem then return a.rem > b.rem end
-    return a.id < b.id
-  end)
-  for i = 1, #order do
-    if left == 0 then break end
-    split[order[i].index] = split[order[i].index] + 1
-    left = left - 1
-  end
-  return split
-end
-
-function M.stamps_per_cu_e6 (recipe)
-  local sum, parts = 0, 0
-  for i = 1, #recipe do
-    local id, p = recipe[i][1], recipe[i][2]
-    local pig = PIGMENTS[id + 1]
-    -- stamps per 10000 cu; 10000 divides every tube size (10000 or 5000 cu).
-    local tube_cu = pig.tube_units * M.CU_PER_UNIT
-    sum = sum + p * pig.price * math.floor(10000 / tube_cu)
-    parts = parts + p
-  end
-  return math.floor((100 * sum) / parts)
-end
-
-function M.top_up (pot, recipe, units)
+-- The pot a Mix button makes from a recipe (overwrites the well), or { error = ... }.
+function M.mix (recipe)
   if not M.valid_recipe(recipe) then return err('bad_recipe') end
-  if not is_int(units, 1, M.MAX_MIX_UNITS) then return err('bad_units') end
-  local key = M.reduce_recipe(recipe)
-  if pot and M.recipe_key(pot.recipe) ~= M.recipe_key(key) then return err('well_busy') end
-  local cu = (pot and pot.cu or 0) + units * M.CU_PER_UNIT
-  if cu > M.POT_CAP_CU then return err('cap') end
-  return { pot = { recipe = key, cu = cu }, split = M.mix_split(recipe, units) }
+  return { pot = { recipe = M.reduce_recipe(recipe) } }
 end
 
-function M.draw (pot, cu)
-  if not is_int(cu, 1, M.POT_CAP_CU) then return err('bad_amount') end
-  if not pot or pot.cu == 0 then return err('empty') end
-  if cu > pot.cu then return err('no_paint') end
-  return { pot = { recipe = pot.recipe, cu = pot.cu - cu } }
-end
-
--- Undo puts a stroke's cu back; the pot keeps its recipe.
-function M.refund (pot, cu)
-  if not is_int(cu, 1, M.POT_CAP_CU) then return err('bad_amount') end
-  if not pot then return err('empty') end
-  if pot.cu + cu > M.POT_CAP_CU then return err('cap') end
-  return { pot = { recipe = pot.recipe, cu = pot.cu + cu } }
+-- Pigment ids in a recipe whose tubes have no paintings left. tubes[id] or tubes[tostring(id)] = paintings left;
+-- a pigment missing from a loaded tubes table has none. No tubes table yet (not loaded): nothing is refused.
+function M.missing (recipe, tubes)
+  local out = {}
+  if type(recipe) ~= 'table' or type(tubes) ~= 'table' then return out end
+  for _, part in ipairs(recipe) do
+    local id = part[1]
+    local uses = tubes[id] or tubes[tostring(id)] or 0
+    if uses <= 0 then out[#out + 1] = id end
+  end
+  return out
 end
 
 function M.run_case (op, input)
-  if op == 'mixSplit' then
-    if not M.valid_recipe(input.recipe) then return err('bad_recipe') end
-    if not is_int(input.units, 1, M.MAX_MIX_UNITS) then return err('bad_units') end
-    return { split = M.mix_split(input.recipe, input.units) }
-  elseif op == 'recipeKey' then
+  if op == 'recipeKey' then
     if not M.valid_recipe(input.recipe) then return err('bad_recipe') end
     return { key = M.recipe_key(input.recipe), recipe = M.reduce_recipe(input.recipe) }
-  elseif op == 'topUp' then
-    return M.top_up(input.pot, input.recipe, input.units)
-  elseif op == 'draw' then
-    return M.draw(input.pot, input.cu)
-  elseif op == 'refund' then
-    return M.refund(input.pot, input.cu)
-  elseif op == 'stampsPerCu' then
-    if not M.valid_recipe(input.recipe) then return err('bad_recipe') end
-    return { e6 = M.stamps_per_cu_e6(input.recipe) }
   end
   error('unknown op ' .. tostring(op))
 end

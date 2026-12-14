@@ -65,14 +65,13 @@ for _, case in ipairs(SIZES) do
   test(name .. ": 12 wells with labels, uses readout and text rects tall enough", function()
     eq(#l.wells, 12)
     eq(#l.well_labels, 12)
-    eq(#l.chips, 3)
+    ok(l.stepper == nil and l.chips == nil, 'no stepper or size chips')
     for i = 1, 12 do
       eq(l.wells[i].w, l.wells[i].h, "well " .. i .. " round")
       eq(l.wells[i].w, l.well_size)
       ok(l.well_labels[i].h >= P.LABEL_H)
     end
     ok(l.uses.h >= 2 * P.LABEL_H, "uses fits two lines")
-    ok(l.stepper.value.h >= P.LABEL_H)
     ok(l.uses.w >= 150, "uses readout wide enough")
   end)
 

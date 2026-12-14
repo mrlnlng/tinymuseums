@@ -1,6 +1,6 @@
 -- The guest's practice easel: answers the /api/paint routes the easel and palette call, from a table kept on the
 -- device (lua/demo_room.lua keeps it in the demo state). Basic paints that never run out, one Postcard, one
--- slot; pots, strokes, undo and refunds use the same pot and stroke maths as the server. Pure: no Defold calls.
+-- slot; paint is unlimited and nothing is ever consumed (no uses, no stroke cost). Pure: no Defold calls.
 -- On sign-up the signed painting is posted once to /api/paint/import-practice (main/room/demo.lua carry).
 local Pots = require "lua.paint_pots"
 local Strokes = require "lua.paint_strokes"
@@ -11,7 +11,6 @@ local M = {}
 M.WELLS = 12
 M.BASIC = { 0, 1, 2, 3, 4, 5, 6 }
 local CANVAS = { postcard = { w = 160, h = 120 } }
-local TUBE_CU = 100 * Pots.CU_PER_UNIT
 local MAX_UNDO = 30
 local MAX_BATCH_BYTES = 32 * 1024
 
@@ -27,7 +26,7 @@ function M.restore(saved)
   local state = M.new()
   for i = 1, M.WELLS do
     local pot = saved.pots[i]
-    if type(pot) == "table" and Pots.valid_recipe(pot.recipe) and type(pot.cu) == "number" then state.pots[i] = pot end
+    if type(pot) == "table" and Pots.valid_recipe(pot.recipe) then state.pots[i] = { recipe = pot.recipe } end
   end
   state.postcards = tonumber(saved.postcards) or 1
   state.id = tonumber(saved.id) or 0
@@ -43,7 +42,7 @@ end
 
 local function tubes()
   local out = {}
-  for _, id in ipairs(M.BASIC) do out[id] = TUBE_CU end -- practice tubes refill, so they never run dry
+  for _, id in ipairs(M.BASIC) do out[id] = Pots.PAINTINGS_PER_TUBE end -- practice tubes never run dry
   return out
 end
 
@@ -70,10 +69,6 @@ local function strokes_of(batch, bounds)
   return Strokes.decode_strokes(Photo.base64_decode(batch.data) or "", bounds) or {}
 end
 
-local function cu_of(stroke)
-  return Strokes.stroke_cu(stroke.points, Strokes.BRUSH_WIDTHS[stroke.brush + 1])
-end
-
 local function append(state, p, body)
   local bounds = CANVAS[p.canvasId]
   if body.fromSeq ~= #p.batches then return 409, { error = "seq_conflict" } end
@@ -83,14 +78,12 @@ local function append(state, p, body)
   local strokes = Strokes.decode_strokes(bytes, bounds)
   if not strokes or #strokes == 0 then return 400, { error = "bad_strokes" } end
   if p.strokeCount + #strokes > Strokes.MAX_STROKES then return 400, { error = "too_many_strokes" } end
-  local left, recipes = {}, {}
+  local recipes = {}
   for _, s in ipairs(strokes) do
-    local pot = left[s.well] or state.pots[s.well + 1] or nil
-    local res = Pots.draw(pot and pot.cu > 0 and pot or nil, cu_of(s))
-    if res.error then return 409, { error = "no_paint", well = s.well } end
-    left[s.well], recipes[tostring(s.well)] = res.pot, res.pot.recipe
+    local pot = state.pots[s.well + 1]
+    if not pot then return 409, { error = "no_paint", well = s.well } end
+    recipes[tostring(s.well)] = pot.recipe
   end
-  for well, pot in pairs(left) do state.pots[well + 1] = pot end
   p.batches[#p.batches + 1] = { seq = #p.batches, data = body.data, recipes = recipes }
   p.strokeCount, p.bytes = p.strokeCount + #strokes, p.bytes + #bytes
   return 200, { seq = #p.batches, strokeCount = p.strokeCount, pots = state.pots }
@@ -99,19 +92,12 @@ end
 local function truncate(state, p, to)
   if type(to) ~= "number" or to < 0 or to > p.strokeCount or to % 1 ~= 0 then return 400, { error = "bad_truncate" } end
   if to < math.max(p.strokeCount - MAX_UNDO, p.undoFloor) then return 400, { error = "below_undo_floor" } end
-  local bounds, back, finish = CANVAS[p.canvasId], {}, p.strokeCount
+  local bounds, finish = CANVAS[p.canvasId], p.strokeCount
   while finish > to do
     local batch = p.batches[#p.batches]
     local strokes = strokes_of(batch, bounds)
     local start = finish - #strokes
     local cut = math.max(start, to)
-    for i = cut - start + 1, #strokes do
-      local s = strokes[i]
-      local snap, pot = batch.recipes[tostring(s.well)], state.pots[s.well + 1]
-      if snap and pot and Pots.recipe_key(pot.recipe) == Pots.recipe_key(snap) then
-        back[s.well] = (back[s.well] or 0) + cu_of(s)
-      end
-    end
     if cut == start then
       p.bytes = p.bytes - #Photo.base64_decode(batch.data)
       p.batches[#p.batches] = nil
@@ -124,10 +110,6 @@ local function truncate(state, p, to)
       p.bytes = p.bytes + #data - old
     end
     finish = start
-  end
-  for well, cu in pairs(back) do
-    local res = Pots.refund(state.pots[well + 1], cu)
-    state.pots[well + 1] = res.error and { recipe = state.pots[well + 1].recipe, cu = Pots.POT_CAP_CU } or res.pot
   end
   p.strokeCount = to
   return 200, { seq = #p.batches, strokeCount = to, pots = state.pots }
@@ -159,11 +141,8 @@ function M.handle(state, method, path, body)
   if path == "api/paint/pots/mix" then
     local well = body.well
     if type(well) ~= "number" or well % 1 ~= 0 or well < 0 or well >= M.WELLS then return 400, { error = "bad_well" } end
-    local res = Pots.top_up(state.pots[well + 1] or nil, body.recipe, body.units)
-    if res.error then
-      local e = res.error == "cap" and "pot_full" or res.error
-      return (e == "well_busy" or e == "pot_full") and 409 or 400, { error = e }
-    end
+    local res = Pots.mix(body.recipe)
+    if res.error then return 400, { error = res.error } end
     if not all_basic(body.recipe) then return 409, { error = "no_paint" } end
     state.pots[well + 1] = res.pot
     return 200, { tubes = tubes(), pots = state.pots }
@@ -174,7 +153,6 @@ function M.handle(state, method, path, body)
     local pot = well < M.WELLS and state.pots[well + 1] or nil
     if well >= M.WELLS then return 400, { error = "bad_well" } end
     if not pot then return 400, { error = "empty" } end
-    if pot.cu ~= body.lostCu then return 409, { error = "stale" } end
     state.pots[well + 1] = false
     if state.painting then state.painting.undoFloor = state.painting.strokeCount end
     return 200, { tubes = tubes(), pots = state.pots }

@@ -1,4 +1,4 @@
--- Lua mirror of packages/core/src/paint/strokes.ts plus the stroke cost from canvas.ts.
+-- Lua mirror of packages/core/src/paint/strokes.ts.
 -- Integer-only; produces and accepts the same bytes as the TypeScript reference.
 --
 -- Stroke: { well = 0..11, brush = 0..3, t = 0..65535, points = { {x,y}, ... } }.
@@ -17,7 +17,6 @@ M.MAX_BYTES = 256 * 1024
 M.T_MAX = 65535
 M.WELL_COUNT = 12
 M.BRUSH_WIDTHS = { 3, 6, 12, 24 }
-M.MIN_STROKE_CU = 100
 
 -- Bounds when no canvas is given: the whole u16 range.
 M.U16_BOUNDS = { w = 65536, h = 65536 }
@@ -212,25 +211,6 @@ function M.isqrt(n)
   while r * r > n do r = r - 1 end
   while (r + 1) * (r + 1) <= n do r = r + 1 end
   return r
-end
-
--- Stroke length in 1/1000 px.
-function M.stroke_length1000(points)
-  local total = 0
-  for i = 2, #points do
-    local dx = points[i][1] - points[i - 1][1]
-    local dy = points[i][2] - points[i - 1][2]
-    total = total + M.isqrt(1000000 * (dx * dx + dy * dy))
-  end
-  return total
-end
-
--- Paint cost of a stroke in centi-units, for brush width w px.
-function M.stroke_cu(points, w)
-  local a1000 = M.stroke_length1000(points) * w + 785 * w * w
-  local cu = math.floor((a1000 + 1999) / 2000)
-  if cu < M.MIN_STROKE_CU then cu = M.MIN_STROKE_CU end
-  return cu
 end
 
 return M

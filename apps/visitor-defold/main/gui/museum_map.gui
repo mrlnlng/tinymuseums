@@ -11,6 +11,10 @@ textures {
   name: "map"
   texture: "/main/gui/museum_map.atlas"
 }
+textures {
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
+}
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 64

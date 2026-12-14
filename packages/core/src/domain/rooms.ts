@@ -399,6 +399,7 @@ export async function roomPageView(
     theme: string
     published: unknown
     visibleArt: string[]
+    artInfo: { ref: string; title: string | null; display_name: string | null; name_seed: number | null }[] | null
     canView: boolean
     canEdit: boolean
     open: boolean
@@ -418,6 +419,11 @@ export async function roomPageView(
             array(select 'art:' || p.id from paintings p
                    where p.owner_id = r.owner_member_id and p.hidden_at is null
                      and p.status = 'signed') as "visibleArt",
+            (select json_agg(json_build_object('ref', 'art:' || p.id, 'title', p.title,
+                                               'display_name', pm.display_name, 'name_seed', pm.name_seed))
+               from paintings p left join members pm on pm.id = p.painter_id
+              where p.owner_id = r.owner_member_id and p.hidden_at is null
+                and p.status = 'signed') as "artInfo",
             (select array_agg(w.item_id) from wallet_items w
               where w.member_id = r.owner_member_id and w.item_id like 'room:%') as sizes
        from rooms r
@@ -428,6 +434,14 @@ export async function roomPageView(
   if (!row) return null
   const width = row.theme === 'cozy' ? roomSizeFor(row.sizes ?? []).width : FULL_ROOM_WIDTH
   const saved = parsePlacements(row.published) ?? []
+  const info = new Map((row.artInfo ?? []).map((a) => [a.ref, a]))
+  // A visible painting carries its title and the painter's public display name (never for hidden ones).
+  const withArtInfo = (p: Placement): Placement => {
+    const a = p.kind === 'painting' && isArtRef(p.ref) ? info.get(p.ref) : undefined
+    if (!a) return p
+    const painter = a.display_name !== null || a.name_seed !== null ? nameOf(a).name : null
+    return { ...p, ...(a.title ? { title: a.title } : {}), ...(painter ? { painterName: painter } : {}) }
+  }
   return {
     slug: row.slug,
     theme: row.theme as ThemeId,
@@ -435,7 +449,7 @@ export async function roomPageView(
     canEdit: row.canEdit,
     published: row.canView
       ? withoutFreeMesses(saved).filter((p) => row.canEdit || !(p.kind === 'painting' && isArtRef(p.ref))
-          || (SHOW_ART_TO_VISITORS && row.visibleArt.includes(p.ref)))
+          || (SHOW_ART_TO_VISITORS && row.visibleArt.includes(p.ref))).map(withArtInfo)
       : [],
     ownerName: row.canView && (row.display_name !== null || row.name_seed !== null) ? nameOf(row).name : null,
     open: row.open,

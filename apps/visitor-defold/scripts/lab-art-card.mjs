@@ -1,4 +1,5 @@
-// The visitor's "Report this painting?" card (main/gui/artcard.gui_script) at every phone size. Hooks build.
+// The visitor's painting card (popover over the painting) and its "Report this painting?" sheet (main/gui/artcard.gui_script) at every size. Hooks build.
+// Screenshots: <size>-ask.png (popover), <size>-confirm.png (sheet), <size>-sent.png.
 //   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-art-card.mjs [bundle-dir] [out-dir]
 //   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-art-card.mjs [bundle-dir] [out-dir]
 import { createServer } from 'node:http'
@@ -36,6 +37,7 @@ const server = createServer(async (req, res) => {
   if (path === '/api/guestboard') return json(200, guestNotes())
   if (path === '/api/visit') { visits.push(await read()); return res.writeHead(204).end() }
   if (path === '/api/events') { events.push(await read()); return res.writeHead(204).end() }
+  if (path.match(/^\/api\/art\/[^/]+\/image$/)) { const f = Object.values(pieceMap).find((p) => /piece-[^@]+@640\.png$/.test(p)) ?? Object.values(pieceMap)[0]; try { return res.writeHead(200, { 'content-type': 'image/png' }).end(await readFile(f)) } catch { return res.writeHead(404).end() } }
   if (path.match(/^\/api\/art\/[^/]+\/report$/)) { reports.push(path); return json(200, { ok: true }) }
   if (path === '/api/presence/ticket') return json(404, { error: 'off' })
   if (path === '/api/wallet/claim') { await read(); return res.writeHead(401).end() }
@@ -76,18 +78,28 @@ for (const size of SIZES) {
   await page.goto(`http://127.0.0.1:${server.address().port}/?tm=1&nodebug=1${size.insets ? '&insets=' + size.insets : ''}`)
   const until = async (cond, ms) => { const end = Date.now() + ms; while (!cond() && Date.now() < end) await page.waitForTimeout(100); return cond() }
   await until(() => lines.some((l) => /^TM_STATS/.test(l)), 40000)
-  await page.evaluate(() => { window.__tmArtCardOpen = '11111111-1111-4111-8111-111111111111' })
+  await page.evaluate(() => { window.__tmArtCardOpen = JSON.stringify({ id: '11111111-1111-4111-8111-111111111111', title: 'Evening Walk', painter: 'Moss', fx: 60 / 390, fy: 250 / 844, fw: 270 / 390, fh: 191 / 844 }) })
   await page.waitForFunction(() => window.__tmArtCard?.w > 0, undefined, { timeout: 10000 }).catch((e) => { console.log(lines.filter((l) => /artcard|TM_BOOT|SCRIPT|lua/i.test(l)).slice(-12).join('\n')); throw e })
   await page.waitForTimeout(500)
   await page.screenshot({ path: join(out, `${size.id}-ask.png`) })
-  const pt = await page.evaluate(() => {
-    const r = document.querySelector('canvas').getBoundingClientRect(), p = window.__tmArtCard
-    return { x: r.x + p.reportX * r.width / p.layoutW, y: r.y + p.reportY * r.height / p.layoutH }
-  })
-  if (size.touch) await page.touchscreen.tap(pt.x, pt.y); else await page.mouse.click(pt.x, pt.y)
+  const reportsBefore = reports.length
+  const tap = async (kx, ky) => {
+    const pt = await page.evaluate(([kx, ky]) => {
+      const r = document.querySelector('canvas').getBoundingClientRect(), p = window.__tmArtCard
+      return { x: r.x + p[kx] * r.width / p.layoutW, y: r.y + p[ky] * r.height / p.layoutH }
+    }, [kx, ky])
+    if (size.touch) await page.touchscreen.tap(pt.x, pt.y); else await page.mouse.click(pt.x, pt.y)
+  }
+  await tap('reportX', 'reportY')
+  check(await page.waitForFunction(() => window.__tmArtCard?.state === 'confirm', undefined, { timeout: 8000 }).then(() => true, () => false), `${size.id}: Report opens the confirm sheet`)
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: join(out, `${size.id}-confirm.png`) })
+  check(reports.length === reportsBefore, `${size.id}: nothing sent before Send report`)
+  await tap('sendX', 'sendY')
   check(await page.waitForFunction(() => window.__tmArtCard?.state === 'sent', undefined, { timeout: 8000 }).then(() => true, () => false), `${size.id}: Report sends and the card thanks the visitor`)
   await page.waitForTimeout(400)
   await page.screenshot({ path: join(out, `${size.id}-sent.png`) })
+  if (process.env.DEBUG_LINES) console.log(lines.filter((l) => /ARTCARD/.test(l)).join('\n'))
   check(errors.length === 0, `${size.id}: no errors ${errors.slice(0, 2).join(' | ')}`)
   await page.close()
 }

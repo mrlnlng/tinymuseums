@@ -289,3 +289,14 @@ test("queue: after release a fling decodes 640 previews at once, full-size work 
   s = q:frame(0.6, 0, false).step
   eq(#s, 1); eq(s[1], f)
 end)
+
+test("the card's popover sits above the painting, or below when the top is crowded", function()
+  local p = Art.popover(390, 844, { x = 60, y = 250, w = 270, h = 191 }, 298, 126)
+  eq(p.x, 46); eq(p.y, 106); eq(p.w, 298); eq(p.up, false); eq(p.arrow_x, 195)
+  local low = Art.popover(390, 844, { x = 60, y = 60, w = 270, h = 191 }, 298, 126)
+  eq(low.up, true); eq(low.y, 60 + 191 + 18)
+  local edge = Art.popover(390, 844, { x = 0, y = 250, w = 80, h = 60 }, 298, 126)
+  eq(edge.x, 12); eq(edge.arrow_x, 40)
+  local narrow = Art.popover(300, 600, { x = 40, y = 250, w = 200, h = 150 }, 298, 126)
+  eq(narrow.w, 276)
+end)

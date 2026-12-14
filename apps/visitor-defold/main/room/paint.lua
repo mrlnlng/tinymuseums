@@ -87,13 +87,14 @@ function M.sync(self)
       local v = self.paintings[id]
       if not v then
         v = {
-          id = id, x = p.x, y = cy, w = W, h = H, retry = 0,
+          id = id, x = p.x, y = cy, w = W, h = H, retry = 0, title = p.title, painter = p.painterName,
           frame = self.spawn("white", p.x, cy, ART_Z, W + 0.11, H + 0.11, false, color(143, 88, 46)),
           paper = self.spawn("white", p.x, cy, ART_Z + 0.001, W, H, false, color(247, 233, 203)),
         }
         self.paintings[id] = v
       else
         v.x, v.y = p.x, cy
+        v.title, v.painter = p.title, p.painterName
         go.set_position(vmath.vector3(p.x, cy, ART_Z), v.frame)
         go.set_position(vmath.vector3(p.x, cy, ART_Z + 0.001), v.paper)
       end
@@ -141,6 +142,18 @@ function M.refresh(self)
   end })
 end
 
+-- The painting's rect as fractions of the screen, so the card can place itself in any layout.
+local function screen_rect(self, v)
+  if not self.cam then return nil end
+  local s = Screen.live()
+  local ww, wh = window.get_size()
+  local ppu = s.css_h / Camera.frustum_height(ww, wh)
+  local cx = s.css_w / 2 + (v.x - self.cam.cx) * ppu
+  local cy = s.css_h / 2 - (v.y - self.cam.cy) * ppu
+  local w, h = v.w * ppu, v.h * ppu
+  return { fx = (cx - w / 2) / s.css_w, fy = (cy - h / 2) / s.css_h, fw = w / s.css_w, fh = h / s.css_h }
+end
+
 local function inside(v, x, y)
   return math.abs(x - v.x) <= v.w / 2 and math.abs(y - v.y) <= v.h / 2
 end
@@ -164,7 +177,10 @@ function M.tap(self, x, y)
       if self.can_edit then
         msg.post(EASEL, "open", { memberId = self.net.member, portfolio = true })
       elseif Session.art_report_ready then
-        msg.post("bootstrap:/artcard#artcard", "open", { id = v.id })
+        local r = screen_rect(self, v) or {}
+        msg.post("bootstrap:/artcard#artcard", "open", {
+          id = v.id, title = v.title, painter = v.painter, fx = r.fx, fy = r.fy, fw = r.fw, fh = r.fh,
+        })
       end
       return true
     end

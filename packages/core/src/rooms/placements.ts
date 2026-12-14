@@ -21,6 +21,9 @@ export interface Placement {
   s?: number
   /** Riders (zone 'top'): position along that edge, 0 ≤ o ≤ 1. */
   o?: number
+  /** Painting placements in a room page's view only: the painting's title and its painter's public name. */
+  title?: string
+  painterName?: string
 }
 
 export interface PlacementOwnership {

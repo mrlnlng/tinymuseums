@@ -335,4 +335,22 @@ function Queue:settled()
   return true
 end
 
+-- Where the visitor's card sits: a popover over the hung painting (mock 07b). `r` is the painting's rect in
+-- CSS px of the current layout. The popover is `w` wide, centred on the painting and kept `edge` from the
+-- sides; it sits above the painting with its pointer down, or below it (pointer up) when there is no room.
+function M.popover(css_w, css_h, r, w, h, edge, gap)
+  edge, gap = edge or 12, gap or 18
+  w = math.min(w, css_w - 2 * edge)
+  local cx = r.x + r.w / 2
+  local x = math.max(edge, math.min(css_w - edge - w, cx - w / 2))
+  local y, up = r.y - gap - h, false
+  if y < edge then
+    local below = r.y + r.h + gap
+    if below + h <= css_h - edge then y, up = below, true
+    else y = math.max(edge, math.min(css_h - edge - h, y)) end
+  end
+  local arrow = math.max(x + 26, math.min(x + w - 26, cx))
+  return { x = x, y = y, w = w, h = h, arrow_x = arrow, up = up }
+end
+
 return M

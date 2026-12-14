@@ -443,4 +443,7 @@ test('visitors see art placements in an open room (switch on); the owner does to
   const seen = await roomPageView(room.slug, { memberId: visitor })
   assert.equal(seen?.canView, true)
   assert.equal(seen?.published.some(isArt), true)
+  const hung = seen?.published.find(isArt)
+  assert.equal(typeof hung?.painterName, 'string')
+  assert.equal('title' in (hung ?? {}), false) // untitled painting: no title key
 })

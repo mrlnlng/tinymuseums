@@ -5,6 +5,7 @@ local Session = require "main.session"
 local Site = require "main.site"
 local Net = require "lua.net"
 local Screen = require "lua.screen"
+local Art = require "lua.art"
 local Overlays = require "lua.overlays"
 local UI = require "main.paint.ui"
 
@@ -24,12 +25,15 @@ end
 local function close(self)
   self.generation = self.generation + 1
   self.open, self.pressed = false, nil
+  if self.thumb_name then gui.delete_texture(self.thumb_name) end
+  self.thumb_name, self.thumb_ready = nil, nil
+  Overlays.set("sheet", false)
   gui.set_enabled(self.root, false)
   msg.post(".", "release_input_focus")
 end
 
 local function report(self)
-  if self.state ~= "ask" then return end
+  if self.state ~= "confirm" and self.state ~= "failed" then return end
   self.state = "sending"
   local generation = self.generation
   self.net:request({ method = "POST", path = "/api/art/" .. self.id .. "/report", body = "{}", done = function(r)
@@ -41,12 +45,180 @@ local function report(self)
 end
 
 local TEXT = {
-  ask = "Is this painting unkind or not okay to show? Tell the museum and someone will look.",
+  confirm = "If this painting is unkind or not right for everyone, let the museum keepers know. They will take a quiet look.",
   sending = "Sending…",
   sent = "Thank you. The museum will take a look.",
   gone = "That painting is no longer on the wall.",
   failed = "That didn’t go through. Try again in a moment.",
 }
+local PRIVATE = "Your report is private. The painter is not told who sent it."
+
+local SCRIPT, SCRIPT_EDGE, SOFT, SHEET, LINE, CARD2 = 0xc22252, 0x8e1438, 0x8a604d, 0xfffaf0, 0xf1dfbd, 0xfff4de
+local QUIET_EDGE, YELLOW = 0xd8b98c, 0xffef83
+
+local function fit(value, size, heading, max_w)
+  if UI.text_width(value, size, heading) <= max_w then return value end
+  while #value > 1 and UI.text_width(value .. "…", size, heading) > max_w do value = value:sub(1, -2) end
+  return value .. "…"
+end
+
+local function shadowed(s, root, x, y, w, h, r, fill, border, bw)
+  local sh = UI.round(s, root, x, y + 6, w, h, r, 0x000000)
+  gui.set_alpha(sh, 0.2)
+  return UI.round(s, root, x, y, w, h, r, fill, border, bw)
+end
+
+-- A small flag drawn from boxes (the Report icon).
+local function flag(s, root, x, y, color)
+  UI.box(s, root, x + 2, y, 2, 17, color)
+  UI.box(s, root, x + 4, y + 1, 11, 2, color)
+  UI.box(s, root, x + 13, y + 1, 2, 8, color)
+  UI.box(s, root, x + 4, y + 8, 11, 2, color)
+end
+
+local function pill(self, root, label, x, y, w, h, kind, action, size)
+  local s = self.screen
+  size = size or 17
+  local ink = 0x6d402e
+  if kind == "crimson" then
+    UI.round(s, root, x, y + 4, w, h, h / 2, SCRIPT_EDGE)
+    UI.round(s, root, x, y, w, h, h / 2, SCRIPT)
+  else
+    UI.round(s, root, x, y, w, h, h / 2, SHEET, QUIET_EDGE, 2)
+  end
+  local color = kind == "crimson" and 0xffffff or (kind == "soft" and SOFT or ink)
+  local shift = (kind == "crimson" or kind == "soft") and 12 or 0
+  UI.label(s, root, label, x + shift, y + (h - size) / 2 - 3, w, size, { center = true, heading = true, color = color })
+  if shift > 0 then
+    local tw = UI.text_width(label, size, true)
+    flag(s, root, x + w / 2 - tw / 2 - 8, y + h / 2 - 9, color)
+  end
+  if action then self.buttons[#self.buttons + 1] = { action = action, x = x, y = y, w = w, h = h } end
+end
+
+local function thumb(self, root, x, y, w, h)
+  local s = self.screen
+  UI.round(s, root, x, y, w, h, 14, 0xf3d9a8, 0x8a5a35, 3)
+  if self.thumb_ready then
+    local n = UI.box(s, root, x + 3, y + 3, w - 6, h - 6, 0xffffff)
+    gui.set_texture(n, self.thumb_name)
+  end
+end
+
+local function rect_of(self, s)
+  local m = self.rect
+  if m and m.fx then return { x = m.fx * s.css_w, y = m.fy * s.css_h, w = m.fw * s.css_w, h = m.fh * s.css_h } end
+  local w = math.min(270, s.css_w * 0.7)
+  return { x = (s.css_w - w) / 2, y = s.css_h * 0.3, w = w, h = w * 0.75 }
+end
+
+local function popover(self, root, s, r)
+  local p = Art.popover(s.css_w, s.css_h, r, 298, 126)
+  self.pop = p
+  local title = fit(self.title or "Untitled", 19, true, p.w - 34 - 54)
+  -- pointer first, so the body's border hides its inner half
+  local ay = p.up and p.y or p.y + p.h
+  UI.spin(UI.box(s, root, p.arrow_x - 8, ay - 8, 16, 16, LINE), 45)
+  UI.spin(UI.box(s, root, p.arrow_x - 5, ay - 5, 10, 10, SHEET), 45)
+  shadowed(s, root, p.x, p.y, p.w, p.h, 22, SHEET, LINE, 3)
+  UI.box(s, root, p.arrow_x - 9, p.up and p.y - 1 or p.y + p.h - 5, 18, 6, SHEET)
+  UI.label(s, root, title, p.x + 17, p.y + 15, p.w - 34 - 54, 19, { heading = true, color = SCRIPT })
+  if self.painter then
+    UI.label(s, root, "painted by " .. fit(self.painter, 13, false, p.w - 34 - 54 - 80), p.x + 17, p.y + 40, p.w - 34 - 54, 13, { color = SOFT })
+  end
+  local cx, cy, d = p.x + p.w - 17 - 44, p.y + 15, 44
+  UI.round(s, root, cx, cy, d, d, 22, 0xfff8e6, 0xecd7b2, 2)
+  UI.spin(UI.box(s, root, cx + 12, cy + d / 2 - 1.25, 20, 2.5, 0x6d402e), 45)
+  UI.spin(UI.box(s, root, cx + 12, cy + d / 2 - 1.25, 20, 2.5, 0x6d402e), -45)
+  UI.hit_area(self, cx, cy, d, d, function() close(self) end)
+  local by = p.y + p.h - 15 - 44
+  UI.label(s, root, "Something not right? Tell the keepers.", p.x + 17, by + 4, p.w - 34 - 108, 12, { wrap = true, color = SOFT })
+  local bx, bw = p.x + p.w - 17 - 100, 100
+  local on_ask = self.state == "ask"
+  pill(self, root, "Report", bx, by, bw, 44, "soft", on_ask and function() self.state = "confirm"; draw(self) end or nil, 14)
+  self.report_pt = { x = bx + bw / 2, y = by + 22 }
+  return p
+end
+
+local function nametag(self, root, s, r)
+  if not self.title then return end
+  local cx = r.x + r.w / 2
+  local t = fit(self.title:upper(), 11, true, 140)
+  local tw = UI.text_width(t, 11, true) + 22
+  UI.round(s, root, cx - tw / 2, r.y + r.h + 19, tw, 24, 12, 0xf6e7c8, 0xc9a46b, 2)
+  UI.label(s, root, t, cx - tw / 2, r.y + r.h + 25, tw, 11, { center = true, heading = true })
+  if self.painter then
+    local by = "by " .. self.painter
+    local bw = UI.text_width(by, 12) + 16
+    local n = UI.round(s, root, cx - bw / 2, r.y + r.h + 46, bw, 18, 9, 0xfff8e6)
+    gui.set_alpha(n, 0.85)
+    UI.label(s, root, by, cx - bw / 2, r.y + r.h + 47, bw, 12, { center = true })
+  end
+end
+
+local function highlight(s, root, r)
+  for _, b in ipairs({ { r.x - 3, r.y - 3, r.w + 6, 3 }, { r.x - 3, r.y + r.h, r.w + 6, 3 },
+    { r.x - 3, r.y, 3, r.h }, { r.x + r.w, r.y, 3, r.h } }) do
+    UI.box(s, root, b[1], b[2], b[3], b[4], YELLOW)
+  end
+end
+
+local function sheet(self, root, s)
+  local state = self.state
+  local done = state == "sent" or state == "gone"
+  local short = s.css_h < 400
+  local body = state == "confirm" and TEXT.confirm or TEXT[state]
+  local on_send = (state == "confirm" or state == "failed") and function() report(self) end or nil
+  local send_label = state == "failed" and "Try again" or (state == "sending" and "Sending…" or "Send report")
+  local name = fit(self.title or "Untitled", 19, true, short and 150 or s.css_w - 200)
+  if not short then
+    local w = math.min(s.css_w, 480)
+    local x, h = (s.css_w - w) / 2, 435
+    local y = s.css_h - h
+    UI.round(s, root, x, y, w, h + 40, 30, SHEET, LINE, 3)
+    UI.round(s, root, x + w / 2 - 22, y + 13, 44, 5, 2, 0xdfc9a0)
+    UI.label(s, root, "REPORT THIS PAINTING?", x, y + 29, w, 28, { center = true, heading = true, color = SCRIPT })
+    thumb(self, root, x + 22, y + 68, 104, 78)
+    UI.label(s, root, name, x + 22 + 104 + 12, y + 90, w - 160, 19, { heading = true })
+    if self.painter then UI.label(s, root, "painted by " .. fit(self.painter, 13, false, w - 190), x + 138, y + 116, w - 160, 13, { color = SOFT }) end
+    UI.round(s, root, x + 22, y + 164, w - 44, 122, 18, CARD2, 0xecd7b2, 2)
+    UI.label(s, root, body, x + 36, y + 176, w - 72, 13, { wrap = true })
+    if state == "confirm" or state == "sending" or state == "failed" then
+      UI.label(s, root, PRIVATE, x + 36, y + 176 + 52, w - 72, 13, { wrap = true, color = SOFT })
+    end
+    if done then
+      pill(self, root, "Close", x + 22, y + 295, w - 44, 52, "crimson", function() close(self) end)
+    else
+      pill(self, root, send_label, x + 22, y + 295, w - 44, 52, "crimson", on_send)
+      pill(self, root, "Never mind", x + 22, y + 357, w - 44, 52, "quiet", function() close(self) end)
+    end
+    self.send_pt = { x = x + w / 2, y = y + 295 + 26 }
+    return x, y, w, h
+  end
+  local w = math.min(s.css_w - 24, 560)
+  local x, y, h = (s.css_w - w) / 2, 8, s.css_h - 16
+  UI.round(s, root, x, y, w, h, 24, SHEET, LINE, 3)
+  UI.label(s, root, "REPORT THIS PAINTING?", x, y + 10, w, 20, { center = true, heading = true, color = SCRIPT })
+  thumb(self, root, x + 16, y + 44, 96, 72)
+  UI.label(s, root, name, x + 16, y + 124, 160, 16, { heading = true })
+  if self.painter then UI.label(s, root, "painted by " .. fit(self.painter, 12, false, 140), x + 16, y + 146, 160, 12, { color = SOFT }) end
+  local cx = x + 192
+  local cw = w - 192 - 16
+  UI.round(s, root, cx, y + 40, cw, 94, 16, CARD2, 0xecd7b2, 2)
+  UI.label(s, root, body, cx + 10, y + 46, cw - 20, 12, { wrap = true })
+  if state == "confirm" or state == "sending" or state == "failed" then
+    UI.label(s, root, PRIVATE, cx + 10, y + 46 + 40, cw - 20, 12, { wrap = true, color = SOFT })
+  end
+  local bw = (cw - 8) / 2
+  if done then
+    pill(self, root, "Close", cx, y + 142, cw, 44, "crimson", function() close(self) end, 15)
+  else
+    pill(self, root, send_label, cx, y + 142, bw, 44, "crimson", on_send, 14)
+    pill(self, root, "Never mind", cx + bw + 8, y + 142, bw, 44, "quiet", function() close(self) end, 14)
+  end
+  self.send_pt = { x = cx + bw / 2, y = y + 142 + 22 }
+  return x, y, w, h
+end
 
 draw = function(self)
   if not self.open then return end
@@ -57,38 +229,60 @@ draw = function(self)
   gui.set_parent(self.content, self.root)
   self.buttons, self.pressed = {}, nil
   local root = self.content
-  local shade = UI.box(s, root, 0, 0, s.css_w, s.css_h, UI.INK)
-  gui.set_alpha(shade, 0.64)
-  local short = s.css_h < 400 -- sideways phones: the toolbar covers the bottom, so sit high and tight
-  local w, h = math.min(380, s.css_w - 22), short and 140 or math.min(190, s.css_h - 20)
-  local x, y = (s.css_w - w) / 2, short and 8 or (s.css_h - h) / 2
-  UI.box(s, root, x, y, w, h, UI.CREAM)
-  UI.label(s, root, "Report this painting?", x + 14, y + 12, w - 28, 24, { heading = true })
-  UI.label(s, root, TEXT[self.state], x + 14, y + 50, w - 28, 15, { wrap = true })
-  local done = self.state == "sent" or self.state == "gone"
-  local by = y + h - 54
-  if done then
-    UI.button(self, root, "Close", x + w - 100, by, 86, 40, function() close(self) end, { primary = true })
+  local r = rect_of(self, s)
+  local confirming = self.state ~= "ask"
+  -- the report sheet reaches the bottom edge, so the toolbar stands down under it (main/presence/chat.lua)
+  Overlays.set("sheet", confirming)
+  if confirming then
+    local shade = UI.box(s, root, 0, 0, s.css_w, s.css_h, 0x200a0e)
+    gui.set_alpha(shade, 0.6)
   else
-    UI.button(self, root, "Not now", x + 14, by, 100, 40, function() close(self) end)
-    local ready = self.state ~= "sending"
-    UI.button(self, root, self.state == "failed" and "Try again" or "Report", x + w - 124, by, 110, 40,
-      ready and function() report(self) end or nil, { primary = ready })
+    highlight(s, root, r)
   end
+  nametag(self, root, s, r)
+  local p = popover(self, root, s, r)
+  local hx, hy, hw, hh = p.x, p.y, p.w, p.h
+  if confirming then
+    self.buttons = {} -- the popover's own buttons are inert behind the sheet
+    hx, hy, hw, hh = sheet(self, root, s)
+  end
+  self.panel = { x = hx, y = hy, w = hw, h = hh }
   if Session.hooks and html5 then
-    html5.run(("window.__tmArtCard={x:%f,y:%f,w:%f,h:%f,state:'%s',reportX:%f,reportY:%f,layoutW:%f,layoutH:%f}")
-      :format(x, y, w, h, self.state, x + w - 69, by + 20, s.css_w, s.css_h))
+    local rp, sp = self.report_pt, self.send_pt or { x = 0, y = 0 }
+    html5.run(("window.__tmArtCard={x:%f,y:%f,w:%f,h:%f,state:'%s',reportX:%f,reportY:%f,sendX:%f,sendY:%f,layoutW:%f,layoutH:%f}")
+      :format(hx, hy, hw, hh, self.state, rp.x, rp.y, confirming and sp.x or 0, confirming and sp.y or 0, s.css_w, s.css_h))
   end
+end
+
+local function load_thumb(self)
+  local generation = self.generation
+  self.net:request({ path = "/api/art/" .. self.id .. "/image", retry = false, done = function(r)
+    if Session.hooks then print("ARTCARD_THUMB status", r.status, r.body and #r.body) end
+    if not self.open or self.generation ~= generation or r.status ~= 200 then return end
+    local img = image.load_buffer(r.body, { premultiply_alpha = true })
+    if Session.hooks then print("ARTCARD_THUMB image", img and img.width, img and img.type) end
+    if not img then return end
+    self.tex_count = (self.tex_count or 0) + 1
+    local name = "artcard-thumb-" .. self.tex_count
+    if gui.new_texture(name, img.width, img.height, img.type, img.buffer, false) then
+      if self.thumb_name then gui.delete_texture(self.thumb_name) end
+      self.thumb_name, self.thumb_ready = name, true
+      draw(self)
+    end
+  end })
 end
 
 local function open(self, message)
   if self.open or not self.net or not message.id then return end
   self.open, self.id, self.state = true, message.id, "ask"
+  self.title, self.painter, self.rect = message.title, message.painter, message
+  self.report_pt, self.send_pt = { x = 0, y = 0 }, nil
   self.generation = self.generation + 1
   gui.set_enabled(self.root, true)
   msg.post(".", "acquire_input_focus")
   self.net:set_member(nil, Account.token)
   draw(self)
+  load_thumb(self)
 end
 
 function init(self)
@@ -100,7 +294,7 @@ function init(self)
   end
   self.root = gui.new_box_node(vmath.vector3(), vmath.vector3())
   gui.set_enabled(self.root, false)
-  gui.set_render_order(6)
+  gui.set_render_order(9) -- over the toolbar (3) and every sheet that can be open with it
   self.generation, self.account = 0, Account.version
   Session.art_report_ready = true
 end
@@ -119,7 +313,10 @@ function update(self, dt)
   end
   if Session.hooks and html5 and not self.open then
     local id = html5.run("(function(){var v=window.__tmArtCardOpen||'';window.__tmArtCardOpen='';return v})()")
-    if id ~= "" then open(self, { id = id }) end
+    if id ~= "" then
+      local ok, m = pcall(json.decode, id)
+      open(self, ok and type(m) == "table" and m or { id = id })
+    end
   end
   if not self.open then return end
   local s = live_screen()
@@ -134,10 +331,12 @@ function on_input(self, id, action)
   if id == PRESS and action.pressed then
     self.pressed = nil
     for _, b in ipairs(self.buttons) do if hit(x, y, b) then self.pressed = b; break end end
+    self.outside = not self.pressed and self.state == "ask" and not hit(x, y, self.panel)
   elseif id == PRESS and action.released then
     local pressed = self.pressed
     self.pressed = nil
     if pressed and hit(x, y, pressed) then pressed.action() end
+    if self.outside and not hit(x, y, self.panel) then self.outside = false; close(self) end
   end
   return true
 end

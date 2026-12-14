@@ -19,6 +19,10 @@ textures {
   name: "faces"
   texture: "/main/npcs/faces.atlas"
 }
+textures {
+  name: "paintart"
+  texture: "/assets/paint-art/paintart.atlas"
+}
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
-max_nodes: 256
+max_nodes: 512

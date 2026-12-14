@@ -16,10 +16,14 @@ textures {
   texture: "/main/gui/economy.atlas"
 }
 textures {
+  name: "paintart"
+  texture: "/assets/paint-art/paintart.atlas"
+}
+textures {
   name: "faces"
   texture: "/main/npcs/faces.atlas"
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
-max_nodes: 2048
+max_nodes: 4096
 max_dynamic_textures: 16

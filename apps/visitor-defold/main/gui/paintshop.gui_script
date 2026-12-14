@@ -5,6 +5,8 @@ local Net = require "lua.net"
 local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
 local UI = require "main.paint.ui"
+local ArtG = require "main.paint.art"
+local ArtData = require "lua.paint_art"
 local Paint = require "lua.paint_state"
 local Pigments = require "lua.paint_pigments"
 local Mix = require "lua.paint_mix"
@@ -102,31 +104,6 @@ local function sample(self, id)
   draw(self)
 end
 
--- All pictures below are drawn in a 1x reference cell and scaled by k.
--- A tube: cap, shoulder, body in the pigment's colour, crimped tail. The tier shows on the tube itself.
-local function draw_tube(s, root, x, y, k, color, tier)
-  local dark = UI.shade(color, 0.7)
-  local cap = tier == "heritage" and GOLD_DEEP or 0xd9d2c4
-  UI.box(s, root, x + 5 * k, y, 14 * k, 9 * k, cap)
-  UI.box(s, root, x + 2 * k, y + 9 * k, 20 * k, 4 * k, color)
-  UI.box(s, root, x, y + 13 * k, 24 * k, 44 * k, color)
-  gui.set_alpha(UI.box(s, root, x + 4 * k, y + 15 * k, 3 * k, 38 * k, 0xffffff), 0.35)
-  UI.box(s, root, x, y + 57 * k, 24 * k, 3 * k, tier == "heritage" and GOLD_DEEP or dark)
-  UI.box(s, root, x + 2 * k, y + 60 * k, 20 * k, 7 * k, dark)
-  UI.box(s, root, x + 2 * k, y + 63 * k, 20 * k, 1 * k, UI.shade(dark, 0.75))
-  if tier == "studio" then
-    UI.box(s, root, x, y + 26 * k, 24 * k, 9 * k, UI.CREAM)
-    UI.box(s, root, x, y + 29 * k, 24 * k, 3 * k, UI.WINE)
-  elseif tier == "heritage" then
-    UI.box(s, root, x, y + 13 * k, 24 * k, 2 * k, GOLD_DEEP)
-    UI.box(s, root, x, y + 53 * k, 24 * k, 2 * k, GOLD_DEEP)
-    local sx, sy = x + 27 * k, y + 5 * k
-    UI.box(s, root, sx - 1 * k, sy - 6 * k, 2 * k, 12 * k, 0xfff3b0)
-    UI.box(s, root, sx - 6 * k, sy - 1 * k, 12 * k, 2 * k, 0xfff3b0)
-    UI.spin(UI.box(s, root, sx - 0.8 * k, sy - 4 * k, 1.6 * k, 8 * k, GOLD_DEEP), 45)
-    UI.spin(UI.box(s, root, sx - 0.8 * k, sy - 4 * k, 1.6 * k, 8 * k, GOLD_DEEP), -45)
-  end
-end
 -- ---------------------------------------------------------------------------------------------------
 -- Ochre's stall, drawn to the paint mocks (output/paint-mocks/03*). Two shapes: a column (phones upright,
 -- desktop) that scrolls Paints / Canvases / Easels in one sheet, and a sideways-phone layout with a left
@@ -147,6 +124,24 @@ local function text_in(s, root, value, x, y, w, h, size, color, heading, center)
   return UI.label(s, root, value, x, y + (h - size) / 2 - 3, w, size, { center = center ~= false, heading = heading, color = color })
 end
 
+-- A painted frame from the art set stretched to (w, h). Unlike Art.frame the border is sized in css px (it follows s.css) and
+-- shrinks when the box is smaller than the border; pills keep their ends round at any height (only the ends stretch sideways).
+local function frame(s, root, name, x, y, w, h, color)
+  local a = ArtData.art[name]
+  local n = ArtG.image(s, root, name, x, y, w, h, color)
+  local k, sl = 1, a.slice
+  if name:sub(1, 5) == "pill_" then
+    k = h / a.h
+    gui.set_slice9(n, vmath.vector4(sl, 0, sl, 0))
+  else
+    k = math.min(1, h / (2 * sl / 3), w / (2 * sl / 3))
+    gui.set_slice9(n, vmath.vector4(sl, sl, sl, sl))
+  end
+  gui.set_size(n, vmath.vector3(w * 3 / k, h * 3 / k, 0))
+  gui.set_scale(n, vmath.vector3(s.css * k / 3, s.css * k / 3, 1))
+  return n
+end
+
 local function stamp_icon(s, root, x, y, h, grey)
   local n = UI.box(s, root, x, y, h * 68 / 78, h, 0xffffff)
   gui.set_texture(n, "economy")
@@ -157,7 +152,8 @@ end
 
 -- The cream pill with a stamp and a number; `grey` is the later / can't-afford look.
 local function price_pill(s, root, x, y, w, h, price, grey)
-  UI.round(s, root, x, y, w, h, h / 2, grey and GREY_FILL or CARD, grey and GREY_EDGE or PRICE_EDGE, 2)
+  local n = frame(s, root, "pill_cream", x, y, w, h, grey and GREY_FILL or nil)
+  if grey then gui.set_alpha(n, 0.8) end
   local size = h >= 30 and 17 or 14
   local ih = h - 10
   local iw = ih * 68 / 78
@@ -168,19 +164,18 @@ local function price_pill(s, root, x, y, w, h, price, grey)
   UI.label(s, root, label, sx + iw + 6, y + (h - size) / 2 - 3, total, size, { heading = true, color = grey and GREY_TEXT or TEXT })
 end
 
-local function press_button(s, root, x, y, w, h, value, size, fill, edge, color, dy)
-  UI.round(s, root, x, y + 3, w, h, h / 2, edge)
-  UI.round(s, root, x, y, w, h, h / 2, fill)
+local function press_button(s, root, x, y, w, h, value, size, art, color, dy)
+  frame(s, root, art, x, y, w, h + 3)
   text_in(s, root, value, x, y + (dy or 0), w, h, size, color, true)
 end
 
 local function tab_pill(s, root, x, y, w, h, value, state, tick)
-  if state == "active" then press_button(s, root, x, y, w, h - 3, value, 14, PINK, PINK_EDGE, HALL, 2)
+  if state == "active" then press_button(s, root, x, y, w, h - 3, value, 14, "pill_pink", HALL, 2)
   elseif state == "crimson" then
-    press_button(s, root, x, y, w, h - 3, value, 14, CRIM, CRIM_EDGE, 0xfff6e8, 2)
-    if tick then UI.tick(s, root, x + 20, y + (h - 3) / 2, 15, 0xfff6e8) end
+    press_button(s, root, x, y, w, h - 3, value, 14, "pill_crimson", 0xfff6e8, 2)
+    if tick then ArtG.image(s, root, "check_white", x + 13, y + (h - 3) / 2 - 8, 17, 15) end
   else
-    UI.round(s, root, x, y, w, h - 3, (h - 3) / 2, CARD2, LINE, 2)
+    frame(s, root, "pill_cream", x, y, w, h)
     text_in(s, root, value, x, y + 2, w, h - 3, 14, TEXT, true)
   end
 end
@@ -189,16 +184,14 @@ local function add_hit(self, scrolling, x, y, w, h, action)
   if action then self.buttons[#self.buttons + 1] = { action = action, x = x, y = y, w = w, h = h, scroll = scrolling } end
 end
 
--- The tube's cell: a rounded tile with the drawn tube, a label dot and, for members, five pips.
+-- The tube's cell: a cradle slot holding a painted tube in the pigment colour and, for members, five pips of paintings left.
 local function tube_tile(self, s, root, x, y, cw, ch, item, picked)
-  UI.round(s, root, x, y, cw, ch, 12, picked and 0xf7e3c5 or CELL, LINE, 2)
-  local color = tint({ { item.pigment, 1 } })
-  local k = 0.5
-  local tx = x + (cw - 24 * k) / 2
-  draw_tube(s, root, tx, y + 4, k, color, item.tier)
-  UI.circle(s, root, tx + 12 * k - 3, y + 4 + 28 * k, 6, UI.INK)
-  UI.circle(s, root, tx + 12 * k - 2, y + 4 + 28 * k + 1, 4, 0xfffaf0)
-  if self.member then UI.pips(s, root, x + cw / 2, y + ch - 8, 5, math.min(5, math.max(0, item.left)), 4) end
+  ArtG.image(s, root, "cradle9", x, y, cw, ch, picked and 0xf3d3a0 or nil)
+  local th = self.member and 34 or 38
+  local tx = x + (cw - th * 44 / 84) / 2
+  ArtG.tube(s, root, tx, y + 4, th, tint({ { item.pigment, 1 } }))
+  if item.tier == "heritage" then ArtG.image(s, root, "sparkle", x + cw - 15, y + 2, 13, 13) end
+  if self.member then ArtG.pips(s, root, x + cw / 2, y + ch - 11, 5, math.min(5, math.max(0, item.left)), 4.5) end
 end
 
 -- One tier's card: name and price on a line, the tubes spread below it.
@@ -234,8 +227,9 @@ local function affordable(self, price) return not self.member or (self.balance a
 local function thumb(s, root, x, base, c, id)
   local w = 46 + (c.w - 160) * 36 / 160
   local h = w * c.h / c.w
+  if h > 56 then w, h = w * 56 / h, 56 end
   local y = base - h
-  UI.round(s, root, x - w / 2 - 3, y - 3, w + 6, h + 6, 6, 0xf1e4cb, 0x8a5a35, 3)
+  UI.round(s, root, x - w / 2 - 4, y - 4, w + 8, h + 8, 7, 0xf1e4cb, 0x8a5a35, 4)
   local inner = { x = x - w / 2, y = y, w = w, h = h }
   if id == "postcard" then
     UI.box(s, root, inner.x, inner.y, w, h, 0xf6e7c7)
@@ -266,7 +260,7 @@ local function canvas_cards(self, s, root, scrolling, x, y, w, h)
   for i, id in ipairs(Paint.ORDER) do
     local c = Paint.CANVASES[id]
     local cx = x + (i - 1) * (cw + gap)
-    UI.round(s, root, cx, y, cw, h, 16, CARD2, LINE, 2)
+    frame(s, root, "card9_light", cx, y, cw, h)
     local mid = cx + cw / 2
     thumb(s, root, mid, y + h - 74, c, id)
     text_in(s, root, c.label, cx, y + h - 66, cw, 22, 14, TEXT, true)
@@ -302,14 +296,14 @@ local function easel_cards(self, s, root, scrolling, x, y, w, h)
     local cx = x + (i - 1) * (cw + gap)
     local mid = cx + cw / 2
     local later = not owned and i ~= nxt
-    if i == nxt then UI.round(s, root, cx - 4, y - 4, cw + 8, h + 8, 20, 0xffd3e0) end
-    UI.round(s, root, cx, y, cw, h, 16, CARD2, i == nxt and CRIM or LINE, i == nxt and 2.5 or 2)
+    if i == nxt then frame(s, root, "card9", cx - 5, y - 5, cw + 10, h + 10, 0xffa0be) end
+    frame(s, root, "card9_light", cx, y, cw, h, later and 0xf4ecdc or nil)
     easel_icon(s, root, mid, y + 14, owned and OK or (i == nxt and CRIM or 0xb9aa92))
     text_in(s, root, ordinal(i + 2), cx, y + 38, cw, 20, 14, later and SOFT or TEXT, true)
     if owned then
-      UI.round(s, root, mid - 41, y + h - 42, 82, 30, 15, 0xd7ebdd, 0xa7cdb2, 2)
-      UI.tick(s, root, mid - 27, y + h - 27, 13, 0x2f6a44)
-      UI.label(s, root, "Yours", mid - 17, y + h - 42 + (30 - 15) / 2 - 3, 52, 15, { heading = true, color = 0x2f6a44 })
+      frame(s, root, "pill_green", mid - 41, y + h - 42, 82, 30)
+      ArtG.image(s, root, "check_white", mid - 31, y + h - 42 + 8, 15, 13)
+      UI.label(s, root, "Yours", mid - 12, y + h - 42 + (30 - 15) / 2 - 3, 52, 15, { heading = true, color = 0xfff6e8 })
     else
       price_pill(s, root, mid - 34, y + h - 42, 68, 30, price, later or not affordable(self, price))
     end
@@ -353,7 +347,7 @@ local function balance_pill(self, s, root, xr, y, h)
     local iw = ih * 68 / 78
     local total = iw + 8 + UI.text_width(label, 20, true)
     local w = total + 30
-    UI.round(s, root, xr - w, y, w, h, h / 2, CARD, PRICE_EDGE, 3)
+    frame(s, root, "pill_cream", xr - w, y, w, h)
     stamp_icon(s, root, xr - w + 15, y + 6, ih)
     UI.label(s, root, label, xr - w + 15 + iw + 8, y + (h - 20) / 2 - 3, total, 20, { heading = true, color = TEXT })
     return xr - w
@@ -363,17 +357,14 @@ local function balance_pill(self, s, root, xr, y, h)
 end
 
 local function close_disc(self, s, root, x, y, d)
-  UI.circle(s, root, x - 2, y - 2, d + 4, 0xfff0d0)
-  UI.circle(s, root, x, y, d, CRIM)
-  UI.spin(UI.box(s, root, x + d / 2 - 8, y + d / 2 - 1.3, 16, 2.6, 0xfff6e8), 45)
-  UI.spin(UI.box(s, root, x + d / 2 - 8, y + d / 2 - 1.3, 16, 2.6, 0xfff6e8), -45)
+  ArtG.image(s, root, "disc_crimson", x, y, d, d)
+  ArtG.image(s, root, "x_cream", x + d * 0.26, y + d * 0.26, d * 0.48, d * 0.48)
   add_hit(self, false, x - 4, y - 4, math.max(d + 8, 44), math.max(d + 8, 44), function() close(self) end)
 end
 
 local function guest_sample(self, s, root, x, y, d)
   local color = #self.sample > 0 and tint(self.sample) or UI.GOLD
-  UI.circle(s, root, x, y, d, 0x5b3425)
-  UI.circle(s, root, x + 2, y + 2, d - 4, color)
+  ArtG.daub(s, root, x + d / 2, y + d / 2, d, color, "a", { line = true })
 end
 
 local function caption(s, root, value, x, y, w, right)
@@ -383,14 +374,14 @@ end
 
 -- The starter-kit banner (column layout).
 local function kit_banner(self, s, root, scrolling, x, y, w)
-  UI.round(s, root, x, y, w, 64, 16, 0xe9f5ec, 0xbfdcc9, 2)
+  frame(s, root, "card9", x, y, w, 64, 0xe9f5ec)
   for i, id in ipairs(KIT_SHOWN) do
-    draw_tube(s, root, x + 16 + (i - 1) * 16, y + 15, 0.5, tint({ { id, 1 } }), "basic")
+    ArtG.tube(s, root, x + 14 + (i - 1) * 20, y + 12, 40, tint({ { id, 1 } }))
   end
   UI.label(s, root, "Starter kit", x + 78, y + 14, w - 190, 14, { heading = true, color = TEXT })
   UI.label(s, root, "5 tubes + a Postcard", x + 78, y + 35, w - 190, 12, { color = SOFT })
   local bx, by, bw, bh = x + w - 109, y + 8, 94, 47
-  press_button(s, root, bx, by, bw, bh - 3, "Collect", 17, CRIM, CRIM_EDGE, 0xfff6e8)
+  press_button(s, root, bx, by, bw, bh - 3, "Collect", 17, "pill_crimson", 0xfff6e8)
   add_hit(self, scrolling, bx, by, bw, bh, function() buy(self, "kit") end)
   return bx + bw / 2, by + bh / 2
 end
@@ -413,7 +404,7 @@ local function column_content(self, s, root, x, w)
     for _, t in ipairs(TIERS) do
       local group = tier_card(self, s, root, true, x, y, w, t[1], t[2])
       local h = 6 + 30 + 3 + ch + 8
-      UI.round(s, root, x, y, w, h, 16, CARD2, LINE, 2)
+      frame(s, root, "card9_light", x, y, w, h)
       UI.label(s, root, t[2], x + 12, y + 11, w - 100, 15, { heading = true, color = TEXT })
       local price = group[1] and group[1].price or 0
       price_pill(s, root, x + w - 12 - 58, y + 6, 58, 32, price, self.member and not affordable(self, price))
@@ -531,10 +522,10 @@ draw = function(self)
     gui.set_texture(face, "faces")
     gui.play_flipbook(face, "portrait-bun")
     local ny = 196
-    UI.round(ds, root, px - 29, ny, 58, 22, 11, 0xf3ddba, PRICE_EDGE, 2)
+    frame(ds, root, "pill_cream", px - 29, ny, 58, 22, 0xf3ddba)
     text_in(ds, root, "OCHRE", px - 29, ny, 58, 22, 11, TEXT, true)
     -- The sheet.
-    UI.round(ds, root, x, y, w, h, 20, CARD, 0xecd7b2, 3)
+    frame(ds, root, "sheet9", x, y, w, h)
     local pad = 17
     local gap = 6
     local kit_open = self.member and not self.inventory.starterKitClaimed and not self.loading
@@ -569,16 +560,17 @@ draw = function(self)
     end
     sx, sy, sw, sh = x, y, w, h
     if sheet then
-      UI.round(s, root, x, y, w, h + 40, 30, CARD, LINE, 3)
-      UI.round(s, root, width / 2 - 22, y + 11, 44, 5, 2.5, 0xdcc9a0)
+      frame(s, root, "sheet9", x, y, w, h + 40)
+      ArtG.image(s, root, "handle", width / 2 - 32, y + 8, 64, 12)
       add_hit(self, false, 0, 0, width, y + 30, function() close(self) end)
     else
-      UI.round(s, root, x, y, w, h, 24, CARD, LINE, 3)
+      frame(s, root, "sheet9", x, y, w, h)
       close_disc(self, s, root, x + w - 54, y + 14, 38)
     end
     local ay = y + (sheet and 24 or 18)
     avatar(s, root, x + 14 + 3, ay, 56)
     UI.label(s, root, "OCHRE’S STALL", x + 84, ay + 8, w - 170, 25, { heading = true, color = CRIM })
+    ArtG.image(s, root, "flower", x + 84 + UI.text_width("OCHRE’S STALL", 25, true) + 8, ay + 9, 32, 26)
     balance_pill(self, s, root, x + w - (sheet and 18 or 70), ay + 10, 38)
     view_x, view_y = x + 8, ay + 62
     view_w, view_h = w - 16, y + h - view_y - (sheet and 0 or 8)
@@ -594,7 +586,7 @@ draw = function(self)
   set_scroll(self, self.scroll or 0)
   if self.status then
     local sy2 = (self.layout == "side") and (y + h - 28) or (y + h - 24)
-    UI.round(ds, root, sx + 14, sy2 - 4, sw - 28, 26, 13, 0xffe3ea, 0xe0709a, 2)
+    frame(ds, root, "pill_pink", sx + 14, sy2 - 4, sw - 28, 26)
     UI.label(ds, root, self.status, sx + 20, sy2 + 1, sw - 40, 12, { center = false, color = CRIM_EDGE })
   end
   self.list_rect = self.view

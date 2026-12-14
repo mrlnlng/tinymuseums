@@ -228,10 +228,27 @@ for (const [width, height] of SIZES) {
       const collect = await shopPoint("collect")
       await tap(collect.x, collect.y)
       await page.waitForFunction(() => window.__tmShop?.owned, undefined, { timeout: 10000 })
+      const column = await page.evaluate(() => window.__tmShop?.column === true)
       for (const [index, name] of [[1, "canvases"], [2, "easels"]]) {
-        const tab = await shopPoint(index)
-        await tap(tab.x, tab.y)
-        await page.waitForFunction((n) => window.__tmShop?.tab === n, index + 1, { timeout: 7000 })
+        if (column) {
+          // The column layout is one scrolling sheet: wheel down over it until the section tab follows.
+          const box = await page.evaluate(() => {
+            const r = document.querySelector("canvas").getBoundingClientRect()
+            const p = window.__tmShop
+            return { x: r.x + (p.x + p.w / 2) * r.width / p.layoutW, y: r.y + (p.y + p.h * 0.6) * r.height / p.layoutH }
+          })
+          await page.mouse.move(box.x, box.y)
+          for (let i = 0; i < 40 && (await page.evaluate(() => window.__tmShop?.tab)) < index + 1; i++) {
+            await page.mouse.wheel(0, 120)
+            await page.waitForTimeout(120)
+          }
+          if (index === 2) for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 200)
+          await page.waitForTimeout(250)
+        } else {
+          const tab = await shopPoint(index)
+          await tap(tab.x, tab.y)
+          await page.waitForFunction((n) => window.__tmShop?.tab === n, index + 1, { timeout: 7000 })
+        }
         await page.screenshot({ path: join(out, label + "-" + name + ".png") })
       }
       if (errors.length) throw new Error(errors.join(" | "))

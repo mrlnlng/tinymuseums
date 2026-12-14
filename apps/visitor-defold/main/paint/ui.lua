@@ -108,4 +108,39 @@ function M.tick(s, root, cx, cy, size, color)
   M.spin(M.box(s, root, cx - size * 0.12, cy - size * 0.04, size * 0.66, t, color), 45)
 end
 
+-- Redesign helpers (additive). A rounded rectangle of true corner radius r, drawn from the economy atlas's white
+-- pill (126x120, corners ~56 px, so a node radius of r is node scale r / 56; the owner's gui needs the "economy" texture). With `border` the
+-- rectangle is a border-coloured one with a fill-coloured one inset by bw. Returns the outer node.
+function M.round(s, root, x, y, w, h, r, fill, border, bw)
+  local function one(nx, ny, nw, nh, nr, color)
+    nr = math.max(1, math.min(nr, nw / 2, nh / 2))
+    local n = M.box(s, root, nx, ny, nw, nh, color)
+    gui.set_texture(n, "economy")
+    gui.play_flipbook(n, "pill")
+    gui.set_slice9(n, vmath.vector4(56, 56, 56, 56))
+    local k = nr / 56
+    gui.set_size(n, vmath.vector3(nw * s.css / (k * s.css), nh * s.css / (k * s.css), 0))
+    gui.set_scale(n, vmath.vector3(k * s.css, k * s.css, 1))
+    return n
+  end
+  if border and bw and bw > 0 then
+    local outer = one(x, y, w, h, r, border)
+    one(x + bw, y + bw, w - 2 * bw, h - 2 * bw, r - bw, fill)
+    return outer
+  end
+  return one(x, y, w, h, r, fill)
+end
+
+-- Width in CSS px of a one-line string at font size `size` (labels are scaled from a 32 px font).
+function M.text_width(value, size, heading)
+  local font = gui.get_font_resource(hash(heading and "ui" or "body"))
+  return resource.get_text_metrics(font, value).width * size / 32
+end
+
+-- A label whose right edge sits at xr (the width is measured, not estimated).
+function M.label_right(s, root, value, xr, y, size, options)
+  local width = M.text_width(value, size, options and options.heading)
+  return M.label(s, root, value, xr - width - 2, y, width + 4, size, options)
+end
+
 return M

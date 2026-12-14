@@ -9,10 +9,7 @@ local Paint = require "lua.paint_state"
 local Pigments = require "lua.paint_pigments"
 local Mix = require "lua.paint_mix"
 
-local TABS = { "Paints", "Canvases", "Easels" }
-local CELL_H = 112
-local GOLD_DEEP, WOOD, GREEN = 0xd9a520, 0xc99a5b, 0x4f9a5a
-local KIT = { 0, 1, 2, 3, 4 }
+local GOLD_DEEP = 0xd9a520
 local EASELS = { 150, 300, 500, 800 }
 local PRESS = hash("press")
 local draw
@@ -105,29 +102,6 @@ local function sample(self, id)
   draw(self)
 end
 
-local function items(self)
-  local list = {}
-  if self.tab == 1 then
-    for _, p in ipairs(Pigments.PIGMENTS) do
-      -- Paintings left with this colour (new shape); old centi-unit numbers are capped by the pips.
-      local left = (self.inventory.tubes or {})[tostring(p.id)] or 0
-      list[#list + 1] = { id = "tube:" .. p.id, kind = "tube", pigment = p.id, tier = p.tier, price = p.price, left = left }
-    end
-  elseif self.tab == 2 then
-    for _, id in ipairs(Paint.ORDER) do
-      local canvas = Paint.CANVASES[id]
-      list[#list + 1] = { id = "canvas:" .. id, kind = "canvas", canvas = canvas, price = canvas.price,
-        count = (self.inventory.canvases or {})[id] or 0 }
-    end
-  else
-    for i, price in ipairs(EASELS) do
-      local id = "easel:" .. (i + 2)
-      list[#list + 1] = { id = id, kind = "easel", slots = i + 2, price = price, owned = self.owned[id] }
-    end
-  end
-  return list
-end
-
 -- All pictures below are drawn in a 1x reference cell and scaled by k.
 -- A tube: cap, shoulder, body in the pigment's colour, crimped tail. The tier shows on the tube itself.
 local function draw_tube(s, root, x, y, k, color, tier)
@@ -153,83 +127,370 @@ local function draw_tube(s, root, x, y, k, color, tier)
     UI.spin(UI.box(s, root, sx - 0.8 * k, sy - 4 * k, 1.6 * k, 8 * k, GOLD_DEEP), -45)
   end
 end
+-- ---------------------------------------------------------------------------------------------------
+-- Ochre's stall, drawn to the paint mocks (output/paint-mocks/03*). Two shapes: a column (phones upright,
+-- desktop) that scrolls Paints / Canvases / Easels in one sheet, and a sideways-phone layout with a left
+-- character panel and Paints / Canvases / Easels / Starter kit pills over one page at a time.
+-- ---------------------------------------------------------------------------------------------------
+local CARD, CARD2, LINE, CELL = 0xfffaf0, 0xfff4de, 0xecd7b2, 0xfff8e6
+local CRIM, CRIM_EDGE, PINK, PINK_EDGE = 0xc22252, 0x8e1438, 0xffa0be, 0xe0709a
+local TEXT, SOFT, OK, HALL = 0x6d402e, 0x8a604d, 0x4f8a63, 0x741633
+local PRICE_EDGE, GREY_FILL, GREY_EDGE, GREY_TEXT = 0xdcbb8c, 0xece3d6, 0xd9ccb8, 0xb5a68e
+local TIERS = { { "basic", "Basic" }, { "studio", "Studio" }, { "heritage", "Heritage" } }
+local KIT_SHOWN = { 1, 2, 0 }
+local SIDE_PAGES = { "Paints", "Canvases", "Easels" }
 
--- A bold dab and smear of the colour beside its tube.
-local function draw_dab(s, root, x, y, k, color)
-  UI.circle(s, root, x, y, 28 * k, color)
-  UI.circle(s, root, x + 12 * k, y + 14 * k, 22 * k, color)
-  UI.circle(s, root, x + 2 * k, y + 36 * k, 12 * k, color)
-  UI.circle(s, root, x + 12 * k, y + 40 * k, 14 * k, color)
-  UI.circle(s, root, x + 24 * k, y + 42 * k, 10 * k, color)
-  UI.circle(s, root, x + 8 * k, y + 6 * k, 8 * k, UI.shade(color, 1.25))
+local function ordinal(n) return n .. (n == 3 and "rd" or "th") end
+
+-- A label vertically centred in a box of height h (the same offset UI.button uses).
+local function text_in(s, root, value, x, y, w, h, size, color, heading, center)
+  return UI.label(s, root, value, x, y + (h - size) / 2 - 3, w, size, { center = center ~= false, heading = heading, color = color })
 end
 
-local function tube_cell(self, s, root, left, top, cw, k, item)
-  local color = tint({ { item.pigment, 1 } })
-  local gx = left + (cw - 62 * k) / 2
-  draw_dab(s, root, gx + 30 * k, top + 16 * k, k, color)
-  draw_tube(s, root, gx, top + 2 * k, k, color, item.tier)
-  if self.member then UI.pips(s, root, left + cw / 2, top + 72 * k, 5, math.min(5, math.max(0, item.left)), 7 * k) end
-  UI.coin(s, root, left + cw / 2 - 12 * k, top + 84 * k, 24 * k, item.price, item.fn and UI.GOLD or 0xe3d5c2)
+local function stamp_icon(s, root, x, y, h, grey)
+  local n = UI.box(s, root, x, y, h * 68 / 78, h, 0xffffff)
+  gui.set_texture(n, "economy")
+  gui.play_flipbook(n, "stamp")
+  if grey then gui.set_alpha(n, 0.45) end
+  return n
 end
 
-local function canvas_cell(self, s, root, left, top, cw, k, item)
-  local c = item.canvas
-  local u = math.min(0.3, (cw - 12) / 320, 74 * k / 240)
-  local w, h = c.w * u, c.h * u
-  local base = top + 76 * k
-  local cx = left + cw / 2
-  UI.box(s, root, cx - w / 2 + 2, base - h + 2, w, h, 0xd8c7a8)
-  UI.box(s, root, cx - w / 2 - 1.5, base - h - 1.5, w + 3, h + 3, UI.INK)
-  UI.box(s, root, cx - w / 2, base - h, w, h, 0xfffaf0)
-  if self.member and item.count > 0 then
-    local n, mw = math.min(6, item.count), 11 * k
-    local mh = mw * c.h / c.w
-    local step = mw * 0.55
-    local x0 = cx - ((n - 1) * step + mw) / 2
-    for i = 1, n do
-      UI.box(s, root, x0 + (i - 1) * step - 1, base + 5 * k - 1, mw + 2, mh + 2, UI.INK)
-      UI.box(s, root, x0 + (i - 1) * step, base + 5 * k, mw, mh, 0xfffaf0)
-    end
-  end
-  UI.coin(s, root, cx - 12 * k, top + 90 * k, 22 * k, item.price, item.fn and UI.GOLD or 0xe3d5c2)
+-- The cream pill with a stamp and a number; `grey` is the later / can't-afford look.
+local function price_pill(s, root, x, y, w, h, price, grey)
+  UI.round(s, root, x, y, w, h, h / 2, grey and GREY_FILL or CARD, grey and GREY_EDGE or PRICE_EDGE, 2)
+  local size = h >= 30 and 17 or 14
+  local ih = h - 10
+  local iw = ih * 68 / 78
+  local label = tostring(price)
+  local total = iw + 6 + UI.text_width(label, size, true)
+  local sx = x + (w - total) / 2
+  stamp_icon(s, root, sx, y + 5, ih, grey)
+  UI.label(s, root, label, sx + iw + 6, y + (h - size) / 2 - 3, total, size, { heading = true, color = grey and GREY_TEXT or TEXT })
 end
 
-local function easel_cell(self, s, root, left, top, cw, k, item)
-  local cx = left + cw / 2
-  local bw = math.min(64 * k, cw - 12)
-  local bh = bw * 0.72
-  local ty = top + 4 * k
-  -- legs, then the board and its top bar
-  UI.spin(UI.box(s, root, cx - bw * 0.36 - 2 * k, ty + bh - 2 * k, 4 * k, 36 * k, 0x8a5a2b), 9)
-  UI.spin(UI.box(s, root, cx + bw * 0.36 - 2 * k, ty + bh - 2 * k, 4 * k, 36 * k, 0x8a5a2b), -9)
-  UI.box(s, root, cx - 1.5 * k, ty + bh, 3 * k, 30 * k, 0x6b431f)
-  UI.box(s, root, cx - bw / 2 - 3 * k, ty - 4 * k, bw + 6 * k, 5 * k, 0x8a5a2b)
-  UI.box(s, root, cx - bw / 2, ty, bw, bh, WOOD)
-  -- the painting slots as little frames; the slot this easel adds is highlighted
-  local per, gap = 3, 4 * k
-  local fw = (bw - gap * 4) / 3
-  local fh = fw * 0.75
-  for i = 1, item.slots do
-    local col, row = (i - 1) % per, math.floor((i - 1) / per)
-    local fx = cx - bw / 2 + gap + col * (fw + gap)
-    local fy = ty + gap + row * (fh + gap)
-    if i == item.slots and not item.owned then
-      UI.box(s, root, fx - 1.5 * k, fy - 1.5 * k, fw + 3 * k, fh + 3 * k, UI.WINE)
-      UI.box(s, root, fx, fy, fw, fh, UI.GOLD)
-    else
-      UI.box(s, root, fx, fy, fw, fh, 0xfff7e9)
-    end
-  end
-  if item.owned then
-    UI.circle(s, root, cx + bw / 2 - 8 * k, ty - 10 * k, 20 * k, GREEN)
-    UI.tick(s, root, cx + bw / 2 + 2 * k, ty, 14 * k, 0xffffff)
+local function press_button(s, root, x, y, w, h, value, size, fill, edge, color, dy)
+  UI.round(s, root, x, y + 3, w, h, h / 2, edge)
+  UI.round(s, root, x, y, w, h, h / 2, fill)
+  text_in(s, root, value, x, y + (dy or 0), w, h, size, color, true)
+end
+
+local function tab_pill(s, root, x, y, w, h, value, state, tick)
+  if state == "active" then press_button(s, root, x, y, w, h - 3, value, 14, PINK, PINK_EDGE, HALL, 2)
+  elseif state == "crimson" then
+    press_button(s, root, x, y, w, h - 3, value, 14, CRIM, CRIM_EDGE, 0xfff6e8, 2)
+    if tick then UI.tick(s, root, x + 20, y + (h - 3) / 2, 15, 0xfff6e8) end
   else
-    UI.coin(s, root, cx - 12 * k, top + 86 * k, 22 * k, item.price, item.fn and UI.GOLD or 0xe3d5c2)
+    UI.round(s, root, x, y, w, h - 3, (h - 3) / 2, CARD2, LINE, 2)
+    text_in(s, root, value, x, y + 2, w, h - 3, 14, TEXT, true)
   end
 end
 
-local CELLS = { tube = tube_cell, canvas = canvas_cell, easel = easel_cell }
+local function add_hit(self, scrolling, x, y, w, h, action)
+  if action then self.buttons[#self.buttons + 1] = { action = action, x = x, y = y, w = w, h = h, scroll = scrolling } end
+end
+
+-- The tube's cell: a rounded tile with the drawn tube, a label dot and, for members, five pips.
+local function tube_tile(self, s, root, x, y, cw, ch, item, picked)
+  UI.round(s, root, x, y, cw, ch, 12, picked and 0xf7e3c5 or CELL, LINE, 2)
+  local color = tint({ { item.pigment, 1 } })
+  local k = 0.5
+  local tx = x + (cw - 24 * k) / 2
+  draw_tube(s, root, tx, y + 4, k, color, item.tier)
+  UI.circle(s, root, tx + 12 * k - 3, y + 4 + 28 * k, 6, UI.INK)
+  UI.circle(s, root, tx + 12 * k - 2, y + 4 + 28 * k + 1, 4, 0xfffaf0)
+  if self.member then UI.pips(s, root, x + cw / 2, y + ch - 8, 5, math.min(5, math.max(0, item.left)), 4) end
+end
+
+-- One tier's card: name and price on a line, the tubes spread below it.
+local function tier_card(self, s, root, scrolling, x, y, w, tier, title)
+  local group = {}
+  for _, p in ipairs(Pigments.PIGMENTS) do
+    if p.tier == tier then
+      group[#group + 1] = { id = "tube:" .. p.id, pigment = p.id, tier = p.tier, price = p.price,
+        left = (self.inventory.tubes or {})[tostring(p.id)] or 0 }
+    end
+  end
+  return group, title
+end
+
+local function tubes_row(self, s, root, scrolling, x, y, w, group, ch)
+  local n, cw = #group, 44
+  local gap = n > 1 and math.max(3, (w - n * cw) / (n - 1)) or 0
+  for i, item in ipairs(group) do
+    local picked = false
+    for _, part in ipairs(self.sample) do if part[1] == item.pigment then picked = true end end
+    local cx = x + (i - 1) * (cw + gap)
+    tube_tile(self, s, root, cx, y, cw, ch, item, picked)
+    local id, price, pigment = item.id, item.price, item.pigment
+    local fn
+    if self.member and self.balance and self.balance >= price and not self.waiting then fn = function() buy(self, id, price) end
+    elseif not self.member then fn = function() sample(self, pigment) end end
+    add_hit(self, scrolling, cx - 1, y - 1, cw + 2, ch + 2, fn)
+  end
+end
+
+local function affordable(self, price) return not self.member or (self.balance and self.balance >= price) end
+
+local function thumb(s, root, x, base, c, id)
+  local w = 46 + (c.w - 160) * 36 / 160
+  local h = w * c.h / c.w
+  local y = base - h
+  UI.round(s, root, x - w / 2 - 3, y - 3, w + 6, h + 6, 6, 0xf1e4cb, 0x8a5a35, 3)
+  local inner = { x = x - w / 2, y = y, w = w, h = h }
+  if id == "postcard" then
+    UI.box(s, root, inner.x, inner.y, w, h, 0xf6e7c7)
+    UI.box(s, root, inner.x, inner.y + h * 0.78, w, h * 0.22, 0xd9a35f)
+    UI.circle(s, root, x - 6, inner.y + h * 0.18, 12, 0xf4c52f)
+    UI.circle(s, root, x - 2.5, inner.y + h * 0.18 + 3.5, 5, 0x7a4a24)
+    UI.box(s, root, x - 4, inner.y + h * 0.55, 8, h * 0.28, 0x4a8fd1)
+  elseif id == "study" then
+    UI.box(s, root, inner.x, inner.y, w, h, 0xf3d9a3)
+    UI.circle(s, root, inner.x + 5, inner.y + 6, 9, 0xf5a85a)
+    UI.box(s, root, inner.x, inner.y + h * 0.62, w, h * 0.38, 0x6aa361)
+    UI.box(s, root, x - 8, inner.y + h * 0.45, 16, h * 0.33, 0xf4eadc)
+    UI.box(s, root, x - 7, inner.y + h * 0.31, 14, 5, 0xc64a38)
+    UI.box(s, root, x - 2, inner.y + h * 0.6, 4, h * 0.18, 0x7a4a24)
+  else
+    UI.box(s, root, inner.x, inner.y, w, h, 0xe9f1cf)
+    UI.box(s, root, inner.x, inner.y + h * 0.3, w, h * 0.7, 0x7fb6dc)
+    UI.circle(s, root, x - 18, inner.y + h * 0.55, 9, 0x7fa365)
+    UI.circle(s, root, x + 8, inner.y + h * 0.42, 8, 0x7fa365)
+    UI.circle(s, root, x - 2, inner.y + h * 0.72, 7, 0x7fa365)
+  end
+end
+
+-- The three canvas cards, `h` tall, from x for a row `w` wide.
+local function canvas_cards(self, s, root, scrolling, x, y, w, h)
+  local gap = 6
+  local cw = (w - gap * 2) / 3
+  for i, id in ipairs(Paint.ORDER) do
+    local c = Paint.CANVASES[id]
+    local cx = x + (i - 1) * (cw + gap)
+    UI.round(s, root, cx, y, cw, h, 16, CARD2, LINE, 2)
+    local mid = cx + cw / 2
+    thumb(s, root, mid, y + h - 74, c, id)
+    text_in(s, root, c.label, cx, y + h - 66, cw, 22, 14, TEXT, true)
+    local grey = not affordable(self, c.price)
+    price_pill(s, root, mid - 29, y + h - 38, 58, 30, c.price, grey)
+    local fn
+    if self.member and self.balance and self.balance >= c.price and not self.waiting then
+      fn = function() buy(self, "canvas:" .. id, c.price) end
+    end
+    add_hit(self, scrolling, cx, y, cw, h, fn)
+  end
+end
+
+local function easel_icon(s, root, cx, y, color)
+  UI.spin(UI.box(s, root, cx - 7, y + 14, 2.6, 9, color), 18)
+  UI.spin(UI.box(s, root, cx + 4.4, y + 14, 2.6, 9, color), -18)
+  UI.box(s, root, cx - 1.3, y + 15, 2.6, 8, color)
+  UI.box(s, root, cx - 11, y, 22, 17, color)
+  UI.box(s, root, cx - 8.4, y + 2.6, 16.8, 11.8, CARD2)
+end
+
+local function next_easel(self)
+  for i, price in ipairs(EASELS) do if not self.owned["easel:" .. (i + 2)] then return i end end
+end
+
+local function easel_cards(self, s, root, scrolling, x, y, w, h)
+  local gap = 6
+  local cw = (w - gap * 3) / 4
+  local nxt = next_easel(self)
+  for i, price in ipairs(EASELS) do
+    local id = "easel:" .. (i + 2)
+    local owned = self.owned[id]
+    local cx = x + (i - 1) * (cw + gap)
+    local mid = cx + cw / 2
+    local later = not owned and i ~= nxt
+    if i == nxt then UI.round(s, root, cx - 4, y - 4, cw + 8, h + 8, 20, 0xffd3e0) end
+    UI.round(s, root, cx, y, cw, h, 16, CARD2, i == nxt and CRIM or LINE, i == nxt and 2.5 or 2)
+    easel_icon(s, root, mid, y + 14, owned and OK or (i == nxt and CRIM or 0xb9aa92))
+    text_in(s, root, ordinal(i + 2), cx, y + 38, cw, 20, 14, later and SOFT or TEXT, true)
+    if owned then
+      UI.round(s, root, mid - 41, y + h - 42, 82, 30, 15, 0xd7ebdd, 0xa7cdb2, 2)
+      UI.tick(s, root, mid - 27, y + h - 27, 13, 0x2f6a44)
+      UI.label(s, root, "Yours", mid - 17, y + h - 42 + (30 - 15) / 2 - 3, 52, 15, { heading = true, color = 0x2f6a44 })
+    else
+      price_pill(s, root, mid - 34, y + h - 42, 68, 30, price, later or not affordable(self, price))
+    end
+    local fn
+    if self.member and not owned and self.balance and self.balance >= price and not self.waiting then
+      fn = function() buy(self, id, price) end
+    end
+    add_hit(self, scrolling, cx, y, cw, h, fn)
+  end
+end
+
+local function easel_count(self)
+  local have = 2
+  for i = 1, #EASELS do if self.owned["easel:" .. (i + 2)] then have = i + 2 end end
+  return have
+end
+
+local function canvas_total(self)
+  local n = 0
+  for _, v in pairs(self.inventory.canvases or {}) do n = n + (tonumber(v) or 0) end
+  return n
+end
+
+-- The portrait of Ochre in a ring, clipped to the circle.
+local function avatar(s, root, x, y, d)
+  UI.circle(s, root, x - 3, y - 3, d + 6, 0x5b3425)
+  UI.circle(s, root, x - 1, y - 1, d + 2, 0xfff8e6)
+  local clip = UI.circle(s, root, x, y, d, 0xf6e3c4)
+  gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
+  local face = gui.new_box_node(vmath.vector3(0, -d * 0.04 * s.css, 0), vmath.vector3(d * 1.3 * s.css, d * 1.3 * 120 / 144 * s.css, 0))
+  gui.set_parent(face, clip)
+  gui.set_texture(face, "faces")
+  gui.play_flipbook(face, "portrait-bun")
+  return clip
+end
+
+local function balance_pill(self, s, root, xr, y, h)
+  if self.balance then
+    local label = tostring(self.balance)
+    local ih = h - 12
+    local iw = ih * 68 / 78
+    local total = iw + 8 + UI.text_width(label, 20, true)
+    local w = total + 30
+    UI.round(s, root, xr - w, y, w, h, h / 2, CARD, PRICE_EDGE, 3)
+    stamp_icon(s, root, xr - w + 15, y + 6, ih)
+    UI.label(s, root, label, xr - w + 15 + iw + 8, y + (h - 20) / 2 - 3, total, 20, { heading = true, color = TEXT })
+    return xr - w
+  end
+  if self.loading then UI.label(s, root, "Opening the shop…", xr - 150, y + 8, 150, 14) end
+  return xr
+end
+
+local function close_disc(self, s, root, x, y, d)
+  UI.circle(s, root, x - 2, y - 2, d + 4, 0xfff0d0)
+  UI.circle(s, root, x, y, d, CRIM)
+  UI.spin(UI.box(s, root, x + d / 2 - 8, y + d / 2 - 1.3, 16, 2.6, 0xfff6e8), 45)
+  UI.spin(UI.box(s, root, x + d / 2 - 8, y + d / 2 - 1.3, 16, 2.6, 0xfff6e8), -45)
+  add_hit(self, false, x - 4, y - 4, math.max(d + 8, 44), math.max(d + 8, 44), function() close(self) end)
+end
+
+local function guest_sample(self, s, root, x, y, d)
+  local color = #self.sample > 0 and tint(self.sample) or UI.GOLD
+  UI.circle(s, root, x, y, d, 0x5b3425)
+  UI.circle(s, root, x + 2, y + 2, d - 4, color)
+end
+
+local function caption(s, root, value, x, y, w, right)
+  UI.label(s, root, value, x, y, w, 15, { heading = true, color = TEXT })
+  if right then UI.label_right(s, root, right, x + w, y + 2, 13, { color = SOFT }) end
+end
+
+-- The starter-kit banner (column layout).
+local function kit_banner(self, s, root, scrolling, x, y, w)
+  UI.round(s, root, x, y, w, 64, 16, 0xe9f5ec, 0xbfdcc9, 2)
+  for i, id in ipairs(KIT_SHOWN) do
+    draw_tube(s, root, x + 16 + (i - 1) * 16, y + 15, 0.5, tint({ { id, 1 } }), "basic")
+  end
+  UI.label(s, root, "Starter kit", x + 78, y + 14, w - 190, 14, { heading = true, color = TEXT })
+  UI.label(s, root, "5 tubes + a Postcard", x + 78, y + 35, w - 190, 12, { color = SOFT })
+  local bx, by, bw, bh = x + w - 109, y + 8, 94, 47
+  press_button(s, root, bx, by, bw, bh - 3, "Collect", 17, CRIM, CRIM_EDGE, 0xfff6e8)
+  add_hit(self, scrolling, bx, by, bw, bh, function() buy(self, "kit") end)
+  return bx + bw / 2, by + bh / 2
+end
+
+-- Column page: everything in one scrolling sheet. Returns its height and the Collect centre.
+local function column_content(self, s, root, x, w)
+  local y = 2
+  local collect_x, collect_y
+  local kit = self.member and not self.inventory.starterKitClaimed and not self.loading
+  if kit then
+    collect_x, collect_y = kit_banner(self, s, root, true, x, y, w)
+    y = y + 68
+  end
+  self.section_y = { 0 }
+  caption(s, root, "Paint tubes", x + 1, y + 2, w - 2, self.member and "tap a tube to buy one" or nil)
+  if not self.member and not self.loading then guest_sample(self, s, root, x + w - 30, y - 2, 28) end
+  y = y + 26
+  local ch = self.member and 54 or 46
+  if not self.loading then
+    for _, t in ipairs(TIERS) do
+      local group = tier_card(self, s, root, true, x, y, w, t[1], t[2])
+      local h = 6 + 30 + 3 + ch + 8
+      UI.round(s, root, x, y, w, h, 16, CARD2, LINE, 2)
+      UI.label(s, root, t[2], x + 12, y + 11, w - 100, 15, { heading = true, color = TEXT })
+      local price = group[1] and group[1].price or 0
+      price_pill(s, root, x + w - 12 - 58, y + 6, 58, 32, price, self.member and not affordable(self, price))
+      tubes_row(self, s, root, true, x + 11, y + 6 + 30 + 3, w - 22, group, ch)
+      y = y + h + 5
+    end
+  end
+  self.section_y[2] = y
+  y = y + 10
+  caption(s, root, "Canvases", x + 1, y, w - 2, self.member and ("you have " .. canvas_total(self)) or nil)
+  y = y + 24
+  if not self.loading then canvas_cards(self, s, root, true, x, y, w, 141) end
+  y = y + 147
+  self.section_y[3] = y
+  caption(s, root, "More easels", x + 1, y + 2, w - 2, "bought in order")
+  y = y + 26
+  if not self.loading then easel_cards(self, s, root, true, x, y, w, 98) end
+  y = y + 98 + 16
+  return y, collect_x, collect_y
+end
+
+-- Sideways page for tab `tab`, from the view's top-left (x, 0), `w` wide.
+local function side_content(self, s, root, x, w, tab)
+  if self.loading then return 0 end
+  if tab == 1 then
+    local ch = self.member and 54 or 46
+    for i, t in ipairs(TIERS) do
+      local group = tier_card(self, s, root, true, x, 0, w, t[1], t[2])
+      local y = 6 + (i - 1) * 60
+      UI.label(s, root, t[2], x, y + 4, 90, 15, { heading = true, color = TEXT })
+      local price = group[1] and group[1].price or 0
+      price_pill(s, root, x, y + 26, 64, 26, price, self.member and not affordable(self, price))
+      tubes_row(self, s, root, true, x + 92, y, w - 92, group, ch)
+    end
+    return 6 + 3 * 60
+  elseif tab == 2 then
+    canvas_cards(self, s, root, true, x, 2, w, 178)
+    return 184
+  end
+  UI.label(s, root, "You have " .. easel_count(self) .. " easels. Extra easels are bought in order and stay yours.", x, 28, w, 14, { color = SOFT })
+  easel_cards(self, s, root, true, x, 54, w, 98)
+  return 160
+end
+
+-- A clipped, scrollable window onto the page. The page is drawn in the view's own coordinates (0,0 = its
+-- top-left) into the returned scroller node; scrolling moves that node without drawing again.
+local function scroll_view(self, s, root, x, y, w, h)
+  local clip = UI.box(s, root, x, y, w, h, 0xffffff)
+  gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(clip, false)
+  local s2 = setmetatable({ left = -w * s.css / 2, top = h * s.css / 2 }, { __index = s })
+  local scroller = gui.new_box_node(vmath.vector3(0, 0, 0), vmath.vector3(1, 1, 0))
+  gui.set_parent(scroller, clip)
+  gui.set_color(scroller, vmath.vector4(1, 1, 1, 0))
+  self.scroller, self.view = scroller, { x = x, y = y, w = w, h = h }
+  return s2, scroller
+end
+
+local function publish(self)
+  local p = self.hook
+  if not (Session.hooks and html5 and p) then return end
+  html5.run(("window.__tmShop={x:%f,y:%f,w:%f,h:%f,tab:%d,tabX:%f,tabW:%f,tabY:%f,collectX:%f,collectY:%f,owned:%s,layoutW:%f,layoutH:%f,column:%s}")
+    :format(p.x, p.y, p.w, p.h, self.tab, p.tabX, p.tabW, p.tabY, p.collectX, p.collectY,
+      tostring(self.inventory.starterKitClaimed == true), p.lw, p.lh, tostring(p.column)))
+end
+
+local function set_scroll(self, value)
+  self.scroll = math.max(0, math.min(self.max_scroll or 0, value))
+  if self.scroller and self.screen then
+    gui.set_position(self.scroller, vmath.vector3(0, self.scroll * self.screen.css, 0))
+  end
+  if self.layout == "column" and self.section_y then
+    local tab = 1
+    if self.scroll + 60 >= self.section_y[3] then tab = 3 elseif self.scroll + 60 >= self.section_y[2] then tab = 2 end
+    if tab ~= self.tab then self.tab = tab; publish(self) end
+  end
+end
 
 draw = function(self)
   if not self.open then return end
@@ -238,105 +499,112 @@ draw = function(self)
   if self.content then gui.delete_node(self.content) end
   self.content = gui.new_box_node(vmath.vector3(), vmath.vector3())
   gui.set_parent(self.content, self.root)
-  self.buttons, self.pressed = {}, nil
+  self.buttons, self.pressed, self.scroller = {}, nil, nil
   local root = self.content
   local width, height = s.css_w, s.css_h
-  local shade = UI.box(s, root, 0, 0, width, height, UI.INK)
-  gui.set_alpha(shade, 0.64)
-  local w = math.min(620, width - 22)
-  local h = math.min(height - 20, 680)
-  local x, y = (width - w) / 2, (height - h) / 2
-  UI.box(s, root, x, y, w, h, UI.CREAM)
-  UI.label(s, root, "Ochre’s paint shop", x + 13, y + 12, w - 88, 27, { heading = true })
-  UI.button(self, root, "Close", x + w - 74, y + 8, 63, 36, function() close(self) end, { size = 13, color = UI.GOLD })
-  -- A short (sideways phone) card puts the balance beside Close and slims the tab row, so a row of tubes fits.
-  local compact = h < 380
-  if self.balance then
-    if compact then UI.coin(s, root, x + w - 74 - 96, y + 14, 20, self.balance) else UI.coin(s, root, x + 14, y + 46, 20, self.balance) end
-  elseif self.loading then UI.label(s, root, "Opening the shop…", x + 15, y + 49, w - 30, 14) end
-  local tabw = (w - 44) / 3
-  local tab_y, tab_h = compact and y + 48 or y + 72, compact and 34 or 42
-  for i, title in ipairs(TABS) do
-    local tab = i
-    UI.button(self, root, title, x + 12 + (tab - 1) * (tabw + 10), tab_y, tabw, tab_h, function()
-      self.tab, self.offset = tab, 0
-      draw(self)
-    end, { primary = self.tab == tab })
-  end
+  local shade = UI.box(s, root, 0, 0, width, height, 0x3d0f1c)
+  gui.set_alpha(shade, 0.97)
+  local side = width > height and height < 460
+  local ds = s
+  self.ux = { uf = 1, ox = 0, oy = 0 }
+  local x, y, w, h, hx, hy, hw
+  local collect_x, collect_y, tab_x, tab_w, tab_y = 0, 0, 0, 0, 0
+  local content_h
+  local sx, sy, sw, sh
+  local view_x, view_y, view_w, view_h
 
-  local y0 = compact and y + 90 or y + 127
-  local y_top = y0
-  if self.member and not self.inventory.starterKitClaimed and not self.loading then
-    UI.box(s, root, x + 12, y0, w - 24, 48, 0xffe0a8)
-    for i, id in ipairs(KIT) do
-      draw_tube(s, root, x + 22 + (i - 1) * 21, y0 + 4, 0.6, tint({ { id, 1 } }), "basic")
+  if side then
+    self.layout = "side"
+    -- The sideways layout is designed at the mock's 757x283 and scaled to fit what the page really has.
+    local uf = math.min(width / 757, height / 283, 1.5)
+    local ox, oy = (width - 757 * uf) / 2, (height - 283 * uf) / 2
+    self.ux = { uf = uf, ox = ox, oy = oy }
+    ds = setmetatable({ css = s.css * uf, left = s.left + ox * s.css, top = s.top - oy * s.css }, { __index = s })
+    width, height = 757, 283
+    local left_w = width >= 640 and 216 or 190
+    x, y, w, h = left_w, 10, width - left_w - 10, height - 20
+    -- Left panel: close, balance, Ochre and her name.
+    close_disc(self, ds, root, 14, 14, 44)
+    if self.member then balance_pill(self, ds, root, left_w - 12, 17, 38) else guest_sample(self, ds, root, 76, 16, 36) end
+    local px = left_w / 2 - 6
+    local face = UI.box(ds, root, px - 60, 88, 120, 100, 0xffffff)
+    gui.set_texture(face, "faces")
+    gui.play_flipbook(face, "portrait-bun")
+    local ny = 196
+    UI.round(ds, root, px - 29, ny, 58, 22, 11, 0xf3ddba, PRICE_EDGE, 2)
+    text_in(ds, root, "OCHRE", px - 29, ny, 58, 22, 11, TEXT, true)
+    -- The sheet.
+    UI.round(ds, root, x, y, w, h, 20, CARD, 0xecd7b2, 3)
+    local pad = 17
+    local gap = 6
+    local kit_open = self.member and not self.inventory.starterKitClaimed and not self.loading
+    local px0 = x + pad
+    local pill_w = math.min(110, (w - 2 * pad - 3 * gap) * 0.23)
+    local kit_w = w - 2 * pad - 3 * (pill_w + gap)
+    tab_y, tab_w, tab_x = y + 13, pill_w + gap, px0
+    for i, title in ipairs(SIDE_PAGES) do
+      local tab = i
+      local tx = px0 + (i - 1) * (pill_w + gap)
+      tab_pill(ds, root, tx, tab_y, pill_w, 47, title, self.tab == i and "active" or "idle")
+      add_hit(self, false, tx, tab_y, pill_w, 47, function()
+        self.tab = tab
+        set_scroll(self, 0)
+        draw(self)
+      end)
     end
-    local px = x + 22 + 5 * 21 + 12
-    UI.box(s, root, px - 1, y0 + 11, 38, 28, UI.INK)
-    UI.box(s, root, px, y0 + 12, 36, 26, 0xfffaf0)
-    UI.button(self, root, "Collect", x + w - 101, y0 + 4, 82, 40,
-      function() buy(self, "kit") end, { color = UI.GOLD })
-    y0 = y0 + 56
-  elseif not self.member and not self.loading and self.tab == 1 then
-    local color = #self.sample > 0 and tint(self.sample) or UI.GOLD
-    UI.circle(s, root, x + 12, y0 - 2, 36, UI.INK)
-    UI.circle(s, root, x + 14, y0, 32, color)
-    y0 = y0 + 42
+    local kx = px0 + 3 * (pill_w + gap)
+    tab_pill(ds, root, kx, tab_y, kit_w, 47, "Starter kit", "crimson", not kit_open)
+    collect_x, collect_y = kx + kit_w / 2, tab_y + 22
+    if kit_open then add_hit(self, false, kx, tab_y, kit_w, 47, function() buy(self, "kit") end) end
+    view_x, view_y, view_w, view_h = x + 8, y + 70, w - 16, h - 70 - 6
+    local s2, scroller = scroll_view(self, ds, root, view_x, view_y, view_w, view_h)
+    content_h = side_content(self, s2, scroller, pad - 8, w - 2 * pad, self.tab)
+    sx, sy, sw, sh = x, y, w, h
+  else
+    local sheet = width <= 520
+    self.layout = "column"
+    if sheet then x, y, w, h = 0, 22, width, height - 22 else
+      w, h = math.min(620, width - 22), math.min(height - 20, 800)
+      x, y = (width - w) / 2, (height - h) / 2
+    end
+    sx, sy, sw, sh = x, y, w, h
+    if sheet then
+      UI.round(s, root, x, y, w, h + 40, 30, CARD, LINE, 3)
+      UI.round(s, root, width / 2 - 22, y + 11, 44, 5, 2.5, 0xdcc9a0)
+      add_hit(self, false, 0, 0, width, y + 30, function() close(self) end)
+    else
+      UI.round(s, root, x, y, w, h, 24, CARD, LINE, 3)
+      close_disc(self, s, root, x + w - 54, y + 14, 38)
+    end
+    local ay = y + (sheet and 24 or 18)
+    avatar(s, root, x + 14 + 3, ay, 56)
+    UI.label(s, root, "OCHRE’S STALL", x + 84, ay + 8, w - 170, 25, { heading = true, color = CRIM })
+    balance_pill(self, s, root, x + w - (sheet and 18 or 70), ay + 10, 38)
+    view_x, view_y = x + 8, ay + 62
+    view_w, view_h = w - 16, y + h - view_y - (sheet and 0 or 8)
+    local s2, scroller = scroll_view(self, s, root, view_x, view_y, view_w, view_h)
+    content_h, collect_x, collect_y = column_content(self, s2, scroller, 9, view_w - 18)
+    if collect_x then
+      collect_x, collect_y = collect_x + view_x, collect_y + view_y
+    end
+    tab_x, tab_w, tab_y = x + 12, 0, y
   end
 
-  local footer = y + h - 51
-  local list = items(self)
-  local avail = footer - y0 - 2
-  local k = math.max(0.5, math.min(1, avail / CELL_H))
-  local rows = math.max(1, math.floor(avail / CELL_H))
-  local row_h = rows > 1 and avail / rows or CELL_H * k
-  local listw = w - 24
-  local columns = self.tab == 2 and 3 or (self.tab == 3 and 4 or math.max(1, math.floor(listw / (84 * k))))
-  columns = math.max(1, math.min(columns, math.floor(listw / (60 * k))))
-  local per_page = rows * columns
-  local cell = listw / columns
-  local max = math.max(0, #list - per_page)
-  self.offset = math.max(0, math.min(max, self.offset))
-  self.visible_rows = per_page
-  self.list_rect = { x = x + 12, y = y0, w = w - 24, h = rows * row_h }
-  self.max_offset = max
-  for i = 1, per_page do
-    local item = list[self.offset + i]
-    if not item or self.loading then break end
-    local top = y0 + math.floor((i - 1) / columns) * row_h
-    local left = x + 12 + (i - 1) % columns * cell
-    local id, price, pigment = item.id, item.price, item.pigment
-    local picked = false
-    for _, part in ipairs(self.sample) do if part[1] == pigment then picked = true end end
-    UI.box(s, root, left + 2, top, cell - 4, row_h - 4, picked and 0xf7e3c5 or 0xfff7e9)
-    local available = self.member and not item.owned and self.balance and self.balance >= price and not self.waiting
-    local fn
-    if available then fn = function() buy(self, id, price) end
-    elseif not self.member and pigment ~= nil then fn = function() sample(self, pigment) end end
-    item.fn = (available or (not self.member and pigment ~= nil)) and fn or nil
-    CELLS[item.kind](self, s, root, left + 2, top, cell - 4, k, item)
-    UI.hit_area(self, left + 2, top, cell - 4, row_h - 4, fn)
+  self.max_scroll = math.max(0, content_h - view_h)
+  set_scroll(self, self.scroll or 0)
+  if self.status then
+    local sy2 = (self.layout == "side") and (y + h - 28) or (y + h - 24)
+    UI.round(ds, root, sx + 14, sy2 - 4, sw - 28, 26, 13, 0xffe3ea, 0xe0709a, 2)
+    UI.label(ds, root, self.status, sx + 20, sy2 + 1, sw - 40, 12, { center = false, color = CRIM_EDGE })
   end
-
-  if self.status then UI.label(s, root, self.status, x + 12, footer + 1, w - 24, 13, { wrap = true, color = UI.WINE }) end
-  if #list > per_page and not self.loading and not self.status then
-    UI.label(s, root, (self.offset + 1) .. "–" .. (self.offset + per_page) .. " of " .. #list, x + 11, footer + 10, w - 22, 13, { center = true })
-  end
-  if max > 0 and not self.loading then
-    UI.button(self, root, "<", x + w - 91, footer + 4, 34, 34, function()
-      self.offset = self.offset - per_page
-      draw(self)
-    end, { size = 17 })
-    UI.button(self, root, ">", x + w - 51, footer + 4, 34, 34, function()
-      self.offset = self.offset + per_page
-      draw(self)
-    end, { size = 17 })
-  end
-  if Session.hooks and html5 then
-    html5.run(("window.__tmShop={x:%f,y:%f,w:%f,h:%f,tab:%d,tabX:%f,tabW:%f,tabY:%f,collectX:%f,collectY:%f,owned:%s,layoutW:%f,layoutH:%f}")
-      :format(x, y, w, h, self.tab, x + 12, tabw + 10, tab_y + 20, x + w - 61, y_top + 22, tostring(self.inventory.starterKitClaimed == true), s.css_w, s.css_h))
-  end
+  self.list_rect = self.view
+  local ux = self.ux
+  self.hook = { x = x * ux.uf + ux.ox, y = y * ux.uf + ux.oy, w = w * ux.uf, h = h * ux.uf, tabX = tab_x * ux.uf + ux.ox,
+    tabW = tab_w * ux.uf, tabY = (tab_y + 22) * ux.uf + ux.oy, collectX = (collect_x or 0) * ux.uf + ux.ox,
+    collectY = (collect_y or 0) * ux.uf + ux.oy, column = self.layout == "column", lw = s.css_w, lh = s.css_h }
+  publish(self)
 end
+
 
 local function open(self, message)
   if self.open or not self.net then return end
@@ -345,7 +613,7 @@ local function open(self, message)
   self.was_paint = Overlays.open.paint
   self.tab = message.page == "canvases" and 2 or (message.page == "easels" and 3 or 1)
   self.inventory, self.owned, self.sample = {}, {}, {}
-  self.offset, self.status, self.member, self.balance = 0, nil, nil, nil
+  self.scroll, self.status, self.member, self.balance = 0, nil, nil, nil
   gui.set_enabled(self.root, true)
   Overlays.set("paint", true)
   msg.post(".", "acquire_input_focus")
@@ -403,21 +671,33 @@ function on_input(self, id, action)
   if id == hash("back") and action.pressed then close(self); return true end
   local gx, gy = Screen.press(action, self.screen)
   local x, y = UI.point(self.screen, gx, gy)
+  x, y = (x - self.ux.ox) / self.ux.uf, (y - self.ux.oy) / self.ux.uf
+  local view = self.view
   if id == PRESS and action.pressed then
-    self.drag = hit(x, y, self.list_rect) and y or nil
-    self.pressed = nil
-    for _, b in ipairs(self.buttons) do if hit(x, y, b) then self.pressed = b; break end end
+    local inview = view and hit(x, y, view)
+    self.pressed, self.drag = nil, inview and { y = y, scroll = self.scroll or 0, moved = false } or nil
+    for _, b in ipairs(self.buttons) do
+      local bx, by = x, y
+      local usable = true
+      if b.scroll then
+        usable = inview
+        bx, by = x - view.x, y - view.y + (self.scroll or 0)
+      end
+      if usable and hit(bx, by, b) then self.pressed = b; break end
+    end
   elseif id == PRESS and action.released then
-    local shift = self.drag and y - self.drag or 0
-    local pressed = self.pressed
+    local drag, pressed = self.drag, self.pressed
     self.drag, self.pressed = nil, nil
-    if math.abs(shift) > 28 then
-      self.offset = self.offset + (shift < 0 and self.visible_rows or -self.visible_rows)
-      draw(self)
-    elseif pressed and hit(x, y, pressed) then pressed.action() end
+    if pressed and not (drag and drag.moved) then
+      local bx, by = x, y
+      if pressed.scroll then bx, by = x - view.x, y - view.y + (self.scroll or 0) end
+      if hit(bx, by, pressed) then pressed.action() end
+    end
+  elseif self.drag and not action.pressed and not action.released then
+    if math.abs(y - self.drag.y) > 8 then self.drag.moved = true end
+    if self.drag.moved then set_scroll(self, self.drag.scroll - (y - self.drag.y)) end
   elseif (id == hash("wheel_up") or id == hash("wheel_down")) and action.pressed then
-    self.offset = self.offset + (id == hash("wheel_down") and 1 or -1)
-    draw(self)
+    set_scroll(self, (self.scroll or 0) + (id == hash("wheel_down") and 60 or -60))
   end
   return true
 end

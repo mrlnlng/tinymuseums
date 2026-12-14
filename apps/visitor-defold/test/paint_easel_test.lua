@@ -98,3 +98,128 @@ test("sign refused with no_paint keeps the painting active and keeps the colours
   eq(#state.notice_pigments, 1); eq(state.notice_pigments[1], 4)
   eq(sent[3].path, "/api/paint") -- tubes are refreshed
 end)
+
+-- The "Your easels" sheet (main/paint/easel.gui_script draw_portfolio) played off-engine with a stand-in gui.
+local function sheet_harness(W, H, view)
+  local V = {}
+  V.__index = V
+  local function vec(x, y, z, w) return setmetatable({ x = x or 0, y = y or 0, z = z or 0, w = w or 0 }, V) end
+  local h = { texts = {}, posts = {}, created = {}, resumed = {} }
+  local function node(text) return { text = text, children = {} } end
+  local gui = setmetatable({
+    PIVOT_N = 1, PIVOT_NW = 2,
+    new_box_node = function() return node() end,
+    new_pie_node = function() return node() end,
+    new_text_node = function(_, s) local n = node(s); h.texts[#h.texts + 1] = s; return n end,
+    get_font_resource = function() return 0 end,
+  }, { __index = function() return function() end end })
+  local stubs = { "main.account", "main.session", "main.site", "lua.net", "lua.screen", "lua.overlays", "lua.paint_strokes",
+    "lua.paint_mix", "lua.demo_paint", "main.paint.canvas" }
+  local saved = {}
+  for _, n in ipairs(stubs) do saved[n] = package.loaded[n] end
+  package.loaded["main.account"] = { version = 1 }
+  package.loaded["main.session"] = {}
+  package.loaded["main.site"] = {}
+  package.loaded["lua.net"] = {}
+  package.loaded["lua.screen"] = { ui_live = function() return { css_w = W, css_h = H, css = 1, left = 0, top = H } end, press = function() end }
+  package.loaded["lua.overlays"] = { set = function() end }
+  package.loaded["lua.paint_strokes"] = {}
+  package.loaded["lua.paint_mix"] = {}
+  package.loaded["lua.demo_paint"] = {}
+  package.loaded["main.paint.canvas"] = {}
+  package.loaded["main.paint.ui"] = nil
+  local env = setmetatable({}, { __index = _G })
+  env.gui, env.html5 = gui, nil
+  env.vmath = { vector3 = vec, vector4 = vec }
+  env.msg = { post = function(to, id, m) h.posts[#h.posts + 1] = { to = to, id = id, m = m } end }
+  env.hash = function(s) return s end
+  env.sys = { get_save_file = function() return "x" end }
+  env.resource = { get_text_metrics = function(_, s) return { width = #s * 16 } end }
+  env.socket = { gettime = function() return 0 end }
+  local chunk = assert(loadfile("main/paint/easel.gui_script"))
+  setfenv(chunk, env)
+  chunk()
+  package.loaded["main.paint.ui"] = nil
+  for _, n in ipairs(stubs) do package.loaded[n] = saved[n] end
+  local state = { view = view, update = function() end, set_member = function() end, notice = nil,
+    resume = function(_, id) h.resumed[#h.resumed + 1] = id end,
+    create = function(_, size) h.created[#h.created + 1] = size end,
+    request = function(_, method, path, body) h.posts[#h.posts + 1] = { method = method, path = path, body = body } end }
+  local self = { open = true, dirty = true, portfolio = true, state = state, root = node(), background = node(), clip = node(),
+    account = 1, buttons = {} }
+  function h.redraw()
+    local keep = { gui = _G.gui, vmath = _G.vmath, resource = _G.resource, hash = _G.hash }
+    _G.gui, _G.vmath, _G.resource, _G.hash = gui, env.vmath, env.resource, env.hash
+    package.loaded["main.paint.ui"] = nil
+    local good, err = pcall(env.update, self, 0)
+    _G.gui, _G.vmath, _G.resource, _G.hash = keep.gui, keep.vmath, keep.resource, keep.hash
+    if not good then error(err, 0) end
+  end
+  h.redraw()
+  function h.tap(label)
+    for _, b in ipairs(self.buttons) do
+      if b.label == label and b.action then b.action(); return b end
+    end
+  end
+  function h.labels()
+    local out = {}
+    for _, b in ipairs(self.buttons) do out[#out + 1] = b.label or "?" end
+    return out
+  end
+  h.self, h.env = self, env
+  return h
+end
+
+local sheet_view = {
+  slots = { total = 3, used = 2 }, canvases = { postcard = 1 },
+  active = { { id = "a1", canvasId = "postcard" } },
+  hung = { { id = "h1", canvasId = "postcard", title = "Sunny Pot" } },
+  portfolio = { { id = "p1", canvasId = "postcard", title = "Golden Field" }, { id = "p2", canvasId = "postcard" } },
+}
+
+test("easels sheet shows the strip, the cards, the free easel and the price row", function()
+  local h = sheet_harness(390, 844, sheet_view)
+  local shown = table.concat(h.texts, "|")
+  for _, word in ipairs({ "YOUR EASELS", "2 of 3 in use", "Easels 2/3", "On the easel", "Uses an easel", "A free easel",
+    "1 Postcard canvas in stock", "Want another easel? The 4th costs", "300", "Portfolio", "2 / 24", "Golden Field" }) do
+    ok(shown:find(word, 1, true), word)
+  end
+  for _, label in ipairs({ "Continue", "Take down", "Start", "At Ochre's" }) do
+    local found = false
+    for _, l in ipairs(h.labels()) do if l == label then found = true end end
+    ok(found, label)
+  end
+  ok(shown:find("Hang in room", 1, true))
+  ok(not shown:find("Auction", 1, true))
+end)
+
+test("easels sheet keeps every action and every tap target is at least 44px", function()
+  local h = sheet_harness(390, 844, sheet_view)
+  for _, b in ipairs(h.self.buttons) do
+    if b.label == "Continue" or b.label == "Take down" or b.label == "Start" or b.label == "Hang in room" then
+      ok(b.h >= 44, b.label)
+    end
+  end
+  h.tap("Continue")
+  eq(h.resumed[1], "a1")
+  ok(h.self.portfolio == false)
+  h = sheet_harness(390, 844, sheet_view)
+  h.tap("Take down")
+  eq(h.posts[#h.posts].path, "/api/paint/paintings/h1/hang")
+  h = sheet_harness(390, 844, sheet_view)
+  h.tap("Start")
+  eq(h.created[1], "postcard")
+  h = sheet_harness(390, 844, sheet_view)
+  h.tap("At Ochre's")
+  eq(h.posts[#h.posts].m.page, "easels")
+end)
+
+test("easels sheet fits the sideways phone and hangs only a picked portfolio painting", function()
+  local h = sheet_harness(757, 283, sheet_view)
+  ok(#h.texts > 10)
+  ok(not h.tap("Hang in room"))
+  h.self.portfolio_pick = "p1"
+  h.self.dirty = true
+  h.redraw()
+  ok(h.tap("Hang in room"))
+end)

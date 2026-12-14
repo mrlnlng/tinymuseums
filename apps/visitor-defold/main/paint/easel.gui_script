@@ -615,49 +615,220 @@ local function modal(self, width, height)
   end
 end
 
-local function draw_portfolio(self, width, height)
-  local s, root = self.screen, self.controls
-  local w, h = math.min(490, width - 24), math.min(650, height - 80)
-  local x, y = (width - w) / 2, 68
-  UI.box(s, root, x, y, w, h, UI.CREAM)
-  local all = {}
-  local view = self.state.view
-  for _, item in ipairs(view.portfolio or {}) do all[#all + 1] = { painting = item } end
-  for _, item in ipairs(view.hung or {}) do all[#all + 1] = { painting = item, hung = true } end
-  UI.label(s, root, "Portfolio " .. #(view.portfolio or {}) .. "/24", x, y + 13, w, 25,
-    { heading = true, center = true })
-  local per = math.max(1, math.floor((h - 112) / 51))
-  local max = math.max(0, #all - per)
+-- "Your easels" sheet (mock 04-slots): easel strip, one card per easel, the free-easel row, the easel
+-- price row, then the portfolio grid and "Hang in room". Prices are the catalog's easel:3..6 items.
+local EASEL_PRICE = { [3] = 150, [4] = 300, [5] = 500, [6] = 800 }
+local ORDINAL = { [3] = "3rd", [4] = "4th", [5] = "5th", [6] = "6th" }
+local TILE_TINTS = { 0xa9cfe8, 0xf3d9a8, 0xbfe3d0, 0xf6e3bd, 0xe8d3b0, 0xcfe6d2 }
+local DASH, LINE, SOFT_FILL, PINK, PILL, PILL_DK = 0xd8c3a2, 0xecd7b2, 0xfff1d6, 0xffa0be, 0xffef83, 0xd8a41c
+
+local function painting_name(painting)
+  return painting.title or (State.CANVASES[painting.canvasId] or {}).label or "Untitled"
+end
+
+-- A framed painting tile (no image is sent with the list, so the frame holds a tint picked from the id).
+local function tile(self, root, x, y, w, h, painting, ring)
+  local s = self.screen
+  if ring then rrect(s, root, x - 3, y - 3, w + 6, h + 6, 12, PINK) end
+  rrect(s, root, x, y, w, h, 10, 0x8a5a33)
+  local sum = 0
+  for i = 1, #tostring(painting.id or "") do sum = sum + tostring(painting.id):byte(i) end
+  rrect(s, root, x + 3, y + 3, w - 6, h - 6, 7, TILE_TINTS[sum % #TILE_TINTS + 1])
+  UI.box(s, root, x + 3 + (w - 6) * 0.12, y + h * 0.62, (w - 6) * 0.76, h * 0.18, 0x7fb784)
+end
+
+local function easel_glyph(s, root, x, y, size, color)
+  local t = math.max(2, size * 0.1)
+  UI.box(s, root, x + size * 0.2, y, size * 0.6, size * 0.5, color)
+  UI.box(s, root, x + size * 0.2 + t, y + t, size * 0.6 - 2 * t, size * 0.5 - 2 * t, SHEET)
+  UI.spin(UI.box(s, root, x + size * 0.28, y + size * 0.5, t, size * 0.5, color), 18)
+  UI.spin(UI.box(s, root, x + size * 0.68, y + size * 0.5, t, size * 0.5, color), -18)
+  UI.box(s, root, x + size * 0.5 - t / 2, y + size * 0.5, t, size * 0.32, color)
+end
+
+local function dashed(s, root, x, y, w, h, color)
+  local step = 10
+  for dx = 0, w - 6, step do
+    UI.box(s, root, x + dx, y, math.min(6, w - dx), 2, color)
+    UI.box(s, root, x + dx, y + h - 2, math.min(6, w - dx), 2, color)
+  end
+  for dy = 0, h - 6, step do
+    UI.box(s, root, x, y + dy, 2, math.min(6, h - dy), color)
+    UI.box(s, root, x + w - 2, y + dy, 2, math.min(6, h - dy), color)
+  end
+end
+
+local function status_chip(self, root, label, x, y, fill)
+  local cw = UI.text_width(label, 11, true) + 18
+  rrect(self.screen, root, x, y, cw, 18, 9, fill)
+  UI.label(self.screen, root, label, x, y + 2, cw, 11, { center = true, heading = true })
+end
+
+-- Left/top part: the strip, the easel cards, the free easel and the price row. Returns the next y.
+local function easel_part(self, root, x, y, w)
+  local s = self.screen
+  local view = self.state.view or {}
+  local slots = view.slots or { total = 0, used = 0 }
+  local total, used = slots.total or 0, slots.used or 0
+  -- Strip
+  rrect(s, root, x, y, w, 52, 16, 0xecd7b2)
+  rrect(s, root, x + 2, y + 2, w - 4, 48, 14, 0xfff4de)
+  local gs = total <= 3 and 26 or 20
+  for i = 1, total do easel_glyph(s, root, x + 12 + (i - 1) * (gs + 6), y + (52 - gs) / 2, gs, i <= used and CRIMSON or 0xc9b490) end
+  local gx = x + 12 + total * (gs + 6) + 4
+  local tag = "Easels " .. used .. "/" .. total
+  local tw = UI.text_width(tag, 13, true) + 28
+  UI.label(s, root, used .. " of " .. total .. " in use", gx, y + 17, w - (gx - x) - tw - 22, 14, { heading = true })
+  capsule(self, root, tag, x + w - tw - 8, y + 9, tw, 34, nil, { border = LINE, fill = 0xfff8e6, size = 13 })
+  y = y + 60
+  -- One card per easel: active canvases first, then paintings on the wall.
+  local entries = {}
+  for _, item in ipairs(view.active or {}) do entries[#entries + 1] = { painting = item } end
+  for _, item in ipairs(view.hung or {}) do entries[#entries + 1] = { painting = item, hung = true } end
+  for _, entry in ipairs(entries) do
+    local p = entry.painting
+    local id = p.id
+    rrect(s, root, x, y, w, 80, 16, LINE)
+    rrect(s, root, x + 2, y + 2, w - 4, 76, 14, 0xfff4de)
+    tile(self, root, x + 12, y + 10, 80, 60, p)
+    local bw = entry.hung and 118 or 100
+    local tx, tw2 = x + 104, w - 104 - bw - 22
+    UI.label(s, root, painting_name(p), tx, y + 9, tw2, 14, { heading = true })
+    UI.label(s, root, entry.hung and "On your wall" or ((State.CANVASES[p.canvasId] or {}).label or "Canvas") .. " · autosaved",
+      tx, y + 29, tw2, 12, { color = 0x8a5a3c })
+    status_chip(self, root, entry.hung and "Uses an easel" or "On the easel", tx, y + 49, entry.hung and 0xffe1ea or 0xffefc2)
+    if entry.hung then
+      capsule(self, root, "Take down", x + w - bw - 10, y + 18, bw, 44,
+        function() place(self, id, { takeDown = true }) end, { border = LINE, fill = SOFT_FILL, size = 14 })
+    else
+      capsule(self, root, "Continue", x + w - bw - 10, y + 18, bw, 44,
+        function() self.portfolio = false; open_canvas(self, id) end,
+        { fill = CRIMSON, shadow = CRIMSON_DK, ink = 0xfff6e8, size = 14 })
+    end
+    y = y + 88
+  end
+  -- The free easel
+  if used < total then
+    local stock_id, stock
+    for _, cid in ipairs(State.ORDER) do
+      local n = (view.canvases or {})[cid] or 0
+      if n > 0 then stock_id, stock = cid, n; break end
+    end
+    dashed(s, root, x, y, w, 76, DASH)
+    dashed(s, root, x + 12, y + 8, 80, 60, DASH)
+    UI.label(s, root, "+", x + 12, y + 20, 80, 30, { center = true, heading = true, color = 0xc2a77c })
+    UI.label(s, root, "A free easel", x + 104, y + 17, w - 104 - 96, 14, { heading = true })
+    UI.label(s, root, stock and (stock .. " " .. State.CANVASES[stock_id].label .. " canvas" .. (stock == 1 and "" or "es") .. " in stock")
+      or "No canvas in stock", x + 104, y + 37, w - 104 - 96, 12, { color = 0x8a5a3c, wrap = true })
+    capsule(self, root, "Start", x + w - 82, y + 16, 74, 44, stock_id and function()
+      self.portfolio = false
+      create(self, stock_id)
+    end or nil, { fill = stock_id and PILL or 0xe8ddca, shadow = stock_id and PILL_DK or 0xd8c9ae, size = 14 })
+    y = y + 84
+  end
+  -- Price of the next easel (catalog easel:N)
+  local nextn = total + 1
+  if EASEL_PRICE[nextn] then
+    UI.label(s, root, "Want another easel? The " .. ORDINAL[nextn] .. " costs", x, y + 6, w - 230, 12, { wrap = true, color = 0x8a5a3c })
+    local px = x + w - 222
+    rrect(s, root, px, y + 4, 92, 36, 18, LINE)
+    rrect(s, root, px + 2, y + 6, 88, 32, 16, 0xfff8e6)
+    UI.coin(s, root, px + 10, y + 10, 24, "")
+    UI.label(s, root, tostring(EASEL_PRICE[nextn]), px + 38, y + 14, 50, 14, { heading = true })
+    capsule(self, root, "At Ochre's", x + w - 124, y, 124, 44, function()
+      msg.post("bootstrap:/paintshop#paintshop", "open", { page = "easels" })
+    end, { border = LINE, fill = SOFT_FILL, size = 13 })
+    y = y + 52
+  end
+  return y
+end
+
+-- Portfolio heading, progress bar, the 4-wide thumbnail grid (paged when it overflows) and "Hang in room".
+local function portfolio_part(self, root, x, y, w, bottom)
+  local s = self.screen
+  local view = self.state.view or {}
+  local list = view.portfolio or {}
+  UI.label(s, root, "Portfolio", x, y, w - 80, 18, { heading = true })
+  UI.label(s, root, "Signed paintings kept safe, no easel needed", x, y + 24, w - 80, 12, { color = 0x8a5a3c })
+  UI.label_right(s, root, #list .. " / 24", x + w, y + 3, 18, { heading = true })
+  y = y + 46
+  rrect(s, root, x, y, w, 12, 6, 0xe5d0aa)
+  rrect(s, root, x + 2, y + 2, w - 4, 8, 4, 0xf0e1c6)
+  local frac = math.min(1, #list / 24)
+  if frac > 0 then rrect(s, root, x + 2, y + 2, math.max(8, (w - 4) * frac), 8, 4, 0x5aa772) end
+  y = y + 24
+  local btn_h = 44
+  local grid_bottom = bottom - btn_h - 12
+  local gap_x, cell_w = 10, (w - 30) / 4
+  local th = cell_w * 3 / 4
+  local row_h = th + 22 + 12
+  local rows = math.max(1, math.floor((grid_bottom - y + 12) / row_h))
+  local per = rows * 4
+  local pages = #list > per
+  if pages then rows = math.max(1, math.floor((grid_bottom - 34 - y + 12) / row_h)); per = rows * 4 end
+  local max = math.max(0, #list - per)
   self.portfolio_offset = math.max(0, math.min(self.portfolio_offset or 0, max))
   for i = 1, per do
-    local item = all[self.portfolio_offset + i]
+    local item = list[self.portfolio_offset + i]
     if not item then break end
-    local painting = item.painting
-    local top = y + 54 + (i - 1) * 51
-    local name = painting.title or (State.CANVASES[painting.canvasId] or {}).label or "Untitled"
-    UI.box(s, root, x + 10, top, w - 20, 46, 0xfff8ea)
-    UI.label(s, root, name, x + 20, top + 7, w - 151, 15)
-    local status = painting.status == "appraising" and "Appraising" or (item.hung and "On your wall" or "Signed")
-    UI.label(s, root, status, x + 20, top + 24, w - 151, 12)
-    local id = painting.id
-    UI.button(self, root, item.hung and "Take down" or "Hang", x + w - 118, top + 5, 101, 36, function()
-      if item.hung then place(self, id, { takeDown = true }) else choose_wall(self, "hang", id) end
-    end, { size = 14, color = UI.GOLD })
+    local cx = x + ((i - 1) % 4) * (cell_w + gap_x)
+    local cy = y + math.floor((i - 1) / 4) * row_h
+    local picked = self.portfolio_pick == item.id
+    tile(self, root, cx, cy, cell_w, th, item, picked)
+    UI.label(s, root, painting_name(item), cx - 4, cy + th + 6, cell_w + 8, 12, { center = true })
+    local id = item.id
+    UI.hit_area(self, cx, cy, cell_w, th + 22, function()
+      self.portfolio_pick = picked and nil or id
+      self.dirty = true
+    end)
   end
-  if #all == 0 then
-    UI.label(s, root, "Your signed paintings will wait here.", x + 15, y + 59, w - 30, 16, { center = true, wrap = true })
-  elseif #all > per then
-    UI.button(self, root, "Previous", x + 12, y + h - 45, 84, 34, function()
-      self.portfolio_offset = self.portfolio_offset - per
-      self.dirty = true
-    end, { size = 14 })
-    UI.button(self, root, "Next", x + w - 96, y + h - 45, 84, 34, function()
-      self.portfolio_offset = self.portfolio_offset + per
-      self.dirty = true
-    end, { size = 14 })
+  if #list == 0 then
+    UI.label(s, root, "Your signed paintings will wait here.", x, y + 8, w, 14, { center = true, wrap = true })
+  end
+  if pages then
+    local py = grid_bottom - 34
+    capsule(self, root, "Previous", x, py, 90, 34, function()
+      self.portfolio_offset = self.portfolio_offset - per; self.dirty = true
+    end, { border = LINE, fill = SOFT_FILL, size = 13 })
+    capsule(self, root, "Next", x + w - 90, py, 90, 34, function()
+      self.portfolio_offset = self.portfolio_offset + per; self.dirty = true
+    end, { border = LINE, fill = SOFT_FILL, size = 13 })
   end
   local notice = NOTICE[self.state.notice] or self.status
-  if notice then UI.label(s, root, notice, x + 102, y + h - 40, w - 204, 13, { center = true, wrap = true }) end
+  if notice then UI.label(s, root, notice, x + 100, grid_bottom - 28, w - 200, 12, { center = true, wrap = true }) end
+  local pick
+  for _, item in ipairs(list) do if item.id == self.portfolio_pick then pick = item.id end end
+  capsule(self, root, "Hang in room", x, bottom - btn_h, w, btn_h, pick and function()
+    choose_wall(self, "hang", pick)
+  end or nil, { border = pick and nil or LINE, fill = pick and PILL or SOFT_FILL, shadow = pick and PILL_DK or nil, size = 15 })
+end
+
+local function draw_portfolio(self, width, height)
+  local s, root = self.screen, self.controls
+  local compact = height < 560
+  local sheet = width <= 600 and not compact
+  local w = sheet and width or math.min(width - 16, compact and 760 or 520)
+  local top = sheet and 30 or 8
+  local h = height - top - (sheet and 0 or 8)
+  local x = (width - w) / 2
+  rrect(s, root, x, top, w, h + (sheet and 40 or 0), 28, SHEET)
+  if sheet then rrect(s, root, (width - 44) / 2, top + 9, 44, 5, 2.5, 0xdcc8a0) end
+  local pad = 16
+  local ty = top + (sheet and 16 or 10)
+  UI.label(s, root, "YOUR EASELS", x + pad + 8, ty, w - 90, 28, { heading = true, color = CRIMSON })
+  UI.label(s, root, "Each easel holds one painting at a time", x + pad + 8, ty + 36, w - 90, 12, { color = 0x8a5a3c })
+  local close_at = function() self.portfolio = false; self.portfolio_pick = nil; self.dirty = true end
+  disc_button(self, root, x + w - pad - 44, ty - 2, 44, close_at, 0xfff1da, 0xdcc8a0, 0xcfc4ae)
+  cross(s, root, x + w - pad - 22, ty + 20, 18, UI.INK)
+  local cy = ty + 56
+  if compact then
+    local cw = (w - 3 * pad) / 2
+    easel_part(self, root, x + pad, cy, cw)
+    portfolio_part(self, root, x + 2 * pad + cw, cy, cw, top + h - 10)
+  else
+    local ny = easel_part(self, root, x + pad, cy, w - 2 * pad)
+    portfolio_part(self, root, x + pad, ny + 6, w - 2 * pad, top + h - 16)
+  end
 end
 
 draw = function(self)
@@ -678,7 +849,7 @@ draw = function(self)
   gui.set_enabled(self.clip, self.state.canvas ~= nil and not self.portfolio)
   local horizontal = width > height * 1.15
   local canvas_view = self.state.canvas ~= nil and not self.portfolio
-  if not (canvas_view and horizontal) then topbar(self, root, 13, 13, width - 26, 46) end
+  if not (canvas_view and horizontal) and not self.portfolio then topbar(self, root, 13, 13, width - 26, 46) end
   if self.portfolio then
     draw_portfolio(self, width, height)
   elseif self.state.canvas then

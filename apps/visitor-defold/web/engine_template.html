@@ -533,15 +533,6 @@
 	#tm-toolbar.tm-narrow .tm-tb-btn { width: 31px; height: 31px; border-width: 2px; }
 	/* QA B7: an invisible ring around each round button widens the tap area without moving anything. */
 	#tm-toolbar.tm-narrow .tm-tb-btn::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
-	/* QA B7, owner's call: an upright phone gets 44px buttons. The chat pill moves to its own row above
-	   them (it only needs to be wide, and it still shrinks to fit), so nothing is squeezed to fit one row. */
-	#tm-toolbar.tm-narrow.tm-upright #tm-toolbar-bar { flex-wrap: wrap; row-gap: 8px; }
-	#tm-toolbar.tm-upright.tm-mode-strip #tm-toolbar-chat { order: -1; flex: 1 0 100%; }
-	#tm-toolbar.tm-narrow.tm-upright .tm-tb-btn { width: 44px; height: 44px; }
-	#tm-toolbar.tm-narrow.tm-upright .tm-tb-btn.tm-tb-art { width: 46px; height: 46px; }
-	#tm-toolbar.tm-narrow.tm-upright .tm-tb-btn img.tm-tb-glyph,
-	#tm-toolbar.tm-narrow.tm-upright .tm-tb-btn svg.tm-tb-glyph { width: 24px; height: 24px; }
-	#tm-toolbar.tm-narrow.tm-upright .tm-tb-btn::after { inset: 0; }
 	.tm-tb-btn:hover { filter: brightness(1.08); }
 	.tm-tb-btn:active { transform: translateY(1px) scale(0.95); box-shadow: 0 1px 0 #6d2135; }
 	.tm-tb-btn:focus-visible { outline: 3px solid #fdebc8; outline-offset: 2px; }
@@ -2841,9 +2832,7 @@
 				var sc = Math.max(0.6, Math.min(1, r.height / 420, r.width / 640));
 				// QA B7: an upright phone is wide enough for a bar at 80-100% of its size; the 640 px divisor above
 				// is for a sideways phone and squeezed the buttons to 19 CSS px at 390 wide.
-				var upright = r.height > r.width && isNarrow;
-				if (upright) sc = Math.max(0.8, Math.min(1, r.width / 380));
-				bar.classList.toggle('tm-upright', upright);
+				if (r.height > r.width) sc = Math.max(0.8, Math.min(1, r.width / 460));
 				var margin = 12 * sc;
 				var left = r.left + margin;
 				var width = Math.max(240 * sc, r.width - 2 * margin);
@@ -2874,8 +2863,6 @@
 					}
 					var gaps = Math.max(0, fixedN); // six fixed items plus the chat slot = seven items, six gaps
 					freeOnScreen = width - (bord + padL + padR + fixed + gapPx * gaps) * sc;
-					// An upright phone's chat pill has a row of its own above the buttons (.tm-upright).
-					if (upright) freeOnScreen = width - (bord + padL + padR) * sc;
 				}
 				// A sideways phone's toolbar keeps the input pill whenever the on-screen gap can
 				// hold it (the owner's 932x309 Safari page has ~300 px free). Only a genuinely

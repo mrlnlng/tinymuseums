@@ -38,8 +38,11 @@ local META = {
   quest = { pad = { 0, 0, 0, 0 } },
   ["quest-done"] = { pad = { 0, 0, 0, 0 } },
   next = { pad = { 0, 0, 0, 0 } },
+  done = { pad = { 16, 16, 16, 16 } },
+  chip = { pad = { 0, 0, 0, 0 } },
+  dot = { pad = { 0, 0, 0, 0 } },
 }
-local RADIUS = { sheet = 24, ["sheet-close"] = 17, close = 0, quest = 14, ["quest-done"] = 14, next = 17 }
+local RADIUS = { sheet = 24, ["sheet-close"] = 17, close = 0, quest = 14, ["quest-done"] = 14, next = 17, done = 15.4, chip = 15 }
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -86,6 +89,19 @@ local function picture(self, name, r, origin, css, parent)
   return n
 end
 
+-- A flat coloured rectangle at a CSS box (the easel, tubes and canvas are drawn from these).
+local function rect(self, color, x, y, w, h, origin, css, parent, turn)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(w * css, h * css, 0))
+  gui.set_color(n, color)
+  gui.set_pivot(n, turn and gui.PIVOT_CENTER or gui.PIVOT_NW)
+  local cx, cy = turn and x + w / 2 or x, turn and y + h / 2 or y
+  gui.set_position(n, vmath.vector3((cx - origin.x) * css, (origin.y - cy) * css, 0))
+  if turn then gui.set_rotation(n, vmath.quat_rotation_z(math.rad(turn))) end
+  gui.set_parent(n, parent)
+  self.nodes[#self.nodes + 1] = n
+  return n
+end
+
 local function font_name(n)
   local f = gui.get_font(n)
   if f == hash("title") then return "title" elseif f == hash("body") then return "body" end
@@ -116,6 +132,94 @@ local function lines_of(font, s, px, w, tracking)
   local one = resource.get_text_metrics(res, "Ag")
   local m = resource.get_text_metrics(res, s, { width = w / k, line_break = true, tracking = tracking })
   return math.max(1, math.floor(m.height / math.max(1, one.height) + 0.5))
+end
+
+local DARK, CREAM = rgba("5b3425"), rgba("fff4de")
+
+-- "Waiting in your room": the easel, five paint tubes and the blank canvas, from plain boxes.
+local function waiting_strip(self, r, F, origin, css, pivot)
+  picture(self, "chip", r, origin, css, pivot)
+  local lab = text(self, "body", INK_SOFT, pivot)
+  place_text(self, lab, "Waiting in", 12, r.x + 12, r.y + r.h / 2 - 7, origin, css, nil, gui.PIVOT_W)
+  local lab2 = text(self, "body", INK_SOFT, pivot)
+  place_text(self, lab2, "your room", 12, r.x + 12, r.y + r.h / 2 + 7, origin, css, nil, gui.PIVOT_W)
+  local x, mid = r.x + r.w - 10 - 44, r.y + r.h / 2
+  -- the canvas, then the tubes leftwards, then the easel
+  rect(self, DARK, x, mid - 18, 44, 36, origin, css, pivot)
+  rect(self, rgba("fffdf6"), x + 3, mid - 15, 38, 30, origin, css, pivot)
+  local tubes = { "d9452f", "4b95d8", "f6d94a", "fbf6ea", "2b2320" }
+  x = x - 8
+  for i = #tubes, 1, -1 do
+    x = x - 17
+    local ty = mid - 17
+    rect(self, DARK, x + 2, ty + 7, 13, 21, origin, css, pivot)
+    rect(self, rgba(tubes[i]), x + 3.5, ty + 8.5, 10, 18, origin, css, pivot)
+    rect(self, DARK, x + 2, ty + 27, 13, 6, origin, css, pivot)
+    rect(self, rgba("e8d6b4"), x + 3.5, ty + 28, 10, 4, origin, css, pivot)
+    rect(self, DARK, x + 5, ty, 7, 8, origin, css, pivot)
+    rect(self, CREAM, x + 6, ty + 1, 5, 6, origin, css, pivot)
+    x = x - 4
+  end
+  x = x - 22
+  rect(self, DARK, x + 2, mid - 14, 18, 15, origin, css, pivot)
+  rect(self, rgba("fffdf6"), x + 4, mid - 12, 14, 11, origin, css, pivot)
+  rect(self, DARK, x + 4, mid + 2, 2.5, 14, origin, css, pivot, 12)
+  rect(self, DARK, x + 15.5, mid + 2, 2.5, 14, origin, css, pivot, -12)
+  rect(self, DARK, x + 9.7, mid + 1, 2.5, 14, origin, css, pivot)
+end
+
+local ROW_H = { pill = 30, plain = 18, free = 18, total = 38 }
+local function card_height(rows)
+  local h = 20
+  for i, row in ipairs(rows) do h = h + ROW_H[row.kind] + (i > 1 and 6 or 0) + (row.kind == "total" and 7 or 0) end
+  return h
+end
+
+-- Percy's breakdown card (art_notes.view's card rows) on the dashed quest paper.
+local function sale_card(self, rows, r, F, origin, css, pivot)
+  picture(self, "quest", r, origin, css, pivot)
+  local y = r.y + 10
+  for i, row in ipairs(rows) do
+    if i > 1 then y = y + 6 end
+    if row.kind == "total" then
+      rect(self, rgba("e2d0ae"), r.x + 12, y, r.w - 24, 1, origin, css, pivot)
+      y = y + 7
+    end
+    local h = ROW_H[row.kind]
+    local lab = text(self, row.kind == "total" and "ui" or "body", INK, pivot)
+    place_text(self, lab, row.label, row.kind == "total" and 14 or 13, r.x + 12, y + h / 2, origin, css, nil, gui.PIVOT_W)
+    local px = row.kind == "total" and 17 or 14
+    if row.kind == "pill" or row.kind == "total" then
+      local w = width_of("ui", row.value, px) + 28
+      local pill = picture(self, "chip", { x = r.x + r.w - 12 - w, y = y, w = w, h = h }, origin, css, pivot)
+      if row.kind == "total" then gui.set_color(pill, rgba("d6ecd9")) end
+      local val = text(self, "ui", row.kind == "total" and rgba("2f6b3f") or INK, pivot) -- after the pill, so it draws over it
+      place_text(self, val, row.value, px, r.x + r.w - 12 - w / 2, y + h / 2, origin, css, nil, gui.PIVOT_CENTER)
+    else
+      local val = text(self, "ui", row.kind == "free" and rgba("3f8a52") or INK_SOFT, pivot)
+      place_text(self, val, row.value, px, r.x + r.w - 12, y + h / 2, origin, css, nil, gui.PIVOT_E)
+    end
+    y = y + h
+  end
+end
+
+-- Percy's face in a ring at the sheet's top right: the baked staff portrait, sized to sit inside the disc.
+local function percy_disc(self, x, y, origin, css, pivot)
+  local ring = picture(self, "dot", { x = x - 3, y = y - 3, w = 64, h = 64 }, origin, css, pivot)
+  gui.set_color(ring, DARK)
+  local face = picture(self, "dot", { x = x, y = y, w = 58, h = 58 }, origin, css, pivot)
+  gui.set_color(face, rgba("fff8e6"))
+  local inner = picture(self, "dot", { x = x + 3, y = y + 3, w = 52, h = 52 }, origin, css, pivot)
+  gui.set_color(inner, rgba("f6e3c4"))
+  local pic = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_pivot(pic, gui.PIVOT_NW)
+  gui.set_texture(pic, "faces")
+  if not pcall(gui.play_flipbook, pic, "portrait-percy") then gui.delete_node(pic) return end
+  -- a child of a picture lives in its 3x space
+  gui.set_size(pic, vmath.vector3(56 * 3, 46.7 * 3, 0))
+  gui.set_position(pic, vmath.vector3(-2 * 3, -4 * 3, 0))
+  gui.set_parent(pic, inner)
+  self.nodes[#self.nodes + 1] = pic
 end
 
 local function clear(self)
@@ -175,7 +279,7 @@ local function open(self, message)
   local letter = pick(progress, message.id)
   if note then
     local v = Notes.view(note)
-    letter = { id = "note", note = note.id, title = v.title, paragraphs = v.paragraphs }
+    letter = { id = "note", note = note.id, title = v.title, paragraphs = v.paragraphs, card = v.card, button = v.button }
   end
   if not letter then probe("TM_LETTER none") return end
   if self.letter then finish(self, true) end
@@ -207,12 +311,21 @@ local function open(self, message)
     end
   end
   local F, LH = UI.fonts(W), UI.lines(W)
+  local cut = letter.note and 68 or 0 -- Percy's avatar sits beside the title
   local text_w = UI.sheet(W, H, { title_lines = 1, paragraphs = {}, quest = true }).text_w
-  local tl = lines_of("title", letter.title, F.title, text_w)
+  local tl = lines_of("title", letter.title, F.title, text_w - cut)
+  -- Boxes under the signature: a note's sale card and button, or letter 5's "Waiting in your room" strip.
+  local blocks = {}
+  if letter.note then
+    if letter.card then blocks[#blocks + 1] = card_height(letter.card) end
+    blocks[#blocks + 1] = 46
+  elseif letter.condition and letter.condition.kind == "paint-signed" then
+    blocks[1] = 50
+  end
   local body_track = W < 560 and BODY_TRACK or 0
   local counts = {}
   for i, p in ipairs(paras) do counts[i] = lines_of("body", p, F.body, text_w, body_track) end
-  local L = UI.sheet(W, H, { title_lines = tl, paragraphs = counts, quest = not letter.note, next = #self.waiting > 0 })
+  local L = UI.sheet(W, H, { title_lines = tl, paragraphs = counts, quest = not letter.note, next = #self.waiting > 0, blocks = blocks, title_cut = cut })
   self.sheet_layout = L
 
   gui.set_enabled(self.root, true)
@@ -242,8 +355,12 @@ local function open(self, message)
   picture(self, "sheet", s, origin, css, pivot)
   local tape = picture(self, "tape", { x = s.x + s.w / 2 - 46, y = s.y + 2, w = 92, h = 10 }, origin, css, pivot)
   gui.set_rotation(tape, vmath.quat_rotation_z(math.rad(2)))
-  picture(self, "sheet-close", L.close, origin, css, pivot)
-  picture(self, "close", { x = L.close.x + 17 - 4.5, y = L.close.y + 17 - 11, w = 9, h = 22 }, origin, css, pivot)
+  if not letter.note then -- a note closes with its pink button, as in the mock
+    picture(self, "sheet-close", L.close, origin, css, pivot)
+    picture(self, "close", { x = L.close.x + 17 - 4.5, y = L.close.y + 17 - 11, w = 9, h = 22 }, origin, css, pivot)
+  else
+    percy_disc(self, s.x + s.w - 18 - 4 - 58, L.kicker.y - 2, origin, css, pivot)
+  end
 
   local kicker = text(self, "ui", KICKER, pivot)
   place_text(self, kicker, letter.note and Notes.KICKER or "A LETTER FROM WALLY", F.kicker, L.kicker.x, L.kicker.y + L.kicker.h / 2, origin, css, nil, gui.PIVOT_W)
@@ -269,6 +386,22 @@ local function open(self, message)
   if sig then
     local n = text(self, "ui", SCRIPT, pivot)
     place_text(self, n, letter.note and "PERCY" or "WALLY", F.signature, L.signature.x, L.signature.y + F.signature * 0.5, origin, css, nil, gui.PIVOT_W)
+  end
+  local bx = L.blocks[1]
+  if letter.note then
+    local btn
+    if letter.card then
+      sale_card(self, letter.card, bx, F, origin, css, pivot)
+      btn = L.blocks[2]
+    else
+      btn = bx
+    end
+    picture(self, "done", btn, origin, css, pivot)
+    local bt = text(self, "ui", rgba("5b2438"), pivot)
+    place_text(self, bt, letter.button or "Thanks, Percy", 18, btn.x + btn.w / 2, btn.y + btn.h / 2, origin, css, nil, gui.PIVOT_CENTER)
+    L.close = { x = btn.x, y = btn.y, w = btn.w, h = btn.h }
+  elseif bx then
+    waiting_strip(self, bx, F, origin, css, pivot)
   end
   if not letter.note then
   local quest = Letters.quest_view(self.progress, letter)

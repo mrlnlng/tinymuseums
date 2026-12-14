@@ -73,6 +73,14 @@ test("decor_ui: the letter sheet stacks kicker, title, paragraphs, signature and
   box("close", L.close, 332, nil, 34, 34, 4)
 end)
 
+test("decor_ui: sheet blocks stack under the signature, ahead of the quest", function()
+  local L = UI.sheet(390, 844, { title_lines = 1, paragraphs = { 1 }, quest = true, blocks = { 50 }, title_cut = 68 })
+  local b = L.blocks[1]
+  ok(b.y > L.signature.y and b.h == 50 and b.w == 318 and L.quest.y >= b.y + 59.9, "block " .. b.y)
+  eq(L.title.w, L.text_w - 68)
+  eq(#UI.sheet(390, 844, { title_lines = 1, paragraphs = { 1 } }).blocks, 0)
+end)
+
 test("decor_ui: the toolbar rides above its thing and the toast is centred under the top", function()
   local t = UI.toolbar(200, 400)
   box("toolbar", t, 162, 350, 76, 40)

@@ -243,6 +243,13 @@ function M.sheet(W, H, o)
   y = y - last_margin + 18
   L.signature = { y = y, h = LH.signature }
   y = y + LH.signature + 18
+  -- o.blocks: heights of boxes (the sale card, the waiting strip, a button) stacked, 10 apart, under the signature.
+  L.blocks = {}
+  for i, bh in ipairs(o.blocks or {}) do
+    L.blocks[i] = { y = y, h = bh }
+    y = y + bh + 10
+  end
+  if #L.blocks > 0 and o.quest == false then y = y - 10 end
   if o.quest ~= false then -- a note from Percy has no quest row
     L.quest = { y = y, h = M.LINE.quest }
     y = y + M.LINE.quest
@@ -255,6 +262,8 @@ function M.sheet(W, H, o)
   L.sheet = { x = (W - w) / 2, y = math.max(16, (H - h) / 2), w = w, h = h }
   local text_x, text_w = L.sheet.x + inner_x + margin, w - 2 * inner_x - margin
   for _, b in ipairs({ L.title, L.signature, L.quest }) do b.x, b.w = text_x, text_w; b.y = L.sheet.y + b.y end
+  L.title.w = text_w - (o.title_cut or 0) -- room for Percy's avatar beside the title
+  for _, b in ipairs(L.blocks) do b.x, b.w, b.y = L.sheet.x + inner_x, w - 2 * inner_x, L.sheet.y + b.y end
   for _, b in ipairs(L.paragraphs) do b.x, b.w = text_x, text_w; b.y = L.sheet.y + b.y end
   L.kicker.x, L.kicker.w = L.sheet.x + inner_x, w - 2 * inner_x
   L.kicker.y = L.sheet.y + L.kicker.y

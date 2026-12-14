@@ -39,7 +39,24 @@ function M.view(note)
   else
     p[1] = "Dear friend, there is news about your painting."
   end
-  return { title = M.TITLE, paragraphs = p }
+  local v = { title = M.TITLE, paragraphs = p, button = "Thanks, Percy" }
+  local named_title = type(b.paintingTitle) == "string" and b.paintingTitle ~= ""
+  if kind == "sold" then
+    if named_title then v.title = b.paintingTitle .. " found a home" end
+    v.button = "Lovely, thank you"
+    local price, payout = math.floor(tonumber(b.price) or 0), math.floor(tonumber(b.payout) or 0)
+    -- The breakdown card: kind "pill" = the price in a cream pill, "plain" = a quiet line, "total" = the green pill.
+    v.card = { { kind = "pill", label = "Found a new home for", value = tostring(price) } }
+    if payout > 0 and price > 0 then
+      v.card[2] = { kind = "plain", label = ("The auction house's share (%d%%)"):format(math.floor((price - payout) * 100 / price + 0.5)),
+        value = "-" .. (price - payout) }
+      v.card[3] = { kind = "total", label = "Now in your purse", value = "+" .. payout }
+    end
+  elseif kind == "unsold" then
+    if named_title then v.title = b.paintingTitle .. " is home again" end
+    v.card = { { kind = "free", label = "Nothing to pay", value = "No fee" } }
+  end
+  return v
 end
 
 -- The notes as the API sent them (newest first): only well-formed rows, oldest first so they read in order.

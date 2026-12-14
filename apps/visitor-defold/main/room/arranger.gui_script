@@ -4,6 +4,7 @@
 -- then the button shows, and the card lists the hall's paintings in order (Up, Down, Remove) and the
 -- artist's others (Add, from GET /api/rooms/paintings). Save draft PUTs the order; Publish saves, then
 -- publishes and reloads the hall (the web reloads the page). Layout and rules: lua/arranger.lua.
+local Dobo = require "main.ui_kit.dobo"
 local A = require "lua.arranger"
 local Decorate = require "lua.decorate"
 local Net = require "lua.net"
@@ -25,7 +26,7 @@ local function track(font, em) return TRACK[font] + 1.5 * (em or 0) end
 local function hex(s, a)
   return vmath.vector4(tonumber(s:sub(1, 2), 16) / 255, tonumber(s:sub(3, 4), 16) / 255, tonumber(s:sub(5, 6), 16) / 255, a or 1)
 end
-local INK, SOFT, SCRIPT, PINK, BAD = hex("6d402e"), hex("9a7361"), hex("c22252"), hex("ffa1bd"), hex("c0533a")
+local INK, SOFT, SCRIPT, BAD = hex("6d402e"), hex("9a7361"), hex("c22252"), hex("c0533a")
 local EDGE = function(a) return vmath.vector4(139 / 255, 86 / 255, 65 / 255, a) end
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
@@ -68,6 +69,13 @@ local function rect(self, r, color, radius, parent)
     gui.set_size(n, vmath.vector3(r.w * self.u, r.h * self.u, 0))
   end
   gui.set_color(n, color)
+  return place(self, n, r, parent)
+end
+
+local function cozy(self, r, art, parent, alpha)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  Dobo.skin(n, art, r.w, r.h, self.u, art:match("^btn_rect_") ~= nil)
+  if alpha then gui.set_alpha(n, alpha) end
   return place(self, n, r, parent)
 end
 
@@ -170,7 +178,7 @@ end
 
 local function btn(self, r, label, enabled, fn, name, parent, tappable)
   local a = enabled and 1 or 0.4
-  rect(self, r, hex("fbe8c8", a), 7, parent)
+  cozy(self, r, "btn_rect_cream", parent, a)
   text(self, label, r, { font = "body", px = 10.5, align = "center", color = vmath.vector4(INK.x, INK.y, INK.z, a) }, parent)
   if enabled and tappable then hit(self, r, fn, name) end
 end
@@ -217,7 +225,7 @@ local function draw(self)
   if not self.open then
     local label = "ARRANGE HALL"
     local b = A.open_button(self.W, self.H, width_of(self, "ui", 12, label, 0.04), self.safe_bottom)
-    framed(self, b, hex("fff3dc"), EDGE(0.25), 2, b.h / 2)
+    cozy(self, b, "btn_rect_cream")
     text(self, label, b, { px = 12, align = "center", tracking = 0.04 })
     hit(self, b, function() play("open"); self.open = true; Overlays.set("arranger", true); msg.post(HUD, "cover", { on = true }); self.dirty = true; probe("TM_ARRANGER open") end, "open")
     return report(self)
@@ -238,14 +246,10 @@ local function draw(self)
   hit(self, { x = 0, y = 0, w = self.W, h = self.H }, function() self.close() end, "scrim")
   local c = L.card
   rect(self, { x = c.x, y = c.y + 10, w = c.w, h = c.h }, vmath.vector4(109 / 255, 64 / 255, 46 / 255, 0.12), 18)
-  rect(self, c, SCRIPT, 16)
-  rect(self, { x = c.x, y = c.y + 10, w = c.w, h = c.h - 10 }, hex("fffaf0"), 12)
+  cozy(self, c, "box_cream")
   hit(self, c, function() end)
   text(self, "Arrange the hall", L.title, { px = 14, tracking = 0.03, upper = true })
-  local cross = gui.new_box_node(vmath.vector3(), vmath.vector3(16 * self.u, 16 * self.u, 0))
-  gui.set_texture(cross, "arranger"); gui.play_flipbook(cross, "cross"); gui.set_size_mode(cross, gui.SIZE_MODE_MANUAL)
-  gui.set_color(cross, SOFT)
-  place(self, cross, { x = L.close.x + 3, y = L.close.y + 5 })
+  cozy(self, { x = L.close.x, y = L.close.y + 2, w = 24, h = 24 }, "i_close")
   hit(self, { x = L.close.x - 10, y = L.close.y - 10, w = L.close.w + 20, h = L.close.h + 20 }, function() self.close() end, "close")
   if L.error then
     rect(self, L.error, hex("f7e0d9"), 8)
@@ -290,9 +294,9 @@ local function draw(self)
   local pr = { x = f.x + f.w - pw, y = f.y, w = pw, h = 28.6 }
   local sr = { x = pr.x - 8 - sw, y = f.y + 0.6, w = sw, h = 27.4 }
   local a = busy and 0.4 or 1
-  rect(self, sr, hex("fbe8c8", a), 7) -- .arranger-btn's cream wins over .button's pink
+  cozy(self, sr, "btn_rect_cream", nil, a)
   text(self, save_label, sr, { px = 12, align = "center", upper = true, tracking = 0.04, color = vmath.vector4(INK.x, INK.y, INK.z, a) })
-  rect(self, pr, vmath.vector4(PINK.x, PINK.y, PINK.z, a), pr.h / 2)
+  cozy(self, pr, "btn_rect_pink", nil, a)
   text(self, pub_label, pr, { px = 12, align = "center", upper = true, tracking = 0.04, color = vmath.vector4(INK.x, INK.y, INK.z, a) })
   if not busy then
     hit(self, sr, function() save_draft(self, function(ok) play(ok and "confirm" or "error") end) end, "save")

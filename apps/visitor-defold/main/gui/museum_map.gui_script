@@ -193,7 +193,7 @@ local function layout(self)
   gui.set_enabled(self.title, self.open and show_title)
   if show_title then
     place_ribbon(self, self.title_bg, "header_red", (vw - title_w) / 2, title_top, title_w, TITLE_H)
-    load_text_at(self, self.title, TITLE, vw / 2, title_top + TITLE_H / 2 - 2, TITLE_PX, 32)
+    load_text_at(self, self.title, TITLE, vw / 2, title_top + TITLE_H * Dobo.RIBBON_CENTER, TITLE_PX, 32)
   end
 
   highlight(self)

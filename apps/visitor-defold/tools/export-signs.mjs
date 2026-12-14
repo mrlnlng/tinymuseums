@@ -14,5 +14,13 @@ await sharp(Buffer.from(svg)).png().toFile(join(app, 'assets/signs/post.png'))
 const arrow = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="60" viewBox="0 0 100 60">
   <g fill="none" stroke="#623320" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 30H86M64 10l22 20-22 20"/></g></svg>`
 await sharp(Buffer.from(arrow)).png().toFile(join(app, 'assets/signs/arrow.png'))
-writeFileSync(join(app, 'main/signs/signs.atlas'), ['post', 'arrow'].map((n) => `images {\n  image: "/assets/signs/${n}.png"\n}\n`).join('') + 'extrude_borders: 2\n')
-console.log('wrote assets/signs/{post,arrow}.png, main/signs/signs.atlas')
+// Retain the outlined tails as fixed-width pieces and stretch only the face.
+const plaque = join(app, 'assets/dobo/label_cream.png')
+const { width, height } = await sharp(plaque).metadata()
+const cap = 30
+const segments = [['plaque-l', 0, cap], ['plaque-m', cap, width - 2 * cap], ['plaque-r', width - cap, cap]]
+for (const [name, left, w] of segments) {
+  await sharp(plaque).extract({ left, top: 0, width: w, height }).png().toFile(join(app, 'assets/signs', name + '.png'))
+}
+writeFileSync(join(app, 'main/signs/signs.atlas'), ['post', 'arrow', ...segments.map(([name]) => name)].map((n) => `images {\n  image: "/assets/signs/${n}.png"\n}\n`).join('') + 'extrude_borders: 2\n')
+console.log('wrote assets/signs sprites, main/signs/signs.atlas')

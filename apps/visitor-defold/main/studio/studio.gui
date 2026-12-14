@@ -12,6 +12,10 @@ fonts {
   font: "/main/gui/ui.font"
 }
 textures {
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
+}
+textures {
   name: "fish"
   texture: "/assets/pond/pond_fish.atlas"
 }

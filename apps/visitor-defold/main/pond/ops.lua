@@ -1,5 +1,6 @@
 -- Turns lua/pondpanels.lua draw ops into GUI nodes (call from a gui_script). Ops are CSS px with y down on a
 -- W x H screen; "scroll" ops go under a stencil clip and a scroll node the caller moves.
+local Dobo = require "main.ui_kit.dobo"
 local M = {}
 local Art = require "lua.pondart"
 
@@ -70,7 +71,9 @@ local function image(cv, op, parent, py)
   local n = gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w * s, r.h * s, 0))
   gui.set_texture(n, op.texture)
   gui.play_flipbook(n, op.anim)
-  if op.slice then
+  if op.texture == Dobo.TEXTURE then
+    Dobo.skin(n, op.anim, r.w, r.h, s, op.anim:match("^btn_") ~= nil)
+  elseif op.slice then
     -- Slice borders in the image's pixels; the image is drawn at half scale (baked at 2x), times the
     -- screen's CSS scale.
     gui.set_slice9(n, vmath.vector4(op.slice[1], op.slice[2], op.slice[3], op.slice[4]))

@@ -126,11 +126,11 @@ local function dobo_pill(parent, color, x, y, w, h)
   return dobo_strip(parent, "btn_pill_" .. color, x, y, w, h)
 end
 
--- A sheet's title: the red ribbon across the top with the heading in white, centred on x.
+-- The title sits on a cream ribbon over the card.
 local function dobo_header(self, parent, title)
-  dobo_strip(parent, "header_red", 0, -20 * 3, (PANEL_W - 24) * 3, 30 * 3)
-  local t = text(self, title, 0, -21.5 * 3, 18 * 3, gui.PIVOT_CENTER, parent)
-  gui.set_color(t, WHITE)
+  dobo_strip(parent, "header_cream", 0, -20 * 3, (PANEL_W - 24) * 3, 30 * 3)
+  local t = text(self, title, 0, -(5 + 30 * Dobo.RIBBON_CENTER) * 3, 16 * 3, gui.PIVOT_CENTER, parent)
+  gui.set_color(t, INK)
 end
 
 -- The pack's close glyph (a red disc with its X), `d` wide; a container so it shows and hides as one.
@@ -341,11 +341,16 @@ local function place_chat(self)
   draw_mute(self)
 end
 
+local function draw_switch(track, knob, on)
+  gui.play_flipbook(track, on and "toggle_on" or "toggle_off")
+  gui.set_position(knob, vmath.vector3((on and 11 or -11) * 3, 0, 0))
+end
+
 -- SettingsMenu's Walk alone row: presence reads Here.alone and the same presence save keeps it.
 function draw_walk(self)
   local on = self.walk_alone == true
   if self.walk_track then
-    gui.play_flipbook(self.walk_track, on and "toggle_on" or "toggle_off")
+    draw_switch(self.walk_track, self.walk_knob, on)
   end
 end
 
@@ -365,7 +370,7 @@ function draw_mute(self)
   if not self.mute_track then return end
   local on = Chat.chat_muted(Here.strip_chat)
   self.chat_muted = on
-  gui.play_flipbook(self.mute_track, on and "toggle_on" or "toggle_off")
+  draw_switch(self.mute_track, self.mute_knob, on)
 end
 
 local function set_mute(self, on)
@@ -502,28 +507,19 @@ function init(self)
     gui.set_parent(node, parent or self.panel)
     return node
   end
-  local function icon_row(offset, icon, label, texture, parent)
+  local function icon_row(offset, icon, label, parent)
     local node = row(offset, parent)
     local x0 = -(PANEL_W - 24) * 3 / 2
-    local img
-    if texture == Dobo.ICONS then
-      -- a pack glyph on a cream round button; the face sits a little above the disc's middle
-      local d, a = 34 * 3, Art.art.btn_round_cream
-      dobo_image(node, "btn_round_cream", x0 + 24 * 3, 0, d * a.w / a.h, d)
-      img = dobo_image(node, icon, x0 + 24 * 3, d * 0.08, 0, 0)
-      set_glyph(img, icon, 17 * 3)
-    else
-      img = gui.new_box_node(vmath.vector3(x0 + 24 * 3, 0, 0), vmath.vector3(28 * 3, 28 * 3, 0))
-      gui.set_texture(img, texture or "ui")
-      gui.play_flipbook(img, icon)
-      gui.set_parent(img, node)
-    end
+    local d, a = 31 * 3, Art.art.btn_round_cream
+    dobo_image(node, "btn_round_cream", x0 + 24 * 3, 0, d * a.w / a.h, d)
+    local img = dobo_image(node, icon, x0 + 24 * 3, d * 0.08, 0, 0)
+    set_glyph(img, icon, 17 * 3)
     text(self, label, x0 + 50 * 3, 0, 16 * 3, gui.PIVOT_W, node)
     return node, img
   end
-  self.account_row = icon_row(Settings.ROW.account, "icon-account", "Account", "sheets")
-  self.bug_row = icon_row(Settings.ROW.bug, "icon-bug", "Bug Report", "sheets")
-  self.entrance_row = icon_row(Settings.ROW.entrance, "entrance", "Entrance", "firstvisit")
+  self.account_row = icon_row(Settings.ROW.account, "i_face", "Account")
+  self.bug_row = icon_row(Settings.ROW.bug, "i_alert_gold", "Bug Report")
+  self.entrance_row = icon_row(Settings.ROW.entrance, "i_home", "Entrance")
   -- The Walk alone row (moved here from the account sheet): no icon, its switch on the right.
   self.walk_row = row(Settings.ROW.walk)
   self.walk_label_x = left + 23 * 3
@@ -532,6 +528,7 @@ function init(self)
   self.walk_base_y = top - (Settings.ROW.walk + ROW_H / 2) * 3
   self.walk_y = self.walk_base_y
   self.walk_track = dobo_image(self.panel, "toggle_off", self.walk_x, self.walk_y, 24 * 3 * Art.art.toggle_off.w / Art.art.toggle_off.h, 24 * 3)
+  self.walk_knob = dobo_image(self.walk_track, "toggle_knob", 0, 0, 18 * 3, 19 * 3)
   draw_walk(self)
 
   -- The Chat block under Walk alone: the same switch row for Mute chat, then Mute someone with a
@@ -544,6 +541,7 @@ function init(self)
   self.mute_base_y = top - (Settings.ROW.mute + ROW_H / 2) * 3
   self.mute_y = self.mute_base_y
   self.mute_track = dobo_image(self.panel, "toggle_off", self.mute_x, self.mute_y, 24 * 3 * Art.art.toggle_off.w / Art.art.toggle_off.h, 24 * 3)
+  self.mute_knob = dobo_image(self.mute_track, "toggle_knob", 0, 0, 18 * 3, 19 * 3)
   self.people_row = row(Settings.ROW.people)
   self.people_label_x = left + 23 * 3
   self.people_label = text(self, "Mute someone", self.people_label_x, top - (Settings.ROW.people + ROW_H / 2) * 3, 16 * 3, gui.PIVOT_W, self.panel)
@@ -559,7 +557,7 @@ function init(self)
   gui.set_color(self.audio_block, vmath.vector4(1, 1, 1, 0))
   gui.set_parent(self.audio_block, self.panel)
   local block = self.audio_block
-  self.audio_row, self.audio_icon = icon_row(Settings.ROW.audio, "i_sound", "Audio", Dobo.ICONS, block)
+  self.audio_row, self.audio_icon = icon_row(Settings.ROW.audio, "i_sound", "Audio", block)
   local row_right = (PANEL_W - 24) * 3 / 2 - 10 * 3
   -- .settings-state: a 30x17 pill, 10 px in from the row's right edge.
   local _, pill_dy = dobo_pill(self.audio_row, "white", row_right - 17 * 3, 0, 34 * 3, 22 * 3)

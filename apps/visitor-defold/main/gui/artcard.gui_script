@@ -147,21 +147,21 @@ local function sheet(self, root, s)
     local x, h = (s.css_w - w) / 2, 435
     local y = s.css_h - h
     Dobo.panel(s, root, "box_cream", x, y, w, h + 40)
-    Dobo.strip(s, root, "header_red", x + 16, y + 6, w - 32, 40)
+    Dobo.strip(s, root, "header_cream", x + 16, y + 6, w - 32, 40)
     -- header art: the ribbon band fills the top ~68% of its height and the tails hang below
-    text_in(s, root, "REPORT THIS PAINTING?", x + 16, y + 6, w - 32, 27, 18, 0xffffff, true)
+    text_in(s, root, "REPORT THIS PAINTING?", x + 16, y + 6, w - 32, 27, 18, Dobo.INK, true)
     thumb(self, root, x + 22, y + 68, 104, 78)
     UI.label(s, root, name, x + 138, y + 90, w - 160, 19, { heading = true, color = Dobo.INK })
     if self.painter then UI.label(s, root, "painted by " .. fit(self.painter, 13, false, w - 190), x + 138, y + 116, w - 160, 13, { color = SOFT }) end
-    Dobo.panel(s, root, "boxin_cream", x + 22, y + 164, w - 44, 122)
+    Dobo.panel(s, root, "box_cream", x + 22, y + 164, w - 44, 122)
     UI.label(s, root, body, x + 42, y + 184, w - 84, 13, { wrap = true })
     if state == "confirm" or state == "sending" or state == "failed" then
       UI.label(s, root, PRIVATE, x + 42, y + 236, w - 84, 13, { wrap = true, color = SOFT })
     end
     if done then
-      Dobo.text_button(self, root, "Close", x + 22, y + 295, w - 44, 52, function() close(self) end, { color = "red", size = 17 })
+      Dobo.text_button(self, root, "Close", x + 22, y + 295, w - 44, 52, function() close(self) end, { color = "cream", size = 17 })
     else
-      Dobo.text_button(self, root, send_label, x + 22, y + 295, w - 44, 52, on_send, { color = "red", size = 17 })
+      Dobo.text_button(self, root, send_label, x + 22, y + 295, w - 44, 52, on_send, { color = "cream", size = 17 })
       Dobo.text_button(self, root, "Never mind", x + 22, y + 357, w - 44, 52, function() close(self) end,
         { color = "cream", size = 17 })
     end
@@ -171,21 +171,21 @@ local function sheet(self, root, s)
   local w = math.min(s.css_w - 24, 560)
   local x, y, h = (s.css_w - w) / 2, 8, s.css_h - 16
   Dobo.panel(s, root, "box_cream", x, y, w, h)
-  Dobo.strip(s, root, "header_red", x + 10, y + 4, w - 20, 30)
-  text_in(s, root, "REPORT THIS PAINTING?", x + 10, y + 4, w - 20, 20, 14, 0xffffff, true)
+  Dobo.strip(s, root, "header_cream", x + 10, y + 4, w - 20, 30)
+  text_in(s, root, "REPORT THIS PAINTING?", x + 10, y + 4, w - 20, 20, 14, Dobo.INK, true)
   thumb(self, root, x + 16, y + 42, 96, 72)
   UI.label(s, root, name, x + 16, y + 122, 160, 16, { heading = true, color = Dobo.INK })
   if self.painter then UI.label(s, root, "painted by " .. fit(self.painter, 12, false, 140), x + 16, y + 144, 160, 12, { color = SOFT }) end
   local cx = x + 192
   local cw = w - 192 - 16
-  Dobo.panel(s, root, "boxin_cream", cx, y + 40, cw, 110)
+  Dobo.panel(s, root, "box_cream", cx, y + 40, cw, 110)
   UI.label(s, root, body, cx + 20, y + 58, cw - 40, 12, { wrap = true })
   if state == "confirm" or state == "sending" or state == "failed" then
     UI.label(s, root, PRIVATE, cx + 20, y + 112, cw - 40, 12, { wrap = true, color = SOFT })
   end
   local bw = (cw - 8) / 2
   if done then
-    Dobo.text_button(self, root, "Close", cx, y + 158, cw, 44, function() close(self) end, { color = "red", size = 15 })
+    Dobo.text_button(self, root, "Close", cx, y + 158, cw, 44, function() close(self) end, { color = "cream", size = 15 })
   else
     Dobo.text_button(self, root, send_label, cx, y + 158, bw, 44, on_send, { color = "red", size = 14 })
     Dobo.text_button(self, root, "Never mind", cx + bw + 8, y + 158, bw, 44, function() close(self) end,

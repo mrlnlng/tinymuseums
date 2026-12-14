@@ -249,8 +249,8 @@ redraw = function(self)
   if l.handle then Art.image(s, root, "handle", l.handle.x, l.handle.y, l.handle.w, l.handle.h) end
   if l.title then
     local t = l.title
-    Dobo.strip(s, root, "header_red", t.x, t.y, t.w, t.h)
-    UI.label(s, root, "MIXING TABLE", t.x, t.y + (t.h - 22 * k) / 2 - 3, t.w, 22 * k, { center = true, heading = true, color = 0xffffff })
+    Dobo.strip(s, root, "header_cream", t.x, t.y, t.w, t.h)
+    UI.label(s, root, "MIXING TABLE", t.x, t.y + t.h * Dobo.RIBBON_CENTER - 11 * k - 3, t.w, 22 * k, { center = true, heading = true, color = Dobo.INK })
   end
   local cl = l.close
   Dobo.glyph(s, root, "close", cl.x + cl.w / 2, cl.y + cl.h / 2, math.min(cl.w, 44))
@@ -284,13 +284,13 @@ redraw = function(self)
 
   local ready = not self.waiting and selected_recipe(self) ~= nil
   local p = l.primary
-  local _, frect = Dobo.button(s, root, "pill", ready and "red" or "gray", p.x, p.y, p.w, p.h)
+  local _, frect = Dobo.button(s, root, "pill", ready and "pink" or "gray", p.x, p.y, p.w, p.h)
   local size = 20 * k
   local words = self.waiting and "Pouring…" or ("Pour into well " .. (self.well + 1))
   local tw = UI.text_width(words, size, true)
   local ck = 16 * k
   local x0 = p.x + (p.w - (ck + 8 * k + tw)) / 2
-  UI.label(s, root, words, x0 + ck + 8 * k, frect.y + (frect.h - size) / 2 - 3, tw + 4, size, { heading = true, color = 0xffffff })
+  UI.label(s, root, words, x0 + ck + 8 * k, frect.y + (frect.h - size) / 2 - 3, tw + 4, size, { heading = true, color = Dobo.INK })
   if ready then Dobo.check(s, root, "on", x0, frect.y + (frect.h - ck) / 2, ck) end
   if ready then
     UI.hit_area(self, p.x, p.y, p.w, p.h, function() pour(self) end)

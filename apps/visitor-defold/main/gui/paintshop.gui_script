@@ -142,17 +142,26 @@ local function stamp_icon(s, root, x, y, h, grey)
   return n
 end
 
--- The white price chip with a stamp and a number; `grey` is the later / can't-afford look (the gray pill).
+local STAMP_ASPECT = 68 / 78
+
+-- Measure the digits in the same font that draws them and centre the group inside the painted face.
+local function stamp_value(s, root, face, value, size, icon_h, subdued)
+  local stamp_w = icon_h * STAMP_ASPECT
+  local gap = 5
+  local label = tostring(value)
+  local width = UI.text_width(label, size)
+  size = size * math.min(1, math.max(1, face.w - stamp_w - gap - 6) / math.max(1, width))
+  width = UI.text_width(label, size)
+  local left = face.x + (face.w - stamp_w - gap - width) / 2
+  local mid = face.y + face.h / 2
+  stamp_icon(s, root, left, mid - icon_h / 2, icon_h, subdued)
+  local n = UI.label(s, root, label, left + stamp_w + gap, mid, width, size, { color = subdued and SOFT or Dobo.INK })
+  gui.set_pivot(n, gui.PIVOT_W)
+end
+
 local function price_pill(s, root, x, y, w, h, price, grey)
   local _, face = Dobo.button(s, root, "pill", grey and "gray" or "white", x, y, w, h)
-  local size = h >= 30 and 17 or 14
-  local ih = face.h - 2
-  local iw = ih * 68 / 78
-  local label = tostring(price)
-  local total = iw + 6 + UI.text_width(label, size, true)
-  local sx = x + (w - total) / 2
-  stamp_icon(s, root, sx, face.y + (face.h - ih) / 2, ih, grey)
-  UI.label(s, root, label, sx + iw + 6, face.y + (face.h - size) / 2 - 3, total, size, { heading = true, color = grey and SOFT or Dobo.INK })
+  stamp_value(s, root, face, price, h >= 30 and 16 or 14, face.h - 3, grey)
 end
 
 local function tab_pill(s, root, x, y, w, h, value, state, tick)
@@ -218,35 +227,18 @@ end
 
 local function affordable(self, price) return not self.member or (self.balance and self.balance >= price) end
 
--- The canvas picture in a cream frame, centred in the band from `top` that is `avail` tall.
-local function thumb(s, root, x, top, avail, c, id)
-  local w = 46 + (c.w - 160) * 36 / 160
+local CANVAS_PREVIEW = { postcard2 = "canvas_postcard", study2 = "canvas_study", gallery2 = "canvas_gallery" }
+
+-- All three canvases have the same aspect. Fit the largest, then scale the smaller examples below it.
+local function thumb(s, root, cx, top, avail, card_w, c, id)
+  local max_w = math.min(card_w - 20, (avail - 8) * c.w / c.h, 112)
+  local ratio = 0.36 + 0.64 * c.w / Paint.CANVASES.gallery2.w
+  local w = max_w * ratio
   local h = w * c.h / c.w
-  local cap = math.min(80, avail - 14)
-  if h > cap then w, h = w * cap / h, cap end
-  local y = top + (avail - h) / 2
-  Dobo.panel(s, root, "frame_cream", x - w / 2 - 8, y - 8, w + 16, h + 16)
-  local inner = { x = x - w / 2, y = y, w = w, h = h }
-  if id == "postcard2" then
-    UI.box(s, root, inner.x, inner.y, w, h, 0xf6e7c7)
-    UI.box(s, root, inner.x, inner.y + h * 0.78, w, h * 0.22, 0xd9a35f)
-    UI.circle(s, root, x - 6, inner.y + h * 0.18, 12, 0xf4c52f)
-    UI.circle(s, root, x - 2.5, inner.y + h * 0.18 + 3.5, 5, 0x7a4a24)
-    UI.box(s, root, x - 4, inner.y + h * 0.55, 8, h * 0.28, 0x4a8fd1)
-  elseif id == "study2" then
-    UI.box(s, root, inner.x, inner.y, w, h, 0xf3d9a3)
-    UI.circle(s, root, inner.x + 5, inner.y + 6, 9, 0xf5a85a)
-    UI.box(s, root, inner.x, inner.y + h * 0.62, w, h * 0.38, 0x6aa361)
-    UI.box(s, root, x - 8, inner.y + h * 0.45, 16, h * 0.33, 0xf4eadc)
-    UI.box(s, root, x - 7, inner.y + h * 0.31, 14, 5, 0xc64a38)
-    UI.box(s, root, x - 2, inner.y + h * 0.6, 4, h * 0.18, 0x7a4a24)
-  else
-    UI.box(s, root, inner.x, inner.y, w, h, 0xe9f1cf)
-    UI.box(s, root, inner.x, inner.y + h * 0.3, w, h * 0.7, 0x7fb6dc)
-    UI.circle(s, root, x - 18, inner.y + h * 0.55, 9, 0x7fa365)
-    UI.circle(s, root, x + 8, inner.y + h * 0.42, 8, 0x7fa365)
-    UI.circle(s, root, x - 2, inner.y + h * 0.72, 7, 0x7fa365)
-  end
+  local x, y = cx - w / 2, top + (avail - h) / 2
+  local edge = 5
+  Dobo.panel(s, root, "frame_wood", x - edge, y - edge, w + 2 * edge, h + 2 * edge)
+  ArtG.image(s, root, CANVAS_PREVIEW[id], x, y, w, h)
 end
 
 -- The three canvas cards, `h` tall, from x for a row `w` wide.
@@ -259,7 +251,7 @@ local function canvas_cards(self, s, root, scrolling, x, y, w, h)
     Dobo.panel(s, root, "card_cream", cx, y, cw, h)
     local mid = cx + cw / 2
     text_in(s, root, c.label, cx, y + 1, cw, 24, 14, Dobo.INK, true)
-    thumb(s, root, mid, y + 30, h - 70, c, id)
+    thumb(s, root, mid, y + 29, h - 70, cw, c, id)
     local grey = not affordable(self, c.price)
     price_pill(s, root, mid - 29, y + h - 38, 58, 30, c.price, grey)
     local fn
@@ -337,14 +329,11 @@ end
 
 local function balance_pill(self, s, root, xr, y, h)
   if self.balance then
-    local label = tostring(self.balance)
-    local ih = h - 14
-    local iw = ih * 68 / 78
-    local total = iw + 8 + UI.text_width(label, 20, true)
-    local w = total + 30
+    local icon_h = h - 13
+    local size = h >= 36 and 19 or 16
+    local w = icon_h * STAMP_ASPECT + 5 + UI.text_width(tostring(self.balance), size) + 22
     local _, face = pill(s, root, "white", xr - w, y, w, h)
-    stamp_icon(s, root, xr - w + 15, face.y + (face.h - ih) / 2, ih)
-    UI.label(s, root, label, xr - w + 15 + iw + 8, face.y + (face.h - 20) / 2 - 3, total, 20, { heading = true, color = Dobo.INK })
+    stamp_value(s, root, face, self.balance, size, icon_h)
     return xr - w
   end
   if self.loading then UI.label(s, root, "Opening the shop…", xr - 150, y + 8, 150, 14) end

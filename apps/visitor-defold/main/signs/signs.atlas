@@ -4,4 +4,13 @@ images {
 images {
   image: "/assets/signs/arrow.png"
 }
+images {
+  image: "/assets/signs/plaque-l.png"
+}
+images {
+  image: "/assets/signs/plaque-m.png"
+}
+images {
+  image: "/assets/signs/plaque-r.png"
+}
 extrude_borders: 2

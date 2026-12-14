@@ -2,6 +2,7 @@
 -- Rooms post "open" { slug, artist_id, piece_id, title, description, url, aspect } to
 -- "bootstrap:/viewer#viewer": the artist's wall (GET /api/artists/<slug>/pieces) is fetched first, with
 -- the web's loading line, then each piece (its 1024 PNG) is framed. Layout is lua/viewer.lua, in CSS pixels.
+local Dobo = require "main.ui_kit.dobo"
 local Viewer = require "lua.viewer"
 local Site = require "main.site"
 local Overlays = require "lua.overlays"
@@ -12,8 +13,6 @@ local Cursor = require "lua.cursor"
 local AUDIO = "bootstrap:/audio#audio"
 local CREAM = vmath.vector4(0xfd / 255, 0xeb / 255, 0xc8 / 255, 1) -- --hall-ink
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)   -- --plaque-ink
-local ORANGE = vmath.vector4(0xff / 255, 0xc4 / 255, 0x83 / 255, 1) -- --orange (.button.secondary)
-local LIGHT_PINK = vmath.vector4(0xff / 255, 0xa1 / 255, 0xbd / 255, 1) -- --pink (.button)
 local TITLE_PX, BODY_PX, UI_PX = 48, 32, 32 -- title.font, body.font, ui.font sizes
 local BACK, LEFT, RIGHT, PRESS = hash("back"), hash("left"), hash("right"), hash("press")
 -- .wt-frame filter: drop-shadow(0 10px 16px rgb(30 3 12 / 0.45)) follows the frame's own alpha
@@ -497,15 +496,14 @@ local function layout(self)
       end
       b.rect = r
       gui.set_position(b.group, vmath.vector3(r.x + r.w / 2, -(r.y + r.h / 2), 0))
-      gui.set_size(b.pill, vmath.vector3(r.w * 3, r.h * 3, 0))
-      gui.set_color(b.pill, self.links[i].secondary and ORANGE or LIGHT_PINK)
+      Dobo.skin(b.pill, self.links[i].secondary and "btn_rect_cream" or "btn_rect_pink", r.w, r.h, 1, true)
       local icon = 1.25 * bs.font
       local label = self.links[i].label:upper()
       local tw = text_width(self, label, bs.font)
       local x0 = -r.w / 2
       if self.links[i].label == "Shop print" then
         gui.set_enabled(b.icon, true)
-        gui.set_position(b.icon, vmath.vector3(x0 + bs.pad_x + icon / 2, 0, 0))
+        gui.set_position(b.icon, vmath.vector3(x0 + bs.pad_x + icon / 2, r.h * 0.07, 0))
         gui.set_size(b.icon, vmath.vector3(icon, icon * 102 / 114, 0))
         x0 = x0 + bs.pad_x + icon + 8
       else
@@ -514,7 +512,7 @@ local function layout(self)
       end
       gui.set_text(b.label, label)
       gui.set_scale(b.label, vmath.vector3(bs.font / UI_PX, bs.font / UI_PX, 1))
-      gui.set_position(b.label, vmath.vector3(x0 + tw / 2, 0, 0))
+      gui.set_position(b.label, vmath.vector3(x0 + tw / 2, r.h * 0.07, 0))
       local key = self.links[i].hit or (label == "SHOP PRINT" and "shop" or "wallpaper")
       hits[#hits + 1] = ("%s:%.1f,%.1f,%.1f,%.1f"):format(key, r.x, r.y, r.w, r.h)
     end
@@ -1404,7 +1402,7 @@ function init(self)
   gui.set_pivot(self.body, gui.PIVOT_N)
   gui.set_alpha(self.body, 1)
   -- The overflow affordance: the berry more-arrow in the plaque's free bottom corner.
-  self.more = box(self, "ui", "more")
+  self.more = box(self, "dobo", "chevron_down_light")
   self.title = text(self, "title", CREAM)
   -- Line spacing as the web sets it (line-height 1.2 on the title, 1.4 on the plaque), measured from
   -- one line of each font as the engine lays it out.
@@ -1430,9 +1428,9 @@ function init(self)
   gui.set_alpha(self.loading_text, 0.8)
   -- Under the settings panel (main/gui/hud.gui_script), which stays usable over the viewer.
   gui.set_render_order(1)
-  self.prev = box(self, "ui", "arrow-left")
-  self.next = box(self, "ui", "arrow")
-  self.close = box(self, "ui", "close")
+  self.prev = box(self, "dobo", "arrow_left_cream")
+  self.next = box(self, "dobo", "arrow_right_cream")
+  self.close = box(self, "doboicons", "i_close")
   self.content = { self.title, self.no_photos, self.plaque, self.clip, self.body, self.more,
     self.prev, self.next, self.column, self.rope }
   -- .wt-actions buttons: an invisible pulse group, the pill ground (sliced 20 px corners), the basket

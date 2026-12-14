@@ -331,11 +331,11 @@ local function layout(self)
   local bar_h = row_h + 2 * (pad_y + border)
   local avail = W - safe.left - safe.right - 2 * margin
   -- The phone's bar is a compact centred dock (the chat pill takes what is left), not edge to edge.
-  local bar_w = math.max(240 * sc, html5 and avail or avail * 0.68)
+  local bar_w = math.min(avail, 548 * sc)
   local bar_x = safe.left + margin + (avail - bar_w) / 2
   local bar_y = H - safe.bottom - 9 * sc - bar_h
   self.bar_rect = { x = bar_x, y = bar_y, w = bar_w, h = bar_h }
-  Dobo.panel(S, root, "hotbar", bar_x, bar_y, bar_w, bar_h)
+  Dobo.panel(S, root, "box_pink", bar_x, bar_y, bar_w, bar_h)
 
   local inner_x, inner_w = bar_x + border + pad_x, bar_w - 2 * (border + pad_x)
   local cy = bar_y + bar_h / 2
@@ -372,7 +372,7 @@ local function layout(self)
     local g = U.glyph * (k or 1)
     if pack then Dobo.glyph(S, root, pack, x + w / 2, face.y + face.h / 2, g * 1.1)
     else gui.set_color(glyph(self, S, anim, x + w / 2, face.y + face.h / 2, g, g), INK) end -- the art is cream: ink it for the cream button
-    local hw = math.max(w, math.min(44 * sc, w + 2 * gap))
+    local hw = math.max(w, math.min(44 * sc, w + gap))
     local hh = math.min(bar_h, math.max(row_h, 44 * sc))
     hit(self, id, "button", x + w / 2, cy, hw, hh)
     x = x + w + gap

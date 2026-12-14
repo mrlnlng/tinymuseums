@@ -166,13 +166,13 @@ local function panel(self, name, r, color)
   return kit_node(self, Dobo.panel(kit(self), self.parent, name, r.x, r.y, r.w, r.h, color))
 end
 
--- A kit pill (red primary, cream secondary, yellow selected, white/pink chips) with a centred label.
+-- A raised kit button with a centred label.
 local function pill(self, r, color, label, px, upper)
   local s = kit(self)
-  local n, face = Dobo.button(s, self.parent, "pill", color, r.x, r.y, r.w, r.h)
+  local n, face = Dobo.button(s, self.parent, "rect", color, r.x, r.y, r.w, r.h)
   kit_node(self, n)
   text(self, label, face, { px = px or 17, align = "center", upper = upper ~= false, tracking = 0.04,
-    color = (color == "red" or color == "green") and WHITE or KIT_INK })
+    color = KIT_INK })
 end
 
 -- A pack glyph (outline set: star, trophy) centred on a CSS point, `size` css px high; `alpha` fades it.
@@ -229,22 +229,21 @@ local function keys(n, prop, vals, duration, sign)
   gui.animate(n, prop, base + peak * (sign or 1), vmath.vector(curve), duration)
 end
 
--- The old `.button`: a primary red pill, a positive green one, or a secondary cream one. The web's
--- 1.035 pulse is dropped; the hit rect, label and action are unchanged.
+-- Primary actions are pink. Alternate tones mark choices and secondary actions.
 local function button(self, r, label, tone, fn, name)
-  pill(self, r, tone or "red", label)
+  pill(self, r, tone or "pink", label)
   hit(self, r, fn, name)
 end
 
 -- The scrim and the card (MinigameFrame: .sketch-guess-scrim, .sketchbook's card with its header band).
-local function frame(self, L, kind, on_close)
+local function frame(self, L, on_close)
   -- The scrim is one node for the whole window, not a per-rebuild box: it fades with the sheet.
   gui.set_enabled(self.scrim, true)
   gui.set_size(self.scrim, vmath.vector3(self.W, self.H, 0))
   gui.set_position(self.scrim, vmath.vector3(0, 0, 0))
   hit(self, { x = 0, y = 0, w = self.W, h = self.H }, on_close)
   local c = L.card
-  panel(self, kind, c)
+  panel(self, "box_cream", c)
   hit(self, c, function() end) -- taps on the card stay on it
   close_box(self, L.close, on_close)
 end
@@ -294,7 +293,7 @@ local function draw_desktop(self)
   self.apps_list = L.apps_list
   local hover = pointer_row(self)
   self.hover_id = hover
-  frame(self, L, "card_wood", function() play("close"); open_view(self, nil) end)
+  frame(self, L, function() play("close"); open_view(self, nil) end)
   text(self, "Tiny museum computer", L.title, { px = 14, tracking = 0.03 })
   text(self, "Pick something to play.", L.greeting, { font = "body", px = 14, color = SOFT })
   for i, g in ipairs(MINIGAMES) do
@@ -377,7 +376,7 @@ local function draw_color(self)
   end
   local L = Book.color(self.W, self.H, phase, t)
   local back = function() open_view(self, "desktop") end
-  frame(self, L, "card_red", back)
+  frame(self, L, back)
   text(self, "Color Recall", L.title_text, { font = "title", px = 18, color = SCRIPT })
   if L.streak then
     pill(self, L.streak, "pink", streak, 12, false)
@@ -799,7 +798,7 @@ draw_sketch = function(self)
   local _, more_w = measure(self, "ui", 13, spec.more:upper(), nil, 0.04)
   t.more_w = more_w + 32
   local L = Book.sketch(self.W, self.H, phase, t)
-  frame(self, L, "card_red", back)
+  frame(self, L, back)
   local mood = game:mood(self.drawing)
   text(self, game:heading(), { x = L.round.x, y = L.round.y, w = 200, h = L.round.h }, { px = 14, tracking = 0.03, color = KIT_INK })
   if phase ~= "choosing" then
@@ -828,8 +827,8 @@ draw_sketch = function(self)
       local current = level == game.difficulty
       panel(self, current and "box_blue" or "box_cream", r)
       kit_node(self, Dobo.at(kit(self), self.parent, current and "radio_on" or "radio_off", r.x + 22, r.y + r.h / 2, 0.85))
-      text(self, level, { x = r.x + 46, y = r.y, w = 150, h = r.h }, { px = 15, upper = true, tracking = 0.04, color = current and WHITE or INK })
-      text(self, SG.LEVEL_HINTS[level], { x = r.x, y = r.y, w = r.w - 18, h = r.h }, { font = "body", px = 12.5, color = current and WHITE or SOFT, align = "right" })
+      text(self, level, { x = r.x + 46, y = r.y, w = 150, h = r.h }, { px = 15, upper = true, tracking = 0.04, color = INK })
+      text(self, SG.LEVEL_HINTS[level], { x = r.x, y = r.y, w = r.w - 18, h = r.h }, { font = "body", px = 12.5, color = current and INK or SOFT, align = "right" })
       hit(self, r, function() play("select"); sketch_events(self, game:start(level)) end, "level-" .. level)
     end
     local s = kit(self)

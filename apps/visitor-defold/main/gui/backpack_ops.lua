@@ -45,25 +45,9 @@ local function box(cv, op, parent, py)
   local n = gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w * s, r.h * s, 0))
   if op.art then
     local a = Art.art[op.art]
-    gui.set_texture(n, Dobo.TEXTURE)
-    gui.play_flipbook(n, op.art)
-    if a.slice and a.slice[2] == 0 then -- pill / rect button: natural height, stretched width
-      local k = r.h * s / a.th
-      gui.set_slice9(n, vmath.vector4(a.slice[1], 0, a.slice[3], 0))
-      gui.set_size(n, vmath.vector3(r.w * s / k, a.th, 0))
-      gui.set_scale(n, vmath.vector3(k, k, 1))
-    elseif op.art:match("^slot") then -- item slot: no generated slice; keep the painted rim
-      gui.set_slice9(n, vmath.vector4(30, 30, 30, 40))
-      gui.set_size(n, vmath.vector3(r.w * s * Art.SCALE, r.h * s * Art.SCALE, 0))
-      gui.set_scale(n, vmath.vector3(1 / Art.SCALE, 1 / Art.SCALE, 1))
-    else -- panels (box_*, card_*, plank): the art's own 9-slice
-      gui.set_slice9(n, vmath.vector4(a.slice[1], a.slice[2], a.slice[3], a.slice[4]))
-      gui.set_size(n, vmath.vector3(r.w * s * Art.SCALE, r.h * s * Art.SCALE, 0))
-      gui.set_scale(n, vmath.vector3(1 / Art.SCALE, 1 / Art.SCALE, 1))
-    end
-  else
-    gui.set_color(n, v4(op.color))
+    Dobo.skin(n, op.art, r.w, r.h, s, a.slice and a.slice[2] == 0)
   end
+  gui.set_color(n, v4(op.color))
   if parent then gui.set_parent(n, parent) end
   return track(cv, n)
 end

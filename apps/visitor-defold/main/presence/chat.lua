@@ -3,6 +3,7 @@
 -- chat, or one visitor) and visiting alone. On the web the bar owns the input; the old in-scene chat
 -- button/panel stay for native builds. Layout in CSS pixels as measured from the web at 390x844
 -- (tools/presence-web-ref.mjs).
+local Dobo = require "main.ui_kit.dobo"
 local Here = require "main.presence.here"
 local History = require "main.presence.history"
 local ChatRules = require "lua.presence_chat"
@@ -98,6 +99,11 @@ local function Y(c, y) return c.S.top - y * c.cs end
 local function place(c, n, x, top, w, h)
   gui.set_size(n, vmath.vector3(w * 3, h * 3, 0))
   gui.set_position(n, vmath.vector3(X(c, x + w / 2), Y(c, top + h / 2), 0))
+end
+
+local function cozy(c, n, name, x, y, w, h, strip)
+  place(c, n, x, y, w, h)
+  Dobo.skin(n, name, w, h, c.cs, strip)
 end
 
 local function at(c, n, x, y) gui.set_position(n, vmath.vector3(X(c, x), Y(c, y), 0)) end
@@ -276,11 +282,11 @@ local function layout_form(c, x0, top, cw)
   for _, n in ipairs(c.form_nodes) do gui.set_enabled(n, true) end
   local sw = width(c, c.send_text, "Send") + 28
   local iw = cw - FORM_GAP - sw
-  place(c, c.field, x0, top, iw, FORM_H)
+  cozy(c, c.field, "box_cream", x0, top, iw, FORM_H)
   place(c, c.ring, x0 - 3, top - 3, iw + 6, FORM_H + 6)
   gui.set_enabled(c.ring, c.focus == true)
-  place(c, c.send, x0 + iw + FORM_GAP, top, sw, FORM_H)
-  at(c, c.send_text, x0 + iw + FORM_GAP + sw / 2, top + FORM_H / 2)
+  cozy(c, c.send, "btn_rect_pink", x0 + iw + FORM_GAP, top, sw, FORM_H, true)
+  at(c, c.send_text, x0 + iw + FORM_GAP + sw / 2, top + FORM_H * 0.43)
   local tx, tw = x0 + 13.5, iw - 27
   local shown = c.value .. c.marked
   gui.set_enabled(c.placeholder, shown == "")
@@ -324,8 +330,8 @@ local function layout_signin(c, x0, top, cw)
   local label = "Sign in to chat"
   gui.set_text(c.signin_text, label)
   local bw = math.min(cw, width(c, c.signin_text, label) + 44)
-  place(c, c.signin_button, x0 + (cw - bw) / 2, top, bw, FORM_H)
-  at(c, c.signin_text, x0 + cw / 2, top + FORM_H / 2)
+  cozy(c, c.signin_button, "btn_rect_cream", x0 + (cw - bw) / 2, top, bw, FORM_H, true)
+  at(c, c.signin_text, x0 + cw / 2, top + FORM_H * 0.43)
 end
 
 -- Each section of the panel adds rows: f(top) places it once the panel's top is known, h its height.
@@ -450,15 +456,13 @@ local function sections(c, in_room, x0, cw)
         if Session.hooks then probe(("TM_CHAT hint cw=%.1f lines=%d"):format(cw, lines)) end
       end
     end
-    gui.play_flipbook(c.track, Here.alone and "track-on" or "track")
     row(function(top)
       local sx = x0 + (cw - sw) / 2
       place(c, c.switch, sx, top, sw, 44)
       gui.set_size(c.switch, vmath.vector3(sw * c.cs, 44 * c.cs, 0))
-      place(c, c.track, sx + 10, top + 11, 38, 22)
+      cozy(c, c.track, Here.alone and "toggle_on" or "toggle_off", sx + 10, top + 11, 38, 22)
       local kx = Here.alone and sx + 10 + 38 - 4 - 7 or sx + 10 + 4 + 7
-      gui.set_size(c.knob, vmath.vector3(72, 72, 0))
-      at(c, c.knob, kx, top + 22)
+      cozy(c, c.knob, "toggle_knob", kx - 8, top + 14, 16, 16)
       at(c, c.alone_text, sx + 10 + 38 + 8, top + 22)
       at(c, c.hint, x0 + cw / 2, top + 46)
     end, 44 + 2 + hh + 6)
@@ -508,7 +512,7 @@ local function layout_panel(c, in_room)
   end
   local ph = s.height() + 2 * pad
   local ptop = c.sheet and (6 + safe_top) or c.H - BOTTOM - safe_bottom - c.button_size - 12 - ph
-  place(c, c.panel, px, ptop, pw, ph)
+  cozy(c, c.panel, "box_cream", px, ptop, pw, ph)
   -- The room's broom chip reads this to stay out of the sheet; CSS px from the visible top-left.
   Here.chat_panel = { x = px, y = ptop, w = pw, h = ph }
   local psig = ("%.1f %.1f %.1f %.1f"):format(px, ptop, pw, ph)

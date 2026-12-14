@@ -46,5 +46,8 @@ M.art = {
   tube_body = { w = 44, h = 84 },
   tube_line = { w = 44, h = 84 },
   tube_dot = { w = 44, h = 84 },
+  canvas_postcard = { w = 64, h = 48 },
+  canvas_study = { w = 64, h = 48 },
+  canvas_gallery = { w = 64, h = 48 },
 }
 return M

@@ -8,6 +8,14 @@ fonts {
   font: "/main/gui/body.font"
 }
 textures {
+  name: "doboicons"
+  texture: "/assets/dobo/doboicons.atlas"
+}
+textures {
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
+}
+textures {
   name: "talk"
   texture: "/assets/npc-talk/npc-talk.atlas"
 }

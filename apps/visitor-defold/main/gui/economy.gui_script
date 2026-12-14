@@ -179,8 +179,9 @@ local function open_coin(self)
   put3(c.bg, { x = 0, y = 0, w = W, h = H })
   put(c.urn, L.urn)
   -- The card's title rides a pack ribbon, the way sheet titles do now.
-  set_strip(c.ribbon, "header_red", W * 0.9, L.title_font * 1.12)
-  gui.set_position(c.ribbon, vmath.vector3(W / 2, H - L.title.y - L.title.h / 2, 0))
+  local ribbon_h = L.title_font * 1.5
+  set_strip(c.ribbon, "header_red", W * 0.9, ribbon_h)
+  gui.set_position(c.ribbon, vmath.vector3(W / 2, H - L.title.y - L.title.h / 2 - ribbon_h * (0.5 - Dobo.RIBBON_CENTER), 0))
   gui.set_position(c.title, vmath.vector3(W / 2, H - L.title.y - L.title.h / 2, 0))
   gui.set_position(c.code1, vmath.vector3(W / 2, H - L.code.y - L.code_line / 2, 0))
   gui.set_position(c.code2, vmath.vector3(W / 2, H - L.code.y - 1.5 * L.code_line, 0))

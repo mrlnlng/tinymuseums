@@ -6,7 +6,7 @@ embedded_components {
   "size_mode: SIZE_MODE_MANUAL\n"
   "textures {\n"
   "  sampler: \"texture_sampler\"\n"
-  "  texture: \"/assets/hall/hall.atlas\"\n"
+  "  texture: \"/main/signs/signs.atlas\"\n"
   "}\n"
   ""
 }

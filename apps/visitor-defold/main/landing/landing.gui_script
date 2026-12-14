@@ -2,6 +2,7 @@
 -- the account buttons, the otter walking off and then peeking in (features/landing/cat.ts), and the
 -- lights coming up. Start visit (or Enter) closes in to dark and goes into the hall; the account buttons
 -- open the account card in main/sheets. Layout and timings: lua/landing.lua.
+local Dobo = require "main.ui_kit.dobo"
 local Landing = require "lua.landing"
 local Session = require "main.session"
 local Site = require "main.site"
@@ -59,6 +60,19 @@ local function place(self, n, b, dy)
   gui.set_position(n, vmath.vector3(b.x + b.w / 2, -(b.y + b.h / 2 + (dy or 0)), 0))
 end
 
+local function skin_button(n, label_node, r, px, primary)
+  Dobo.skin(n, primary and "btn_pill_pink" or "btn_pill_cream", r.w, r.h, 1, true)
+  local k = gui.get_scale(n).x
+  local size = px / FONT_PX / k
+  gui.set_scale(label_node, vmath.vector3(size, size, 1))
+  gui.set_position(label_node, vmath.vector3(0, r.h * 0.07 / k, 0))
+end
+
+local function move_button(n, r, drop, alpha)
+  gui.set_position(n, vmath.vector3(r.x + r.w / 2, -(r.y + r.h / 2 + drop), 0))
+  gui.set_alpha(n, alpha)
+end
+
 -- The landing is laid out in the visible stage's CSS px, like the web: the tall phone mock when the
 -- stage is portrait, the wide computer composition when it is landscape. One root carries the stage's
 -- offset and scale so the live nodes and the picture keep the web's sizes at every window (D2-4).
@@ -66,6 +80,7 @@ local function layout(self)
   local S = Screen.ui_live()
   self.S = S
   local w, h = S.css_w, S.css_h
+  local resized = w ~= self.w or h ~= self.h
   self.w, self.h = w, h
   local B = Landing.boxes(w, h)
   self.B = B
@@ -90,8 +105,10 @@ local function layout(self)
   place(self, self.scene, self.scene_box)
   gui.set_size(self.dark, vmath.vector3(w, h, 0))
   gui.set_position(self.dark, vmath.vector3(w / 2, -h / 2, 0))
-  -- .landing-button: 13.338 px on a phone, 1.38u on a computer; .landing-login 12.87 px / 1.3u.
-  for _, t in ipairs({ self.start_label, self.create_label }) do gui.set_scale(t, vmath.vector3(B.button_px / FONT_PX, B.button_px / FONT_PX, 1)) end
+  if resized then
+    skin_button(self.start, self.start_label, B.start, B.button_px, true)
+    skin_button(self.create, self.create_label, B.create, B.button_px, false)
+  end
   gui.set_scale(self.login, vmath.vector3(B.login_px / FONT_PX, B.login_px / FONT_PX, 1))
 end
 
@@ -228,11 +245,9 @@ function update(self, dt)
   update_cat(self, dt)
   local B = self.B
   local alpha, drop = Landing.rise_at(self.t, 1.2, 0.7, B.start.h * 0.18)
-  place(self, self.start, B.start, drop)
-  gui.set_alpha(self.start, alpha)
+  move_button(self.start, B.start, drop, alpha)
   alpha, drop = Landing.rise_at(self.t, 1.35, 0.7, B.create.h * 0.18)
-  place(self, self.create, B.create, drop)
-  gui.set_alpha(self.create, alpha)
+  move_button(self.create, B.create, drop, alpha)
   alpha, drop = Landing.rise_at(self.t, 1.5, 0.6, B.login.h * 0.25)
   place(self, self.login, B.login, drop)
   gui.set_alpha(self.login, alpha)

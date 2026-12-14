@@ -12,6 +12,7 @@
 --
 -- Node order is the draw order: sky, the beach, the sea (wave row, then that lane's layer, three times), the HUD,
 -- the card. The boat and the lane's objects sit in a lane's layer, so the wave row in front covers them.
+local Dobo = require "main.ui_kit.dobo"
 local Odyssey = require "lua.odyssey"
 local Data = require "lua.odyssey_data"
 local Tuning = require "lua.odyssey_tuning"
@@ -97,23 +98,9 @@ local function box(parent, file, x, y, w, h, color)
   return n
 end
 
--- A rounded box sliced from the 144 px disc, its corners given radius r.
-local function rrect(parent, x, y, w, h, r, color)
-  r = math.max(0.5, math.min(r, w / 2, h / 2))
-  local k = r / 71
-  local n = box(parent, "round", x, y, w / k, h / k, color)
-  gui.set_slice9(n, vmath.vector4(71, 71, 71, 71))
-  gui.set_scale(n, vmath.vector3(k, k, 1))
-  return n
-end
-
--- Moves and resizes a rounded box made by rrect (its slice scale depends on its size).
-local function set_rrect(n, x, y, w, h, r)
-  r = math.max(0.5, math.min(r, w / 2, h / 2))
-  local k = r / 71
-  gui.set_position(n, vmath.vector3(x, -y, 0))
-  gui.set_size(n, vmath.vector3(w / k, h / k, 0))
-  gui.set_scale(n, vmath.vector3(k, k, 1))
+local function kit_box(parent, art, x, y, w, h, strip)
+  local n = box(parent, nil, x, y, w, h)
+  return Dobo.skin(n, art, w, h, 1, strip)
 end
 
 local function layer(parent)
@@ -226,31 +213,28 @@ local function build_hud(self)
   local stats = layer(hud)
   self.hud_stats = stats
   local px, py, pw, ph = 43 * m, 30 * m, 149 * m, 53 * m
-  rrect(stats, px, py, pw, ph, 12 * m, BROWN)
-  rrect(stats, px + 3 * m, py + 3 * m, pw - 6 * m, ph - 6 * m, 10 * m, CREAM)
-  box(stats, "ph_clock", px + 11 * m, py + 8 * m, 37 * m, 37 * m)
-  self.timer_text = text(stats, Odyssey.clock(self.game.elapsed), px + 98 * m, py + ph / 2, 21 * m, "ui", BROWN)
+  kit_box(stats, "btn_rect_cream", px, py, pw, ph, true)
+  kit_box(stats, "i_timer", px + 13 * m, py + 7 * m, 32 * m, 34 * m)
+  self.timer_text = text(stats, Odyssey.clock(self.game.elapsed), px + 98 * m, py + ph * 0.43, 21 * m, "ui", BROWN)
   self.timer_shown = nil
   -- The points, top middle, with the multiplier beside them.
   local sw, sx = 210 * m, self.W / 2 - 105 * m - 36 * m
-  rrect(stats, sx, py, sw, ph, 12 * m, BROWN)
-  rrect(stats, sx + 3 * m, py + 3 * m, sw - 6 * m, ph - 6 * m, 10 * m, CREAM)
-  box(stats, "star_01", sx + 10 * m, py + 11 * m, 55 * m, 31 * m)
-  self.points_text = text(stats, "0", sx + 132 * m, py + ph / 2, 23 * m, "ui", BROWN)
+  kit_box(stats, "btn_rect_cream", sx, py, sw, ph, true)
+  kit_box(stats, "i_star", sx + 16 * m, py + 6 * m, 38 * m, 35 * m)
+  self.points_text = text(stats, "0", sx + 132 * m, py + ph * 0.43, 23 * m, "ui", BROWN)
   self.points_shown = nil
   -- The stamp meter: how far the points are toward the next stamp (lua/odyssey.lua next_stamp).
   local my, mh = py + ph + 6 * m, 28 * m
-  rrect(stats, sx, my, sw, mh, mh / 2, BROWN)
+  kit_box(stats, "bar_bg", sx, my, sw, mh, true)
   local inner = { x = sx + 3 * m, y = my + 3 * m, w = sw - 6 * m, h = mh - 6 * m }
-  rrect(stats, inner.x, inner.y, inner.w, inner.h, inner.h / 2, CREAM)
-  self.meter_fill = rrect(stats, inner.x, inner.y, inner.w, inner.h, inner.h / 2, GOLD)
+  self.meter_fill = kit_box(stats, "bar_yellow", inner.x, inner.y, 1, inner.h, true)
+  gui.set_enabled(self.meter_fill, false)
   self.meter_box = inner
   self.meter_text = text(stats, "", sx + sw / 2, my + mh / 2, 16 * m, "ui", BROWN)
   self.meter_shown, self.meter_frac = nil, nil
   local bw, bx = 66 * m, sx + sw + 8 * m
-  rrect(stats, bx, py + 5 * m, bw, ph - 10 * m, (ph - 10 * m) / 2, BROWN)
-  self.mult_pill = rrect(stats, bx + 3 * m, py + 8 * m, bw - 6 * m, ph - 16 * m, (ph - 16 * m) / 2, GOLD)
-  self.mult_text = text(stats, "x1", bx + bw / 2, py + ph / 2, 19 * m, "ui", BROWN)
+  kit_box(stats, "btn_pill_yellow", bx, py + 5 * m, bw, ph - 10 * m, true)
+  self.mult_text = text(stats, "x1", bx + bw / 2, py + ph * 0.44, 19 * m, "ui", BROWN)
   self.mult_shown = nil
   local ring = Data.sizes.ui_life_ring
   local rh = 66 * m
@@ -262,17 +246,8 @@ local function build_hud(self)
   -- The round button: bigger than the old close button (a finger-sized target on a phone held sideways).
   local r = 27 * m
   local cx, cy = px + pw + 12 * m + r, py + ph / 2
-  rrect(hud, cx - r, cy - r, 2 * r, 2 * r, r, BROWN)
-  rrect(hud, cx - r + 3 * m, cy - r + 3 * m, 2 * r - 6 * m, 2 * r - 6 * m, r, CREAM)
-  self.hud_x = layer(hud)
-  for _, a in ipairs({ 45, -45 }) do
-    local bar = rrect(self.hud_x, cx - 11 * m, cy - 2.2 * m, 22 * m, 4.4 * m, 2.2 * m, BROWN)
-    gui.set_pivot(bar, gui.PIVOT_CENTER)
-    gui.set_position(bar, vmath.vector3(cx, -cy, 0))
-    gui.set_euler(bar, vmath.vector3(0, 0, a))
-  end
-  self.hud_pause = layer(hud)
-  for _, dx in ipairs({ -6, 6 }) do rrect(self.hud_pause, cx + dx * m - 2.6 * m, cy - 10 * m, 5.2 * m, 20 * m, 2.6 * m, BROWN) end
+  self.hud_x = kit_box(hud, "i_close", cx - r, cy - r, 2 * r, 2 * r)
+  self.hud_pause = kit_box(hud, "i_pause", cx - r, cy - r, 2 * r, 2 * r)
   self.hud_button_r = { x = cx - r - 10, y = cy - r - 10, w = 2 * r + 20, h = 2 * r + 20 }
   self.hud_hits = {}
 end
@@ -357,9 +332,9 @@ local function reparent_boat(self, lane)
 end
 
 local function button(parent, label, cx, cy, w, h, m, big)
-  rrect(parent, cx - w / 2, cy - h / 2, w, h, h / 2, YELLOW)
-  rrect(parent, cx - w / 2 + 6 * m, cy - h / 2 + 6 * m, w - 12 * m, h - 12 * m, h / 2 - 6 * m, PALE)
-  text(parent, label, cx, cy, (big and 26 or 22) * m, "ui", NAVY)
+  local n = box(parent, nil, cx - w / 2, cy - h / 2, w, h)
+  Dobo.skin(n, label == "Back to museum" and "btn_rect_cream" or "btn_rect_yellow", w, h, 1, true)
+  text(parent, label, cx, cy - h * 0.07, (big and 26 or 22) * m, "ui", NAVY)
   return { x = cx - w / 2, y = cy - h / 2, w = w, h = h }
 end
 
@@ -977,7 +952,7 @@ function update(self, dt)
       local b = self.meter_box
       local w = b.w * f
       gui.set_enabled(self.meter_fill, w >= 1)
-      if w >= 1 then set_rrect(self.meter_fill, b.x, b.y, w, b.h, b.h / 2) end
+      if w >= 1 then Dobo.skin(self.meter_fill, "bar_yellow", w, b.h, 1, true) end
     end
   end
 end

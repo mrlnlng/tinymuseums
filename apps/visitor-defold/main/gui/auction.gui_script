@@ -1,5 +1,6 @@
 -- Hammond's auction desk: offer a signed painting with a reserve preset, see your sales, withdraw an open lot.
 -- Words and rules live in lua/auction_desk.lua; the server (GET/POST /api/auction, DELETE /api/auction/lots/<id>) decides.
+local Dobo = require "main.ui_kit.dobo"
 local Account = require "main.account"
 local Session = require "main.session"
 local Site = require "main.site"
@@ -107,12 +108,11 @@ local function thumb(s, root, x, y, size, tint)
   round(s, root, x, y, size, size, 0x8a5a3c, size * 0.14)
   round(s, root, x + 3, y + 3, size - 6, size - 6, tint or 0xf3e3c6, size * 0.1)
 end
--- A raised pill button: lip under, face over, label centred.
-local function pill(self, root, text, x, y, w, h, face, lip, ink, size, action, heading)
-  local s = self.screen
-  if lip then round(s, root, x, y + 3, w, h, lip) end
-  round(s, root, x, y, w, h, face)
-  UI.label(s, root, text, x, y + (h - size) / 2 - 3, w, size, { center = true, heading = heading ~= false, color = ink })
+local function pill(self, root, text, x, y, w, h, tone, size, action)
+  local n, face = Dobo.button(self.screen, root, "rect", tone, x, y, w, h)
+  UI.label(self.screen, root, text, x, face.y + (face.h - size) / 2 - 3, w, size,
+    { center = true, heading = true, color = Dobo.INK })
+  if not action then gui.set_alpha(n, 0.55) end
   UI.hit_area(self, x, y - math.max(0, 44 - h) / 2, w, math.max(44, h), action)
 end
 
@@ -132,10 +132,7 @@ local function sheet_header(self, root, x, y, w, compact)
   local tsize = compact and 17 or 22
   UI.label(s, root, "HAMMOND’S DESK", x + 14 + av + 12, ay + (compact and 7 or 12), w - 120, tsize, { heading = true, color = CRIMSON })
   local cx, cy = x + w - 14 - 44, compact and y + 2 or y + 14
-  round(s, root, cx, cy + 3, 44, 44, 0xdcc7a1)
-  round(s, root, cx, cy, 44, 44, SOFT)
-  UI.spin(UI.box(s, root, cx + 11, cy + 21, 22, 3, 0x6d402e), 45)
-  UI.spin(UI.box(s, root, cx + 11, cy + 21, 22, 3, 0x6d402e), -45)
+  Dobo.glyph(s, root, "close", cx + 22, cy + 22, 34)
   UI.hit_area(self, cx, cy, 44, 44, function() close(self) end)
   local tw, th = compact and 190 or w - 28, compact and 34 or 46
   local tx = compact and x + w - 14 - 44 - 8 - tw or x + 14
@@ -145,7 +142,7 @@ local function sheet_header(self, root, x, y, w, compact)
   for i, title in ipairs({ "List a painting", "Your sales" }) do
     local tab, bx = i, tx + 3 + (i - 1) * (tw - 6) / 2
     local on = self.tab == i
-    pill(self, root, title, bx, ty + 3, (tw - 6) / 2, th - 9, on and PINK or TRACK, on and LIP or nil, on and 0x6d402e or 0x8a6a50, compact and 12 or 14,
+    pill(self, root, title, bx, ty + 3, (tw - 6) / 2, th - 9, on and "pink" or "cream", compact and 12 or 14,
       function() self.tab, self.scroll, self.status = tab, 0, nil; draw(self) end)
   end
   return top
@@ -332,7 +329,7 @@ draw = function(self)
     UI.box(s, root, x, bottom, w, 1, BORDER)
     local ready = item ~= nil and not self.waiting
     pill(self, root, self.waiting and "Offering…" or "Put it on show", x + 14, bottom + (compact and 6 or 10), w - 28, compact and 40 or 48,
-      ready and CRIMSON or 0xd9a8b6, ready and 0x9c1a3e or nil, 0xfff6e8, compact and 15 or 18, ready and function() offer(self) end or nil)
+      "pink", compact and 15 or 18, ready and function() offer(self) end or nil)
   end
   if Session.hooks and html5 then
     html5.run(("window.__tmAuction={x:%f,y:%f,w:%f,h:%f,tab:%d,layoutW:%f,layoutH:%f,lots:%d,paintings:%d}")

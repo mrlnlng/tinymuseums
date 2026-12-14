@@ -11,7 +11,9 @@ M.POST = { x = 6.1, top = 0.904, foot = -0.266, width = 1.2, z = 0.5 }          
 M.POST_BOX = { width = 240, height = 233 }
 M.POST_PANEL = { x = 120, y = 88, width = 190 }
 M.DOOR_HEIGHT, M.DOOR_FOOT = 2.8, -0.26 -- gallery-door.ts GALLERY_DOOR, layout HALL_DOOR_FOOT
-M.PLAQUE_ASPECT = 811 / 400
+-- The pack's label_cream, split into fixed caps and a stretchable centre.
+M.PLAQUE_ASPECT = 244 / 56
+local CAP = 30 / 244
 M.INK = { 109 / 255, 64 / 255, 46 / 255 }   -- --ink
 M.FLOOR = { 98 / 255, 51 / 255, 32 / 255 }  -- --floor
 -- The web paints these labels in the hall's overlay (under the character host), and its NPC layer under
@@ -19,11 +21,11 @@ M.FLOOR = { 98 / 255, 51 / 255, 32 / 255 }  -- --floor
 -- a label it walks in front of.
 M.LABEL_Z = Layers.PLAYER - 0.03
 
--- board.ts stretchedBoard: the plaque stretched across its middle third only (CUTS 0.28 / 0.72).
+-- Keep the ribbon tails at their natural aspect as the centre stretches.
 function M.plaque(x, y, w, h, z)
   local natural = h * M.PLAQUE_ASPECT
-  local ends = 0.28 * natural
-  local mid = math.max(0.44 * natural, w - 2 * ends)
+  local ends = CAP * natural
+  local mid = math.max(0.01, w - 2 * ends)
   local left = x - (2 * ends + mid) / 2
   return {
     { image = "plaque-l", x = left + ends / 2, y = y, w = ends, h = h, z = z },

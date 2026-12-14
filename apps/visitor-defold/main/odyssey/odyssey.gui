@@ -12,6 +12,14 @@ fonts {
   font: "/main/gui/ui.font"
 }
 textures {
+  name: "doboicons"
+  texture: "/assets/dobo/doboicons.atlas"
+}
+textures {
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
+}
+textures {
   name: "sky"
   texture: "/main/odyssey/bg_sky.atlas"
 }

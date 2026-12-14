@@ -612,6 +612,12 @@ local function chrome(p, c, which)
   p:image("panels", M.CHROME[which].anim, { x = c.x, y = c.y, w = c.w, h = c.h }, { slice = M.CHROME[which].slice })
 end
 
+local function shop_tab(p, r, tab, selected, px)
+  p:image("dobo", selected and "btn_rect_pink" or "btn_rect_cream", r)
+  p:text(tab.label, r.x + r.w / 2, r.y + r.h * 0.43, px, { font = "ui", pivot = "c", color = C.ink })
+  p:hit("shop_tab", r, tab.id)
+end
+
 -- An "x" of two bars centred on cx, cy.
 local function cross(p, cx, cy, size, color)
   for _, a in ipairs({ 45, -45 }) do
@@ -663,8 +669,7 @@ local function frame(p, m, c)
       local title_y = c.y + (short and 46 or 78)
       p:text("MARLOW’S BAIT SHOP", left, title_y, short and 20 or 28, { font = "ui", color = hex(0x4a2c22) })
       close = { x = right - 44, y = c.y + (short and 8 or 14), w = 44, h = 44 }
-      p:box(close, hex(0xf7b8cf), 22, { border = 3, edge = hex(0x4a2e22) })
-      cross(p, close.x + 22, close.y + 22, 16, hex(0x4a2e22))
+      p:image("doboicons", "i_close", close)
       p:hit("close", close)
       -- Bait / Tools tabs, 44 px, under the title (same row as the stamp chip on a short card).
       local th, tw = 44, 106
@@ -672,19 +677,17 @@ local function frame(p, m, c)
       for i, t in ipairs(M.SHOP_TABS) do
         local on = ((m.shop and m.shop.tab) or "bait") == t.id
         local r = { x = left + (i - 1) * (tw + 8), y = tab_y, w = tw, h = th }
-        p:box(r, on and hex(0x4f8f8c) or hex(0xfff6e6), th / 2, { border = 2, edge = hex(0x4a2e22) })
-        p:text(t.label, r.x + tw / 2, r.y + th / 2, 14, { font = "ui", pivot = "c", color = on and C.cream or hex(0x4a2c22) })
-        p:hit("shop_tab", r, t.id)
+        shop_tab(p, r, t, on, 14)
       end
       local stamps = m.pond and tonumber(m.pond.stamps) or 0
       local label = M.int(stamps) .. " stamps"
       local chip_h = 44
       local chip_w = p:width(label, 15) + chip_h * 1.5 + 18
       local chip = { x = right - chip_w, y = tab_y, w = chip_w, h = chip_h }
-      p:box(chip, hex(0xfffaf0), chip_h / 2, { border = 2, edge = hex(0x4a2e22) })
+      p:image("dobo", "btn_rect_cream", chip)
       local sq = 20
-      p:image("economy", "stamp", { x = chip.x + 10, y = chip.y + (chip_h - sq * 78 / 68) / 2, w = sq, h = sq * 78 / 68 })
-      p:text(label, chip.x + 10 + sq + 8, chip.y + chip_h / 2, 15, { color = hex(0x4a2c22) })
+      p:image("economy", "stamp", { x = chip.x + 10, y = chip.y + (chip_h * 0.86 - sq * 78 / 68) / 2, w = sq, h = sq * 78 / 68 })
+      p:text(label, chip.x + 10 + sq + 8, chip.y + chip_h * 0.43, 15, { color = hex(0x4a2c22) })
       -- The tagline scrolls with the body (below): keeping it fixed here leaves the phone's body
       -- only 50-74 px tall, too short to show a card's price line and Buy button together.
       local top = c.y + (short and 106 or 146)
@@ -761,8 +764,7 @@ local function frame(p, m, c)
     local cx = c.x + c.w - 1
     local cy = c.y + (wide and 38 or 30)
     close = { x = cx - cs / 2, y = cy - cs / 2, w = cs, h = cs }
-    p:box(close, hex(0xf7b8cf), cs / 2, { border = 3, edge = hex(0x4a2e22) })
-    cross(p, cx, cy, cs * 0.34, hex(0x4a2e22))
+    p:image("doboicons", "i_close", close)
     p:hit("close", { x = close.x - 6, y = close.y - 6, w = cs + 12, h = cs + 12 })
     -- The balance chip: a pink stamp square and the visitor's live balance.
     local chip_px = wide and 18 or 13
@@ -771,10 +773,10 @@ local function frame(p, m, c)
     local label = M.int(stamps) .. " stamps"
     local chip_w = p:width(label, chip_px) + chip_h * 1.5 + 18
     local chip = { x = right - chip_w, y = c.y + (wide and (tight and 68 or 74) or 70) - chip_h / 2, w = chip_w, h = chip_h }
-    p:box(chip, hex(0xfffaf0), chip_h / 2, { border = 2, edge = hex(0x4a2e22) })
+    p:image("dobo", "btn_rect_cream", chip)
     local sq = chip_h * 0.52
-    p:image("economy", "stamp", { x = chip.x + chip_h * 0.22, y = chip.y + (chip_h - sq * 78 / 68) / 2, w = sq, h = sq * 78 / 68 })
-    p:text(label, chip.x + chip_h * 0.22 + sq + 8, chip.y + chip_h / 2, chip_px, { color = hex(0x4a2c22) })
+    p:image("economy", "stamp", { x = chip.x + chip_h * 0.22, y = chip.y + (chip_h * 0.86 - sq * 78 / 68) / 2, w = sq, h = sq * 78 / 68 })
+    p:text(label, chip.x + chip_h * 0.22 + sq + 8, chip.y + chip_h * 0.43, chip_px, { color = hex(0x4a2c22) })
     -- The tabs ride in the title row on a wide card (there is room between the title and the balance
     -- chip); a phone keeps them under Marlow's box. They must not push the cards below the mock's row.
     local th = wide and 34 or 28
@@ -788,7 +790,7 @@ local function frame(p, m, c)
     local sp_w = c.w - 2 * (wide and 44 or 32)
     local sp_y = c.y + (wide and (tight and 100 or 112) or 108)
     local sp_h = wide and (tight and 58 or 70) or 76
-    p:box({ x = sp_x, y = sp_y, w = sp_w, h = sp_h }, hex(0xfffaf0), wide and 14 or 10, { border = 3, edge = hex(0x4a2e22) })
+    p:image("dobo", "box_cream", { x = sp_x, y = sp_y, w = sp_w, h = sp_h })
     local av = wide and (tight and 38 or 52) or 34
     marlow_avatar(p, sp_x + (wide and 12 or 8), sp_y + (sp_h - av) / 2, av)
     local pad = wide and (tight and 58 or 84) or 48
@@ -801,9 +803,7 @@ local function frame(p, m, c)
     for i, t in ipairs(M.SHOP_TABS) do
       local on = ((m.shop and m.shop.tab) or "bait") == t.id
       local r = { x = tx + (i - 1) * (tw + 8), y = ty, w = tw, h = th }
-      p:box(r, on and hex(0x4f8f8c) or hex(0xfff6e6), th / 2, { border = 2, edge = hex(0x4a2e22) })
-      p:text(t.label, r.x + tw / 2, r.y + th / 2, tab_px, { font = "ui", pivot = "c", color = on and C.cream or hex(0x4a2c22) })
-      p:hit("shop_tab", r, t.id)
+      shop_tab(p, r, t, on, tab_px)
     end
     -- A short card (a 720 px desktop, a sideways phone's 576 px stage) gives the last 8 px of the
     -- speech gap back to the cards instead of squeezing them: their whole stack must fit or scroll.
@@ -1093,9 +1093,8 @@ end
 -- The bait shop's cards (the mock at 1366x768: four across; 2x2 on a phone).
 local SHOP_TIER = { common = hex(0xfff8ea), uncommon = hex(0xdff0d4), rare = hex(0xd6ecf4), legendary = hex(0xfbe3a0) }
 
-local function shop_card_base(p, r, u, free)
-  p:box(r, hex(0xfffdf7), 16 * u, { border = 3, edge = free and hex(0x5d9a46) or hex(0x4a2e22),
-    shadow = hex(0x4a2e22, 0.12), dy = 3 * u })
+local function shop_card_base(p, r)
+  p:image("dobo", "box_cream", r)
 end
 
 -- The soft sunburst and the bait art share a centre in the card's top third. The art's own pixel aspect
@@ -1235,7 +1234,7 @@ local function shop_buy_button(p, id, label, br, u, disabled, data, compact)
 end
 
 local function shop_bait_card(p, s, b, r, u, compact)
-  shop_card_base(p, r, u, b.free)
+  shop_card_base(p, r)
   local parts = shop_card_text(p, r, u, b.name, b.family, b.family_color, b.rarity, SHOP_TIER[b.rarity],
     b.free and "Free" or ("%d for %d stamps"):format(b.pack, b.price),
     { id = b.id, free = b.free, compact = compact })
@@ -1254,7 +1253,7 @@ local function shop_bait_card(p, s, b, r, u, compact)
 end
 
 local function shop_net_card(p, s, st, r, u, compact)
-  shop_card_base(p, r, u, false)
+  shop_card_base(p, r)
   local parts = shop_card_text(p, r, u, "Fishing net", "Tools", 0x38347a, "one-time", hex(0xfff8ea),
     M.int(M.NET_COST) .. " stamps", { id = "net", compact = compact })
   shop_art(p, parts.icon, compact and (64 / 104) or u, "bait-net", 0xc9d8f2)

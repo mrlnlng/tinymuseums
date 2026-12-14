@@ -130,4 +130,13 @@ images {
 images {
   image: "/assets/paint-art/tube_dot.png"
 }
+images {
+  image: "/assets/paint-art/canvas_postcard.png"
+}
+images {
+  image: "/assets/paint-art/canvas_study.png"
+}
+images {
+  image: "/assets/paint-art/canvas_gallery.png"
+}
 extrude_borders: 2

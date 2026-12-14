@@ -454,10 +454,6 @@
 	#tm-cast.tm-on { display: block; }
 
 	/* --- the one bottom toolbar (all rooms, page DOM) ---------------------------------- */
-	/* The owner's 2026-12-07 mock: a berry bar inside the game frame. The stamp chip sits at the
-	   left end, then map/home, the cream chat pill with its berry send, then backpack/camera/settings.
-	   The owner's cream SVG glyphs sit on the berry button faces; home and settings reuse the ui
-	   atlas art, whose cream ring and glyph are the same language. */
 	#tm-toolbar {
 		position: fixed;
 		z-index: 620;
@@ -483,11 +479,9 @@
 		flex-wrap: nowrap;
 		box-sizing: border-box;
 		padding: 7px 9px;
-		border: 2px solid #e39ab4;
-		border-radius: 18px;
-		background: linear-gradient(180deg, #b43b62 0%, #992247 100%);
-		box-shadow: 0 5px 0 rgba(80, 18, 38, 0.55), 0 9px 20px rgba(42, 19, 12, 0.35),
-			inset 0 1px 0 rgba(255, 220, 232, 0.5);
+		border: 2px solid transparent;
+		border-image: url("toolbar/box_pink.png") 52 fill / 13px stretch;
+		filter: drop-shadow(0 5px 7px rgba(42, 19, 12, 0.34));
 	}
 	#tm-toolbar.tm-narrow #tm-toolbar-bar { gap: 5px; }
 	/* The stamp purse, before map. */
@@ -510,7 +504,7 @@
 	#tm-toolbar.tm-narrow #tm-toolbar-stamps { height: 30px; padding: 0 7px 0 4px; font-size: 12px; gap: 3px; }
 	#tm-toolbar-stamps img { width: 18px; height: 21px; display: block; }
 	#tm-toolbar.tm-narrow #tm-toolbar-stamps img { width: 15px; height: 18px; }
-	/* Berry circles with a cream ring and cream glyph: home/settings art already carries the ring. */
+	/* Outlined buttons from the same pack as the native toolbar. */
 	.tm-tb-btn {
 		position: relative;
 		display: flex;
@@ -522,37 +516,26 @@
 		height: 36px;
 		margin: 0;
 		padding: 0;
-		border: 2px solid #ffecc6;
+		border: 2px solid transparent;
 		border-radius: 50%;
-		background: radial-gradient(circle at 38% 30%, #b5304f 0%, #982247 58%, #7d1738 100%);
-		box-shadow: 0 2px 0 #6d2135, inset 0 1px 0 rgba(255, 236, 198, 0.35);
+		padding-bottom: 3px;
+		background: url("toolbar/btn_round_cream.png") center / 100% 100% no-repeat border-box;
 		cursor: pointer;
 		touch-action: manipulation;
 		-webkit-tap-highlight-color: transparent;
 	}
 	#tm-toolbar.tm-narrow .tm-tb-btn { width: 31px; height: 31px; border-width: 2px; }
 	/* QA B7: an invisible ring around each round button widens the tap area without moving anything. */
-	#tm-toolbar.tm-narrow .tm-tb-btn::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; }
+	#tm-toolbar.tm-narrow .tm-tb-btn::after { content: ""; position: absolute; inset: -6px -2px; border-radius: 50%; }
 	.tm-tb-btn:hover { filter: brightness(1.08); }
-	.tm-tb-btn:active { transform: translateY(1px) scale(0.95); box-shadow: 0 1px 0 #6d2135; }
-	.tm-tb-btn:focus-visible { outline: 3px solid #fdebc8; outline-offset: 2px; }
+	.tm-tb-btn:active { transform: translateY(1px) scale(0.95); }
+
 	/* The glyph may be an <img> (map/backpack/camera) or the chat button's inline <svg>; both
 	   carry .tm-tb-glyph and need the same box or the chat button reads as an empty circle. */
 	.tm-tb-btn img.tm-tb-glyph,
 	.tm-tb-btn svg.tm-tb-glyph { width: 21px; height: 21px; display: block; pointer-events: none; }
 	#tm-toolbar.tm-narrow .tm-tb-btn img.tm-tb-glyph,
 	#tm-toolbar.tm-narrow .tm-tb-btn svg.tm-tb-glyph { width: 18px; height: 18px; }
-	/* Home and settings keep the ui atlas art (cream ring + cream house/gear on a berry disc). */
-	.tm-tb-btn.tm-tb-art {
-		border: 0;
-		background: transparent;
-		box-shadow: none;
-		width: 38px;
-		height: 38px;
-	}
-	#tm-toolbar.tm-narrow .tm-tb-btn.tm-tb-art { width: 33px; height: 33px; }
-	.tm-tb-btn.tm-tb-art img { width: 100%; height: 100%; display: block; pointer-events: none; }
-	.tm-tb-btn.tm-tb-art:active { transform: translateY(1px) scale(0.95); }
 	.tm-tb-btn.tm-off { opacity: 0.5; filter: grayscale(0.4); }
 	/* Chat: a wide cream pill on wide screens, a button that expands into a full-width row on
 	   narrow ones. The icons stay in both forms. */
@@ -781,9 +764,7 @@
 	#tm-toolbar #tm-toolbar-backpack { margin-left: auto; }
 	#tm-toolbar.tm-mode-side #tm-toolbar-chat-open { display: flex; }
 	#tm-toolbar.tm-chat-open #tm-toolbar-chat-open {
-		background: #fde3ea;
-		border-color: #c22252;
-		box-shadow: 0 2px 0 #8d1239, inset 0 1px 0 rgba(255, 255, 255, 0.4);
+		background-image: url("toolbar/btn_round_pink.png");
 	}
 	#tm-toolbar.tm-chat-open #tm-toolbar-chat-open svg path { fill: #8f1f43; }
 
@@ -1197,6 +1178,40 @@
 	#tm-toolbar-mail.tm-narrow .tm-mail-badge { min-width: 18px; height: 18px; font-size: 10px; line-height: 14px; }
 
 	{{{DEFOLD_CUSTOM_CSS_INLINE}}}
+
+  #tm-toolbar-map img, #tm-toolbar-backpack img, #tm-toolbar-camera img {
+    filter: brightness(0) saturate(100%) invert(16%) sepia(24%) saturate(1074%) hue-rotate(325deg);
+  }
+  #tm-toolbar-chat-open svg path { fill: #502d27; }
+  #tm-toolbar-form, #tm-chat #tm-toolbar-form {
+    background: #fffaeb;
+    border-color: #a17459;
+  }
+  #tm-toolbar-signin, #tm-turn button {
+    background: transparent;
+    border: 2px solid transparent;
+    border-image: url("toolbar/btn_rect_cream.png") 30 33 fill / 10px stretch;
+    box-shadow: none;
+    color: #502d27;
+    padding-bottom: 4px;
+  }
+  #tm-turn-keep { border-image-source: url("toolbar/btn_rect_pink.png"); }
+  #tm-toolbar-send, #tm-chat #tm-toolbar-send, #tm-chat .tm-tb-mini {
+    background: url("toolbar/btn_round_pink.png") center / 100% 100% no-repeat border-box;
+    border-color: transparent;
+    box-shadow: none;
+    color: #502d27;
+    padding-bottom: 2px;
+  }
+  :is(#tm-toolbar, #tm-chat, #tm-chat-history, #tm-turn) button:focus-visible,
+  #tm-toolbar-form:focus-within {
+    outline: 2px solid #5d2e48;
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px #fff4d6;
+  }
+  @media (pointer: coarse) {
+    #tm-turn button { min-inline-size: 44px; }
+  }
 	</style>
 </head>
 
@@ -1263,7 +1278,7 @@
 	     Percy's mail at the top-left. lua/toolbar.lua writes the state and the page queues presses,
 	     sends and chat settings back in the same html5.run. The old chat strip is retired. -->
 	<button id="tm-toolbar-mail" type="button" aria-label="Letters" title="Letters">
-		<img class="tm-mail-envelope" src="toolbar/mail.svg" alt="" aria-hidden="true">
+		<img class="tm-mail-envelope" src="toolbar/i_mail.png" alt="" aria-hidden="true">
 		<span class="tm-mail-badge" id="tm-toolbar-mail-badge" hidden>0</span>
 	</button>
 	<div id="tm-toolbar" role="region" aria-label="Toolbar">
@@ -1275,8 +1290,8 @@
 			<button class="tm-tb-btn" id="tm-toolbar-map" type="button" tabindex="-1" aria-label="Map">
 				<img class="tm-tb-glyph" src="toolbar/map.svg" alt="" aria-hidden="true">
 			</button>
-			<button class="tm-tb-btn tm-tb-art" id="tm-toolbar-home" type="button" tabindex="-1" aria-label="My room">
-				<img src="toolbar/home.png" alt="" aria-hidden="true">
+			<button class="tm-tb-btn" id="tm-toolbar-home" type="button" tabindex="-1" aria-label="My room">
+				<img class="tm-tb-glyph" src="toolbar/i_home.png" alt="" aria-hidden="true">
 			</button>
 			<div id="tm-toolbar-chat">
 				<button class="tm-tb-btn" id="tm-toolbar-chat-open" type="button" tabindex="-1" aria-label="Chat" aria-pressed="false" aria-expanded="false">
@@ -1290,8 +1305,8 @@
 			<button class="tm-tb-btn" id="tm-toolbar-camera" type="button" tabindex="-1" aria-label="Camera">
 				<img class="tm-tb-glyph" src="toolbar/camera.svg" alt="" aria-hidden="true">
 			</button>
-			<button class="tm-tb-btn tm-tb-art" id="tm-toolbar-settings" type="button" tabindex="-1" aria-label="Settings">
-				<img src="toolbar/settings.png" alt="" aria-hidden="true">
+			<button class="tm-tb-btn" id="tm-toolbar-settings" type="button" tabindex="-1" aria-label="Settings">
+				<img class="tm-tb-glyph" src="toolbar/i_gear.png" alt="" aria-hidden="true">
 			</button>
 		</div>
 	</div>
@@ -2833,9 +2848,14 @@
 				// QA B7: an upright phone is wide enough for a bar at 80-100% of its size; the 640 px divisor above
 				// is for a sideways phone and squeezed the buttons to 19 CSS px at 390 wide.
 				if (r.height > r.width) sc = Math.max(0.8, Math.min(1, r.width / 460));
-				var margin = 12 * sc;
-				var left = r.left + margin;
-				var width = Math.max(240 * sc, r.width - 2 * margin);
+				// Centre the dock inside the stage and the horizontal safe area.
+				var laneLeft = Math.max(r.left, safe.left);
+				var laneRight = Math.min(r.right, vp.w - safe.right);
+				var laneWidth = Math.max(0, laneRight - laneLeft);
+				var gutter = Math.min(24, Math.max(10, laneWidth * 0.045));
+				var available = Math.max(0, laneWidth - 2 * gutter);
+				var width = Math.min(available, 548 * sc);
+				var left = laneLeft + (laneWidth - width) / 2;
 				// Sit on the game's bottom edge normally; when the phone keyboard has cut the visible
 				// strip, the bar rides above it instead of hiding behind it. `bottom` counts from the
 				// fixed-position box's lower edge, which iOS 26 raises to the keyboard while it is up.
@@ -2862,7 +2882,13 @@
 						fixedN++;
 					}
 					var gaps = Math.max(0, fixedN); // six fixed items plus the chat slot = seven items, six gaps
-					freeOnScreen = width - (bord + padL + padR + fixed + gapPx * gaps) * sc;
+					var fixedWidth = (bord + padL + padR + fixed + gapPx * gaps) * sc;
+					var icon = document.getElementById('tm-toolbar-chat-open');
+					var iconWidth = icon ? parseFloat(getComputedStyle(icon).width) || 31 : 31;
+					width = Math.min(laneWidth - 2 * Math.min(gutter, 8),
+						Math.max(width, fixedWidth + iconWidth * sc));
+					left = laneLeft + (laneWidth - width) / 2;
+					freeOnScreen = width - fixedWidth;
 				}
 				// A sideways phone's toolbar keeps the input pill whenever the on-screen gap can
 				// hold it (the owner's 932x309 Safari page has ~300 px free). Only a genuinely

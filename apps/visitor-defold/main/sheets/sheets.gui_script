@@ -2,6 +2,7 @@
 -- the bug report (lua/bug_report.lua) and the help guide (lua/help_guide.lua), drawn as the web draws them
 -- in CSS px. Messages to "bootstrap:/sheets#sheets": open { sheet = "account" | "bug" | "help", mode }.
 -- While one is open the settings button is covered (hud `cover`) and every key and tap stops here.
+local Dobo = require "main.ui_kit.dobo"
 local Sheet = require "lua.sheet"
 local Flow = require "lua.account_flow"
 local YearWheel = require "lua.year_wheel"
@@ -33,16 +34,10 @@ local BAD = vmath.vector4(192 / 255, 83 / 255, 58 / 255, 1)
 local PLACEHOLDER = vmath.vector4(107 / 255, 107 / 255, 107 / 255, 1)
 local SCRIM = vmath.vector4(70 / 255, 45 / 255, 25 / 255, 0.35)
 local ACCOUNT_SCRIM = vmath.vector4(46 / 255, 8 / 255, 22 / 255, 0.5)
--- The help desk (helpdesk mock): the cream card and darker panel are the sheets' home-card tinted,
--- the crimson pills are pill-pink tinted. No new art is drawn.
-local HELP_CREAM = vmath.vector4(246 / 255, 236 / 249, 219 / 237, 1)
+-- The help desk keeps its theatre illustrations and uses the shared sheet and controls.
 local HELP_PANEL = vmath.vector4(237 / 255, 219 / 249, 190 / 237, 1)
-local HELP_BROWN = vmath.vector4(109 / 255, 64 / 249, 46 / 237, 1)
 local HELP_TEXT = vmath.vector4(132 / 255, 13 / 255, 49 / 255, 1)
-local HELP_CRIMSON = vmath.vector4(181 / 255, 48 / 161, 79 / 189, 1)
-local HELP_LABEL_PINK = vmath.vector4(231 / 255, 1, 1, 1)
 local HELP_LABEL_TEXT = vmath.vector4(184 / 255, 51 / 255, 84 / 255, 1)
-local HELP_BUTTON_TEXT = vmath.vector4(253 / 255, 242 / 255, 223 / 255, 1)
 local SAVE = sys.get_save_file("TinyMuseums", "presence") -- main/presence/presence.script keeps the name seed
 local NUDGE_KEY = "tm.account.nudge" -- the guest nudge is once per device, like the other device settings
 local H = {
@@ -235,6 +230,27 @@ local function sliced(self, r, anim, border, color)
   return n
 end
 
+local function cozy(self, r, sprite, strip)
+  local n = track(self, gui.new_box_node(vmath.vector3(r.x, -r.y, 0), vmath.vector3(r.w, r.h, 0)))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  return Dobo.skin(n, sprite, r.w, r.h, 1, strip)
+end
+
+local function input_box(self, r, focused, invalid)
+  -- Keep the caret and text layout in the same box as its web input.
+  if invalid or focused then
+    local ring = cozy(self, { x = r.x - 2, y = r.y - 2, w = r.w + 4, h = r.h + 4 }, "box_cream")
+    gui.set_color(ring, invalid and vmath.vector4(0.74, 0.30, 0.28, 1)
+      or vmath.vector4(0.49, 0.63, 0.72, 1))
+  end
+  return cozy(self, r, "box_cream")
+end
+
+local BUTTON_ART = {
+  pink = "btn_rect_pink", orange = "btn_rect_wood", danger = "btn_rect_red",
+  quiet_danger = "btn_rect_cream", quiet = "btn_rect_cream",
+}
+
 local function label(self, text, font, px, color, x, y, pivot, width, line_px)
   local n = track(self, gui.new_text_node(vmath.vector3(x, -y, 0), text))
   gui.set_material(n, "over_text") -- the font's own material is tagged "gui": drawn under the sheet
@@ -288,15 +304,10 @@ end
 
 -- The account redesign (docs/account-ui-redesign.md). These helpers keep the card's CSS sizes: titles
 -- in Inspiratiq, body in Sniglet, the pass and the peeks drawn from the sheets atlas.
-local CARD_RING = vmath.vector4(246 / 255, 225 / 255, 189 / 255, 1)
 local CREAM = vmath.vector4(255 / 255, 250 / 255, 240 / 255, 1)
 local SOFT = vmath.vector4(125 / 255, 85 / 255, 68 / 255, 1)
 local BUTTON_INK = vmath.vector4(92 / 255, 52 / 255, 36 / 255, 1)
-local DANGER_INK = vmath.vector4(255 / 255, 246 / 255, 234 / 255, 1)
 local DANGER_DARK = vmath.vector4(168 / 255, 67 / 255, 44 / 255, 1)
-local PINK_SHADOW = vmath.vector4(236 / 255, 136 / 255, 166 / 255, 1)
-local DANGER_SHADOW = vmath.vector4(143 / 255, 58 / 255, 39 / 255, 1)
-local ROW_RING = vmath.vector4(240 / 255, 220 / 255, 188 / 255, 1)
 local NUDGE_TINT = vmath.vector4(255 / 255, 230 / 255, 238 / 255, 1)
 local GREEN = vmath.vector4(47 / 255, 107 / 255, 69 / 255, 1)
 local PROGRESS_BG = vmath.vector4(236 / 255, 213 / 255, 181 / 255, 1)
@@ -495,10 +506,11 @@ local function draw_peek(self, card, name)
   picture(self, { x = card.x + (card.w - w) / 2, y = y, w = w, h = h }, "sheets", P.anim)
 end
 
-local function round_button(self, cx, cy, action, glyph, px)
-  circle(self, cx, cy, 44, ROW_RING)
-  circle(self, cx, cy, 40, CREAM)
-  label(self, glyph, "body", px or 22, INK, cx, cy, gui.PIVOT_CENTER)
+local function round_button(self, cx, cy, action)
+  local art = action == "close" and "i_close" or "chevron_left"
+  local w, h = action == "close" and 32 or 25, action == "close" and 32 or 21
+  if action ~= "close" then cozy(self, { x = cx - 19, y = cy - 19, w = 38, h = 38 }, "btn_round_cream") end
+  cozy(self, { x = cx - w / 2, y = cy - h / 2 - 1, w = w, h = h }, art)
   hit(self, { x = cx - 22, y = cy - 22, w = 44, h = 44 }, action)
   probe(("TM_SHEET round %s %.1f %.1f"):format(action, cx, cy))
 end
@@ -519,31 +531,25 @@ local function draw_field_account(self, it)
   it.input_box = box
   self.fields_bottom = math.max(self.fields_bottom or 0, box.y + box.h)
   self.field_probes[#self.field_probes + 1] = { name = it.name, box = box }
-  local input
-  if it.error then
-    sliced(self, box, "input", 14, BAD)
-    input = sliced(self, { x = box.x + 2, y = box.y + 2, w = box.w - 4, h = box.h - 4 }, "input", 12, CREAM)
-  else
-    input = sliced(self, box, self.focus == f and "input-focus" or "input", 14)
-  end
+  local input = input_box(self, box, self.focus == f, it.error)
   if self.focus == f then
     self.focus_box = box
     if it.error then self.focus_error_bottom = box.y + box.h + 8 + (it.error_h or 0) end
   end
   gui.set_clipping_mode(input, gui.CLIPPING_MODE_STENCIL)
   it.inner = box.w - 28 - (it.eye and 40 or 0)
-  local text, placeholder = Sheet.shown(f)
-  if it.placeholder and f.text == "" then text = it.placeholder end
   -- On the web build the page's own <input> draws the text, its caret and any selection.
   if not html5 then
+    local text, placeholder = Sheet.shown(f)
+    if it.placeholder and f.text == "" then text = it.placeholder end
     local color = placeholder and PLACEHOLDER or INK
     local tw = placeholder and 0 or text_width(self, "body", text, Sheet.FONT.input)
     local shift = math.min(0, it.inner - 2 - tw)
     local node = label(self, text, "body", Sheet.FONT.input, color, 0, 0, gui.PIVOT_W)
     gui.set_parent(node, input)
-    local ih = it.error and (box.h - 4) or box.h
-    gui.set_position(node, vmath.vector3((14 + shift) * 3, -ih / 2 * 3, 0))
-    gui.set_scale(node, vmath.vector3(Sheet.FONT.input / FONT_PX * 3, Sheet.FONT.input / FONT_PX * 3, 1))
+    local k = 1 / gui.get_scale(input).x
+    gui.set_position(node, vmath.vector3((14 + shift) * k, -box.h / 2 * k, 0))
+    gui.set_scale(node, vmath.vector3(Sheet.FONT.input / FONT_PX * k, Sheet.FONT.input / FONT_PX * k, 1))
     if self.focus == f then
       local before = TextInput.prefix(f.text, f.cursor)
       local cx = box.x + 14 + shift + text_width(self, "body", before, Sheet.FONT.input)
@@ -567,25 +573,16 @@ end
 local function draw_button_account(self, r, b)
   local style = b.style or "pink"
   local h = r.h
-  if style == "quiet_danger" then
-    sliced(self, r, "pill-quiet-danger", 24)
-  else
-    if style == "pink" then
-      sliced(self, { x = r.x, y = r.y + 4, w = r.w, h = h }, "pill-pink", 24, PINK_SHADOW)
-    elseif style == "danger" then
-      local red = vmath.vector4(192 / 255, 83 / 255, 58 / 255, 1)
-      sliced(self, { x = r.x, y = r.y + 4, w = r.w, h = h }, "pill-pink", 24, DANGER_SHADOW)
-      sliced(self, { x = r.x, y = r.y, w = r.w, h = h }, "pill-pink", 24, red)
-    end
-    if style ~= "danger" and style ~= "quiet_danger" then sliced(self, r, "pill-" .. style, 24) end
-  end
-  local color = style == "danger" and DANGER_INK or style == "quiet_danger" and DANGER_DARK or style == "quiet" and INK or BUTTON_INK
-  local t = label(self, b.label, "ui", 18, color, r.x + r.w / 2, r.y + h / 2, gui.PIVOT_CENTER)
+  local n = cozy(self, r, BUTTON_ART[style] or "btn_rect_cream", true)
+  local color = style == "danger" and vmath.vector4(0.19, 0.09, 0.07, 1)
+    or style == "quiet_danger" and DANGER_DARK or BUTTON_INK
+  local t = label(self, b.label, "ui", 18, color, r.x + r.w / 2, r.y + h * 0.43, gui.PIVOT_CENTER)
   gui.set_tracking(t, 0.03)
   if Session.hooks then
     probe(("TM_SHEET buttonlabel %s %s%s"):format(tostring(b.action), b.label, b.disabled and " disabled" or ""))
   end
   if b.disabled then
+    gui.set_alpha(n, 0.55)
     gui.set_color(t, vmath.vector4(color.x, color.y, color.z, 0.5))
   else
     hit(self, r, b.action)
@@ -594,18 +591,11 @@ local function draw_button_account(self, r, b)
 end
 
 local function draw_switch(self, x, y, on, w, h)
-  local n = track(self, gui.new_box_node(vmath.vector3(x, -y, 0), vmath.vector3(w * 3, h * 3, 0)))
-  gui.set_pivot(n, gui.PIVOT_NW)
-  gui.set_texture(n, "presence")
-  gui.play_flipbook(n, on and "track-on" or "track")
-  gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1))
-  local knob = 26
-  local kx = on and x + w - 4 - knob or x + 4
-  local k = track(self, gui.new_box_node(vmath.vector3(kx, -(y + (h - knob) / 2), 0), vmath.vector3(knob * 3, knob * 3, 0)))
-  gui.set_pivot(k, gui.PIVOT_NW)
-  gui.set_texture(k, "presence")
-  gui.play_flipbook(k, "knob")
-  gui.set_scale(k, vmath.vector3(1 / 3, 1 / 3, 1))
+  local track_node = cozy(self, { x = x, y = y, w = w, h = h }, on and "toggle_on" or "toggle_off")
+  local knob = h * 0.78
+  local kx = on and x + w - h * 0.14 - knob or x + h * 0.14
+  local knob_node = cozy(self, { x = kx, y = y + (h - knob) / 2, w = knob, h = knob }, "toggle_knob")
+  return track_node, knob_node
 end
 
 local function draw_row_account(self, it, toggle)
@@ -690,10 +680,9 @@ end
 local function draw_progress(self, it)
   local r = it.box
   label(self, it.text, "body", 13, SOFT, r.x + r.w / 2, r.y + 7, gui.PIVOT_CENTER)
-  local w, seg = 120, 57
-  local x = r.x + (r.w - w) / 2
-  rect(self, { x = x, y = r.y + 20, w = seg, h = 6 }, "dot", SCRIPT)
-  rect(self, { x = x + seg + 6, y = r.y + 20, w = seg, h = 6 }, "dot", it.step > 1 and SCRIPT or PROGRESS_BG)
+  local x = r.x + (r.w - 120) / 2
+  cozy(self, { x = x, y = r.y + 20, w = 57, h = 8 }, "bar_pink", true)
+  cozy(self, { x = x + 63, y = r.y + 20, w = 57, h = 8 }, it.step > 1 and "bar_pink" or "bar_bg", true)
 end
 
 local function draw_link_account(self, it, x, w)
@@ -737,11 +726,7 @@ end
 local function draw_check_account(self, it)
   local r, box = it.box, 18
   local cy = r.y + r.h / 2
-  sliced(self, { x = r.x, y = cy - box / 2, w = box, h = box }, "input", 4)
-  if it.checked then
-    rect(self, { x = r.x + 3, y = cy - box / 2 + 3, w = box - 6, h = box - 6 }, "dot", SCRIPT)
-    check_mark(self, r.x + box / 2, cy, CREAM, 0.85)
-  end
+  cozy(self, { x = r.x, y = cy - box / 2, w = box, h = box }, it.checked and "check_on" or "check_off")
   label(self, it.text, "body", 15, INK, r.x + box + 10, cy, gui.PIVOT_W)
   hit(self, { x = r.x - 4, y = r.y, w = r.w + 8, h = 44 }, it.action)
   if Session.hooks then probe("TM_SHEET check " .. (it.checked and "on" or "off")) end
@@ -913,9 +898,9 @@ end
 
 local function draw_button(self, r, b)
   local style = b.style or "pink"
-  local n = sliced(self, r, "pill-" .. style, 21)
-  local color = style == "danger" and BAD or INK
-  local t = label(self, b.label:upper(), "ui", Sheet.FONT.button, color, r.x + r.w / 2, r.y + r.h / 2)
+  local n = cozy(self, r, BUTTON_ART[style] or "btn_rect_cream", true)
+  local color = BUTTON_INK
+  local t = label(self, b.label:upper(), "ui", Sheet.FONT.button, color, r.x + r.w / 2, r.y + r.h * 0.43)
   gui.set_tracking(t, 0.04)
   if b.disabled then
     gui.set_color(n, vmath.vector4(1, 1, 1, 0.5))
@@ -930,7 +915,7 @@ local function draw_field(self, it)
   local focused = self.focus == f
   if focused then self.focus_box = r end
   self.fields_bottom = math.max(self.fields_bottom or 0, r.y + r.h)
-  local box = sliced(self, r, focused and "input-focus" or "input", 11)
+  local box = input_box(self, r, focused)
   -- Long text scrolls inside its box rather than spilling over the card.
   gui.set_clipping_mode(box, gui.CLIPPING_MODE_STENCIL)
   local inner = r.w - 28
@@ -967,14 +952,7 @@ local function draw_walk(self, r, it)
   local row = 10 + 38 + 8 + lw + 10
   local sx = r.x + (r.w - row) / 2
   local tx, ty = sx + 10, r.y + 11
-  -- The chat panel's own switch art (main/presence/presence.atlas, 3x).
-  local t = sliced(self, { x = tx, y = ty, w = 38, h = 22 }, "pill-pink", 0)
-  gui.set_texture(t, "presence"); gui.play_flipbook(t, it.alone and "track-on" or "track")
-  gui.set_slice9(t, vmath.vector4(0, 0, 0, 0))
-  local kx = it.alone and tx + 38 - 4 - 7 or tx + 4 + 7
-  local k = track(self, gui.new_box_node(vmath.vector3(kx, -(ty + 11), 0), vmath.vector3(72, 72, 0)))
-  gui.set_texture(k, "presence"); gui.play_flipbook(k, "knob")
-  gui.set_scale(k, vmath.vector3(1 / 3, 1 / 3, 1))
+  draw_switch(self, tx, ty, it.alone, 38, 22)
   label(self, it.text, "ui", 14, INK, tx + 46, ty + 11, gui.PIVOT_W)
   local hint = it.alone and "You won't see other visitors, and they won't see you."
     or "Hide other visitors, and stop showing yourself to them."
@@ -985,8 +963,7 @@ end
 
 local function draw_check(self, r, it)
   local box, cy = 18, r.y + r.h / 2
-  sliced(self, { x = r.x, y = cy - box / 2, w = box, h = box }, "input", 3)
-  if it.checked then rect(self, { x = r.x + 4, y = cy - 5, w = 10, h = 10 }, "dot", SCRIPT) end
+  cozy(self, { x = r.x, y = cy - box / 2, w = box, h = box }, it.checked and "check_on" or "check_off")
   label(self, it.text, "body", Sheet.FONT.note, INK, r.x + box + 8, cy, gui.PIVOT_W)
   hit(self, r, it.action)
   if Session.hooks then probe("TM_SHEET check " .. (it.checked and "on" or "off")) end
@@ -994,13 +971,7 @@ end
 
 local function draw_toggle(self, r, it)
   local tx, ty = r.x + r.w - 38, r.y + (r.h - 22) / 2
-  local t = sliced(self, { x = tx, y = ty, w = 38, h = 22 }, "pill-pink", 0)
-  gui.set_texture(t, "presence"); gui.play_flipbook(t, it.on and "track-on" or "track")
-  gui.set_slice9(t, vmath.vector4(0, 0, 0, 0))
-  local kx = it.on and tx + 38 - 4 - 7 or tx + 4 + 7
-  local k = track(self, gui.new_box_node(vmath.vector3(kx, -(ty + 11), 0), vmath.vector3(72, 72, 0)))
-  gui.set_texture(k, "presence"); gui.play_flipbook(k, "knob")
-  gui.set_scale(k, vmath.vector3(1 / 3, 1 / 3, 1))
+  local t, k = draw_switch(self, tx, ty, it.on, 38, 22)
   label(self, it.text, "body", Sheet.FONT.note, INK, r.x, ty + 11, gui.PIVOT_W)
   if it.disabled then
     gui.set_color(t, vmath.vector4(1, 1, 1, 0.5))
@@ -1365,8 +1336,7 @@ local function render_account_card(self)
   -- full-height sideways card it moves over the card crown, as in the mock, so it stays on screen.
   if chrome.peek and not self.sideways_phone then draw_peek(self, card, chrome.peek) end
   sliced(self, { x = card.x - 50, y = card.y - 50 + 12, w = card.w + 100, h = card.h + 100 }, "card-shadow", 70)
-  sliced(self, { x = card.x - 3, y = card.y - 3, w = card.w + 6, h = card.h + 6 }, "card-account", 28, CARD_RING)
-  sliced(self, card, "card-account", 28)
+  cozy(self, card, "box_cream")
   if chrome.peek and self.sideways_phone then draw_peek(self, card, chrome.peek) end
   hit(self, card, nil) -- taps on the card itself do nothing
 
@@ -1384,8 +1354,8 @@ local function render_account_card(self)
     self.clip = nil
   end
 
-  if chrome.back then round_button(self, card.x + 34, card.y + 34, chrome.back, "<", 22) end
-  if chrome.close then round_button(self, card.x + card.w - 34, card.y + 34, "close", "\195\151", 26) end
+  if chrome.back then round_button(self, card.x + 34, card.y + 34, chrome.back) end
+  if chrome.close then round_button(self, card.x + card.w - 34, card.y + 34, "close") end
 
   -- More content below: a cream fade and a downward chevron over the body's bottom edge, so Sign out
   -- and Your data on a short menu look reachable (UX: menu scroll affordance).
@@ -1460,7 +1430,7 @@ local function render_card(self)
   rect(self, { x = 0, y = 0, w = W, h = self.H }, "dot", SCRIM)
   hit(self, { x = 0, y = 0, w = W, h = self.H }, "close")
   sliced(self, { x = card.x - 50, y = card.y - 50 + 12, w = card.w + 100, h = card.h + 100 }, "card-shadow", 70)
-  sliced(self, card, "card", 20)
+  cozy(self, card, "box_cream")
   hit(self, card, nil) -- taps on the card itself do nothing
   self.caret = nil
   self.clip_node = gui.new_box_node(vmath.vector3(card.x, -card.y, 0), vmath.vector3(card.w, card.h, 0))
@@ -1565,15 +1535,14 @@ local function render_help(self)
   picture(self, { x = (W - bw * k) / 2, y = (Hh - bh * k) / 2, w = bw * k, h = bh * k }, "helpdesk", bg)
   -- A brown card behind a cream one: the 3 px edge is the mock's outline.
   sliced(self, { x = card.x - 50, y = card.y - 50 + 12, w = card.w + 100, h = card.h + 100 }, "card-shadow", 70)
-  sliced(self, card, "home-card", 30, HELP_BROWN)
-  sliced(self, { x = card.x + 3, y = card.y + 3, w = card.w - 6, h = card.h - 6 }, "home-card", 30, HELP_CREAM)
+  cozy(self, card, "box_cream")
   hit(self, { x = 0, y = 0, w = W, h = Hh }, "close")
   hit(self, card, "help_tap")
   sliced(self, L.panel, "home-card", 30, HELP_PANEL)
   -- The booth's window is transparent, so the guide is drawn first and the booth over it.
   picture(self, L.guide, "helpdesk", "help-cat-1")
   picture(self, L.booth, "helpdesk", "help-center")
-  sliced(self, L.label, "pill-pink", L.label.h / 2, HELP_LABEL_PINK)
+  cozy(self, L.label, "header_cream", true)
   -- The display face draws "·" and ">" blank, so those two come from the body face, inline.
   local function mixed(text, px, color, cx, cy, tracking)
     local parts = {}
@@ -1595,10 +1564,10 @@ local function render_help(self)
       x = x + p.w
     end
   end
-  mixed(L.label.text, L.label_font, HELP_LABEL_TEXT, L.label.x + L.label.w / 2, L.label.y + L.label.h / 2, 0.06)
+  mixed(L.label.text, L.label_font, HELP_LABEL_TEXT, L.label.x + L.label.w / 2, L.label.y + L.label.h * Dobo.RIBBON_CENTER, 0.06)
   local function pill(r, text, font, action)
-    sliced(self, r, "pill-pink", r.h / 2, HELP_CRIMSON)
-    mixed(text, font, HELP_BUTTON_TEXT, r.x + r.w / 2, r.y + r.h / 2, 0.08)
+    cozy(self, r, "btn_rect_pink", true)
+    mixed(text, font, INK, r.x + r.w / 2, r.y + r.h * 0.43, 0.08)
     hit(self, r, action)
   end
   pill(L.exit, L.exit.label, L.button_font, "close")
@@ -1668,7 +1637,7 @@ local function render_home(self)
   local y = math.max(24, (H - ch) / 2)
   sliced(self, { x = x - 50, y = y - 50 + 12, w = cw + 100, h = ch + 100 }, "card-shadow", 70)
   -- HomeSignIn's card is --paper (#fff9ed) with 28 px corners, not the sheets' --wall card.
-  sliced(self, { x = x, y = y, w = cw, h = ch }, "home-card", 30)
+  cozy(self, { x = x, y = y, w = cw, h = ch }, "box_cream")
   hit(self, { x = x, y = y, w = cw, h = ch }) -- taps on the card itself do nothing
   local cy = y + pad
   local k = label(self, "TINY MUSEUM", "ui", kicker_px, SCRIPT, x + cw / 2, cy + kicker_h / 2)
@@ -1686,7 +1655,7 @@ local function render_home(self)
   local copy_node = label(self, HOME_COPY, "body", copy_px, INK_SOFT, x + cw / 2, cy, gui.PIVOT_N, copy_w, copy_px * 1.55)
   cy = cy + copy_h + 22
   local bx = x + (cw - btn_w) / 2
-  sliced(self, { x = bx, y = cy, w = btn_w, h = btn_h }, "pill-pink", 21)
+  cozy(self, { x = bx, y = cy, w = btn_w, h = btn_h }, "btn_rect_pink", true)
   local bl = label(self, "OPEN ACCOUNT", "ui", 17, INK, bx + btn_w / 2, cy + btn_h / 2)
   gui.set_tracking(bl, 0.04)
   hit(self, { x = bx, y = cy, w = btn_w, h = btn_h }, "open_account")

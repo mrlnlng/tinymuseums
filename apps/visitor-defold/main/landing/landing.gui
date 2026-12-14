@@ -12,6 +12,10 @@ fonts {
   font: "/main/gui/note.font"
 }
 textures {
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
+}
+textures {
   name: "landing"
   texture: "/main/landing/landing.atlas"
 }

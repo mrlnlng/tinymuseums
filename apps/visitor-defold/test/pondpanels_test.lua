@@ -175,13 +175,15 @@ test("pondpanels: the board, the shop and the journal lay out", function()
   for _, op in ipairs(S.ops) do if op.k == "image" and op.texture == "economy" and op.anim == "stamp" then stamps = stamps + 1 end end
   eq(stamps, 4, "the balance chip and the three paid bait prices use the economy stamp")
   local last_card = 0
+  local cards = 0
   for _, op in ipairs(S.ops) do
-    if op.k == "box" and op.color and op.color[1] == 1 and math.abs(op.color[2] - 253 / 255) < 0.001 and math.abs(op.color[3] - 247 / 255) < 0.001 then
-      last_card = math.max(last_card, op.r.y + op.r.h + 3)
+    if op.k == "image" and op.layer == "scroll" and op.texture == "dobo" and op.anim == "box_cream" then
+      last_card = math.max(last_card, op.r.y + op.r.h)
+      cards = cards + 1
     end
   end
-  ok(last_card > 0, "the bait cards are drawn")
-  near(S.clip.y + S.content - last_card, 18, 0.01, "the buy area clears the scroll bottom by 18 px")
+  eq(cards, 4, "the four bait cards use the outlined cream panel")
+  near(S.clip.y + S.content - last_card, 18, 0.01, "the bottom of the last card clears the scroll bottom")
   local T = P.layout(model("fishmonger", { shop = { tab = "tools" }, pond = { stamps = 230, ownsNet = false } }), 390, 844, measure)
   ok(text_op(T, "FISHING NET") and text_op(T, "10 stamps"), "the net card")
   eq(count_hits(T, "net"), 1, "the net is buyable")

@@ -186,20 +186,39 @@ for (const who of WHO) {
       } return '' }
     await page.goto(url)
     if (!await waitLine(0, 'TM_ROOM enter hall')) throw new Error(`${who}/${vp.name}: hall did not load`)
+    const keepSideways = page.getByRole('button', { name: 'Keep playing sideways' })
+    if (await keepSideways.isVisible()) await keepSideways.click()
     await page.evaluate(() => { window.__tmRoom = 'pond' })
     if (!await waitLine(0, 'TM_POND loaded')) throw new Error(`${who}/${vp.name}: pond did not load`)
     await page.waitForTimeout(1200)
+    if (await keepSideways.isVisible()) await keepSideways.click()
     const openMark = lines.length
     await page.evaluate(() => { window.__tmPond = 'panel fishmonger' })
     if (!await waitLine(openMark, 'TM_PANEL show fishmonger')) throw new Error(`${who}/${vp.name}: bait shop did not open`)
     if (!await waitLine(openMark, (l) => l.startsWith('TM_PANEL cardrect '))) throw new Error(`${who}/${vp.name}: no card probes`)
     await page.waitForTimeout(500)
+    if (await keepSideways.isVisible()) await keepSideways.click()
     const bounds = await page.evaluate(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+    const touch = vp.mobile ? await ctx.newCDPSession(page) : null
+    const point = (x, y, layoutH) => ({ x: bounds.x + x * bounds.h / layoutH, y: bounds.y + y * bounds.h / layoutH })
     let start = openMark
     for (const tab of TABS) {
       if (tab === 'tools') {
         const tabMark = lines.length
-        await page.evaluate(() => { window.__tmPanel = 'shop_tab tools' })
+        const hit = lines.findLast((l) => l.startsWith('TM_PANEL rect shop_tab tools '))
+        if (!hit) throw new Error(`${who}/${vp.name}: no Tools tab hitbox`)
+        const [x, y, w, h] = hit.split(' ').slice(-4).map(Number)
+        const at = point(x + w / 2, y + h / 2, parseProbes(lines).layoutH)
+        if (touch) {
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+          await page.waitForTimeout(100)
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        } else {
+          await page.mouse.move(at.x, at.y)
+          await page.mouse.down()
+          await page.waitForTimeout(100)
+          await page.mouse.up()
+        }
         if (!await waitLine(tabMark, 'TM_PANEL tab tools')) throw new Error(`${who}/${vp.name}: Tools tab did not switch`)
         if (!await waitLine(tabMark, (l) => l.startsWith('TM_PANEL cardrect '))) throw new Error(`${who}/${vp.name}: no Tools card probes`)
         await page.waitForTimeout(400)
@@ -208,13 +227,32 @@ for (const who of WHO) {
       const stem = `${who}-${tab}-${vp.name}`
       const batch = lines.slice(start)
       await page.screenshot({ path: join(out, `${stem}.png`) })
-      // A sideways phone's body, and a guest's shorter desktop body, can be shorter than the card:
-      // the panel's own wheel handler has to reach the card's foot, so prove it with a second shot.
+      // Drive the content with the input a player uses at that size.
       const pre = parseProbes(batch)
       if (pre.clip && pre.clip.content > pre.clip.h + 0.5) {
         const before = lines.length
-        await page.mouse.move(bounds.x + bounds.w / 2, bounds.y + bounds.h / 2)
-        await page.mouse.wheel(0, 1000)
+        const { x, y, w, h, content } = pre.clip
+        const middle = x + w / 2
+        if (touch) {
+          const travel = h - 24
+          const swipes = Math.ceil((content - h) / travel) + 1
+          for (let i = 0; i < swipes; i++) {
+            const start = point(middle, y + h - 12, pre.layoutH)
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
+            await page.waitForTimeout(60)
+            for (let step = 1; step <= 8; step++) {
+              const at = point(middle, y + h - 12 - travel * step / 8, pre.layoutH)
+              await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at] })
+              await page.waitForTimeout(35)
+            }
+            await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+            await page.waitForTimeout(100)
+          }
+        } else {
+          const at = point(middle, y + h / 2, pre.layoutH)
+          await page.mouse.move(at.x, at.y)
+          await page.mouse.wheel(0, 1000)
+        }
         await page.waitForTimeout(500)
         await page.screenshot({ path: join(out, `${stem}-scrolled.png`) })
         batch.push(...lines.slice(before))

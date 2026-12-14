@@ -8,6 +8,10 @@ fonts {
   font: "/main/gui/ui.font"
 }
 textures {
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
+}
+textures {
   name: "presence"
   texture: "/main/presence/presence.atlas"
 }

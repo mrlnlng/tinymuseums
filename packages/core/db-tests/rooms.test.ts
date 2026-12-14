@@ -433,6 +433,7 @@ test('visitors see art placements in an open room (switch on); the owner does to
   const owner = await member()
   const visitor = await member()
   const room = await personalRoomFor(owner)
+  await query(`update members set display_name = 'Moss' where id = $1`, [owner])
   const mine = await painting(owner, 'signed')
   assert.equal((await saveDraft(room.slug, [...junkOf(room.draft), art('hang-1', mine)], { memberId: owner, isOwnerArtist: false })).ok, true)
   await publish(room.slug)
@@ -444,6 +445,6 @@ test('visitors see art placements in an open room (switch on); the owner does to
   assert.equal(seen?.canView, true)
   assert.equal(seen?.published.some(isArt), true)
   const hung = seen?.published.find(isArt)
-  assert.equal(typeof hung?.painterName, 'string')
+  assert.equal(hung?.painterName, 'Moss')
   assert.equal('title' in (hung ?? {}), false) // untitled painting: no title key
 })

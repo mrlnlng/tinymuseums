@@ -4,9 +4,13 @@ fonts {
   font: "/main/gui/ui.font"
 }
 textures {
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
+}
+textures {
   name: "toolbar"
   texture: "/main/gui/toolbar.atlas"
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
-max_nodes: 64
+max_nodes: 128

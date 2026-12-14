@@ -16,8 +16,8 @@ textures {
   texture: "/main/gui/firstvisit.atlas"
 }
 textures {
-  name: "presence"
-  texture: "/main/presence/presence.atlas"
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
 }
 material: "/builtins/materials/gui.material"
 materials {
@@ -25,4 +25,4 @@ materials {
   material: "/main/materials/gui_over.material"
 }
 adjust_reference: ADJUST_REFERENCE_PARENT
-max_nodes: 96
+max_nodes: 160

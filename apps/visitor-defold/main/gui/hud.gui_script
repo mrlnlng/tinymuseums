@@ -19,6 +19,8 @@ local Overlays = require "lua.overlays"
 local Here = require "main.presence.here"
 local Chat = require "main.presence.chat"
 local ChatStrip = require "lua.chatstrip"
+local Art = require "lua.dobo_art"
+local Dobo = require "main.ui_kit.dobo"
 local AUDIO, SHEETS, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/sheets#sheets", "bootstrap:/economy#economy"
 local PRESENCE_SAVE = sys.get_save_file("TinyMuseums", "presence")
 local PINK = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
@@ -36,6 +38,7 @@ local ADMIN = sys.get_config_int("tiny.test_switches", 0) == 1
 local A = { top = 436, head = 445, head_h = 20, btn = 469, btn_h = 40, gap = 6, note_gap = 4, note_lh = 14.3, note_w = 204, tail = 15 }
 local SOFT = vmath.vector4(0x9a / 255, 0x73 / 255, 0x61 / 255, 1) -- --ink-soft
 local WHITE = vmath.vector4(1, 1, 1, 1)
+local INK = vmath.vector4(0x50 / 255, 0x2d / 255, 0x27 / 255, 1) -- Dobo.INK, the label colour on cream
 
 local function probe(line)
   if not Session.hooks then return end
@@ -81,6 +84,47 @@ local function text(self, label, x, y, px, pivot, parent)
   if parent then gui.set_parent(node, parent) end
   self.text_nodes[#self.text_nodes + 1] = { node = node, px = px }
   return node
+end
+
+-- The UI kit (main/ui_kit/dobo.lua) drawn in the panel's 3x space: x, y is the centre, w, h the size, all in
+-- 3x units (a third of a css px). The art is already 3x, so a panel keeps its painted corners at scale 1.
+local function dobo_image(parent, name, x, y, w, h)
+  local n = gui.new_box_node(vmath.vector3(x, y, 0), vmath.vector3(w, h, 0))
+  gui.set_texture(n, Dobo.TEXTURE)
+  gui.play_flipbook(n, name)
+  if parent then gui.set_parent(n, parent) end
+  return n
+end
+
+-- A settings/sub/admin panel: box_cream on an existing node.
+local function skin_panel(n)
+  local a = Art.art.box_cream
+  gui.set_texture(n, Dobo.TEXTURE)
+  gui.play_flipbook(n, "box_cream")
+  gui.set_slice9(n, vmath.vector4(a.slice[1], a.slice[2], a.slice[3], a.slice[4]))
+end
+
+-- A pill of `color` stretched to w x h, the lip drawn at its natural height and the node scaled to fit.
+-- Returns the node and the label's y offset (the face sits a little above the pill's middle).
+local function dobo_pill(parent, color, x, y, w, h)
+  local name = "btn_pill_" .. color
+  local a = Art.art[name]
+  local k = h / a.th
+  local n = dobo_image(parent, name, x, y, w / k, a.th)
+  gui.set_slice9(n, vmath.vector4(a.slice[1], 0, a.slice[3], 0))
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  return n, (a.face[2] - a.face[1]) / 2 * h
+end
+
+-- The red round close (the pack's close glyph on it), `d` wide; returns a container so it shows and hides as one.
+local function dobo_close(parent, x, y, d)
+  local box = gui.new_box_node(vmath.vector3(x, y, 0), vmath.vector3(d, d, 0))
+  gui.set_color(box, vmath.vector4(1, 1, 1, 0))
+  gui.set_parent(box, parent)
+  local a, ic = Art.art.btn_round_red, Art.art.icon_close
+  dobo_image(box, "btn_round_red", 0, 0, d * a.w / a.h, d)
+  dobo_image(box, "icon_close", 0, d * 0.03, d * 0.5 * ic.w / ic.h, d * 0.5)
+  return box
 end
 
 -- The volume audio.script starts with (its save file, else the web player's localStorage).
@@ -284,8 +328,7 @@ end
 function draw_walk(self)
   local on = self.walk_alone == true
   if self.walk_track then
-    gui.play_flipbook(self.walk_track, on and "track-on" or "track")
-    gui.set_position(self.walk_knob, vmath.vector3(self.walk_x + (on and 9 or -9) * 3, self.walk_y, 0))
+    gui.play_flipbook(self.walk_track, on and "check_on" or "check_off")
   end
 end
 
@@ -305,8 +348,7 @@ function draw_mute(self)
   if not self.mute_track then return end
   local on = Chat.chat_muted(Here.strip_chat)
   self.chat_muted = on
-  gui.play_flipbook(self.mute_track, on and "track-on" or "track")
-  gui.set_position(self.mute_knob, vmath.vector3(self.mute_x + (on and 9 or -9) * 3, self.mute_y, 0))
+  gui.play_flipbook(self.mute_track, on and "check_on" or "check_off")
 end
 
 local function set_mute(self, on)
@@ -352,14 +394,10 @@ function draw_people(self)
     gui.set_parent(name, row)
     local muted = Chat.person_muted(c, p.pid)
     local px = row_w / 2 - (10 + Settings.SUB_PILL_W / 2) * 3
-    local pill = gui.new_box_node(vmath.vector3(px, 0, 0), vmath.vector3(Settings.SUB_PILL_W * 3, 17 * 3, 0))
-    gui.set_texture(pill, "firstvisit")
-    gui.play_flipbook(pill, "pill")
-    gui.set_slice9(pill, vmath.vector4(24, 24, 24, 24))
-    gui.set_parent(pill, row)
-    local label = gui.new_text_node(vmath.vector3(px, 0, 0), muted and "Muted" or "On")
+    local pill, ly = dobo_pill(row, muted and "wood" or "cream", px, 0, Settings.SUB_PILL_W * 3, 22 * 3)
+    local label = gui.new_text_node(vmath.vector3(px, ly, 0), muted and "Muted" or "On")
     gui.set_font(label, "ui")
-    gui.set_color(label, PINK)
+    gui.set_color(label, muted and WHITE or INK)
     gui.set_pivot(label, gui.PIVOT_CENTER)
     gui.set_scale(label, vmath.vector3(12 * 3 / TEXT, 12 * 3 / TEXT, 1))
     gui.set_parent(label, row)
@@ -425,16 +463,12 @@ function init(self)
 
   -- The panel image is drawn at 3x; a 3x node scaled to a third keeps its 18 px corners.
   self.panel = gui.new_box_node(vmath.vector3(), vmath.vector3(PANEL_W * 3, PANEL_H * 3, 0))
-  gui.set_texture(self.panel, "ui")
-  gui.play_flipbook(self.panel, "panel")
-  gui.set_slice9(self.panel, vmath.vector4(54, 54, 54, 54))
+  skin_panel(self.panel)
   gui.set_pivot(self.panel, gui.PIVOT_N) -- hung from its top, so it can drop a row on the landing page
   -- The Admin tools' own panel on a sideways phone (see layout); a child of the settings panel so it
   -- follows its position, scale and enabled state without a second set of show/hide calls.
   self.admin_panel = gui.new_box_node(vmath.vector3(-(PANEL_W + 8) * 3, 0, 0), vmath.vector3(PANEL_W * 3, PANEL_H * 3, 0))
-  gui.set_texture(self.admin_panel, "ui")
-  gui.play_flipbook(self.admin_panel, "panel")
-  gui.set_slice9(self.admin_panel, vmath.vector4(54, 54, 54, 54))
+  skin_panel(self.admin_panel)
   gui.set_pivot(self.admin_panel, gui.PIVOT_N)
   gui.set_parent(self.admin_panel, self.panel)
   gui.set_enabled(self.admin_panel, false)
@@ -443,7 +477,7 @@ function init(self)
   text(self, "Settings", left + 23 * 3, top - 21.5 * 3, 18 * 3, gui.PIVOT_W, self.panel)
   -- A clear close for the short phones where the panel has to rise over the gear: the same × in the
   -- panel's header, a 44 CSS px target. Hidden on every screen where the gear stays visible.
-  self.close = text(self, "×", (PANEL_W / 2 - 22) * 3, -18 * 3, 26 * 3, gui.PIVOT_CENTER, self.panel)
+  self.close = dobo_close(self.panel, (PANEL_W / 2 - 22) * 3, -22 * 3, 40 * 3)
   gui.set_enabled(self.close, false)
   local function row(offset, parent)
     local node = gui.new_box_node(vmath.vector3(0, top - (offset + ROW_H / 2) * 3, 0), vmath.vector3((PANEL_W - 24) * 3, ROW_H * 3, 0))
@@ -471,14 +505,7 @@ function init(self)
   self.walk_x = left + (PANEL_W - 12 - 10 - 19) * 3
   self.walk_base_y = top - (Settings.ROW.walk + ROW_H / 2) * 3
   self.walk_y = self.walk_base_y
-  self.walk_track = gui.new_box_node(vmath.vector3(self.walk_x, self.walk_y, 0), vmath.vector3(114, 66, 0))
-  gui.set_texture(self.walk_track, "presence")
-  gui.play_flipbook(self.walk_track, "track")
-  gui.set_parent(self.walk_track, self.panel)
-  self.walk_knob = gui.new_box_node(vmath.vector3(self.walk_x - 9 * 3, self.walk_y, 0), vmath.vector3(72, 72, 0))
-  gui.set_texture(self.walk_knob, "presence")
-  gui.play_flipbook(self.walk_knob, "knob")
-  gui.set_parent(self.walk_knob, self.panel)
+  self.walk_track = dobo_image(self.panel, "check_off", self.walk_x, self.walk_y, 28 * 3 * Art.art.check_off.w / Art.art.check_off.h, 28 * 3)
   draw_walk(self)
 
   -- The Chat block under Walk alone: the same switch row for Mute chat, then Mute someone with a
@@ -490,25 +517,15 @@ function init(self)
   self.mute_x = self.walk_x
   self.mute_base_y = top - (Settings.ROW.mute + ROW_H / 2) * 3
   self.mute_y = self.mute_base_y
-  self.mute_track = gui.new_box_node(vmath.vector3(self.mute_x, self.mute_y, 0), vmath.vector3(114, 66, 0))
-  gui.set_texture(self.mute_track, "presence")
-  gui.play_flipbook(self.mute_track, "track")
-  gui.set_parent(self.mute_track, self.panel)
-  self.mute_knob = gui.new_box_node(vmath.vector3(self.mute_x - 9 * 3, self.mute_y, 0), vmath.vector3(72, 72, 0))
-  gui.set_texture(self.mute_knob, "presence")
-  gui.play_flipbook(self.mute_knob, "knob")
-  gui.set_parent(self.mute_knob, self.panel)
+  self.mute_track = dobo_image(self.panel, "check_off", self.mute_x, self.mute_y, 28 * 3 * Art.art.check_off.w / Art.art.check_off.h, 28 * 3)
   self.people_row = row(Settings.ROW.people)
   self.people_label_x = left + 23 * 3
   self.people_label = text(self, "Mute someone", self.people_label_x, top - (Settings.ROW.people + ROW_H / 2) * 3, 16 * 3, gui.PIVOT_W, self.panel)
   self.people_base_y = top - (Settings.ROW.people + ROW_H / 2) * 3
   self.people_y = self.people_base_y
   self.people_chev_x = left + (PANEL_W - 12 - 10 - 6) * 3
-  self.people_chevron = gui.new_box_node(vmath.vector3(self.people_chev_x, self.people_y, 0), vmath.vector3(36, 54, 0))
-  gui.set_texture(self.people_chevron, "firstvisit")
-  gui.play_flipbook(self.people_chevron, "swipe-chevron")
-  gui.set_color(self.people_chevron, PINK)
-  gui.set_parent(self.people_chevron, self.panel)
+  self.people_chevron = dobo_image(self.panel, "arrow_right_wood", self.people_chev_x, self.people_y,
+    Art.art.arrow_right_wood.tw * 0.8, Art.art.arrow_right_wood.th * 0.8)
 
   -- SoundToggle.tsx's settings-audio block: a divider, then the Audio row, then the volume slider. They
   -- hang from one node that moves up a row where there is no Entrance row (the landing page).
@@ -519,12 +536,9 @@ function init(self)
   self.audio_row, self.audio_icon = icon_row(Settings.ROW.audio, "speaker-on", "Audio", "firstvisit", block)
   local row_right = (PANEL_W - 24) * 3 / 2 - 10 * 3
   -- .settings-state: a 30x17 pill, 10 px in from the row's right edge.
-  local pill = gui.new_box_node(vmath.vector3(row_right - 15 * 3, 0, 0), vmath.vector3(30 * 3, 17 * 3, 0))
-  gui.set_texture(pill, "firstvisit")
-  gui.play_flipbook(pill, "pill")
-  gui.set_slice9(pill, vmath.vector4(24, 24, 24, 24))
-  gui.set_parent(pill, self.audio_row)
-  self.state = text(self, "On", row_right - 15 * 3, 0, 12 * 3, gui.PIVOT_CENTER, self.audio_row)
+  local _, pill_dy = dobo_pill(self.audio_row, "cream", row_right - 17 * 3, 0, 34 * 3, 22 * 3)
+  self.state = text(self, "On", row_right - 17 * 3, pill_dy, 12 * 3, gui.PIVOT_CENTER, self.audio_row)
+  gui.set_color(self.state, INK)
   local divider = gui.new_box_node(vmath.vector3(0, top - (Settings.DIVIDER + 0.5) * 3, 0), vmath.vector3((PANEL_W - 26) * 3, 3, 0))
   gui.set_color(divider, vmath.vector4(194 / 255, 34 / 255, 82 / 255, 0.15))
   gui.set_parent(divider, block)
@@ -559,14 +573,12 @@ function init(self)
   -- block so that, when it lies over the panel, it draws above them (and above Admin tools' rows,
   -- which are children of the audio block).
   self.chat_panel = gui.new_box_node(vmath.vector3(), vmath.vector3(PANEL_W * 3, PANEL_H * 3, 0))
-  gui.set_texture(self.chat_panel, "ui")
-  gui.play_flipbook(self.chat_panel, "panel")
-  gui.set_slice9(self.chat_panel, vmath.vector4(54, 54, 54, 54))
+  skin_panel(self.chat_panel)
   gui.set_pivot(self.chat_panel, gui.PIVOT_N)
   gui.set_parent(self.chat_panel, self.panel)
   gui.set_enabled(self.chat_panel, false)
   text(self, "Mute someone", left + 23 * 3, top - 21.5 * 3, 18 * 3, gui.PIVOT_W, self.chat_panel)
-  self.chat_close = text(self, "×", (PANEL_W / 2 - 22) * 3, -18 * 3, 26 * 3, gui.PIVOT_CENTER, self.chat_panel)
+  self.chat_close = dobo_close(self.chat_panel, (PANEL_W / 2 - 22) * 3, -22 * 3, 40 * 3)
   self.chat_empty = text(self, "No one else here yet.", left + 23 * 3,
     top - (Settings.SUB_TOP + Settings.SUB_ROW_H / 2) * 3, 13 * 3, gui.PIVOT_W, self.chat_panel)
   gui.set_color(self.chat_empty, SOFT)
@@ -975,18 +987,16 @@ function draw_admin(self)
   local state = a.off and "off" or "gamma"
   local px0 = 23 + ui_width("Admin mode", 14) + 8
   local pw = ui_width(state, 12) + 16
-  local pill = add(gui.new_box_node(vmath.vector3(x0 + (px0 + pw / 2) * 3, head_y, 0), vmath.vector3(pw * 3, 17 * 3, 0)))
-  gui.set_texture(pill, "firstvisit"); gui.play_flipbook(pill, "pill"); gui.set_slice9(pill, vmath.vector4(24, 24, 24, 24))
-  label(state, x0 + (px0 + pw / 2) * 3, head_y, 12, gui.PIVOT_CENTER)
+  local pill, pill_dy = dobo_pill(nil, "cream", x0 + (px0 + pw / 2) * 3, head_y, pw * 3, 22 * 3)
+  add(pill)
+  label(state, x0 + (px0 + pw / 2) * 3, head_y + pill_dy, 12, gui.PIVOT_CENTER, INK)
   self.admin_rects = {}
   local y = A.btn + dy
   for _, b in ipairs(rows) do
-    local bg = add(gui.new_box_node(vmath.vector3(0, -(y + A.btn_h / 2) * 3, 0), vmath.vector3((PANEL_W - 26) * 3, A.btn_h * 3, 0)))
-    gui.set_texture(bg, "firstvisit")
-    -- .settings-admin-unlock: a 10% rose ground; .is-confirming: solid --script with white text.
-    if b.confirming then gui.play_flipbook(bg, "slider-fill"); gui.set_slice9(bg, vmath.vector4(12, 12, 12, 12))
-    else gui.play_flipbook(bg, "pill"); gui.set_slice9(bg, vmath.vector4(24, 24, 24, 24)) end
-    local t = label(b.label, 0, -(y + A.btn_h / 2) * 3, 13, gui.PIVOT_CENTER, b.confirming and WHITE or PINK)
+    -- .settings-admin-unlock: a cream pill; .is-confirming: the red primary pill with white text.
+    local bg, bg_dy = dobo_pill(nil, b.confirming and "red" or "cream", 0, -(y + A.btn_h / 2) * 3, (PANEL_W - 26) * 3, A.btn_h * 3)
+    add(bg)
+    local t = label(b.label, 0, -(y + A.btn_h / 2) * 3 + bg_dy, 13, gui.PIVOT_CENTER, b.confirming and WHITE or INK)
     if b.disabled then -- :disabled { opacity: 0.55 }
       for _, n in ipairs({ bg, t }) do local c = gui.get_color(n); c.w = c.w * 0.55; gui.set_color(n, c) end
     end

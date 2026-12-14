@@ -18,13 +18,14 @@ local Overlays = require "lua.overlays"
 local Visit = require "lua.visit"
 local Cursor = require "lua.cursor"
 local Screen = require "lua.screen"
+local Art = require "lua.dobo_art"
 
 local AUDIO, ACCOUNT = "bootstrap:/audio#audio", "bootstrap:/account#account"
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)    -- --ink
 local SCRIPT = vmath.vector4(0xc2 / 255, 0x22 / 255, 0x52 / 255, 1) -- --script
 local BODY_PX, PX = 32, 13 -- body.font size; the toast's 13px
 local SHOW = 1.6           -- SHOW_MS
-local PAD = 30             -- the toast image's shadow margin, css px at 1x (tools/export-economy-ui.mjs)
+local EDGE = 6              -- the cream box is drawn this much wider than the text box, so the painted corners clear the text
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -84,7 +85,7 @@ local function show_toast(self, t)
   self.box = { w = w, h = h }
   local top = 14 + safe_top
   gui.set_scale(self.toast, vmath.vector3(S.css, S.css, 1))
-  gui.set_size(self.pill, vmath.vector3((w + 2 * PAD) * 3, (h + 2 * PAD) * 3, 0))
+  gui.set_size(self.pill, vmath.vector3((w + 2 * EDGE) * 3, (math.max(h, 30) + 2 * EDGE) * 3, 0))
   gui.set_position(self.toast, vmath.vector3(S.left + (W / 2) * S.css, S.top - (top + h / 2) * S.css, 0))
   local x0 = -w / 2 + left
   gui.set_position(self.coin, vmath.vector3(x0 + 13, 0, 0))
@@ -360,13 +361,14 @@ function init(self)
     end,
   })
   self.capped = {}
-  -- An empty parent that only carries the fade; the pill is drawn at 3x and scaled to a third so its
-  -- 9-slice ends stay round.
+  -- An empty parent that only carries the fade; the cream box (the UI kit's, drawn at 3x) is scaled to a third so
+  -- its 9-slice corners keep their size.
   self.toast = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
   self.pill = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
-  gui.set_texture(self.pill, "economy")
-  gui.play_flipbook(self.pill, "toast")
-  gui.set_slice9(self.pill, vmath.vector4((PAD + 21) * 3, (PAD + 21) * 3, (PAD + 21) * 3, (PAD + 21) * 3))
+  gui.set_texture(self.pill, "dobo")
+  gui.play_flipbook(self.pill, "box_cream")
+  local slice = Art.art.box_cream.slice
+  gui.set_slice9(self.pill, vmath.vector4(slice[1], slice[2], slice[3], slice[4]))
   gui.set_scale(self.pill, vmath.vector3(1 / 3, 1 / 3, 1))
   gui.set_parent(self.pill, self.toast)
   self.coin = gui.new_box_node(vmath.vector3(), vmath.vector3(26 * 54 / 62, 26, 0))

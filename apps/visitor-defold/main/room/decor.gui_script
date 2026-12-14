@@ -12,6 +12,7 @@
 -- pack { id }, done, flip, away, focus { id }, finish { zone, ref }, preview { zone, ref },
 -- drawer { top, height }, seen { refs }. It answers with pack_applied { id, skipped }, returned { ref }
 -- and boop { id }. The letters are main/quests/quests.script's (Session.letters).
+local Dobo = require "main.ui_kit.dobo"
 local UI = require "lua.decor_ui"
 local ART = require "lua.decor_art"
 local Drawer = require "lua.room_drawer"
@@ -393,16 +394,11 @@ local function art_node(self, name, r, origin, parent, texture)
   return n
 end
 
--- One look for the drawer's own buttons (Themes, Storage, Decorate): a rounded rectangle with a cream
--- ring and padding inside, like the cream undo and redo keys. `fill` is the inside colour.
-local function rbutton(self, r, fill, ring, group)
-  local outer = picture(self, "chip", group)
-  gui.set_color(outer, ring)
-  place_picture(self, outer, "chip", r)
-  local inner = picture(self, "chip", group)
-  gui.set_color(inner, fill)
-  place_picture(self, inner, "chip", { x = r.x + 3, y = r.y + 3, w = r.w - 6, h = r.h - 6 })
-  return inner
+-- Drawer controls and slots use the same outlines as the backpack.
+local function cozy(self, r, art, group, parent, origin)
+  local n = plain(self, vmath.vector4(1, 1, 1, 1), group, parent)
+  gui.set_position(n, at(self, r.x, r.y, origin))
+  return Dobo.skin(n, art, r.w, r.h, self.u, art:match("^btn_rect_") ~= nil)
 end
 
 -- The big round Decorate button that becomes Done (F2-A/B).
@@ -420,31 +416,21 @@ layout_action = function(self)
   local band = toolbar_band(self)
   if band > 0 then r.y = math.min(r.y, self.H - band - 2 - r.h) end
   self.action_rect = r
-  local function disc(box, color)
-    local n = plain(self, color, "action")
-    gui.set_texture(n, "decor")
-    gui.play_flipbook(n, "disc-hi")  -- 192 px: a stretched 8 px dot looked pixelated
-    place_box(self, n, box)
-    return n
-  end
-  -- A soft brown shadow and, when idle, a brown rim round the cream roller disc.
   if edit then
-    disc({ x = r.x + 1.5, y = r.y + 3, w = r.w, h = r.h }, vmath.vector4(0x2a / 255, 0x14 / 255, 0x0c / 255, 0.18))
-    disc(r, rgb("ec7096"))
+    cozy(self, r, "btn_round_pink", "action")
     local ck = picture(self, "check", "action")
     place_picture(self, ck, "check", { x = r.x + r.w / 2 - 14, y = r.y + 12, w = 28, h = 27 })
-    local t = text(self, "ui", vmath.vector4(1, 1, 1, 1), "action")
+    local t = text(self, "ui", INK, "action")
     set_text(self, t, "DONE", 13, r.x + r.w / 2, r.y + r.h - 12, gui.PIVOT_CENTER)
     gui.set_tracking(t, 0.04)
   else
-    -- A berry rounded rectangle with a cream ring and the roller on it, like the rest of the buttons.
     local d = Drawer.DECORATE_DISC
     local cx = r.x + r.w / 2
     local dr = { x = cx - d / 2, y = r.y, w = d, h = d }
-    rbutton(self, { x = dr.x, y = dr.y + 3, w = d, h = d }, rgb("6d2135"), rgb("6d2135"), "action")
-    rbutton(self, dr, rgb("982247"), rgb("ffecc6"), "action")
+    cozy(self, dr, "btn_round_cream", "action")
     local roll = picture(self, "roller-cream", "action")
-    place_picture(self, roll, "roller-cream", { x = cx - 17, y = dr.y + d / 2 - 17, w = 34, h = 34 })
+    gui.set_color(roll, INK)
+    place_picture(self, roll, "roller-cream", { x = cx - 17, y = dr.y + d / 2 - 20, w = 34, h = 34 })
   end
   self.action_hit = hit_area(self, r, "action")
   if Session.hooks then
@@ -806,9 +792,7 @@ local function build_tiles(self)
       self.sparkled[c.ref] = true
     end
     local r = Drawer.tile_rect(L, i, 0)
-    local frame = c.current and "card-trying" or "card"
-    local card = picture(self, frame, "cards", holder)
-    place_picture(self, card, "card", r, origin)
+    local card = cozy(self, r, c.current and "slotsel_wood" or "slot_wood", "cards", holder, origin)
     local a = RoomUI.tile_art(r, 11)
     if c.texture == "room" then
       local aspect = c.aspect or (Spec.sizes and Spec.sizes[c.ref] and Spec.sizes[c.ref][1] / Spec.sizes[c.ref][2]) or 1
@@ -934,7 +918,7 @@ layout_drawer = function(self)
       set_text(self, tl, "Themes", 13, L.themes_label.x, L.themes_label.y + 5, gui.PIVOT_CENTER)
     else
       -- A smaller picture-only theme button, a rounded rectangle like Storage under it.
-      rbutton(self, { x = L.themes.x + 4, y = L.themes.y + 2, w = L.themes.w - 8, h = L.themes.h - 4 }, rgb("fff3d6"), rgb("ead9bf"), "drawer")
+      cozy(self, { x = L.themes.x + 4, y = L.themes.y + 2, w = L.themes.w - 8, h = L.themes.h - 4 }, "box_cream", "drawer")
       local iw = math.min(L.themes.w - 60, 36)
       local ih = iw * 52 / 64
       local th = picture(self, "themes", "drawer")
@@ -949,7 +933,7 @@ layout_drawer = function(self)
     -- Storage: a small box (not a basket) with its name under it; a carried thing dropped on it is put away.
     local over = self.catch == "over"
     if L.mode ~= "side" then
-      rbutton(self, { x = L.basket.x + 4, y = L.basket.y + 2, w = L.basket.w - 8, h = L.basket.h - 4 }, over and rgb("ffd3e0") or rgb("fff3d6"), rgb("ead9bf"), "drawer")
+      cozy(self, { x = L.basket.x + 4, y = L.basket.y + 2, w = L.basket.w - 8, h = L.basket.h - 4 }, over and "box_pink" or "box_cream", "drawer")
     end
     local bn = picture(self, "storage-box", "drawer")
     local bl = text(self, "ui", INK, "drawer")
@@ -1755,10 +1739,9 @@ local function show_demo(self)
   local w = width_of(hash("ui"), label, px) + 28
   local h = 30
   local r = { x = (self.W - w) / 2, y = (self.safe.top or 0) + 8, w = w, h = h }
-  rbutton(self, { x = r.x, y = r.y + 2, w = r.w, h = r.h }, rgb("6d2135"), rgb("6d2135"), "demo")
-  rbutton(self, r, rgb("982247"), rgb("ffecc6"), "demo")
-  local t = text(self, "ui", vmath.vector4(1, 1, 1, 1), "demo")
-  set_text(self, t, label, px, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER)
+  cozy(self, r, "btn_rect_cream", "demo")
+  local t = text(self, "ui", INK, "demo")
+  set_text(self, t, label, px, r.x + r.w / 2, r.y + r.h * 0.43, gui.PIVOT_CENTER)
   self.demo_rect = r
   self.demo_hit = hit_area(self, r, "demo")
 end
@@ -1787,7 +1770,7 @@ function init(self)
   self.groups = { cover = {}, idle = {}, drawer = {}, tabs = {}, cards = {}, toolbar = {}, toast = {}, fx = {}, notice = {}, arrival = {}, failed = {}, catch = {}, action = {}, keep = {}, themes = {}, hold = {}, wipe = {}, demo = {} }
   self.safe = { top = 0, right = 0, bottom = 0, left = 0 }
   set_screen(self)
-  self.tab = "all"
+  self.tab = "furniture"
   self.sparkled = {}
   -- R2-16: the world can draw a frame or two before the room is built (and keep drawing behind a
   -- failed load). An opaque cover in the museum's cream hides it until the room is ready.

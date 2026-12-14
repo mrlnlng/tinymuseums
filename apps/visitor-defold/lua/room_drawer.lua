@@ -26,9 +26,8 @@ M.TEXT = 26 -- 12.1 real CSS px on the owner's 844x280 phone.
 M.GAP = 4
 M.JOIN = 4
 
--- Ten picture tabs. `icon` is real art from the room atlas (texture "room") or the decor atlas.
+-- Nine picture tabs. `icon` is real art from the room atlas (texture "room") or the decor atlas.
 M.TABS = {
-  { id = "all", label = "All", icon = "sparkle", texture = "decor" },
   { id = "furniture", label = "Furniture", icon = "prop-armchair", texture = "room" },
   { id = "wall", label = "Wall things", icon = "prop-portrait-otter", texture = "room" },
   { id = "small", label = "Small things", icon = "prop-mug", texture = "room" },

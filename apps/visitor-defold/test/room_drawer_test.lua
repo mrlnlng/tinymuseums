@@ -1,4 +1,4 @@
--- lua/room_drawer.lua: the ten picture tabs, the item badges and the desktop/phone/landscape layouts.
+-- lua/room_drawer.lua: the nine picture tabs, the item badges and the desktop/phone/landscape layouts.
 local D = require "lua.room_drawer"
 local UI = require "lua.room_ui"
 local Spec = require "lua.cozy_spec"
@@ -17,15 +17,15 @@ local function find(list, ref)
   for _, c in ipairs(list) do if c.ref == ref then return c end end
 end
 
-test("room_drawer: ten picture-only tabs with real prop art", function()
-  eq(#D.TABS, 10)
+test("room_drawer: nine picture-only tabs with real prop art", function()
+  eq(#D.TABS, 9)
   local seen = {}
   for _, tab in ipairs(D.TABS) do
     ok(not seen[tab.id], "duplicate tab " .. tab.id)
     seen[tab.id] = true
     ok(tab.icon and tab.texture, tab.id .. " needs an icon")
   end
-  for _, want in ipairs({ "all", "furniture", "wall", "small", "plants", "rugs", "lights", "wallpaper", "floors", "trophies" }) do
+  for _, want in ipairs({ "furniture", "wall", "small", "plants", "rugs", "lights", "wallpaper", "floors", "trophies" }) do
     ok(seen[want], "missing tab " .. want)
   end
   for _, tab in ipairs(D.TABS) do
@@ -137,7 +137,7 @@ test("room_drawer: desktop drawer: picture tabs on the tab line, two rows, baske
   eq(L.undo.w, 96); eq(L.redo.w, 96); eq(L.done.w, 134)
   ok(L.tab_line.y < L.panel.y, "the tab line sits above the panel")
   ok(L.undo.y + L.undo.h <= L.panel.y + D.JOIN + 0.01, "the buttons join the drawer's rim")
-  for i = 1, 10 do
+  for i = 1, 9 do
     local r = D.tab_rect(L, i)
     ok(r, "tab " .. i)
     eq(r.y, L.tab_area.y)
@@ -174,11 +174,11 @@ test("room_drawer: the 1024-wide sideways-phone stage scrolls the tab row and sh
   local c, r = D.visible(L)
   eq(r, 2)
   ok(c >= 8, "the 1024 stage shows " .. c .. " columns")
-  ok(L.tab_scroll_max > 0, "ten tabs do not fit beside the buttons, so the row scrolls")
+  ok(L.tab_scroll_max > 0, "nine tabs do not fit beside the buttons, so the row scrolls")
   ok(D.tab_rect(L, 1).x >= L.tab_area.x - 0.01)
-  local last = D.tab_rect(L, 10, 0)
+  local last = D.tab_rect(L, 9, 0)
   ok(last.x + last.w > L.tab_area.x + L.tab_area.w, "the last tab is off the row until scrolled")
-  local scrolled = D.tab_rect(L, 10, L.tab_scroll_max)
+  local scrolled = D.tab_rect(L, 9, L.tab_scroll_max)
   ok(scrolled.x + scrolled.w <= L.tab_area.x + L.tab_area.w + 0.01)
   ok(L.basket.y + L.basket.h <= L.panel.y + L.panel.h + 0.01)
   ok(L.themes.y + L.themes.h <= L.basket.y, "Themes clears the basket")

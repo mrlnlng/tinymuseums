@@ -14,6 +14,7 @@ local Overlays = require "lua.overlays"
 local Cursor = require "lua.cursor"
 local UI = require "lua.decor_ui"
 local Notes = require "lua.art_notes"
+local PaintArt = require "lua.paint_art"
 local Site = require "main.site"
 local Net = require "lua.net"
 
@@ -134,33 +135,47 @@ local function lines_of(font, s, px, w, tracking)
   return math.max(1, math.floor(m.height / math.max(1, one.height) + 0.5))
 end
 
-local DARK, CREAM = rgba("5b3425"), rgba("fff4de")
+local DARK = rgba("5b3425")
 
--- "Waiting in your room": the easel, five paint tubes and the blank canvas, from plain boxes.
+-- A paint-art picture at a CSS box (frames 9-slice), relative to the sheet's centre like `picture`; `color` tints white fills.
+local function art(self, name, r, origin, css, parent, color)
+  local a = PaintArt.art[name]
+  -- A pill keeps its painted ends at any height: build it at its natural height and scale the whole node down.
+  local k = name:find("^pill_") and r.h / a.h or 1
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(r.w / k * 3, r.h / k * 3, 0))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  gui.set_texture(n, "paintart")
+  gui.play_flipbook(n, name)
+  if a.slice then gui.set_slice9(n, vmath.vector4(a.slice, a.slice, a.slice, a.slice)) end
+  if color then gui.set_color(n, color) end
+  gui.set_scale(n, vmath.vector3(css * k / 3, css * k / 3, 1))
+  gui.set_position(n, vmath.vector3((r.x - origin.x) * css, (origin.y - r.y) * css, 0))
+  gui.set_parent(n, parent)
+  self.nodes[#self.nodes + 1] = n
+  return n
+end
+
+-- "Waiting in your room": the easel, five paint tubes and the blank canvas.
 local function waiting_strip(self, r, F, origin, css, pivot)
-  picture(self, "chip", r, origin, css, pivot)
+  art(self, "pill_cream", r, origin, css, pivot)
   local lab = text(self, "body", INK_SOFT, pivot)
-  place_text(self, lab, "Waiting in", 12, r.x + 12, r.y + r.h / 2 - 7, origin, css, nil, gui.PIVOT_W)
+  place_text(self, lab, "Waiting in", 12, r.x + 14, r.y + r.h / 2 - 7, origin, css, nil, gui.PIVOT_W)
   local lab2 = text(self, "body", INK_SOFT, pivot)
-  place_text(self, lab2, "your room", 12, r.x + 12, r.y + r.h / 2 + 7, origin, css, nil, gui.PIVOT_W)
-  local x, mid = r.x + r.w - 10 - 44, r.y + r.h / 2
-  -- the canvas, then the tubes leftwards, then the easel
-  rect(self, DARK, x, mid - 18, 44, 36, origin, css, pivot)
-  rect(self, rgba("fffdf6"), x + 3, mid - 15, 38, 30, origin, css, pivot)
-  local tubes = { "d9452f", "4b95d8", "f6d94a", "fbf6ea", "2b2320" }
+  place_text(self, lab2, "your room", 12, r.x + 14, r.y + r.h / 2 + 7, origin, css, nil, gui.PIVOT_W)
+  local x, mid = r.x + r.w - 12 - 44, r.y + r.h / 2
+  art(self, "card9_light", { x = x, y = mid - 18, w = 44, h = 36 }, origin, css, pivot)
+  local tubes = { 0xd9452f, 0x4b95d8, 0xf6d94a, 0xfbf6ea, 0x2b2320 }
   x = x - 8
   for i = #tubes, 1, -1 do
-    x = x - 17
-    local ty = mid - 17
-    rect(self, DARK, x + 2, ty + 7, 13, 21, origin, css, pivot)
-    rect(self, rgba(tubes[i]), x + 3.5, ty + 8.5, 10, 18, origin, css, pivot)
-    rect(self, DARK, x + 2, ty + 27, 13, 6, origin, css, pivot)
-    rect(self, rgba("e8d6b4"), x + 3.5, ty + 28, 10, 4, origin, css, pivot)
-    rect(self, DARK, x + 5, ty, 7, 8, origin, css, pivot)
-    rect(self, CREAM, x + 6, ty + 1, 5, 6, origin, css, pivot)
+    local h, c = 34, tubes[i]
+    x = x - h * 44 / 84
+    local box = { x = x, y = mid - h / 2, w = h * 44 / 84, h = h }
+    art(self, "tube_body", box, origin, css, pivot, rgba(("%06x"):format(c)))
+    art(self, "tube_line", box, origin, css, pivot)
+    art(self, "tube_dot", box, origin, css, pivot, rgba(("%06x"):format(c)))
     x = x - 4
   end
-  x = x - 22
+  x = x - 22 -- the easel (not in the art set): brown legs and a board
   rect(self, DARK, x + 2, mid - 14, 18, 15, origin, css, pivot)
   rect(self, rgba("fffdf6"), x + 4, mid - 12, 14, 11, origin, css, pivot)
   rect(self, DARK, x + 4, mid + 2, 2.5, 14, origin, css, pivot, 12)
@@ -177,7 +192,7 @@ end
 
 -- Percy's breakdown card (art_notes.view's card rows) on the dashed quest paper.
 local function sale_card(self, rows, r, F, origin, css, pivot)
-  picture(self, "quest", r, origin, css, pivot)
+  art(self, "card9", r, origin, css, pivot)
   local y = r.y + 10
   for i, row in ipairs(rows) do
     if i > 1 then y = y + 6 end
@@ -191,8 +206,7 @@ local function sale_card(self, rows, r, F, origin, css, pivot)
     local px = row.kind == "total" and 17 or 14
     if row.kind == "pill" or row.kind == "total" then
       local w = width_of("ui", row.value, px) + 28
-      local pill = picture(self, "chip", { x = r.x + r.w - 12 - w, y = y, w = w, h = h }, origin, css, pivot)
-      if row.kind == "total" then gui.set_color(pill, rgba("d6ecd9")) end
+      art(self, row.kind == "total" and "pill_green" or "pill_cream", { x = r.x + r.w - 12 - w, y = y, w = w, h = h }, origin, css, pivot)
       local val = text(self, "ui", row.kind == "total" and rgba("2f6b3f") or INK, pivot) -- after the pill, so it draws over it
       place_text(self, val, row.value, px, r.x + r.w - 12 - w / 2, y + h / 2, origin, css, nil, gui.PIVOT_CENTER)
     else
@@ -396,7 +410,7 @@ local function open(self, message)
     else
       btn = bx
     end
-    picture(self, "done", btn, origin, css, pivot)
+    art(self, "pill_pink", btn, origin, css, pivot)
     local bt = text(self, "ui", rgba("5b2438"), pivot)
     place_text(self, bt, letter.button or "Thanks, Percy", 18, btn.x + btn.w / 2, btn.y + btn.h / 2, origin, css, nil, gui.PIVOT_CENTER)
     L.close = { x = btn.x, y = btn.y, w = btn.w, h = btn.h }

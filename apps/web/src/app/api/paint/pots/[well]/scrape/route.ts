@@ -7,8 +7,6 @@ export async function POST(request: Request, context: { params: Promise<{ well: 
   if (!guard.ok) return guard.response
   const { well } = await context.params
   if (!/^(?:[0-9]|1[01])$/.test(well)) return json({ error: 'bad_well' }, 400)
-  const { lostCu } = guard.body
-  if (typeof lostCu !== 'number') return json({ error: 'invalid' }, 400)
-  const result = await scrapePot(guard.memberId, Number(well), lostCu)
-  return 'error' in result ? paintError(result, ['stale', 'empty']) : json({ pots: result.state.pots })
+  const result = await scrapePot(guard.memberId, Number(well))
+  return 'error' in result ? paintError(result, ['empty']) : json({ pots: result.state.pots })
 }

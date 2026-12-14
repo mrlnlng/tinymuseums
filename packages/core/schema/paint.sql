@@ -8,6 +8,21 @@ create table if not exists paint_tubes (
   primary key (member_id, pigment_id)
 );
 
+-- uses = paintings left with this colour (a bought tube covers 5). cu is the retired centi-unit amount, kept only for the backfill.
+alter table paint_tubes add column if not exists uses integer not null default 0;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'paint_tubes_uses_check') then
+    alter table paint_tubes add constraint paint_tubes_uses_check check (uses >= 0);
+  end if;
+end $$;
+-- Backfill (re-run safe: only rows still holding cu). tube_cu = tubeUnits * 100 from pigments.ts (13..16 are 50-unit tubes).
+update paint_tubes set
+  uses = uses + (cu * 5 + (case when pigment_id between 13 and 16 then 5000 else 10000 end) - 1)
+               / (case when pigment_id between 13 and 16 then 5000 else 10000 end),
+  cu = 0
+where cu > 0;
+
 create table if not exists paint_canvases (
   member_id uuid not null references members(id) on delete cascade,
   canvas_id text not null,

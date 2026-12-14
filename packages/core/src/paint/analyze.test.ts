@@ -48,11 +48,12 @@ test('an exact replay (sim 0) has Q 0; sim scales Q', () => {
   assert.ok(Math.abs(analyze(p, { sim: 0.5 }).q - analyze(p).q / 2) < 1e-9)
 })
 
-test('layering expensive paint is capped by M_vis', () => {
+test('layering costs no extra paint (one cost per colour) and M_eff stays capped by M_vis', () => {
   const adv = adversarialSet()
   const once = analyze(adv.find((a) => a.name === 'expensive-dump x1 gallery')!.painting)
   const ten = analyze(adv.find((a) => a.name === 'expensive-dump x10 gallery')!.painting)
-  assert.ok(ten.mCons > 5 * once.mCons)
+  assert.equal(ten.mCons, once.mCons)
+  assert.equal(once.mCons, 60 / 5) // one heritage colour: price / 5
   assert.ok(ten.mEff <= 1.5 * ten.mVis + 1e-9)
 })
 

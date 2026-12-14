@@ -1,6 +1,7 @@
 import { BRUSH_WIDTHS, CANVASES, strokeCu, type CanvasSize } from './canvas.ts'
 import { mixColor } from './mix.ts'
 import { recipeKey, stampsPerCuE6, type Recipe } from './pots.ts'
+import { PAINTINGS_PER_TUBE, PIGMENTS } from './pigments.ts'
 import type { Stroke } from './strokes.ts'
 
 /**
@@ -201,7 +202,6 @@ export function analyze(p: Painting, opts: AnalyzeOptions = {}): Analysis {
   const grid = new Int32Array(cells).fill(-1)
   const binOf = (idx: number): string => (idx < 0 ? PAPER.bin : entries[idx]!.colour.bin)
   const labOf = (idx: number): Lab => (idx < 0 ? PAPER.lab : entries[idx]!.colour.lab)
-  let mCons = 0
   let Ms = 0
   const buckets = new Float64Array(64)
   let bucketTotal = 0
@@ -210,7 +210,6 @@ export function analyze(p: Painting, opts: AnalyzeOptions = {}): Analysis {
     const w = BRUSH_WIDTHS[s.brush]!
     const idx = entryFor(s.well)
     const cu = strokeCu(s.points, w)
-    mCons += cu * entries[idx]!.spcu
     const r = Math.max(w / 2, reach)
     const r2 = r * r
     const touched = new Set<number>()
@@ -377,6 +376,10 @@ export function analyze(p: Painting, opts: AnalyzeOptions = {}): Analysis {
   const { qRaw, q, norm } = qOf(features, sim)
   const qSpec = qOf(features, sim, true).q
 
+  // Paint cost: each distinct colour in the painting adds price / PAINTINGS_PER_TUBE stamps.
+  const pigmentIds = new Set(entries.flatMap((en) => en.recipe.map(([id]) => id)))
+  let mCons = 0
+  for (const id of pigmentIds) mCons += PIGMENTS[id]!.price / PAINTINGS_PER_TUBE
   const mEff = Math.min(mCons, 1.5 * mVis)
   return { features, norm, qRaw, q, qSpec, mCons, mVis, mEff }
 }

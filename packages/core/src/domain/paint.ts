@@ -1,9 +1,9 @@
 import type { PoolClient } from 'pg'
 import { transaction } from '../infra/db.ts'
 import { enqueue } from '../infra/jobs.ts'
-import { BRUSH_WIDTHS, CANVASES, WELL_COUNT, strokeCu } from '../paint/canvas.ts'
-import { PIGMENTS, tubeCu } from '../paint/pigments.ts'
-import { POT_CAP_CU, draw, mixSplit, recipeKey, reduceRecipe, refund, topUp, validRecipe, type Pot, type Recipe } from '../paint/pots.ts'
+import { CANVASES, WELL_COUNT } from '../paint/canvas.ts'
+import { PAINTINGS_PER_TUBE, PIGMENTS } from '../paint/pigments.ts'
+import { reduceRecipe, validRecipe, type Recipe } from '../paint/pots.ts'
 import { countEaselUse, hangOnWall, hungPaintings, lockPaintRoom, takeOffWall, type WallSpot } from './paint-wall.ts'
 import { MAX_BYTES, MAX_STROKES, decodeStrokes, encodeStrokes, type Stroke } from '../paint/strokes.ts'
 
@@ -12,25 +12,29 @@ import { MAX_BYTES, MAX_STROKES, decodeStrokes, encodeStrokes, type Stroke } fro
 export const BASE_EASEL_SLOTS = 2
 export const MAX_BUY_QTY = 10
 export const EASEL_ITEMS = ['easel:3', 'easel:4', 'easel:5', 'easel:6'] as const
-/** One tube each of Lemon Yellow, Warm Red, Sky Blue, Titanium White and Lamp Black, plus a Postcard canvas. */
+/** One tube (5 paintings) each of Lemon Yellow, Warm Red, Sky Blue, Titanium White and Lamp Black, plus a Postcard canvas. */
 export const STARTER_KIT = { tubes: [0, 1, 2, 3, 4], canvases: ['postcard'] } as const
 
+export interface Well {
+  recipe: Recipe
+}
+
 export interface PaintState {
-  /** cu per pigment id (only pigments the member has a row for). */
+  /** Paintings left per pigment id (only pigments the member has a row for). */
   tubes: Record<number, number>
   canvases: Record<string, number>
-  /** One entry per well; null is an empty well. */
-  pots: (Pot | null)[]
+  /** Non-empty wells only: a well is just a mixed colour. */
+  pots: Record<number, Well>
   starterKitClaimed: boolean
   /** Base slots plus owned easel:3..6 items. */
   easelSlots: number
 }
 
 export type PaintError = 'unknown_item' | 'bad_qty' | 'insufficient' | 'already_claimed'
-export type MixError = 'bad_well' | 'bad_recipe' | 'bad_units' | 'no_paint' | 'well_busy' | 'pot_full'
+export type MixError = 'bad_well' | 'bad_recipe' | 'no_paint'
 export type PaintResult = { state: PaintState } | { error: PaintError }
 export type MixResult = { state: PaintState } | { error: MixError }
-export type ScrapePotResult = { state: PaintState } | { error: 'bad_well' | 'empty' | 'stale' }
+export type ScrapePotResult = { state: PaintState } | { error: 'bad_well' | 'empty' }
 
 const isCanvasId = (id: string): id is keyof typeof CANVASES => Object.hasOwn(CANVASES, id)
 const isWell = (w: unknown): w is number => typeof w === 'number' && Number.isInteger(w) && w >= 0 && w < WELL_COUNT
@@ -44,11 +48,11 @@ async function lockWallet(client: PoolClient, memberId: string): Promise<void> {
   await client.query(`select balance from wallets where member_id = $1 for update`, [memberId])
 }
 
-async function addTube(client: PoolClient, memberId: string, pigmentId: number, cu: number): Promise<void> {
+async function addTube(client: PoolClient, memberId: string, pigmentId: number, uses: number): Promise<void> {
   await client.query(
-    `insert into paint_tubes (member_id, pigment_id, cu) values ($1, $2, $3)
-     on conflict (member_id, pigment_id) do update set cu = paint_tubes.cu + excluded.cu`,
-    [memberId, pigmentId, cu],
+    `insert into paint_tubes (member_id, pigment_id, uses) values ($1, $2, $3)
+     on conflict (member_id, pigment_id) do update set uses = paint_tubes.uses + excluded.uses`,
+    [memberId, pigmentId, uses],
   )
 }
 
@@ -63,12 +67,12 @@ async function addCanvas(client: PoolClient, memberId: string, canvasId: string,
 async function paintState(client: PoolClient, memberId: string): Promise<PaintState> {
   const tubes: Record<number, number> = {}
   const canvases: Record<string, number> = {}
-  const pots: (Pot | null)[] = Array.from({ length: WELL_COUNT }, () => null)
+  const pots: Record<number, Well> = {}
   const [t, c, p, k, e] = await Promise.all([
-    client.query<{ pigment_id: number; cu: number }>(`select pigment_id, cu from paint_tubes where member_id = $1`, [memberId]),
+    client.query<{ pigment_id: number; uses: number }>(`select pigment_id, uses from paint_tubes where member_id = $1`, [memberId]),
     client.query<{ canvas_id: string; count: number }>(`select canvas_id, count from paint_canvases where member_id = $1`, [memberId]),
-    client.query<{ well: number; recipe: Recipe; cu: number }>(
-      `select well, recipe, cu from paint_pots where member_id = $1 and recipe <> '[]'::jsonb`,
+    client.query<{ well: number; recipe: Recipe }>(
+      `select well, recipe from paint_pots where member_id = $1 and recipe <> '[]'::jsonb`,
       [memberId],
     ),
     client.query(`select 1 from paint_starter_kits where member_id = $1`, [memberId]),
@@ -77,9 +81,9 @@ async function paintState(client: PoolClient, memberId: string): Promise<PaintSt
       [memberId, EASEL_ITEMS],
     ),
   ])
-  for (const r of t.rows) tubes[r.pigment_id] = r.cu
+  for (const r of t.rows) tubes[r.pigment_id] = r.uses
   for (const r of c.rows) canvases[r.canvas_id] = r.count
-  for (const r of p.rows) pots[r.well] = { recipe: r.recipe, cu: r.cu }
+  for (const r of p.rows) pots[r.well] = { recipe: r.recipe }
   return {
     tubes,
     canvases,
@@ -101,7 +105,7 @@ export async function claimStarterKit(memberId: string): Promise<PaintResult> {
       [memberId],
     )
     if (claimed.rows.length === 0) return { error: 'already_claimed' }
-    for (const id of STARTER_KIT.tubes) await addTube(client, memberId, id, tubeCu(PIGMENTS[id]!))
+    for (const id of STARTER_KIT.tubes) await addTube(client, memberId, id, PAINTINGS_PER_TUBE)
     for (const id of STARTER_KIT.canvases) await addCanvas(client, memberId, id, 1)
     return { state: await paintState(client, memberId) }
   })
@@ -130,87 +134,55 @@ export async function buyPaint(memberId: string, item: string, qty: number): Pro
       [memberId, total],
     )
     if (spent.rows.length === 0) return { error: 'insufficient' }
-    if (kind === 'tube') await addTube(client, memberId, pigmentId, tubeCu(PIGMENTS[pigmentId]!) * qty)
+    if (kind === 'tube') await addTube(client, memberId, pigmentId, PAINTINGS_PER_TUBE * qty)
     else await addCanvas(client, memberId, id, qty)
     return { state: await paintState(client, memberId) }
   })
 }
 
-/**
- * Mixes `units` of `recipe` into a well: a new pot in an empty well, or a top-up of the same recipe. Tubes are debited per
- * mixSplit; tube rows (in pigment order) and the well row are locked, and any failure leaves everything unchanged.
- */
-export async function mixPot(memberId: string, well: number, recipe: Recipe, units: number): Promise<MixResult> {
+/** Pigment ids in the recipe that have no paintings left (missing rows count as none). */
+async function outOfPaint(client: PoolClient, memberId: string, ids: number[]): Promise<number[]> {
+  const { rows } = await client.query<{ pigment_id: number }>(
+    `select pigment_id from paint_tubes where member_id = $1 and pigment_id = any($2::int[]) and uses > 0`,
+    [memberId, ids],
+  )
+  const have = new Set(rows.map((r) => r.pigment_id))
+  return ids.filter((id) => !have.has(id))
+}
+
+/** Sets a well to the (reduced) recipe, overwriting whatever it held. Every pigment in it must have paintings left. */
+export async function mixPot(memberId: string, well: number, recipe: Recipe, _units?: number): Promise<MixResult> {
   if (!isWell(well)) return { error: 'bad_well' }
   if (!validRecipe(recipe)) return { error: 'bad_recipe' }
   return transaction(async (client) => {
+    if ((await outOfPaint(client, memberId, recipe.map(([id]) => id))).length > 0) return { error: 'no_paint' }
     await client.query(
-      `insert into paint_pots (member_id, well) values ($1, $2) on conflict do nothing`,
-      [memberId, well],
-    )
-    const ids = recipe.map(([id]) => id).sort((a, b) => a - b)
-    const tubes = await client.query<{ pigment_id: number; cu: number }>(
-      `select pigment_id, cu from paint_tubes
-        where member_id = $1 and pigment_id = any($2::int[]) order by pigment_id for update`,
-      [memberId, ids],
-    )
-    const have = new Map(tubes.rows.map((r) => [r.pigment_id, r.cu]))
-    const potRow = await client.query<{ recipe: Recipe; cu: number }>(
-      `select recipe, cu from paint_pots where member_id = $1 and well = $2 for update`,
-      [memberId, well],
-    )
-    const row = potRow.rows[0]!
-    const pot: Pot | null = row.recipe.length > 0 ? { recipe: row.recipe, cu: row.cu } : null
-    const res = topUp(pot, recipe, units)
-    if ('error' in res) {
-      if (res.error === 'bad_units') return { error: 'bad_units' }
-      return { error: res.error === 'cap' ? 'pot_full' : 'well_busy' }
-    }
-    const split = mixSplit(recipe, units)
-    for (let i = 0; i < recipe.length; i++) {
-      if ((have.get(recipe[i]![0]) ?? 0) < split[i]!) return { error: 'no_paint' }
-    }
-    for (let i = 0; i < recipe.length; i++) {
-      await client.query(
-        `update paint_tubes set cu = cu - $3 where member_id = $1 and pigment_id = $2`,
-        [memberId, recipe[i]![0], split[i]],
-      )
-    }
-    await client.query(
-      `update paint_pots set recipe = $3::jsonb, cu = $4, updated_at = now() where member_id = $1 and well = $2`,
-      [memberId, well, JSON.stringify(reduceRecipe(recipe)), res.pot.cu],
+      `insert into paint_pots (member_id, well, recipe, cu) values ($1, $2, $3::jsonb, 0)
+       on conflict (member_id, well) do update set recipe = excluded.recipe, cu = 0, updated_at = now()`,
+      [memberId, well, JSON.stringify(reduceRecipe(recipe))],
     )
     return { state: await paintState(client, memberId) }
   })
 }
 
-/**
- * Empties a well. lostCu must equal the pot's current cu (proof the player saw the loss). The paint is gone for good, and
- * strokes drawn before the scrape can no longer be undone: the undo floor of the member's active paintings is raised to
- * their stroke count so a refund can never land in a pot with a different recipe.
- */
-export async function scrapePot(memberId: string, well: number, lostCu: number): Promise<ScrapePotResult> {
+/** Empties a well. Strokes already drawn keep their own recipe snapshots, so nothing else changes. */
+export async function scrapePot(memberId: string, well: number, _lostCu?: number): Promise<ScrapePotResult> {
   if (!isWell(well)) return { error: 'bad_well' }
   return transaction(async (client) => {
-    const { rows } = await client.query<{ cu: number; recipe: Recipe }>(
-      `select cu, recipe from paint_pots where member_id = $1 and well = $2 for update`,
+    const { rows } = await client.query<{ recipe: Recipe }>(
+      `select recipe from paint_pots where member_id = $1 and well = $2 for update`,
       [memberId, well],
     )
     if (!rows[0]?.recipe.length) return { error: 'empty' }
-    if (rows[0].cu !== lostCu) return { error: 'stale' }
     await client.query(
       `update paint_pots set recipe = '[]'::jsonb, cu = 0, updated_at = now() where member_id = $1 and well = $2`,
       [memberId, well],
     )
-    await client.query(
-      `update paintings set undo_floor = stroke_count where painter_id = $1 and status = 'active'`,
-      [memberId],
-    )
     return { state: await paintState(client, memberId) }
   })
 }
 
-/** Painting: create, stroke batches (pot debit), undo (pot refund), scrape canvas, sign (spec 3.3, 4, 5, 9). */
+/** Painting: create, stroke batches, undo, scrape canvas, sign (spec 3.3, 4, 5, 9). Paint is spent only at signing. */
 
 /** The portfolio holds up to 24 appraising or signed paintings that are off the wall. */
 export const PORTFOLIO_CAP = 24
@@ -223,16 +195,16 @@ export type CreateError = 'bad_canvas' | 'no_slot' | 'no_canvas'
 export type StrokesError =
   | 'not_found' | 'not_active' | 'seq_conflict' | 'bad_strokes' | 'batch_too_big' | 'too_many_strokes' | 'too_large'
 export type PaintingStrokesResult =
-  | { seq: number; strokeCount: number; pots: (Pot | null)[] }
+  | { seq: number; strokeCount: number; pots: Record<number, Well> }
   | { error: StrokesError }
   | { error: 'no_paint'; well: number }
 export type UndoResult =
-  | { seq: number; strokeCount: number; pots: (Pot | null)[] }
+  | { seq: number; strokeCount: number; pots: Record<number, Well> }
   | { error: 'not_found' | 'not_active' | 'bad_truncate' | 'below_undo_floor' }
 export type CreateResult = { paintingId: string; canvasId: string; state: PaintState } | { error: CreateError }
 export type FinishResult = { ok: true } | {
   error: 'not_found' | 'not_active' | 'bad_title' | 'choose_wall_spot' | 'bad_wall_spot' | 'wall_busy'
-}
+} | { error: 'no_paint'; pigments: number[] }
 
 interface PaintingRow {
   canvas_id: string
@@ -243,12 +215,12 @@ interface PaintingRow {
 }
 
 /** Locks the member's pot rows (well order) and returns them; always taken before the painting row. */
-async function lockPots(client: PoolClient, memberId: string): Promise<Map<number, Pot>> {
-  const { rows } = await client.query<{ well: number; recipe: Recipe; cu: number }>(
-    `select well, recipe, cu from paint_pots where member_id = $1 order by well for update`,
+async function lockPots(client: PoolClient, memberId: string): Promise<Map<number, Recipe>> {
+  const { rows } = await client.query<{ well: number; recipe: Recipe }>(
+    `select well, recipe from paint_pots where member_id = $1 order by well for update`,
     [memberId],
   )
-  return new Map(rows.map((r) => [r.well, { recipe: r.recipe, cu: r.cu }]))
+  return new Map(rows.map((r) => [r.well, r.recipe]))
 }
 
 async function lockPainting(client: PoolClient, memberId: string, id: string): Promise<PaintingRow | null> {
@@ -298,9 +270,9 @@ export async function createPainting(memberId: string, canvasId: string): Promis
 
 /**
  * Appends one stroke batch. `fromSeq` must be exactly the next batch number, else seq_conflict. The batch is decoded with
- * the canvas bounds, each stroke's cu is recomputed server-side and debited from its well's pot, and the batch stores a
- * snapshot of the recipe of every well it used. All pots lock first (well order), then the painting row; any failure
- * leaves everything unchanged. Wells used come from the decoded strokes, not from the client.
+ * the canvas bounds and stores a snapshot of the recipe of every well it used; nothing is debited (paint is spent at
+ * signing), but each well must hold a recipe whose pigments all have paintings left. All pots lock first (well order),
+ * then the painting row; any failure leaves everything unchanged. Wells used come from the decoded strokes.
  */
 export async function appendStrokes(
   memberId: string,
@@ -333,24 +305,16 @@ export async function appendStrokes(
     if (p.stroke_count + strokes.length > MAX_STROKES) return { error: 'too_many_strokes' }
     if (p.bytes + data.length > MAX_BYTES) return { error: 'too_large' }
 
-    const left = new Map<number, Pot | null>()
     const recipes: Record<number, Recipe> = {}
-    const spent = new Map<number, number>()
+    const checked = new Set<number>()
     for (const s of strokes) {
-      const cu = strokeCu(s.points, BRUSH_WIDTHS[s.brush]!)
-      const row = pots.get(s.well)
-      const pot = left.has(s.well) ? left.get(s.well)! : row && row.cu > 0 ? row : null
-      const res = draw(pot, cu)
-      if ('error' in res) return { error: 'no_paint', well: s.well }
-      left.set(s.well, res.pot)
-      recipes[s.well] = res.pot.recipe
-      spent.set(s.well, (spent.get(s.well) ?? 0) + cu)
-    }
-    for (const [well, cu] of spent) {
-      await client.query(
-        `update paint_pots set cu = cu - $3, updated_at = now() where member_id = $1 and well = $2`,
-        [memberId, well, cu],
-      )
+      if (checked.has(s.well)) continue
+      checked.add(s.well)
+      const recipe = pots.get(s.well)
+      if (!recipe?.length || (await outOfPaint(client, memberId, recipe.map(([id]) => id))).length > 0) {
+        return { error: 'no_paint', well: s.well }
+      }
+      recipes[s.well] = recipe
     }
     await client.query(
       `insert into painting_strokes (painting_id, seq, data, recipes) values ($1, $2, $3, $4::jsonb)`,
@@ -367,15 +331,13 @@ export async function appendStrokes(
 }
 
 /**
- * Truncates the painting to `truncateTo` strokes (at least max(stroke_count - 30, undo_floor)) and puts each removed
- * stroke's cu back into its pot, but only when the pot's current recipe equals the batch's recipe snapshot; a refund
- * past the 500 u cap is clamped to the cap. A batch cut in the middle is rewritten with its remaining strokes.
+ * Truncates the painting to `truncateTo` strokes (at least max(stroke_count - 30, undo_floor)). Nothing was debited, so
+ * nothing is refunded. A batch cut in the middle is rewritten with its remaining strokes.
  */
 export async function undoStrokes(memberId: string, paintingId: string, truncateTo: number): Promise<UndoResult> {
   if (!uuidOk(paintingId)) return { error: 'not_found' }
   if (!Number.isInteger(truncateTo) || truncateTo < 0) return { error: 'bad_truncate' }
   return transaction(async (client) => {
-    const pots = await lockPots(client, memberId)
     const p = await lockPainting(client, memberId, paintingId)
     if (!p) return { error: 'not_found' }
     if (p.status !== 'active') return { error: 'not_active' }
@@ -384,11 +346,10 @@ export async function undoStrokes(memberId: string, paintingId: string, truncate
     if (truncateTo < p.stroke_count) {
       const canvas = CANVASES[p.canvas_id as keyof typeof CANVASES]
       const bounds = { w: canvas.w, h: canvas.h }
-      const { rows } = await client.query<{ seq: number; data: Buffer; recipes: Record<string, Recipe> }>(
-        `select seq, data, recipes from painting_strokes where painting_id = $1 order by seq desc`,
+      const { rows } = await client.query<{ seq: number; data: Buffer }>(
+        `select seq, data from painting_strokes where painting_id = $1 order by seq desc`,
         [paintingId],
       )
-      const back = new Map<number, number>()
       let end = p.stroke_count
       let bytes = p.bytes
       for (const b of rows) {
@@ -396,13 +357,6 @@ export async function undoStrokes(memberId: string, paintingId: string, truncate
         const strokes = decodeStrokes(b.data, bounds)
         const start = end - strokes.length
         const cut = Math.max(start, truncateTo)
-        for (const s of strokes.slice(cut - start)) {
-          const snap = b.recipes[String(s.well)]
-          const pot = pots.get(s.well)
-          if (snap && pot && recipeKey(pot.recipe) === recipeKey(snap)) {
-            back.set(s.well, (back.get(s.well) ?? 0) + strokeCu(s.points, BRUSH_WIDTHS[s.brush]!))
-          }
-        }
         if (cut === start) {
           await client.query(`delete from painting_strokes where painting_id = $1 and seq = $2`, [paintingId, b.seq])
           bytes -= b.data.length
@@ -417,22 +371,13 @@ export async function undoStrokes(memberId: string, paintingId: string, truncate
         }
         end = start
       }
-      for (const [well, cu] of back) {
-        const pot = pots.get(well)!
-        const res = refund(pot, cu)
-        const cuAfter = 'error' in res ? POT_CAP_CU : res.pot.cu
-        await client.query(
-          `update paint_pots set cu = $3, updated_at = now() where member_id = $1 and well = $2`,
-          [memberId, well, cuAfter],
-        )
-      }
       await client.query(`update paintings set stroke_count = $2, bytes = $3 where id = $1`, [paintingId, truncateTo, bytes])
     }
     return { seq: await nextSeq(client, paintingId), strokeCount: truncateTo, pots: (await paintState(client, memberId)).pots }
   })
 }
 
-/** Scraps an active canvas. The pot paint already spent is not refunded. */
+/** Scraps an active canvas. A scrapped painting costs no paint. */
 export async function scrapePainting(memberId: string, paintingId: string): Promise<FinishResult> {
   if (!uuidOk(paintingId)) return { error: 'not_found' }
   return transaction(async (client) => {
@@ -444,7 +389,23 @@ export async function scrapePainting(memberId: string, paintingId: string): Prom
   })
 }
 
-/** Signs an active painting: status 'active' -> 'appraising'; enqueues appraisal and rendering. Strokes lock. */
+/** Distinct pigment ids over the recipes of the wells the painting's stored strokes use (after undo), ascending. */
+async function paintingPigments(client: PoolClient, paintingId: string, canvasId: string): Promise<number[]> {
+  const canvas = CANVASES[canvasId as keyof typeof CANVASES]
+  const { rows } = await client.query<{ data: Buffer; recipes: Record<string, Recipe> }>(
+    `select data, recipes from painting_strokes where painting_id = $1 order by seq`,
+    [paintingId],
+  )
+  const ids = new Set<number>()
+  for (const b of rows) {
+    for (const well of new Set(decodeStrokes(b.data, { w: canvas.w, h: canvas.h }).map((s) => s.well))) {
+      for (const [id] of b.recipes[String(well)] ?? []) ids.add(id)
+    }
+  }
+  return [...ids].sort((a, b) => a - b)
+}
+
+/** Signs an active painting: status 'active' -> 'appraising'; enqueues appraisal and rendering. Strokes lock. Spends one use of each colour in it. */
 export async function signPainting(memberId: string, paintingId: string, title?: string, wall?: WallSpot): Promise<FinishResult> {
   if (!uuidOk(paintingId)) return { error: 'not_found' }
   const t = typeof title === 'string' ? title.trim() : ''
@@ -456,6 +417,17 @@ export async function signPainting(memberId: string, paintingId: string, title?:
     const p = await lockPainting(client, memberId, paintingId)
     if (!p) return { error: 'not_found' }
     if (p.status !== 'active') return { error: 'not_active' }
+    const pigments = await paintingPigments(client, paintingId, p.canvas_id)
+    if (pigments.length > 0) {
+      // Row locks in pigment order so two signs cannot both spend the last use.
+      const { rows } = await client.query<{ pigment_id: number; uses: number }>(
+        `select pigment_id, uses from paint_tubes where member_id = $1 and pigment_id = any($2::int[]) order by pigment_id for update`,
+        [memberId, pigments],
+      )
+      const have = new Map(rows.map((r) => [r.pigment_id, r.uses]))
+      const out = pigments.filter((id) => (have.get(id) ?? 0) <= 0)
+      if (out.length > 0) return { error: 'no_paint', pigments: out }
+    }
     const counts = await countEaselUse(client, memberId, room)
     if (counts.portfolio >= PORTFOLIO_CAP && !wall) return { error: 'choose_wall_spot' }
     if (wall) {
@@ -467,6 +439,12 @@ export async function signPainting(memberId: string, paintingId: string, title?:
       `update paintings set status = 'appraising', signed_at = now(), title = coalesce($2, title) where id = $1`,
       [paintingId, t === '' ? null : t],
     )
+    if (pigments.length > 0) {
+      await client.query(
+        `update paint_tubes set uses = uses - 1 where member_id = $1 and pigment_id = any($2::int[])`,
+        [memberId, pigments],
+      )
+    }
     await enqueue('appraise_painting', { paintingId }, undefined, client)
     return { ok: true }
   })

@@ -19,9 +19,11 @@ import {
 } from '../src/domain/paint.ts'
 import { getRoom, personalRoomFor } from '../src/domain/rooms.ts'
 import { artworkImageKey } from '../src/domain/paint-read.ts'
-import { strokeCu } from '../src/paint/canvas.ts'
 import { encodeStrokes, type Stroke } from '../src/paint/strokes.ts'
-import { mixSplit } from '../src/paint/pots.ts'
+import { PIGMENTS, tubeCu } from '../src/paint/pigments.ts'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { repoRoot } from '../src/infra/env.ts'
 import { closePool, query, queryOne } from '../src/infra/db.ts'
 import { enqueue } from '../src/infra/jobs.ts'
 import { runJob } from '../src/handlers.ts'
@@ -50,7 +52,7 @@ test('buying tubes and canvases debits the price and adds stock', async () => {
   const id = await member(100)
   const r = await buyPaint(id, 'tube:0', 3)
   assert.ok('state' in r)
-  assert.equal(r.state.tubes[0], 30000)
+  assert.equal(r.state.tubes[0], 15) // 5 paintings per tube
   assert.equal(await balanceOf(id), 70)
   const c = await buyPaint(id, 'canvas:study', 2)
   assert.ok('state' in c)
@@ -87,7 +89,7 @@ test('starter kit is free and once only', async () => {
   const id = await member(0)
   const r = await claimStarterKit(id)
   assert.ok('state' in r)
-  assert.deepEqual(r.state.tubes, { 0: 10000, 1: 10000, 2: 10000, 3: 10000, 4: 10000 })
+  assert.deepEqual(r.state.tubes, { 0: 5, 1: 5, 2: 5, 3: 5, 4: 5 })
   assert.deepEqual(r.state.canvases, { postcard: 1 })
   assert.equal(r.state.starterKitClaimed, true)
   assert.deepEqual(await claimStarterKit(id), { error: 'already_claimed' })
@@ -111,90 +113,58 @@ test('easel slots come from catalog items easel:3..6', async () => {
   assert.equal(await balanceOf(poor), 100)
 })
 
-test('mix debits tubes per the golden split and creates a reduced pot in one transaction', async () => {
+test('mix needs owned pigments, sets a reduced well and never touches the tubes', async () => {
   const id = await member(0)
   await claimStarterKit(id)
-  const r = await mixPot(id, 2, [[2, 4], [0, 2]], 20) // 2:1 Blue:Lemon, reduces to 0:1,2:2
+  const r = await mixPot(id, 2, [[2, 4], [0, 2]], 20) // 2:1 Blue:Lemon, reduces to 0:1,2:2; units is ignored
   assert.ok('state' in r)
-  const split = mixSplit([[2, 4], [0, 2]], 20)
-  assert.equal(r.state.tubes[2], 10000 - split[0]!)
-  assert.equal(r.state.tubes[0], 10000 - split[1]!)
-  assert.deepEqual(r.state.pots[2], { recipe: [[0, 1], [2, 2]], cu: 2000 })
-  assert.equal(r.state.pots[0], null)
-  // Top-up with an equal recipe in other terms.
-  const t = await mixPot(id, 2, [[0, 1], [2, 2]], 10)
+  assert.deepEqual(r.state.tubes, { 0: 5, 1: 5, 2: 5, 3: 5, 4: 5 })
+  assert.deepEqual(r.state.pots, { 2: { recipe: [[0, 1], [2, 2]] } })
+  // Mixing again overwrites the well.
+  const t = await mixPot(id, 2, [[1, 1]])
   assert.ok('state' in t)
-  assert.equal(t.state.pots[2]!.cu, 3000)
-  assert.equal(t.state.tubes[2]! + t.state.tubes[0]!, 20000 - 3000)
+  assert.deepEqual(t.state.pots, { 2: { recipe: [[1, 1]] } })
 })
 
-test('mix errors change nothing: well_busy, pot_full, no_paint, bad input', async () => {
+test('mix errors change nothing: no_paint, bad input', async () => {
   const id = await member(0)
   await claimStarterKit(id)
-  await mixPot(id, 0, [[0, 1]], 10)
+  await mixPot(id, 0, [[0, 1]])
   const before = await getPaintState(id)
-  assert.deepEqual(await mixPot(id, 0, [[1, 1]], 5), { error: 'well_busy' })
-  assert.deepEqual(await mixPot(id, 5, [[7, 1]], 5), { error: 'no_paint' }) // no tube row at all
-  assert.deepEqual(await mixPot(id, 5, [[0, 1]], 91), { error: 'no_paint' }) // only 90 u left
-  assert.deepEqual(await mixPot(id, 5, [[0, 1]], 201), { error: 'bad_units' })
-  assert.deepEqual(await mixPot(id, 5, [[0, 1], [0, 2]], 5), { error: 'bad_recipe' })
-  assert.deepEqual(await mixPot(id, 12, [[0, 1]], 5), { error: 'bad_well' })
-  assert.deepEqual(await getPaintState(id), before)
-
-  // 500 u cap: needs enough paint. Fund 5 tubes of Lemon Yellow, fill the well to 400 u, then overflow it.
-  const rich = await member(1000)
-  await buyPaint(rich, 'tube:0', 5)
-  for (let i = 0; i < 2; i++) assert.ok('state' in (await mixPot(rich, 0, [[0, 1]], 200)))
-  const snapshot = await getPaintState(rich)
-  assert.deepEqual(await mixPot(rich, 0, [[0, 1]], 150), { error: 'pot_full' })
-  assert.deepEqual(await getPaintState(rich), snapshot)
-  assert.ok('state' in (await mixPot(rich, 0, [[0, 1]], 100)))
-  assert.equal((await getPaintState(rich)).pots[0]!.cu, 50000)
+  assert.deepEqual(await mixPot(id, 5, [[7, 1]]), { error: 'no_paint' }) // no tube row at all
+  assert.deepEqual(await mixPot(id, 5, [[0, 1], [7, 1]]), { error: 'no_paint' }) // one pigment missing is enough
+  await query('update paint_tubes set uses = 0 where member_id = $1 and pigment_id = 1', [id])
+  assert.deepEqual(await mixPot(id, 5, [[1, 1]]), { error: 'no_paint' }) // row at 0 uses
+  assert.deepEqual(await mixPot(id, 5, [[0, 1], [0, 2]]), { error: 'bad_recipe' })
+  assert.deepEqual(await mixPot(id, 12, [[0, 1]]), { error: 'bad_well' })
+  const after = await getPaintState(id)
+  assert.deepEqual(after.pots, before.pots)
+  assert.deepEqual(after.tubes, { ...before.tubes, 1: 0 })
 })
 
-test('two concurrent mixes on the last paint: exactly one succeeds', async () => {
-  const id = await member(100)
-  await buyPaint(id, 'tube:0', 1) // 100 u
-  const results = await Promise.all([mixPot(id, 0, [[0, 1]], 80), mixPot(id, 1, [[0, 1]], 80)])
-  assert.equal(results.filter((r) => 'state' in r).length, 1)
-  assert.equal(results.filter((r) => 'error' in r && r.error === 'no_paint').length, 1)
-  const s = await getPaintState(id)
-  assert.equal(s.tubes[0], 2000)
-  assert.equal(s.pots.reduce((n, p) => n + (p?.cu ?? 0), 0), 8000)
-})
-
-test('two concurrent mixes into one empty well with different recipes: one wins, one is well_busy', async () => {
+test('scrape pot empties the well, needs no proof, and leaves tubes and undo alone', async () => {
   const id = await member(0)
   await claimStarterKit(id)
-  const results = await Promise.all([mixPot(id, 3, [[0, 1]], 10), mixPot(id, 3, [[1, 1]], 10)])
-  assert.equal(results.filter((r) => 'state' in r).length, 1)
-  assert.equal(results.filter((r) => 'error' in r && r.error === 'well_busy').length, 1)
-})
-
-test('scrape pot empties the well, needs the exact lostCu, and loses the paint', async () => {
-  const id = await member(0)
-  await claimStarterKit(id)
-  await mixPot(id, 4, [[3, 1]], 30)
+  await mixPot(id, 4, [[3, 1]])
   const painting = await queryOne<{ id: string }>(
     `insert into paintings (painter_id, canvas_id, stroke_count) values ($1, 'postcard', 7) returning id`,
     [id],
   )
-  assert.deepEqual(await scrapePot(id, 4, 2999), { error: 'stale' })
-  assert.deepEqual(await scrapePot(id, 9, 1), { error: 'empty' })
-  const r = await scrapePot(id, 4, 3000)
+  assert.deepEqual(await scrapePot(id, 9), { error: 'empty' })
+  assert.deepEqual(await scrapePot(id, 12), { error: 'bad_well' })
+  const r = await scrapePot(id, 4, 12345) // a stale lostCu is ignored
   assert.ok('state' in r)
-  assert.equal(r.state.pots[4], null)
-  assert.equal(r.state.tubes[3], 7000) // not refunded
+  assert.deepEqual(r.state.pots, {})
+  assert.equal(r.state.tubes[3], 5)
   const floor = await queryOne<{ undo_floor: number }>(`select undo_floor from paintings where id = $1`, [painting!.id])
-  assert.equal(floor!.undo_floor, 7)
-  // The emptied well takes a different recipe now.
-  assert.ok('state' in (await mixPot(id, 4, [[0, 1]], 5)))
+  assert.equal(floor!.undo_floor, 0)
+  assert.ok('state' in (await mixPot(id, 4, [[0, 1]])))
 })
 
 test('deleting a member cascades to every paint table', async () => {
   const id = await member(100)
   await claimStarterKit(id)
-  await mixPot(id, 0, [[0, 1]], 5)
+  await mixPot(id, 0, [[0, 1]])
   const p = await queryOne<{ id: string }>(
     `insert into paintings (painter_id, canvas_id) values ($1, 'postcard') returning id`,
     [id],
@@ -219,33 +189,24 @@ test('deleting a member cascades to every paint table', async () => {
 // ---- painting ----
 
 const POSTCARD = { w: 160, h: 120 }
-/** A brush-24 stroke of 100 px: area 100*24 + 0.785*576 = 2852.16, cu 1427. */
+/** A brush-24 stroke of 100 px. */
 const stroke = (well: number, x = 10, brush = 3, len = 100): Stroke => ({ well, brush, t: 5, points: [[x, 10], [x, 10 + len]] })
 const batch = (strokes: Stroke[]) => encodeStrokes(strokes, POSTCARD)
-const cuOf = (s: Stroke) => strokeCu(s.points, [3, 6, 12, 24][s.brush]!)
 
-/** A member with the starter kit, one Lemon pot of 50 u in well 0 (reduced recipe [[0,1]]) and one open postcard. */
+/** A member with the starter kit, a Lemon well 0 (recipe [[0,1]]) and one open postcard. */
 async function painter(): Promise<{ id: string; pid: string }> {
   const id = await member(0)
   await claimStarterKit(id)
-  assert.ok('state' in (await mixPot(id, 0, [[0, 1]], 50)))
+  assert.ok('state' in (await mixPot(id, 0, [[0, 1]])))
   const r = await createPainting(id, 'postcard')
   assert.ok('paintingId' in r, JSON.stringify(r))
   return { id, pid: r.paintingId }
 }
 
-test('a dry well keeps its recipe until scraped, and can be scraped with zero loss', async () => {
-  const { id } = await painter()
-  await query('update paint_pots set cu = 0 where member_id = $1 and well = 0', [id])
-  assert.deepEqual((await getPaintState(id)).pots[0], { cu: 0, recipe: [[0, 1]] })
-  assert.deepEqual(await mixPot(id, 0, [[1, 1]], 5), { error: 'well_busy' })
-  const scraped = await scrapePot(id, 0, 0)
-  assert.ok('state' in scraped)
-  assert.equal(scraped.state.pots[0], null)
-  assert.ok('state' in (await mixPot(id, 0, [[1, 1]], 5)))
-})
-
-const potCu = async (id: string, well: number) => (await getPaintState(id)).pots[well]?.cu ?? 0
+const usesOf = async (id: string, pigment: number) =>
+  (await getPaintState(id)).tubes[pigment] ?? 0
+const statusOf = async (pid: string) =>
+  (await queryOne<{ status: string }>(`select status from paintings where id = $1`, [pid]))!.status
 
 test('create consumes a canvas, needs one, and respects easel slots', async () => {
   const id = await member(200)
@@ -314,7 +275,7 @@ test('a full portfolio can start a canvas, which needs a wall spot to sign', asy
   assert.equal(await artworkImageKey(next.paintingId, null, false), null)
 })
 
-test('strokes debit the pot, snapshot the recipe and advance seq', async () => {
+test('strokes never debit paint, snapshot the recipe and advance seq', async () => {
   const { id, pid } = await painter()
   const a = stroke(0)
   const b = stroke(0, 40, 2, 50)
@@ -322,8 +283,8 @@ test('strokes debit the pot, snapshot the recipe and advance seq', async () => {
   assert.ok('seq' in r, JSON.stringify(r))
   assert.equal(r.seq, 1)
   assert.equal(r.strokeCount, 2)
-  assert.equal(r.pots[0]!.cu, 5000 - cuOf(a) - cuOf(b))
-  assert.equal(await potCu(id, 0), 5000 - cuOf(a) - cuOf(b))
+  assert.deepEqual(r.pots, { 0: { recipe: [[0, 1]] } })
+  assert.equal(await usesOf(id, 0), 5)
   const row = await queryOne<{ recipes: unknown; stroke_count: number; bytes: number }>(
     `select ps.recipes, p.stroke_count, p.bytes from painting_strokes ps join paintings p on p.id = ps.painting_id
       where ps.painting_id = $1 and ps.seq = 0`,
@@ -335,15 +296,17 @@ test('strokes debit the pot, snapshot the recipe and advance seq', async () => {
   assert.ok('seq' in (await appendStrokes(id, pid, 1, batch([a]))))
   assert.deepEqual(await appendStrokes(id, pid, 1, batch([a])), { error: 'seq_conflict' })
   assert.deepEqual(await appendStrokes(id, pid, 5, batch([a])), { error: 'seq_conflict' })
+  // Lots of ink in one painting costs nothing.
+  assert.ok('seq' in (await appendStrokes(id, pid, 2, batch(Array.from({ length: 100 }, () => a)))))
+  assert.equal(await usesOf(id, 0), 5)
 })
 
-test('a batch the pot cannot pay for, or that is malformed, changes nothing', async () => {
+test('a batch on an empty well or a well out of paint, or a malformed one, changes nothing', async () => {
   const { id, pid } = await painter()
-  const before = await potCu(id, 0)
   assert.deepEqual(await appendStrokes(id, pid, 0, batch([stroke(0), stroke(1)])), { error: 'no_paint', well: 1 })
-  const four = batch(Array.from({ length: 4 }, () => stroke(0)))
-  assert.deepEqual(await appendStrokes(id, pid, 0, four), { error: 'no_paint', well: 0 })
-  assert.equal(await potCu(id, 0), before)
+  await query('update paint_tubes set uses = 0 where member_id = $1 and pigment_id = 0', [id])
+  assert.deepEqual(await appendStrokes(id, pid, 0, batch([stroke(0)])), { error: 'no_paint', well: 0 })
+  await query('update paint_tubes set uses = 5 where member_id = $1 and pigment_id = 0', [id])
   // Out of canvas bounds (valid u16 but outside 160x120), truncated bytes, empty and oversize input.
   const oob = encodeStrokes([{ well: 0, brush: 0, t: 0, points: [[200, 10]] }])
   assert.deepEqual(await appendStrokes(id, pid, 0, oob), { error: 'bad_strokes' })
@@ -353,7 +316,6 @@ test('a batch the pot cannot pay for, or that is malformed, changes nothing', as
   const many = encodeStrokes(Array.from({ length: 201 }, () => stroke(0, 10, 0, 2)), POSTCARD)
   assert.deepEqual(await appendStrokes(id, pid, 0, many), { error: 'batch_too_big' })
   assert.deepEqual(await appendStrokes(id, '00000000-0000-0000-0000-000000000000', 0, batch([stroke(0)])), { error: 'not_found' })
-  assert.equal(await potCu(id, 0), before)
   const row = await queryOne<{ n: number }>(`select count(*)::int as n from painting_strokes where painting_id = $1`, [pid])
   assert.equal(row!.n, 0)
 })
@@ -367,29 +329,27 @@ test('another member cannot paint on, undo or sign my canvas', async () => {
   assert.deepEqual(await scrapePainting(other.id, pid), { error: 'not_found' })
 })
 
-test('two concurrent appends with the same seq: one wins, one gets seq_conflict, the pot is charged once', async () => {
+test('two concurrent appends with the same seq: one wins, one gets seq_conflict, nothing is spent', async () => {
   const { id, pid } = await painter()
   const s = stroke(0)
   const rs = await Promise.all([appendStrokes(id, pid, 0, batch([s])), appendStrokes(id, pid, 0, batch([s]))])
   assert.equal(rs.filter((r) => 'seq' in r).length, 1)
   assert.equal(rs.filter((r) => 'error' in r && r.error === 'seq_conflict').length, 1)
-  assert.equal(await potCu(id, 0), 5000 - cuOf(s))
+  assert.equal(await usesOf(id, 0), 5)
 })
 
-test('undo refunds the pot when the recipe still matches, never below the undo floor', async () => {
+test('undo cuts strokes and rewrites a split batch, never below the undo floor, and refunds nothing', async () => {
   const { id, pid } = await painter()
   const ss = [stroke(0, 10), stroke(0, 30), stroke(0, 50)]
   await appendStrokes(id, pid, 0, batch(ss.slice(0, 2)))
   await appendStrokes(id, pid, 1, batch(ss.slice(2)))
-  const full = await potCu(id, 0)
-  assert.equal(full, 5000 - ss.reduce((n, s) => n + cuOf(s), 0))
   assert.deepEqual(await undoStrokes(id, pid, 4), { error: 'bad_truncate' })
   // Cut inside the first batch: the second goes, the first is rewritten with one stroke.
   const r = await undoStrokes(id, pid, 1)
   assert.ok('seq' in r, JSON.stringify(r))
   assert.equal(r.strokeCount, 1)
   assert.equal(r.seq, 1)
-  assert.equal(r.pots[0]!.cu, 5000 - cuOf(ss[0]!))
+  assert.equal(await usesOf(id, 0), 5)
   const left = await query<{ seq: number; data: Buffer }>(`select seq, data from painting_strokes where painting_id = $1`, [pid])
   assert.equal(left.length, 1)
   assert.deepEqual(new Uint8Array(left[0]!.data), batch([ss[0]!]))
@@ -397,59 +357,131 @@ test('undo refunds the pot when the recipe still matches, never below the undo f
   assert.deepEqual(p, { stroke_count: 1, bytes: batch([ss[0]!]).length })
   // The seq is reusable after undo.
   assert.ok('seq' in (await appendStrokes(id, pid, 1, batch([ss[1]!]))))
-  // Floor: scraping a pot raises it to the stroke count.
-  await mixPot(id, 7, [[1, 1]], 5)
-  await scrapePot(id, 7, 500)
+  await query('update paintings set undo_floor = stroke_count where id = $1', [pid])
   assert.deepEqual(await undoStrokes(id, pid, 1), { error: 'below_undo_floor' })
   assert.ok('seq' in (await undoStrokes(id, pid, 2))) // no-op at the floor
 })
 
-test('undo limits: at most 30 strokes back, and no refund into a pot that holds another recipe', async () => {
+test('undo limits: at most 30 strokes back', async () => {
   const { id, pid } = await painter()
-  const tiny = stroke(0, 10, 0, 2) // min cost 100 cu
+  const tiny = stroke(0, 10, 0, 2)
   await appendStrokes(id, pid, 0, batch(Array.from({ length: 35 }, () => tiny)))
   assert.deepEqual(await undoStrokes(id, pid, 4), { error: 'below_undo_floor' })
   assert.ok('seq' in (await undoStrokes(id, pid, 5)))
-  assert.equal(await potCu(id, 0), 4500)
-  // Change the pot's recipe behind the painting's back (drained and re-mixed): the refund is lost.
   await appendStrokes(id, pid, 1, batch([tiny, tiny]))
-  await query(`update paint_pots set recipe = '[[1,1]]'::jsonb where member_id = $1 and well = 0`, [id])
   const r = await undoStrokes(id, pid, 5)
   assert.ok('seq' in r)
   assert.equal(r.strokeCount, 5)
-  assert.equal(await potCu(id, 0), 4300)
   const same = await queryOne<{ n: number }>(`select count(*)::int as n from painting_strokes where painting_id = $1`, [pid])
   assert.equal(same!.n, 1)
+  assert.equal(await usesOf(id, 0), 5)
 })
 
-test('scrape canvas keeps the spent paint gone; sign only works on active paintings', async () => {
+test('sign only works on active paintings and spends one use of the colour', async () => {
   const { id, pid } = await painter()
   await appendStrokes(id, pid, 0, batch([stroke(0)]))
-  const spent = await potCu(id, 0)
   assert.deepEqual(await signPainting(id, pid, 'x'.repeat(41)), { error: 'bad_title' })
+  assert.equal(await usesOf(id, 0), 5)
   assert.deepEqual(await signPainting(id, pid, '  Dusk  '), { ok: true })
-  const row = await queryOne<{ status: string; title: string; signed_at: Date | null }>(
-    `select status, title, signed_at from paintings where id = $1`,
-    [pid],
-  )
-  assert.equal(row!.status, 'appraising')
-  assert.equal(row!.title, 'Dusk')
-  assert.ok(row!.signed_at)
+  assert.equal(await usesOf(id, 0), 4)
   assert.deepEqual(await signPainting(id, pid), { error: 'not_active' })
   assert.deepEqual(await scrapePainting(id, pid), { error: 'not_active' })
   assert.deepEqual(await appendStrokes(id, pid, 1, batch([stroke(0)])), { error: 'not_active' })
   assert.deepEqual(await undoStrokes(id, pid, 0), { error: 'not_active' })
-  assert.equal(await potCu(id, 0), spent)
+  assert.equal(await usesOf(id, 0), 4)
 })
 
-test('scraping a canvas: status scraped, no refund, further strokes refused', async () => {
+test('scraping a canvas costs nothing and refuses further strokes', async () => {
   const { id, pid } = await painter()
   await appendStrokes(id, pid, 0, batch([stroke(0)]))
-  const spent = await potCu(id, 0)
   assert.deepEqual(await scrapePainting(id, pid), { ok: true })
   assert.equal((await queryOne<{ status: string }>(`select status from paintings where id = $1`, [pid]))!.status, 'scraped')
-  assert.equal(await potCu(id, 0), spent)
+  assert.equal(await usesOf(id, 0), 5)
   assert.deepEqual(await appendStrokes(id, pid, 1, batch([stroke(0)])), { error: 'not_active' })
+})
+
+test('sign takes one use per distinct pigment, once each, even over several wells and batches', async () => {
+  const { id, pid } = await painter()
+  await mixPot(id, 1, [[0, 1], [2, 1]]) // Lemon + Blue
+  await mixPot(id, 2, [[2, 3]]) // Blue again, reduces to [[2,1]]
+  await appendStrokes(id, pid, 0, batch([stroke(0, 10), stroke(1, 30)]))
+  await appendStrokes(id, pid, 1, batch([stroke(2, 50), stroke(0, 70)]))
+  assert.deepEqual(await signPainting(id, pid), { ok: true })
+  const s = await getPaintState(id)
+  assert.equal(s.tubes[0], 4)
+  assert.equal(s.tubes[2], 4)
+  assert.equal(s.tubes[1], 5)
+})
+
+test('an undone-away pigment is not charged at signing', async () => {
+  const { id, pid } = await painter()
+  await mixPot(id, 1, [[1, 1]])
+  await appendStrokes(id, pid, 0, batch([stroke(0, 10)]))
+  await appendStrokes(id, pid, 1, batch([stroke(1, 30)]))
+  assert.ok('seq' in (await undoStrokes(id, pid, 1)))
+  assert.deepEqual(await signPainting(id, pid), { ok: true })
+  assert.equal(await usesOf(id, 0), 4)
+  assert.equal(await usesOf(id, 1), 5)
+})
+
+test('sign with a colour out of paint fails with no_paint, the painting stays active and nothing is spent', async () => {
+  const { id, pid } = await painter()
+  await mixPot(id, 1, [[1, 1]])
+  await appendStrokes(id, pid, 0, batch([stroke(0, 10), stroke(1, 30)]))
+  await query('update paint_tubes set uses = 0 where member_id = $1 and pigment_id = 1', [id])
+  assert.deepEqual(await signPainting(id, pid), { error: 'no_paint', pigments: [1] })
+  assert.equal(await statusOf(pid), 'active')
+  assert.equal(await usesOf(id, 0), 5)
+  assert.equal((await query('select 1 from jobs where kind = $1 and payload->>$2 = $3', ['appraise_painting', 'paintingId', pid])).length, 0)
+  await query('update paint_tubes set uses = 1 where member_id = $1 and pigment_id = 1', [id])
+  assert.deepEqual(await signPainting(id, pid), { ok: true })
+  assert.equal(await usesOf(id, 0), 4)
+  assert.equal(await usesOf(id, 1), 0)
+})
+
+test('two signs racing for the last use of a colour: exactly one wins', async () => {
+  const { id, pid } = await painter()
+  await query('update wallets set balance = 20 where member_id = $1', [id])
+  assert.ok('state' in (await buyPaint(id, 'canvas:postcard', 1)))
+  const second = await createPainting(id, 'postcard')
+  assert.ok('paintingId' in second)
+  await appendStrokes(id, pid, 0, batch([stroke(0, 10)]))
+  await appendStrokes(id, second.paintingId, 0, batch([stroke(0, 30)]))
+  await query('update paint_tubes set uses = 1 where member_id = $1 and pigment_id = 0', [id])
+  const results = await Promise.all([signPainting(id, pid), signPainting(id, second.paintingId)])
+  assert.equal(results.filter((r) => 'ok' in r).length, 1)
+  assert.equal(results.filter((r) => 'error' in r && r.error === 'no_paint').length, 1)
+  assert.equal(await usesOf(id, 0), 0)
+})
+
+test('the uses backfill converts leftover cu once and is safe to re-run', async () => {
+  const id = await member(0)
+  await query(
+    `insert into paint_tubes (member_id, pigment_id, cu, uses) values ($1, 0, 10000, 0), ($1, 3, 2001, 0), ($1, 13, 5000, 0), ($1, 14, 1, 2)`,
+    [id],
+  )
+  const sql = await readFile(join(repoRoot, 'packages/core/schema/paint.sql'), 'utf8')
+  await query(sql)
+  await query(sql)
+  const rows = await query<{ pigment_id: number; cu: number; uses: number }>(
+    `select pigment_id, cu, uses from paint_tubes where member_id = $1 order by pigment_id`,
+    [id],
+  )
+  // ceil(cu * 5 / tube_cu): a full tube = 5, 2001 of 10000 = 2, a full 50-unit tube = 5, 1 of 5000 adds 1.
+  assert.deepEqual(rows, [
+    { pigment_id: 0, cu: 0, uses: 5 },
+    { pigment_id: 3, cu: 0, uses: 2 },
+    { pigment_id: 13, cu: 0, uses: 5 },
+    { pigment_id: 14, cu: 0, uses: 3 },
+  ])
+})
+
+test('the backfill CASE matches the pigment catalogue tube sizes', async () => {
+  const sql = await readFile(join(repoRoot, 'packages/core/schema/paint.sql'), 'utf8')
+  const small = PIGMENTS.filter((p) => tubeCu(p) === 5000).map((p) => p.id)
+  assert.deepEqual(small, [13, 14, 15, 16])
+  assert.ok(PIGMENTS.every((p) => tubeCu(p) === 5000 || tubeCu(p) === 10000))
+  assert.ok(sql.includes('pigment_id between 13 and 16'))
 })
 
 // ---- render job ----
@@ -501,7 +533,7 @@ test('an exact replay stays signed with zero quality even when its batch boundar
   const replay = await createPainting(id, 'postcard')
   assert.ok('paintingId' in replay)
   const copyId = replay.paintingId
-  assert.ok('state' in (await mixPot(id, 0, [[0, 1]], 50)))
+  assert.ok('state' in (await mixPot(id, 0, [[0, 1]])))
   assert.ok('seq' in (await appendStrokes(id, copyId, 0, batch([strokes[0]!]))))
   assert.ok('seq' in (await appendStrokes(id, copyId, 1, batch([strokes[1]!]))))
   await signPainting(id, copyId)

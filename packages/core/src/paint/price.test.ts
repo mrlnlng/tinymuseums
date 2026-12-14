@@ -110,3 +110,10 @@ test('listing floor: Q below 0.12 is not listable', () => {
   assert.equal(appraise(dotSpam(7, 'gallery', 1500, 0).painting).listable, false)
   assert.equal(appraise(good[0]!.p).listable, true)
 })
+
+test('appraisal paint cost is price / 5 per distinct pigment, however much ink is used', async () => {
+  const { expensiveDump } = await import('./fixtures/generators.ts')
+  const two = appraise(expensiveDump(61, 'gallery', 3, [[13, 1], [0, 2]]).painting)
+  assert.equal(two.mCons, 60 / 5 + 10 / 5)
+  assert.equal(two.costBasis, CANVASES.gallery.price + two.mCons)
+})

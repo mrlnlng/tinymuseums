@@ -61,3 +61,6 @@ export const isPigmentId = (v: unknown): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < PIGMENT_COUNT
 
 export const tubeCu = (p: Pigment): number => p.tubeUnits * CU_PER_UNIT
+
+/** One bought tube covers this many paintings: signing a painting uses up one painting of each distinct colour in it. */
+export const PAINTINGS_PER_TUBE = 5

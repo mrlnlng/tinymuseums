@@ -15,14 +15,15 @@ export const canvasMultiplier = (q: number): number => 0.4 + 2.6 * Math.pow(q, 1
  * Low-effort damper on the canvas part (the one deviation from spec 6.2, needed for invariant (i)). The literal spec
  * gives a gallery at Q = 0.30 with no paint 60*1.01 + 27 = 88 stamps against a cost of 60, and fails from Q ~ 0.22.
  * The canvas part is therefore scaled by g(Q): 1 up to Q 0.12 (so worked examples A and D are untouched), falling
- * linearly to 0.5 at Q 0.30, then back to 1 at Q 0.40 (no cliff at 0.30; Q >= 0.40, incl. examples B and C, is
- * the spec value). The total stays non-decreasing in Q because the art term Q^2 climbs faster than the canvas
+ * linearly to 0.5 at Q 0.30 and 0.35 at Q 0.35, then back to 1 at Q 0.40 (no cliff; Q >= 0.40, incl. examples B and C, is
+ * the spec value). The trough was deepened once paint became a flat per-colour cost (a one-colour dump at Q 0.34 priced above cost). The total stays non-decreasing in Q because the art term Q^2 climbs faster than the canvas
  * part falls (checked by the property test over a fine Q grid).
  */
 export function lowEffortDamper(q: number): number {
   if (q <= 0.12) return 1
   if (q < 0.3) return 1 - (0.5 * (q - 0.12)) / 0.18
-  if (q < 0.4) return 0.5 + (0.5 * (q - 0.3)) / 0.1
+  if (q < 0.35) return 0.5 - (0.15 * (q - 0.3)) / 0.05
+  if (q < 0.4) return 0.35 + (0.65 * (q - 0.35)) / 0.05
   return 1
 }
 

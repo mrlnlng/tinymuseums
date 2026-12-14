@@ -7,69 +7,50 @@
 -- comes back in state.chat.draft, and the last four room lines show above the bar while open.
 --
 -- Laid out from the visible window's CSS edges (lua/screen.lua), with the safe-area insets kept clear
--- (the iPhone home bar). Art is the toolbar@3x set drawn at a third, as every other GUI here does.
+-- (the iPhone home bar). The bar, chips, buttons and fields are the UI kit (main/ui_kit/dobo.lua); the glyphs inside
+-- them are the toolbar@3x set drawn at a third. The picture is rebuilt from the state on every layout.
 local Toolbar = require "lua.toolbar"
 local Screen = require "lua.screen"
 local Chat = require "main.presence.chat"
 local TextInput = require "lua.text_input"
 local Wire = require "lua.presence_wire"
+local UI = require "main.paint.ui"
+local Dobo = require "main.ui_kit.dobo"
 
 local PRESS = hash("press")
 local TEXT, MARKED, BACKSPACE, ENTER, BACK = hash("text"), hash("marked_text"), hash("backspace"), hash("enter"), hash("back")
 local FONT_PX = 32
-local BERRY_DISC = vmath.vector4(168 / 255, 47 / 255, 84 / 255, 1)
-local RING = vmath.vector4(1, 236 / 255, 198 / 255, 1) -- #ffecc6
-local CREAM = vmath.vector4(1, 1, 1, 1) -- panel.png's cream fill, the web's #fff8e6
-local STAMP_INK = vmath.vector4(143 / 255, 31 / 255, 67 / 255, 1) -- #8f1f43
-local BADGE = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1) -- #c22252
-local BADGE_EDGE = vmath.vector4(1, 241 / 255, 210 / 255, 1) -- #fff1d2
-local CHAT_INK = vmath.vector4(109 / 255, 64 / 255, 46 / 255, 1) -- #6d402e
-local CHAT_SOFT = vmath.vector4(179 / 255, 139 / 255, 119 / 255, 1) -- #b38b77, the field's placeholder
-local HISTORY_TINT = vmath.vector4(58 / 255, 14 / 255, 32 / 255, 0.9) -- the web strip's smoked berry
+local INK = UI.rgb(Dobo.INK)
+local SOFT = vmath.vector4(179 / 255, 139 / 255, 119 / 255, 1) -- #b38b77, the field's placeholder
+local CRIMSON = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1) -- #c22252, the sign-in line
 local WHITE = vmath.vector4(1, 1, 1, 1)
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
--- panel.png is a cream rounded card; a colour that multiplies it to the wanted fill (the same trick
--- the web's tinted art would use). Channels are clamped so the cream stays cream.
-local function cream(r, g, b)
-  return vmath.vector4(math.min(1, r / 255), math.min(1, g / 241), math.min(1, b / 210), 1)
-end
-
-local BAR_TINT = cream(168, 47, 84)
-local BAR_EDGE_TINT = cream(227, 154, 180)
-local CHIP_TINT = CREAM
-local CHIP_EDGE_TINT = cream(243, 217, 194)
-
-local function node(self, n)
-  self.nodes[#self.nodes + 1] = n
-  return n
-end
-
-local function image(self, anim)
+-- A glyph from the toolbar atlas (the pack has none for map, home, backpack, camera, settings, mail, stamp):
+-- its centre at (cx, cy) css px, w x h css px, drawn at a third of its 3x size.
+local function glyph(self, S, anim, cx, cy, w, h)
   local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_parent(n, self.content)
   gui.set_texture(n, "toolbar")
   gui.play_flipbook(n, anim)
-  return node(self, n)
+  gui.set_position(n, vmath.vector3(S.left + cx * S.css, S.top - cy * S.css, 0))
+  gui.set_size(n, vmath.vector3(w * 3, h * 3, 0))
+  gui.set_scale(n, vmath.vector3(S.css / 3, S.css / 3, 1))
+  return n
 end
 
 local function label(self, text, color, pivot)
   local n = gui.new_text_node(vmath.vector3(), text or "")
+  gui.set_parent(n, self.content)
   gui.set_font(n, "ui")
   gui.set_color(n, color)
   gui.set_pivot(n, pivot or gui.PIVOT_CENTER)
-  return node(self, n)
+  return n
 end
 
 local function at(S, n, x, y)
   gui.set_position(n, vmath.vector3(S.left + x * S.css, S.top - y * S.css, 0))
-end
-
--- An art node from the 3x atlas at w x h CSS px, its centre at (x + w/2, y + h/2).
-local function put(S, n, x, y, w, h)
-  gui.set_position(n, vmath.vector3(S.left + (x + w / 2) * S.css, S.top - (y + h / 2) * S.css, 0))
-  gui.set_size(n, vmath.vector3(w * 3, h * 3, 0))
-  gui.set_scale(n, vmath.vector3(S.css / 3, S.css / 3, 1))
 end
 
 local function text_scale(S, n, px)
@@ -180,6 +161,14 @@ local function shown(self)
   return on
 end
 
+-- A red count badge (the pack's red round) centred on (cx, cy), d css px wide.
+local function badge(self, S, cx, cy, d, count, font)
+  local _, face = Dobo.disc(S, self.content, "round", "red", cx, cy, d)
+  local t = label(self, tostring(count), WHITE)
+  text_scale(S, t, font)
+  at(S, t, cx, face.y + face.h / 2)
+end
+
 -- The pill's text, lines, send control, unread badge and the list above the bar. The chat state is the
 -- one main/presence/chat.lua builds; this function only paints it (no page DOM on the installed app).
 local function layout_chat(self, S, st, U, x, cy, w, sc, border, bar_h, row_h)
@@ -190,48 +179,35 @@ local function layout_chat(self, S, st, U, x, cy, w, sc, border, bar_h, row_h)
   if focused then draft = draft .. (self.marked or "") end
   local pill = Toolbar.chat_pill({ ready = chat.ready, notice = chat.notice, state = chat.state,
     guest = chat.guest, draft = draft })
-  for _, n in ipairs({ self.chat_send_ring, self.chat_send, self.chat_send_text }) do gui.set_enabled(n, false) end
-  put(S, self.chat_edge, x, cy - U.form_h / 2, w, U.form_h)
-  put(S, self.chat, x + border, cy - U.form_h / 2 + border, w - 2 * border, U.form_h - 2 * border)
-  gui.set_color(self.chat_edge, focused and BADGE or CHIP_EDGE_TINT)
+  local field_y = cy - U.form_h / 2
+  local _, face = Dobo.button(S, self.content, "pill", focused and "pink" or "cream", x, field_y, w, U.form_h)
+  local face_cy = face.y + face.h / 2
 
   local text_x = x + border + 9 * sc
   local text_w = w - 2 * (border + 9 * sc)
-  local send_w = 0
   if focused and chat.ready == true and pill.signin ~= true and w >= 120 * sc then
-    send_w = U.form_h - 2 * border
+    local send_w = 44 * sc
     text_w = text_w - send_w - 6 * sc
     local sx = x + w - border - 2 * sc - send_w
-    local b = 2 * sc
-    for _, n in ipairs({ self.chat_send_ring, self.chat_send, self.chat_send_text }) do gui.set_enabled(n, true) end
-    put(S, self.chat_send_ring, sx, cy - send_w / 2, send_w, send_w)
-    put(S, self.chat_send, sx + b, cy - send_w / 2 + b, send_w - 2 * b, send_w - 2 * b)
-    gui.set_color(self.chat_send_ring, BADGE_EDGE)
-    gui.set_color(self.chat_send, BADGE)
-    text_scale(S, self.chat_send_text, U.chat_send_font)
-    at(S, self.chat_send_text, sx + send_w / 2, cy)
+    local _, sface = Dobo.button(S, self.content, "pill", "red", sx, field_y + 2 * sc, send_w, U.form_h - 4 * sc)
+    local t = label(self, "Send", WHITE)
+    text_scale(S, t, U.chat_send_font)
+    at(S, t, sx + send_w / 2, sface.y + sface.h / 2)
     hit(self, "chat_send", "chat_send", sx + send_w / 2, cy, math.max(send_w, 44 * sc),
       math.min(bar_h, math.max(row_h, 44 * sc)))
   end
-  local color = pill.signin and BADGE or ((pill.placeholder or pill.notice) and CHAT_SOFT or CHAT_INK)
-  gui.set_color(self.chat_text, color)
-  text_scale(S, self.chat_text, U.chat_font)
-  gui.set_text(self.chat_text, fit_text(self.chat_text, pill.text, math.max(1, text_w), U.chat_font))
-  at(S, self.chat_text, text_x, cy)
+  local color = pill.signin and CRIMSON or ((pill.placeholder or pill.notice) and SOFT or INK)
+  local text = label(self, "", color, gui.PIVOT_W)
+  text_scale(S, text, U.chat_font)
+  gui.set_text(text, fit_text(text, pill.text, math.max(1, text_w), U.chat_font))
+  at(S, text, text_x, face_cy)
   hit(self, "chat", "chat", x + w / 2, cy, w, math.min(bar_h, math.max(row_h, 44 * sc)))
-  self.chat_rect = { x = x, y = cy - U.form_h / 2, w = w, h = U.form_h }
+  self.chat_rect = { x = x, y = field_y, w = w, h = U.form_h }
 
   local unread = Toolbar.chat_unread(chat)
-  local show_badge = unread > 0 and not focused and pill.signin ~= true
-  local b = U.chat_badge
-  local bcx, bcy = x + w - b / 2 - 2 * sc, cy - U.form_h / 2 + 2 * sc
-  put(S, self.chat_badge_edge, bcx - b / 2 - sc, bcy - b / 2 - sc, b + 2 * sc, b + 2 * sc)
-  put(S, self.chat_badge, bcx - b / 2, bcy - b / 2, b, b)
-  text_scale(S, self.chat_badge_text, U.chat_badge_font)
-  gui.set_text(self.chat_badge_text, tostring(unread))
-  at(S, self.chat_badge_text, bcx, bcy)
-  for _, n in ipairs({ self.chat_badge_edge, self.chat_badge, self.chat_badge_text }) do
-    gui.set_enabled(n, self.on and show_badge)
+  if unread > 0 and not focused and pill.signin ~= true then
+    local b = U.chat_badge
+    badge(self, S, x + w - b / 2 - 2 * sc, field_y + 2 * sc, b, unread, U.chat_badge_font)
   end
 end
 
@@ -243,8 +219,6 @@ local function layout_chat_history(self, S, st, U, bar_x, bar_y, bar_w, sc, safe
   local entries = lines
   if #entries == 0 and tostring(chat.notice or "") ~= "" then entries = { { text = chat.notice } } end
   local show = self.expanded == true and #entries > 0
-  for _, n in ipairs(self.chat_line) do gui.set_enabled(n, false) end
-  gui.set_enabled(self.chat_history_panel, false)
   self.chat_history_rect = nil
   if not show then return end
   local pad = 8 * sc
@@ -253,15 +227,11 @@ local function layout_chat_history(self, S, st, U, bar_x, bar_y, bar_w, sc, safe
   local top = bar_y - h - 6 * sc
   local top_safe = ((safe and safe.top) or 0) + 4 * sc
   if top < top_safe then top = top_safe end
-  gui.set_enabled(self.chat_history_panel, true)
-  put(S, self.chat_history_panel, bar_x, top, w, h)
-  gui.set_color(self.chat_history_panel, HISTORY_TINT)
+  Dobo.panel(S, self.content, "plank", bar_x, top, w, h)
   for i, e in ipairs(entries) do
-    local n = self.chat_line[i]
-    gui.set_enabled(n, true)
+    local n = label(self, "", e.me and CRIMSON or INK, gui.PIVOT_W)
     text_scale(S, n, U.chat_line_font)
     gui.set_text(n, fit_text(n, e.text, w - 2 * pad, U.chat_line_font))
-    gui.set_color(n, e.me and BADGE_EDGE or WHITE)
     at(S, n, bar_x + pad, top + pad + (i - 1) * U.chat_line_h + U.chat_line_h / 2)
   end
   self.chat_history_rect = { x = bar_x, y = top, w = w, h = h }
@@ -340,9 +310,13 @@ local function layout(self)
   local safe = safe_css(S)
   local W, H = S.css_w, S.css_h
   local on = shown(self)
-  for _, n in ipairs(self.nodes) do gui.set_enabled(n, on) end
+  if self.content then gui.delete_node(self.content) end
+  self.content = nil
   self.hits, self.on = {}, on
   if not on then self.bar_rect, self.mail_rect, self.chat_history_rect = nil, nil, nil return end
+  self.content = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_color(self.content, vmath.vector4(1, 1, 1, 0))
+  local root = self.content
 
   local st = self.state
   local show = {}
@@ -359,25 +333,22 @@ local function layout(self)
   local bar_x = safe.left + margin + (avail - bar_w) / 2
   local bar_y = H - safe.bottom - 9 * sc - bar_h
   self.bar_rect = { x = bar_x, y = bar_y, w = bar_w, h = bar_h }
-  put(S, self.bar_edge, bar_x, bar_y, bar_w, bar_h)
-  put(S, self.bar, bar_x + border, bar_y + border, bar_w - 2 * border, bar_h - 2 * border)
+  Dobo.panel(S, root, "hotbar", bar_x, bar_y, bar_w, bar_h)
 
   local inner_x, inner_w = bar_x + border + pad_x, bar_w - 2 * (border + pad_x)
   local cy = bar_y + bar_h / 2
 
   -- The stamp purse, before map: icon + balance in a cream pill.
   local stamp_text = tostring(st.stamps or "...")
-  gui.set_text(self.stamp_text, stamp_text)
-  text_scale(S, self.stamp_text, U.stamp_font)
   local stamp_w = 2 * border + U.stamp_pad_l + U.stamp_icon_w + U.stamp_gap
-    + text_width(self.stamp_text, stamp_text, U.stamp_font) + U.stamp_pad_r
+    + UI.text_width(stamp_text, U.stamp_font, true) + U.stamp_pad_r
   local sx = inner_x
-  put(S, self.stamp_edge, sx, cy - U.stamp_h / 2, stamp_w, U.stamp_h)
-  put(S, self.stamp_bg, sx + border, cy - U.stamp_h / 2 + border, stamp_w - 2 * border, U.stamp_h - 2 * border)
-  put(S, self.stamp_icon, sx + border + U.stamp_pad_l,
-    cy - U.stamp_icon_h / 2, U.stamp_icon_w, U.stamp_icon_h)
-  local text_x = sx + border + U.stamp_pad_l + U.stamp_icon_w + U.stamp_gap
-  at(S, self.stamp_text, text_x, cy)
+  local _, sface = Dobo.button(S, root, "pill", "cream", sx, cy - U.stamp_h / 2, stamp_w, U.stamp_h)
+  local scy = sface.y + sface.h / 2
+  glyph(self, S, "stamp", sx + border + U.stamp_pad_l + U.stamp_icon_w / 2, scy, U.stamp_icon_w, U.stamp_icon_h)
+  local stamp_label = label(self, stamp_text, INK, gui.PIVOT_W)
+  text_scale(S, stamp_label, U.stamp_font)
+  at(S, stamp_label, sx + border + U.stamp_pad_l + U.stamp_icon_w + U.stamp_gap, scy)
   hit(self, "stamp", "none", sx + stamp_w / 2, cy, stamp_w, U.stamp_h)
 
   -- Seven slots on a wide frame, six on an upright phone (the web moves the chat pill to its own
@@ -393,124 +364,49 @@ local function layout(self)
   if not have_chat then spacer = math.max(0, inner_w - fixed - 5 * gap) end
 
   local x = sx + stamp_w + gap
-  local function round_button(id, node_tbl, w)
-    put(S, node_tbl.ring, x, cy - w / 2, w, w)
-    local b = 2 * sc
-    put(S, node_tbl.disc, x + b, cy - w / 2 + b, w - 2 * b, w - 2 * b)
-    put(S, node_tbl.glyph, x + (w - U.glyph) / 2, cy - U.glyph / 2, U.glyph, U.glyph)
-    local hw = math.max(w, math.min(44 * sc, w + 2 * gap))
-    local hh = math.min(bar_h, math.max(row_h, 44 * sc))
-    hit(self, id, "button", x + w / 2, cy, hw, hh)
-    x = x + w + gap
-  end
-  local function art_button(id, n, w)
-    put(S, n, x, cy - w / 2, w, w)
+  -- One round button of diameter w: the pack's red round with the toolbar glyph kept inside it.
+  local function round_button(id, anim, w, k)
+    local _, face = Dobo.disc(S, root, "round", "red", x + w / 2, cy, w)
+    local g = U.glyph * (k or 1)
+    glyph(self, S, anim, x + w / 2, face.y + face.h / 2, g, g)
     local hw = math.max(w, math.min(44 * sc, w + 2 * gap))
     local hh = math.min(bar_h, math.max(row_h, 44 * sc))
     hit(self, id, "button", x + w / 2, cy, hw, hh)
     x = x + w + gap
   end
 
-  if show.map then round_button("map", self.btn.map, U.button) end
-  if show.home then art_button("home", self.btn.home, U.art) end
+  if show.map then round_button("map", "map", U.button) end
+  -- home and settings are drawn as their own red badge, a little bigger than the plain glyphs
+  if show.home then round_button("home", "home", U.art, 1.25) end
   if show.chat and have_chat then
     layout_chat(self, S, st, U, x, cy, chat_w, sc, border, bar_h, row_h)
     x = x + chat_w + gap
   end
   if show.chat and not have_chat then x = x + spacer end
-  if show.backpack then round_button("backpack", self.btn.backpack, U.button) end
-  if show.camera then round_button("camera", self.btn.camera, U.button) end
-  if show.settings then art_button("settings", self.btn.settings, U.art) end
+  if show.backpack then round_button("backpack", "backpack", U.button) end
+  if show.camera then round_button("camera", "camera", U.button) end
+  if show.settings then round_button("settings", "settings", U.art, 1.25) end
 
   -- Percy's mail, top-left inside the frame, with the unread badge.
   local mail_x, mail_y = safe.left + 8 * sc, safe.top + 8 * sc
   self.mail_rect = { x = mail_x, y = mail_y, w = U.mail_w, h = U.mail_h }
-  put(S, self.mail_icon, mail_x + (U.mail_w - U.mail_icon) / 2,
-    mail_y + (U.mail_h - U.mail_icon) / 2, U.mail_icon, U.mail_icon)
-  local mail = st.mail or {}
-  local badge_on = mail.show == true and show.mail == true
-  local bcx, bcy = mail_x + U.mail_w - U.badge / 2 - sc, mail_y + U.badge / 2 + sc
-  put(S, self.badge_edge, bcx - U.badge / 2 - sc, bcy - U.badge / 2 - sc, U.badge + 2 * sc, U.badge + 2 * sc)
-  put(S, self.badge, bcx - U.badge / 2, bcy - U.badge / 2, U.badge, U.badge)
-  gui.set_text(self.badge_text, tostring(mail.count or 0))
-  text_scale(S, self.badge_text, U.badge_font)
-  at(S, self.badge_text, bcx, bcy)
-  for _, n in ipairs({ self.badge_edge, self.badge, self.badge_text }) do gui.set_enabled(n, on and badge_on) end
+  local mcx, mcy = mail_x + U.mail_w / 2, mail_y + U.mail_h / 2
+  local _, mface = Dobo.disc(S, root, "round", "red", mcx, mcy, math.min(U.mail_w, U.mail_h))
+  local mail = glyph(self, S, "mail", mcx, mface.y + mface.h / 2, U.mail_icon * 0.5, U.mail_icon * 0.5)
+  gui.set_rotation(mail, vmath.vector3(0, 0, -6))
+  local mc = st.mail or {}
+  if mc.show == true and show.mail == true then
+    badge(self, S, mail_x + U.mail_w - U.badge / 2 - sc, mail_y + U.badge / 2 + sc, U.badge, mc.count or 0, U.badge_font)
+  end
   hit(self, "mail", "mail", mail_x + U.mail_w / 2, mail_y + U.mail_h / 2, U.mail_w, U.mail_h)
 
   layout_chat_history(self, S, st, U, bar_x, bar_y, bar_w, sc, safe)
-  gui.set_rotation(self.mail_icon, vmath.vector3(0, 0, -6))
 end
 
 function init(self)
-  self.nodes, self.hits, self.btn = {}, {}, {}
+  self.hits = {}
   self.state = { on = false, stamps = "...", mail = { count = 0, show = false } }
   self.draft, self.marked, self.focus, self.expanded = "", "", false, false
-  self.bar_edge = image(self, "panel")
-  self.bar = image(self, "panel")
-  gui.set_slice9(self.bar_edge, vmath.vector4(48, 48, 48, 48))
-  gui.set_slice9(self.bar, vmath.vector4(48, 48, 48, 48))
-  gui.set_color(self.bar_edge, BAR_EDGE_TINT)
-  gui.set_color(self.bar, BAR_TINT)
-
-  self.stamp_edge = image(self, "panel")
-  self.stamp_bg = image(self, "panel")
-  gui.set_slice9(self.stamp_edge, vmath.vector4(40, 40, 40, 40))
-  gui.set_slice9(self.stamp_bg, vmath.vector4(40, 40, 40, 40))
-  gui.set_color(self.stamp_edge, CHIP_EDGE_TINT)
-  gui.set_color(self.stamp_bg, CHIP_TINT)
-  self.stamp_icon = image(self, "stamp")
-  self.stamp_text = label(self, "...", STAMP_INK, gui.PIVOT_W)
-
-  local function round(id)
-    local b = { ring = image(self, "round"), disc = image(self, "round"), glyph = image(self, id) }
-    gui.set_color(b.ring, RING)
-    gui.set_color(b.disc, BERRY_DISC)
-    gui.set_color(b.glyph, WHITE)
-    self.btn[id] = b
-  end
-  round("map")
-  self.btn.home = image(self, "home")
-  self.btn.backpack = { ring = image(self, "round"), disc = image(self, "round"), glyph = image(self, "backpack") }
-  gui.set_color(self.btn.backpack.ring, RING)
-  gui.set_color(self.btn.backpack.disc, BERRY_DISC)
-  self.btn.camera = { ring = image(self, "round"), disc = image(self, "round"), glyph = image(self, "camera") }
-  gui.set_color(self.btn.camera.ring, RING)
-  gui.set_color(self.btn.camera.disc, BERRY_DISC)
-  self.btn.settings = image(self, "settings")
-
-  self.chat_edge = image(self, "panel")
-  self.chat = image(self, "panel")
-  gui.set_slice9(self.chat_edge, vmath.vector4(40, 40, 40, 40))
-  gui.set_slice9(self.chat, vmath.vector4(40, 40, 40, 40))
-  gui.set_color(self.chat_edge, CHIP_EDGE_TINT)
-  gui.set_color(self.chat, CHIP_TINT)
-  self.chat_text = label(self, "", CHAT_INK, gui.PIVOT_W)
-  self.chat_send_ring = image(self, "round")
-  self.chat_send = image(self, "round")
-  gui.set_color(self.chat_send_ring, BADGE_EDGE)
-  gui.set_color(self.chat_send, BADGE)
-  self.chat_send_text = label(self, "Send", WHITE)
-  self.chat_badge_edge = image(self, "round")
-  self.chat_badge = image(self, "round")
-  gui.set_color(self.chat_badge_edge, BADGE_EDGE)
-  gui.set_color(self.chat_badge, BADGE)
-  self.chat_badge_text = label(self, "0", WHITE)
-  self.chat_history_panel = image(self, "panel")
-  gui.set_slice9(self.chat_history_panel, vmath.vector4(40, 40, 40, 40))
-  gui.set_color(self.chat_history_panel, HISTORY_TINT)
-  self.chat_line = {}
-  for i = 1, 4 do
-    self.chat_line[i] = label(self, "", WHITE, gui.PIVOT_W)
-  end
-
-  self.mail_icon = image(self, "mail")
-  self.badge_edge = image(self, "round")
-  self.badge = image(self, "round")
-  gui.set_color(self.badge_edge, BADGE_EDGE)
-  gui.set_color(self.badge, BADGE)
-  self.badge_text = label(self, "0", WHITE)
-
   gui.set_render_order(3) -- over the HUD chrome (2), under backpack (4) and the sheets (5)
   layout(self)
 end

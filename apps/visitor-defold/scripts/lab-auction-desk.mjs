@@ -22,7 +22,9 @@ const auction = {
   allowanceLeft: 1000,
   paintings: [{ id: '11111111-1111-4111-8111-111111111111', title: 'Blue Morning', canvasId: 'postcard', appraisal: { low: 80, high: 120 } },
     { id: '33333333-3333-4333-8333-333333333333', title: null, canvasId: 'study', appraisal: { low: 40, high: 60 } }],
-  lots: [{ id: 'lot-old', paintingId: 'x', title: 'Old Barn', status: 'sold', price: 120, payout: 108, reserve: 0, appraisal: { low: 90, high: 130 } }],
+  lots: [{ id: 'lot-open', paintingId: 'y', title: 'Sleepy Hills', status: 'open', reserve: 94, appraisal: { low: 90, high: 130 } },
+    { id: 'lot-miss', paintingId: 'z', title: 'Red Roof', status: 'unsold', reserve: 94, appraisal: { low: 90, high: 130 } },
+    { id: 'lot-old', paintingId: 'x', title: 'Old Barn', status: 'sold', price: 120, payout: 108, reserve: 0, appraisal: { low: 90, high: 130 } }],
 }
 const visits = []
 const events = []
@@ -132,7 +134,12 @@ for (const size of SIZES) {
   await page.waitForFunction(() => window.__tmAuction?.paintings === 2, undefined, { timeout: 10000 })
   await shot(size, 'offer')
   const A = await page.evaluate(() => window.__tmAuction)
-  check(A.lots === 1 && A.paintings === 2, `${size.id}: the desk lists 2 paintings and 1 sale`)
+  check(A.lots === 3 && A.paintings === 2, `${size.id}: the desk lists 2 paintings and 3 lots`)
+  const compact = size.w > size.h || size.h < 420
+  const ox = (size.w - A.layoutW) / 2, oy = (size.h - A.layoutH) / 2 // sideways centres a narrower layout
+  await page.mouse.click(ox + A.x + A.w * 0.75, oy + A.y + (compact ? 23 : 99))
+  await page.waitForFunction(() => window.__tmAuction?.tab === 2, undefined, { timeout: 5000 })
+  await shot(size, 'sales')
   await page.keyboard.press('Escape')
   await page.waitForTimeout(400)
   check(errors.length === 0, `${size.id}: no errors ${errors.slice(0, 2).join(' | ')}`)

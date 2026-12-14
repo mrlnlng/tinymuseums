@@ -8,4 +8,8 @@ local s = D.state({ allowanceLeft = 900, lots = { { id = "a", status = "open" },
   paintings = { { id = "p" }, {} } })
 assert(#s.lots == 2 and #s.paintings == 1 and s.allowance == 900 and D.open_count(s) == 1)
 assert(D.state("x") == nil and #D.RESERVES == 4)
+local n, word = D.stars({ low = 90, high = 130 })
+assert(n == 4 and word == "Lovely" and D.stars(nil) == 0)
+assert(D.reserve_line("fair", { low = 90, high = 130 }):find("about 94", 1, true) and D.reserve_line("none"):find("best offer", 1, true))
+assert(D.reserve_name({ reserve = 93, appraisal = { low = 90, high = 130 } }) == "Fair")
 print("auction_desk ok")

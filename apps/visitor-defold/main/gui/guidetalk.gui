@@ -8,8 +8,8 @@ fonts {
   font: "/main/gui/ui.font"
 }
 textures {
-  name: "talk"
-  texture: "/assets/hall-fx/talk.atlas"
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
 }
 textures {
   name: "faces"

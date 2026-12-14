@@ -1,0 +1,154 @@
+images {
+  image: "/assets/dobo/arrow_down_cream.png"
+}
+images {
+  image: "/assets/dobo/arrow_down_wood.png"
+}
+images {
+  image: "/assets/dobo/arrow_left_cream.png"
+}
+images {
+  image: "/assets/dobo/arrow_left_wood.png"
+}
+images {
+  image: "/assets/dobo/arrow_right_cream.png"
+}
+images {
+  image: "/assets/dobo/arrow_right_wood.png"
+}
+images {
+  image: "/assets/dobo/arrow_up_cream.png"
+}
+images {
+  image: "/assets/dobo/arrow_up_wood.png"
+}
+images {
+  image: "/assets/dobo/box_blue.png"
+}
+images {
+  image: "/assets/dobo/box_cream.png"
+}
+images {
+  image: "/assets/dobo/box_grey.png"
+}
+images {
+  image: "/assets/dobo/box_wood.png"
+}
+images {
+  image: "/assets/dobo/btn_pill_cream.png"
+}
+images {
+  image: "/assets/dobo/btn_pill_green.png"
+}
+images {
+  image: "/assets/dobo/btn_pill_pink.png"
+}
+images {
+  image: "/assets/dobo/btn_pill_red.png"
+}
+images {
+  image: "/assets/dobo/btn_pill_wood.png"
+}
+images {
+  image: "/assets/dobo/btn_rect_cream.png"
+}
+images {
+  image: "/assets/dobo/btn_rect_green.png"
+}
+images {
+  image: "/assets/dobo/btn_rect_pink.png"
+}
+images {
+  image: "/assets/dobo/btn_rect_red.png"
+}
+images {
+  image: "/assets/dobo/btn_rect_wood.png"
+}
+images {
+  image: "/assets/dobo/btn_round_cream.png"
+}
+images {
+  image: "/assets/dobo/btn_round_green.png"
+}
+images {
+  image: "/assets/dobo/btn_round_pink.png"
+}
+images {
+  image: "/assets/dobo/btn_round_red.png"
+}
+images {
+  image: "/assets/dobo/btn_round_wood.png"
+}
+images {
+  image: "/assets/dobo/btn_square_green.png"
+}
+images {
+  image: "/assets/dobo/btn_square_pink.png"
+}
+images {
+  image: "/assets/dobo/btn_square_red.png"
+}
+images {
+  image: "/assets/dobo/btn_square_wood.png"
+}
+images {
+  image: "/assets/dobo/card_red.png"
+}
+images {
+  image: "/assets/dobo/card_wood.png"
+}
+images {
+  image: "/assets/dobo/check_off.png"
+}
+images {
+  image: "/assets/dobo/check_on.png"
+}
+images {
+  image: "/assets/dobo/check_x.png"
+}
+images {
+  image: "/assets/dobo/hotbar.png"
+}
+images {
+  image: "/assets/dobo/icon_bolt.png"
+}
+images {
+  image: "/assets/dobo/icon_close.png"
+}
+images {
+  image: "/assets/dobo/icon_heart.png"
+}
+images {
+  image: "/assets/dobo/icon_heart_dark.png"
+}
+images {
+  image: "/assets/dobo/icon_plus.png"
+}
+images {
+  image: "/assets/dobo/iconr_bolt.png"
+}
+images {
+  image: "/assets/dobo/iconr_close.png"
+}
+images {
+  image: "/assets/dobo/iconr_heart.png"
+}
+images {
+  image: "/assets/dobo/iconr_heart_dark.png"
+}
+images {
+  image: "/assets/dobo/iconr_plus.png"
+}
+images {
+  image: "/assets/dobo/note.png"
+}
+images {
+  image: "/assets/dobo/plank.png"
+}
+images {
+  image: "/assets/dobo/slot.png"
+}
+images {
+  image: "/assets/dobo/slot_sel.png"
+}
+extrude_borders: 2

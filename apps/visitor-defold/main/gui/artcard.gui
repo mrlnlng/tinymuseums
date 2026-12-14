@@ -12,8 +12,8 @@ textures {
   texture: "/assets/npc-talk/npc-talk.atlas"
 }
 textures {
-  name: "paintart"
-  texture: "/assets/paint-art/paintart.atlas"
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
 }
 textures {
   name: "economy"

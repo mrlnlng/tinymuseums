@@ -550,10 +550,12 @@ local function focus_stops(self)
       list[#list + 1] = { id = id, kind = kind or "button", x = r.x, y = r.y, w = r.w, h = r.h, ring = RING }
     end
     add(L.close, "close")
-    add(L.prev, "prev")
-    add(L.next, "next")
-    for i, b in ipairs(self.buttons) do
-      if i <= #self.links and b.rect then add(b.rect, "link-" .. i, "link") end
+    if not self.zoom_on then
+      add(L.prev, "prev")
+      add(L.next, "next")
+      for i, b in ipairs(self.buttons) do
+        if i <= #self.links and b.rect then add(b.rect, "link-" .. i, "link") end
+      end
     end
   end
   self.focus_list = list
@@ -752,6 +754,7 @@ local function cancel_requests(self)
   for url in pairs(self.prefetches or {}) do pcall(http.cancel, url) end
   self.prefetches = {}
   if self.image_url then pcall(http.cancel, self.image_url); self.image_url = nil end
+  if self.sharp_url then pcall(http.cancel, self.sharp_url); self.sharp_url = nil end
   while #(self.preload_order or {}) > 0 do release_preload(self, self.preload_order[1]) end
   self.preloaded, self.preload_order = {}, {}
   self.preload_bytes, self.preload_pixels = 0, 0
@@ -907,6 +910,7 @@ local function show(self, p, dir)
     #SHADOW_LAYERS, SHADOW_LAYERS[1].alpha))
   local gen = self.gen
   local url = piece_url(self, p)
+  self.shown_url, self.sharp_url = url, nil
   if url then
     local slot = self.slot
     if Session.hooks then probe("TM_VIEWER image source " .. url) end
@@ -1010,8 +1014,191 @@ local function set_page_viewer(on)
   pcall(html5.run, ("window.__tmViewerFull=%s;''"):format(on and "true" or "false"))
 end
 
+-- Tap-to-zoom (lua/viewer.lua zoom_*): the painting grows to fit the screen over the backdrop while the
+-- plaque, arrows, buttons and frame ornament fade out; pinch, wheel and double-tap zoom it, a drag pans.
+-- zt is the 0..1 fade/grow progress; zoom / panx / pany are the Viewer.zoom_rect inputs.
+local ZOOM_FADE = 0.25
+local TAP_SLOP, TAP_SECONDS, DOUBLE_SECONDS, DOUBLE_SLOP = 10, 0.6, 0.45, 30
+local MAX_TEXTURE_SIDE = 4096
+local WHEEL_UP, WHEEL_DOWN, TOUCH = hash("wheel_up"), hash("wheel_down"), hash("paint_touch")
+
+local function chrome_alpha(self, a)
+  for _, n in ipairs(self.content) do gui.set_alpha(n, a) end
+  for i = 1, 2 do
+    gui.set_alpha(self.frame_art[i], a)
+    for j, n in ipairs(self.shadows[i]) do gui.set_alpha(n, SHADOW_LAYERS[j].alpha * a) end
+  end
+end
+
+local function zoom_probe(self)
+  local line = ("TM_VIEWER zoom level=%.2f"):format(self.zoom)
+  if line ~= self.zoom_line then self.zoom_line = line; probe(line) end
+end
+
+-- The html5 engine drops wheel_up/wheel_down (web/engine_template.html's TM WHEEL feeds the hall instead),
+-- so zoom keeps its own canvas listener: it sums deltaY and notes the pointer while zoom is on, and
+-- preventDefault keeps a ctrl+wheel pinch from zooming the page. The hall's accumulators are untouched.
+local WHEEL_JS = "if(!window.__tmZW){var z=window.__tmZW={d:0,x:0,y:0,on:false},c=document.getElementById('canvas');"
+  .. "if(c)c.addEventListener('wheel',function(e){if(!z.on)return;var r=c.getBoundingClientRect();"
+  .. "z.d+=e.deltaY;z.x=(e.clientX-r.left)/r.width;z.y=(e.clientY-r.top)/r.height;e.preventDefault()},{passive:false})};''"
+local function wheel_listener(on)
+  if not html5 then return end
+  pcall(html5.run, WHEEL_JS)
+  pcall(html5.run, "window.__tmZW&&(window.__tmZW.on=" .. (on and "true" or "false") .. ",window.__tmZW.d=0);''")
+end
+
+local function reset_zoom(self)
+  self.zoom_on, self.zt, self.zoom, self.panx, self.pany = false, 0, 1, 0, 0
+  wheel_listener(false)
+  self.pan_from, self.gesture, self.pinching, self.last_tap, self.zoom_line = nil, nil, false, nil, nil
+  chrome_alpha(self, 1)
+end
+
+-- One frame of the grow/fade: the painting's rect runs from its place in the frame to the zoom rect.
+local function apply_zoom(self)
+  if not (self.L and self.slot and self.textures[self.slot] and self.image_aspect) then return end
+  local e = 1 - (1 - self.zt) ^ 3
+  local from = self.ornament and painting_rect(self, self.L.frame) or self.L.frame
+  local to, px, py = Viewer.zoom_rect(self.W, self.H, self.image_aspect, self.zoom, self.panx, self.pany)
+  self.panx, self.pany = px, py
+  place(self, self.frames[self.slot], { x = from.x + (to.x - from.x) * e, y = from.y + (to.y - from.y) * e,
+    w = from.w + (to.w - from.w) * e, h = from.h + (to.h - from.h) * e })
+  chrome_alpha(self, 1 - e)
+  if self.zt >= 1 then
+    for _, n in ipairs(self.content) do gui.set_enabled(n, false) end
+    gui.set_enabled(self.frame_art[self.slot], false)
+    for _, n in ipairs(self.shadows[self.slot]) do gui.set_enabled(n, false) end
+  end
+end
+
+local function update_zoom(self, dt)
+  if not (self.zoom_on or self.zt > 0) then return end
+  if self.zoom_on then
+    self.zt = math.min(1, self.zt + dt / ZOOM_FADE)
+  else
+    self.zt = math.max(0, self.zt - dt / ZOOM_FADE)
+    local k = math.exp(-18 * dt)
+    self.zoom, self.panx, self.pany = 1 + (self.zoom - 1) * k, self.panx * k, self.pany * k
+  end
+  if self.zt <= 0 then
+    chrome_alpha(self, 1)
+    self.zoom, self.panx, self.pany = 1, 0, 0
+    layout(self)
+  else
+    apply_zoom(self)
+  end
+end
+
+-- Zoom by factor about (x, y), then move by (dx, dy); every change goes through here.
+local function zoom_by(self, factor, x, y, dx, dy)
+  self.zoom, self.panx, self.pany = Viewer.zoom_about(self.W, self.H, self.image_aspect, self.zoom,
+    self.panx, self.pany, factor, x, y, dx, dy)
+  zoom_probe(self)
+end
+
+-- Zoom wants every pixel: fetch the widest sized JPEG the wall offers (within the texture limit) and swap
+-- it into the same node in one frame, so the picture never blinks. A piece with no larger variant
+-- (an older server, the atelier's fixed works) just zooms the loaded image.
+local function request_sharp(self)
+  local p = self.piece
+  local v = p and not p.url and Viewer.image_largest(p.imageVariants, MAX_TEXTURE_SIDE)
+  local url = v and Site.media_url(v.url, self.base)
+  if not url or url == self.shown_url or url == self.sharp_url then return end
+  local gen, slot = self.gen, self.slot
+  self.sharp_url = url
+  http.request(url, "GET", function(_, _, r)
+    if self.sharp_url == url then self.sharp_url = nil end
+    if gen ~= self.gen or slot ~= self.slot or r.status ~= 200 or not r.response then return end
+    local img = image.load(r.response, { premultiply_alpha = true })
+    if not img or math.max(img.width, img.height) > MAX_TEXTURE_SIDE then return end
+    local name = "piece-" .. gen .. "-" .. slot .. "-sharp"
+    if not gui.new_texture(name, img.width, img.height, img.type, img.buffer, false) then return end
+    local old = self.textures[slot]
+    self.textures[slot] = name
+    gui.set_texture(self.frames[slot], name)
+    if not self.ornament then for _, n in ipairs(self.shadows[slot]) do gui.set_texture(n, name) end end
+    if old then gui.delete_texture(old) end
+    self.shown_url = url
+    probe(("TM_VIEWER zoom sharp %dx%d"):format(img.width, img.height))
+  end)
+end
+
+local function read_wheel(self)
+  if not (html5 and self.zoom_on) then return end
+  local ok, raw = pcall(html5.run, "var z=window.__tmZW;var s=z?z.d+','+z.x+','+z.y:'0,0,0';if(z)z.d=0;s")
+  if not ok or type(raw) ~= "string" then return end
+  local d, fx, fy = raw:match("^(-?[%d.e+-]+),(-?[%d.e+-]+),(-?[%d.e+-]+)$")
+  d = tonumber(d)
+  if d and d ~= 0 then
+    zoom_by(self, math.exp(-math.max(-600, math.min(600, d)) * 0.0015), (tonumber(fx) or 0.5) * self.W, (tonumber(fy) or 0.5) * self.H)
+  end
+end
+
+local function enter_zoom(self)
+  if self.zoom_on or self.loading or self.old_slot or not self.L
+    or not self.textures[self.slot] or not self.image_aspect then return end
+  self.zoom_on, self.zoom, self.panx, self.pany = true, 1, 0, 0
+  wheel_listener(true)
+  self.pan_from, self.gesture, self.pinching, self.last_tap, self.zoom_line = nil, nil, false, nil, nil
+  probe("TM_VIEWER zoom on")
+  zoom_probe(self)
+  request_sharp(self)
+end
+
+-- Back to the normal viewer, same piece: the chrome fades back in while the painting settles.
+local function exit_zoom(self)
+  if not self.zoom_on then return end
+  self.zoom_on, self.pan_from, self.gesture, self.pinching, self.last_tap = false, nil, nil, false, nil
+  wheel_listener(false)
+  set_content(self, true)
+  layout(self)
+  probe("TM_VIEWER zoom level=1.00")
+  probe("TM_VIEWER zoom off")
+end
+
+-- Two fingers: scale by the change in their distance about their previous midpoint, and follow the midpoint.
+local function pinch(self, action)
+  local active = {}
+  for _, f in ipairs(action.touch or {}) do
+    if not f.released then active[#active + 1] = f end
+  end
+  if #active < 2 then self.gesture = nil; return end
+  self.pinching, self.pan_from, self.last_tap = true, nil, nil
+  if #active > 2 then self.gesture = nil; return end
+  local ax, ay = css_point(self, active[1])
+  local bx, by = css_point(self, active[2])
+  local x, y, d = (ax + bx) / 2, (ay + by) / 2, math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2)
+  local g = self.gesture
+  if g and g.d > 0 then zoom_by(self, d / g.d, g.x, g.y, x - g.x, y - g.y) end
+  self.gesture = { x = x, y = y, d = d }
+end
+
+-- A press while zoomed: the close control leaves zoom, anything else starts a pan or a (double) tap.
+local function zoom_press(self, action, x, y)
+  local now = socket.gettime()
+  if action.pressed then
+    self.back_swallow, self.pinching = nil, false
+    if in_rect(self.L.close, x, y) then self.press_on = "close"; close(self); return end
+    self.pan_from = { x = x, y = y, sx = x, sy = y, t = now }
+  elseif action.released then
+    local from = self.pan_from
+    self.pan_from, self.press_on = nil, nil
+    if Session.hooks then probe(("TM_VIEWER zoom pan=%.1f,%.1f"):format(self.panx, self.pany)) end
+    if not from or self.pinching or math.abs(x - from.sx) > TAP_SLOP or math.abs(y - from.sy) > TAP_SLOP
+      or now - from.t > TAP_SECONDS then return end
+    local last = self.last_tap
+    if last and now - last.t < DOUBLE_SECONDS and math.abs(x - last.x) < DOUBLE_SLOP and math.abs(y - last.y) < DOUBLE_SLOP then
+      self.last_tap = nil
+      zoom_by(self, Viewer.double_tap_zoom(self.zoom) / self.zoom, x, y)
+    else
+      self.last_tap = { x = x, y = y, t = now }
+    end
+  end
+end
+
 -- Walkthrough's motion.div: a spring fade and scale (0.95 -> 1) over 0.4 s, and 1 -> 1.05 out.
 local function finish_close(self)
+  reset_zoom(self)
   self.loading, self.closing, self.awaiting_image = false, false, false
   cancel_requests(self)
   self.gen = (self.gen or 0) + 1
@@ -1067,6 +1254,7 @@ local function open(self, m)
   pause_lazy_art(self)
   arm_lazy_art(self)
   self.reported_id, self.closing = nil, false
+  reset_zoom(self)
   -- A press from before this open must not close the new one.
   if html5 then self.close_down = tonumber(html5.run("window.__tmViewerCloseDown||0")) or 0 end
   -- The open animation starts as the dialog mounts, over the loading line too.
@@ -1129,6 +1317,7 @@ end
 
 function close(self)
   if self.closing or not self.open then return end
+  if self.zoom_on then return exit_zoom(self) end
   cancel_requests(self)
   self.open, self.closing = false, true
   set_page_busy(self)
@@ -1145,7 +1334,7 @@ function close(self)
 end
 
 function step(self, dir)
-  if self.loading or not self.wall then return end
+  if self.loading or not self.wall or self.zoom_on then return end
   msg.post(AUDIO, "play", { name = "click" })
   if #self.wall < 2 then return end
   self.index = Viewer.step(self.index or 1, #self.wall, dir)
@@ -1173,6 +1362,7 @@ function init(self)
   self.preload_order = {}
   self.preload_bytes, self.preload_pixels = 0, 0
   self.slot = 1
+  self.zoom_on, self.zt, self.zoom, self.panx, self.pany = false, 0, 1, 0, 0
   -- The sheet holds every node in CSS pixels: one local unit is one CSS pixel (Screen.css at layout).
   -- A node with no texture draws the engine's white placeholder quad at its pivot when it repaints,
   -- which showed as a white rounded square over the close X at the canvas corner (NEW 3). A zero-size
@@ -1300,6 +1490,8 @@ function update(self, dt)
   if covered then self.back_swallow = true end
   local S = Screen.ui_live()
   if S.css_w ~= self.W or S.css_h ~= self.H or S.css ~= self.cs then layout(self) end
+  update_zoom(self, dt)
+  read_wheel(self)
   focus_stops(self)
   local entered = Cursor.poll("viewer")
   if entered then activate_stop(self, Cursor.focused()) end
@@ -1358,10 +1550,17 @@ function on_input(self, action_id, action)
   end
   -- BACK on the press (a normal Escape) and on the release: a short key press whose down frame the
   -- engine misses still closes, as the browser's keydown does (D2-4/H2-23). close() is idempotent.
-  if action_id == BACK and action.pressed then self.back_swallow = nil; close(self)
+  if action_id == BACK and action.pressed then self.back_swallow, self.back_zoom = nil, self.zoom_on; close(self)
   elseif action_id == BACK and action.released then
-    -- A release whose press closed a sheet above is that sheet's, not this viewer's.
-    if self.back_swallow then self.back_swallow = nil else close(self) end
+    -- A release whose press closed a sheet above is that sheet's, not this viewer's; one whose press left
+    -- zoom has done its work.
+    if self.back_swallow then self.back_swallow = nil
+    elseif self.back_zoom then self.back_zoom = nil
+    else close(self) end
+  elseif action_id == TOUCH then if self.zoom_on then pinch(self, action) end
+  elseif (action_id == WHEEL_UP or action_id == WHEEL_DOWN) and self.zoom_on then
+    local x, y = css_point(self, action)
+    zoom_by(self, action_id == WHEEL_UP and Viewer.ZOOM_WHEEL or 1 / Viewer.ZOOM_WHEEL, x, y)
   elseif action_id == LEFT and action.pressed then step(self, -1)
   elseif action_id == RIGHT and action.pressed then step(self, 1)
   elseif action_id == PRESS then
@@ -1372,7 +1571,8 @@ function on_input(self, action_id, action)
     end
     -- The settings button stays usable above the viewer (the web keeps its corner buttons).
     if x > self.W - 64 and y < 64 then return false end
-    if action.pressed then
+    if self.zoom_on then zoom_press(self, action, x, y)
+    elseif action.pressed then
       self.back_swallow = nil -- a new gesture: a later lone Escape release is this viewer's again
       self.swipe_from = nil
       self.drag_y = in_rect(self.L.text, x, y) and y or nil
@@ -1413,8 +1613,20 @@ function on_input(self, action_id, action)
           step(self, dir)
         else
           probe(("TM_VIEWER swipe none dx=%.1f dy=%.1f"):format(dx, dy))
+          -- A tap on the painting itself (the frame's opening, not the ornament) zooms it.
+          if math.abs(dx) < TAP_SLOP and math.abs(dy) < TAP_SLOP and socket.gettime() - from.t < TAP_SECONDS
+            and in_rect(Viewer.painting_window(self.L.frame, self.piece.aspect, self.ornament), from.x, from.y) then
+            enter_zoom(self)
+          end
         end
       end
+    end
+  elseif action_id == nil and self.zoom_on then
+    local from = self.pan_from
+    if from and not self.pinching then
+      local x, y = css_point(self, action)
+      zoom_by(self, 1, x, y, x - from.x, y - from.y)
+      from.x, from.y = x, y
     end
   elseif action_id == nil and self.drag_y and self.L then
     -- Dragging the plaque scrolls its text, in the same CSS points the layout uses. The old test

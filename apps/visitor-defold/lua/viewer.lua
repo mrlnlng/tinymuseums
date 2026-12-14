@@ -242,6 +242,60 @@ function M.image_choice(variants, frame, aspect, dpr)
   return best or largest
 end
 
+-- The widest sized JPEG the wall offers (zoom wants every pixel), nil when there is none. max_side keeps
+-- a variant inside the engine's texture limit.
+function M.image_largest(variants, max_side)
+  if type(variants) ~= "table" then return nil end
+  local best, best_w
+  for _, v in ipairs(variants) do
+    local w, h = tonumber(v.width), tonumber(v.height)
+    if w and h and w > 0 and h > 0 and math.max(w, h) <= (max_side or math.huge)
+      and type(v.url) == "string" and v.url ~= "" and (not best or w > best_w) then
+      best, best_w = v, w
+    end
+  end
+  return best
+end
+
+-- Tap-to-zoom: the painting fills the screen (contain), then pinch / wheel / double-tap zoom it from
+-- ZOOM_MIN to ZOOM_MAX times that, and a drag pans it. Pan is the painting centre's offset from the
+-- screen centre in CSS px.
+M.ZOOM_MIN, M.ZOOM_MAX, M.ZOOM_DOUBLE, M.ZOOM_WHEEL = 1, 5, 2.5, 1.2
+
+-- The visible painting inside a framed piece's rect: the ornament's opening, or the whole rect when the
+-- picture is already framed (ornament false).
+function M.painting_window(frame, aspect, ornament)
+  if not ornament then return frame end
+  local win = (aspect or 1) > 1 and M.FRAME_WINDOW.landscape or M.FRAME_WINDOW.portrait
+  return { x = frame.x + frame.w * win.x, y = frame.y + frame.h * win.y, w = frame.w * win.w, h = frame.h * win.h }
+end
+
+-- The painting's rect on a W x H screen at zoom z and pan (px, py), pan clamped so it never leaves the
+-- screen: an axis smaller than the screen stays centred, a larger one keeps its edges at or past the
+-- screen's. Returns rect, clamped px, clamped py.
+function M.zoom_rect(W, H, aspect, z, px, py)
+  aspect = (aspect and aspect > 0) and aspect or 1
+  local fw, fh = math.min(W, H * aspect), math.min(H, W / aspect)
+  local w, h = fw * z, fh * z
+  px = clamp(-math.max(0, (w - W) / 2), px or 0, math.max(0, (w - W) / 2))
+  py = clamp(-math.max(0, (h - H) / 2), py or 0, math.max(0, (h - H) / 2))
+  return { x = W / 2 + px - w / 2, y = H / 2 + py - h / 2, w = w, h = h }, px, py
+end
+
+-- Zoom by `factor` keeping the painting point under (x, y) still, then move by (dx, dy) (a pinch's
+-- centre drifting). Returns z, px, py, with z held in ZOOM_MIN..ZOOM_MAX and pan clamped.
+function M.zoom_about(W, H, aspect, z, px, py, factor, x, y, dx, dy)
+  local z2 = clamp(M.ZOOM_MIN, z * factor, M.ZOOM_MAX)
+  local ratio = z2 / z
+  local nx = (px or 0) * ratio + (x - W / 2) * (1 - ratio) + (dx or 0)
+  local ny = (py or 0) * ratio + (y - H / 2) * (1 - ratio) + (dy or 0)
+  local _, cx, cy = M.zoom_rect(W, H, aspect, z2, nx, ny)
+  return z2, cx, cy
+end
+
+-- A double-tap toggles between the fitted painting and ZOOM_DOUBLE times it.
+function M.double_tap_zoom(z) return z > 1.05 and M.ZOOM_MIN or M.ZOOM_DOUBLE end
+
 local function sign(v) return v > 0 and 1 or (v < 0 and -1 or 0) end
 
 -- Walkthrough.tsx has no swipe handler; the web's only horizontal swipe is the atelier mirror

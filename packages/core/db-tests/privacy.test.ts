@@ -406,7 +406,7 @@ test('the export carries every member table, with sessions limited to kind and c
   assert.deepEqual(exported.wallet.items.map((item) => item.item_id), ['prop:lamp'])
   assert.deepEqual(exported.wallet.bait, [{ bait_id: 'worm', count: 3 }])
   assert.equal(exported.pond.catches.length, 1)
-  assert.deepEqual(exported.pond.bucket, [{ itemId: 'junk:can', count: 2 }])
+  assert.deepEqual(exported.pond.bucket, [{ itemId: 'junk:can', variant: 'normal', count: 2 }])
   assert.deepEqual(exported.pond.bountyClaims.map((claim) => claim.bountyId), ['guppy'])
   assert.deepEqual(exported.pond.specialClaims.map((claim) => claim.day), ['2026-12-08'])
   assert.deepEqual(exported.room?.published, [{ spot: 'wall-1', pieceId: 'piece-1' }])

@@ -118,7 +118,7 @@ local NODES = {
     text = WADE_WELCOME,
     choices = {
       { label = "Fish", action = "open_fishing", next = "wade_fish" },
-      { label = "Trade", action = "open_trade", next = "wade_trade" },
+      { label = "Sell", action = "open_trade", next = "wade_trade" },
       { label = "Bye", next = "wade_bye" },
     },
   },
@@ -198,7 +198,7 @@ local BUILDERS = {
     local choices = {}
     for _, item in ipairs(junk) do
       choices[#choices + 1] = {
-        label = "Trade " .. tostring(item.label),
+        label = "Sell " .. tostring(item.label),
         action = "trade_junk:" .. tostring(item.id),
         next = "wade_traded",
       }

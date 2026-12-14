@@ -729,6 +729,37 @@ test('Wade prices junk in stamps and turns the first old tire into a tire swing'
   assert.equal((await getPondState(id)).stamps, 36)
 })
 
+test('the bucket keeps which fish was caught and a sale can name the variant', async () => {
+  const id = await member()
+  await query(
+    `insert into pond_bucket (member_id, item_id, variant, count)
+     values ($1, 'star-snapper', 'normal', 2), ($1, 'star-snapper', 'golden', 1), ($1, 'crab', 'shiny', 1)`,
+    [id],
+  )
+  const state = await getPondState(id)
+  assert.deepEqual(state.bucket, { crab: 1, 'star-snapper': 3 }, 'species totals keep their old shape')
+  assert.deepEqual(state.fish, [
+    { item: 'crab', variant: 'shiny', count: 1 },
+    { item: 'star-snapper', variant: 'golden', count: 1 },
+    { item: 'star-snapper', variant: 'normal', count: 2 },
+  ])
+
+  const golden = await tradePondItem(id, 'star-snapper', 1, new Date(), 'golden')
+  assert.ok('sold' in golden, JSON.stringify(golden))
+  assert.equal(golden.sold.variant, 'golden')
+  assert.deepEqual(golden.state.fish.map((row) => `${row.item}:${row.variant}:${row.count}`), [
+    'crab:shiny:1',
+    'star-snapper:normal:2',
+  ])
+  assert.deepEqual(await tradePondItem(id, 'crab', 1, new Date(), 'golden'), { error: 'no_item' })
+  assert.deepEqual(await tradePondItem(id, 'crab', 1, new Date(), 'bogus'), { error: 'unknown_item' })
+
+  // No variant named: the species sells plainest first, then the rest.
+  const all = await tradePondItem(id, 'star-snapper', 2)
+  assert.ok('sold' in all)
+  assert.deepEqual(all.bucket, { crab: 1 })
+})
+
 test('Wade buys bucket fish at the listed price and a count sells several at once', async () => {
   const id = await member()
   await query(

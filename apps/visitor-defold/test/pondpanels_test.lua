@@ -484,6 +484,22 @@ test("pondpanels: the panel scroll range reaches the last row's price and Buy bu
   ok(J.content > J.clip.h, "the journal scrolls")
 end)
 
+test("pondpanels: Wade's sell list names the fish actually caught", function()
+  local m = model("trade", { pond = { stamps = 40,
+    bucket = { ["star-snapper"] = 3, crab = 1, boot = 1 },
+    fish = { { item = "crab", variant = "shiny", count = 1 }, { item = "star-snapper", variant = "golden", count = 1 },
+      { item = "star-snapper", variant = "normal", count = 2 } },
+    prices = { ["star-snapper"] = 1, crab = 1, boot = 8 } } })
+  local rows = P.trade_rows(m.pond.bucket, m.pond.prices, m.pond.fish)
+  local names = {}
+  for _, r in ipairs(rows) do names[#names + 1] = ("%s|%s|%s|%d"):format(r.label, r.id, tostring(r.variant), r.count) end
+  eq(table.concat(names, ","), "Snapper Fish|star-snapper|normal|2,Clown Fish|star-snapper|golden|1,Hermit Palette|crab|shiny|1,Old boot|boot|nil|1")
+  local L = P.layout(m, 390, 844, measure)
+  ok(text_op(L, "Clown Fish") and text_op(L, "Hermit Palette"), "the catches, not the species")
+  ok(text_op(L, "Star snapper") == nil, "no species label for a fish with variants")
+  eq(count_hits(L, "trade_item"), 4)
+end)
+
 test("pondpanels: Wade's trade panel lists the bucket at the server's prices", function()
   local m = model("trade", { pond = { stamps = 40, bucket = { ["star-snapper"] = 2, boot = 1, ["old-tire"] = 1 },
     prices = { ["star-snapper"] = 1, boot = 8, ["old-tire"] = 15 } } })
@@ -492,7 +508,7 @@ test("pondpanels: Wade's trade panel lists the bucket at the server's prices", f
   ok(text_op(L, "Old tire") == nil, "the old tire keeps to Wade's dialogue")
   ok(text_op(L, "x2 · 1 stamp each"), "count and the server's unit price")
   ok(text_op(L, "x1 · 8 stamps each"))
-  ok(text_op(L, "TRADE ALL"), "trade all")
+  ok(text_op(L, "SELL ALL"), "sell all")
   eq(count_hits(L, "trade_item"), 2)
   eq(count_hits(L, "trade_all"), 1)
   local E = P.layout(model("trade", { pond = { stamps = 40, bucket = {}, prices = {} } }), 390, 844, measure)

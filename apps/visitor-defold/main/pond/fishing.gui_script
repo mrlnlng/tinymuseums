@@ -1198,7 +1198,11 @@ local function layout_hud(self)
     local sl = math.max((safe and safe.left) or 0, mail_r * self.W - 4)
     safe = { left = sl, right = safe and safe.right or 0, top = safe and safe.top or 0, bottom = safe and safe.bottom or 0 }
   end
-  local h = V.hud(self.W, m, pw, widths, self.phone and 48 or 32, safe)
+  -- The installed app on a touch screen: the gear and X are a finger target (about 44 pt = 120 px), whatever
+  -- mode the window reports (an iPhone's landscape canvas reads as a tablet, which kept the computer's 32).
+  local target = self.phone and 48 or 32
+  if not html5 and not self.phone and Screen.coarse() then target = math.max(target, 120 / self.scale) end
+  local h = V.hud(self.W, m, pw, widths, target, safe)
   for _, n in ipairs(plate_nodes(self.stamps)) do show(n, false) end
   show(self.stamps_icon, m); show(self.stamps_count, m)
   if m then

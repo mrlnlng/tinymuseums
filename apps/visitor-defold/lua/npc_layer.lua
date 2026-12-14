@@ -167,9 +167,11 @@ function M:update(f)
   -- letter waits) stays the fixed mailbox face. A visitor's room sends none and is unchanged.
   sync_staff(self, self.room == "personal" and f.staff or nil)
   local shown = {}
+  local posted = {}
+  for _, s in ipairs(f.staff or {}) do posted[s.id] = true end
   for _, s in ipairs(Schedule.residents_at(f.clock, { room = self.room, info = info })) do
     -- The pond has one face, Wade; every other scheduled resident is a hall/atelier one.
-    if s.room == self.room and s.x and not guides[s.id] and not Places.KEEPER_IDS[s.id] and (self.room ~= "pond" or s.id == "moss") then shown[#shown + 1] = s end
+    if s.room == self.room and s.x and not guides[s.id] and not Places.KEEPER_IDS[s.id] and not (self.room == "pond" and posted[s.id]) and (self.room ~= "pond" or s.id == "moss") then shown[#shown + 1] = s end
   end
   -- Fixed faces stay at their posts. Wandering staff join the room's other local faces.
   for _, s in ipairs(f.staff or {}) do

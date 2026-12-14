@@ -118,7 +118,7 @@ test("staff dialogue: Wade fishes, trades junk, and hides the old-tire branch", 
   local start = D.start("wade", ctx)
   eq(start.speaker, "Wade")
   eq(start.text, "Well hey there, friend! Come to fish, or come to trade?")
-  eq(labels(start), "Fish|Trade|Bye")
+  eq(labels(start), "Fish|Sell|Bye")
   eq(start.choices[1].action, "open_fishing")
   eq(start.choices[2].action, "open_trade")
   local fish = D.choose(start, 1, ctx)
@@ -127,7 +127,7 @@ test("staff dialogue: Wade fishes, trades junk, and hides the old-tire branch", 
 
   local trade = D.choose(start, 2, ctx)
   eq(trade.text, "Got some fish for me? I'll trade you stamps for them!")
-  eq(labels(trade), "Trade a boot|Trade a tin can|No thanks")
+  eq(labels(trade), "Sell a boot|Sell a tin can|No thanks")
   eq(trade.choices[1].action, "trade_junk:boot")
   eq(trade.choices[2].action, "trade_junk:tin-can")
   eq(trade.choices[3].action, nil)

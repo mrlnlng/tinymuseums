@@ -99,6 +99,20 @@ begin
   end if;
 end $$;
 
+-- Wade's list names the fish actually caught, so the bucket keeps the variant of each fish (junk, and fish landed
+-- before this column, are 'normal'). Safe to re-run.
+alter table pond_bucket add column if not exists variant text not null default 'normal';
+do $$
+begin
+  if not exists (
+    select 1 from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any (i.indkey)
+    where i.indrelid = 'pond_bucket'::regclass and i.indisprimary and a.attname = 'variant'
+  ) then
+    alter table pond_bucket drop constraint pond_bucket_pkey;
+    alter table pond_bucket add primary key (member_id, item_id, variant);
+  end if;
+end $$;
+
 -- Gadgets come from landing the Basic and Fine sunken treasures; members who already had those catches get them too.
 insert into wallet_items (member_id, item_id, price)
 select distinct member_id, 'keepsake:mp3-player', 0 from pond_catches where species = 'puffer' and variant = 'normal'

@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   const trade = tradeOf(body.body)
   if (!trade.ok) return json({ error: trade.error }, 400)
 
-  const result = await tradePondItem(guard.member.id, trade.item, trade.count)
+  const result = await tradePondItem(guard.member.id, trade.item, trade.count, undefined, trade.variant)
   if ('error' in result) {
     const error = trade.legacy
       ? result.error === 'no_item'

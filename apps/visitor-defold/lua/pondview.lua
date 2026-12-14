@@ -284,7 +284,7 @@ function M.hud(W, member, stamp_w, chips, target, safe)
   safe = safe or {}
   local sl, sr, st = safe.left or 0, safe.right or 0, safe.top or 0
   local inset = 12
-  local gap = target >= 44 and 14 or 8
+  local gap = target > 64 and math.floor(target / 5) or (target >= 44 and 14 or 8) -- a big touch target keeps a finger of room
   local left = 10 + sl
   local max_w = W - 20 - 2 * target - gap - sl - sr
   local gear = { x = W - inset - target - sr, y = inset + st, w = target, h = target }

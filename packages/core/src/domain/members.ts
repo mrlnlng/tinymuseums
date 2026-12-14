@@ -773,7 +773,7 @@ export async function exportMember(memberId: string): Promise<{
   pond: {
     state: Record<string, unknown> | null
     catches: Array<Record<string, unknown>>
-    bucket: Array<{ itemId: string; count: number }>
+    bucket: Array<{ itemId: string; variant: string; count: number }>
     bountyClaims: Array<{ day: string; bountyId: string; at: string }>
     specialClaims: Array<{ day: string; at: string }>
     photos: Array<{ id: string; url: string; at: string; place: string | null }>
@@ -828,8 +828,8 @@ export async function exportMember(memberId: string): Promise<{
            from pond_catches where member_id = $1 order by at, id`,
         [memberId],
       ),
-      query<{ item_id: string; count: number }>(
-        `select item_id, count from pond_bucket where member_id = $1 order by item_id`,
+      query<{ item_id: string; variant: string; count: number }>(
+        `select item_id, variant, count from pond_bucket where member_id = $1 order by item_id, variant`,
         [memberId],
       ),
       query<{ day: string; bounty_id: string; at: Date }>(
@@ -883,7 +883,7 @@ export async function exportMember(memberId: string): Promise<{
     pond: {
       state: pondState ? isoDates(pondState) : null,
       catches: catches.map(isoDates),
-      bucket: bucket.map((row) => ({ itemId: row.item_id, count: row.count })),
+      bucket: bucket.map((row) => ({ itemId: row.item_id, variant: row.variant, count: row.count })),
       bountyClaims: bountyClaims.map((row) => ({
         day: dayOf(row.day),
         bountyId: row.bounty_id,

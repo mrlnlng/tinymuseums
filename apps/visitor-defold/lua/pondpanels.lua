@@ -11,7 +11,7 @@ M.POND_NAME = "Monets Lily Pond"
 M.SIGN_NAME = "Monet’s Lily Pond"
 M.SHOPKEEPER = "Marlow"
 
-M.TITLES = { leaderboard = "Noticeboard", bounties = "Noticeboard", fishmonger = "Bait shop", fishdex = "Fish journal", rules = "Pond rules", trade = "Wade’s trade" }
+M.TITLES = { leaderboard = "Noticeboard", bounties = "Noticeboard", fishmonger = "Bait shop", fishdex = "Fish journal", rules = "Pond rules", trade = "Sell to Wade" }
 M.SUBTITLES = {
   leaderboard = "The pond’s biggest and rarest catches",
   bounties = "A few small goals, rewarded with stamps",
@@ -87,14 +87,32 @@ M.TRADE_ITEMS = {
   { id = "tin-can", label = "Tin can", art = "junk-tin-can" },
   { id = "old-tire", label = "Old tire", art = "junk-old-tire" },
 }
-function M.trade_rows(bucket, prices)
+-- `fish` is the server's bucket by species and variant (state.fish): each row names the fish actually caught
+-- (Clown Fish, Starry Night Fish...). Without it (an older server) the rows are the four species.
+function M.trade_rows(bucket, prices, fish)
   local out = {}
   for _, row in ipairs(M.TRADE_ITEMS) do
-    local count = bucket and tonumber(bucket[row.id]) or 0
-    -- The old tire is Wade's secret: its [Trade old tire] pill lives in his dialogue, not this list.
-    if row.id ~= "old-tire" and count and count > 0 then
-      out[#out + 1] = { id = row.id, label = row.label, art = row.art, count = count,
-        price = tonumber(prices and prices[row.id]) or 0, tire = row.id == "old-tire" }
+    local price = tonumber(prices and prices[row.id]) or 0
+    local kinds = {}
+    if type(fish) == "table" then
+      for _, f in ipairs(fish) do
+        if f.item == row.id and (tonumber(f.count) or 0) > 0 then kinds[#kinds + 1] = f end
+      end
+      table.sort(kinds, function(a, b) return M.grade_index(a.variant) < M.grade_index(b.variant) end)
+    end
+    if #kinds > 0 and not row.art:find("^junk%-") then
+      for _, f in ipairs(kinds) do
+        local c = M.catch(f.item, f.variant)
+        out[#out + 1] = { id = row.id, variant = f.variant, label = c.name, art = "catch-" .. c.id, fit = true,
+          count = tonumber(f.count), price = price }
+      end
+    else
+      local count = bucket and tonumber(bucket[row.id]) or 0
+      -- The old tire is Wade's secret: its [Trade old tire] pill lives in his dialogue, not this list.
+      if row.id ~= "old-tire" and count and count > 0 then
+        out[#out + 1] = { id = row.id, label = row.label, art = row.art, count = count, price = price,
+          tire = row.id == "old-tire" }
+      end
     end
   end
   return out
@@ -1706,12 +1724,12 @@ function M.marlow_card(p, m, safe)
   return L
 end
 
--- Wade's rows: art, name, count and the server's stamps per item; one Trade per row, then Trade all.
+-- Wade's rows: art, name, count and the server's stamps per item; one Sell per row, then Sell all.
 function M.trade(p, m, x, y, w, bottom)
   local trade = m.trade or {}
   local phone = m.phone
   if trade.notice then y = notice_box(p, { text = trade.notice, tone = trade.tone }, x, y, w) end
-  local items = M.trade_rows(m.pond and m.pond.bucket, m.pond and m.pond.prices)
+  local items = M.trade_rows(m.pond and m.pond.bucket, m.pond and m.pond.prices, m.pond and m.pond.fish)
   if #items == 0 then
     p:text(M.TRADE_EMPTY, x, y + 10, phone and 15 or 16, { pivot = "nw", wrap = w, color = C.ink })
     return y + 22 + p:height(M.TRADE_EMPTY, phone and 15 or 16, "body", w)
@@ -1720,18 +1738,18 @@ function M.trade(p, m, x, y, w, bottom)
     local h = phone and 68 or 76
     local icon = phone and 40 or 46
     p:box({ x = x, y = y, w = w, h = h }, hex(0xfffbf2), 10, { border = 2, edge = hex(0xd9bc96) })
-    p:image("fish", it.art, { x = x + 8, y = y + (h - icon) / 2, w = icon, h = icon })
+    p:image("fish", it.art, { x = x + 8, y = y + (h - icon) / 2, w = icon, h = icon }, it.fit and { fit = true } or nil)
     p:text(it.label, x + 16 + icon, y + h / 2 - 9, phone and 14 or 15, { color = C.ink2 })
     local each = M.int(it.price) .. (it.price == 1 and " stamp each" or " stamps each")
     local amount = it.tire and (m.tire_owned and (M.int(it.price) .. " stamps") or "Tire swing") or each
     p:text(("x%d · %s"):format(it.count, amount), x + 16 + icon, y + h / 2 + 10, phone and 11 or 12, { color = C.soft })
     local bw = phone and 82 or 92
-    button(p, "trade_item", "Trade", { x = x + w - bw - 8, y = y + (h - 34) / 2, w = bw, h = 34 },
-      hex(0x4f8f8c), C.line, C.cream, { px = 12, data = it.id, disabled = trade.busy ~= nil })
+    button(p, "trade_item", "Sell", { x = x + w - bw - 8, y = y + (h - 34) / 2, w = bw, h = 34 },
+      hex(0x4f8f8c), C.line, C.cream, { px = 12, data = it.id .. (it.variant and ("|" .. it.variant) or ""), disabled = trade.busy ~= nil })
     y = y + h + 8
   end
   local all = { x = x, y = y + 4, w = w, h = 44 }
-  button(p, "trade_all", trade.busy and "Trading…" or "Trade all", all, hex(0x8a2048), C.line, C.cream,
+  button(p, "trade_all", trade.busy and "Selling…" or "Sell all", all, hex(0x8a2048), C.line, C.cream,
     { px = 13, disabled = trade.busy ~= nil })
   return all.y + all.h + 12
 end

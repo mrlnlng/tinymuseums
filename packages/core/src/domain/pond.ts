@@ -88,6 +88,8 @@ export interface PondStateView {
   bucket: Record<string, number>
   /** The junk slice of the bucket, kept for older clients; new clients should read `bucket`. */
   junk: Record<string, number>
+  /** The bucket's fish by species and variant, so Wade's list can name the fish actually caught. */
+  fish: Array<{ item: string; variant: PondVariant; count: number }>
   /** Wade's server-set stamp price for every fish and junk id; never computed by the client. */
   prices: Record<string, number>
   streak: number
@@ -296,10 +298,25 @@ export async function baitOf(client: PoolClient, memberId: string): Promise<Reco
 /** Everything a member is holding for Wade, by fish or junk id; empty rows are never stored. */
 export async function bucketOf(client: PoolClient, memberId: string): Promise<Record<string, number>> {
   const { rows } = await client.query<{ item_id: string; count: number }>(
-    `select item_id, count from pond_bucket where member_id = $1 order by item_id`,
+    `select item_id, sum(count)::int as count from pond_bucket where member_id = $1
+      group by item_id order by item_id`,
     [memberId],
   )
   return Object.fromEntries(rows.map((row) => [row.item_id, row.count]))
+}
+
+/** The bucket's fish by species and variant (junk has no variant and stays in `bucket`). */
+export async function fishOf(
+  client: PoolClient,
+  memberId: string,
+): Promise<Array<{ item: string; variant: PondVariant; count: number }>> {
+  const { rows } = await client.query<{ item_id: string; variant: string; count: number }>(
+    `select item_id, variant, count from pond_bucket where member_id = $1 order by item_id, variant`,
+    [memberId],
+  )
+  return rows
+    .filter((row) => !isPondJunk(row.item_id))
+    .map((row) => ({ item: row.item_id, variant: row.variant as PondVariant, count: row.count }))
 }
 
 /** The junk slice of the bucket, kept for clients that still read `state.junk`. */
@@ -328,6 +345,7 @@ async function stateView(
     bait: await baitOf(client, memberId),
     bucket,
     junk: junkFromBucket(bucket),
+    fish: await fishOf(client, memberId),
     prices: pondTradePrices(),
     streak: state.streak,
     chain: { level: state.chainLevel, pot: state.chainPot },
@@ -563,11 +581,12 @@ async function addBucket(
   memberId: string,
   itemId: PondBucketItemId,
   count: number,
+  variant: PondVariant = 'normal',
 ): Promise<void> {
   await client.query(
-    `insert into pond_bucket (member_id, item_id, count) values ($1, $2, $3)
-     on conflict (member_id, item_id) do update set count = pond_bucket.count + excluded.count`,
-    [memberId, itemId, count],
+    `insert into pond_bucket (member_id, item_id, variant, count) values ($1, $2, $3, $4)
+     on conflict (member_id, item_id, variant) do update set count = pond_bucket.count + excluded.count`,
+    [memberId, itemId, variant, count],
   )
 }
 
@@ -630,7 +649,7 @@ async function recordLandedCatch(
   const catchId = inserted.rows[0].id
 
   // The fish itself goes to Wade's bucket; only the catch-time value stays on the journal row.
-  await addBucket(client, memberId, species.id, 1)
+  await addBucket(client, memberId, species.id, 1, variant)
 
   const itemId = `prop:fish-${species.id}`
   const collected = isCatalogItem(itemId)
@@ -1067,6 +1086,8 @@ export interface PondTraded {
   price: number
   /** Stamps actually credited; the first old tire becomes a tire swing instead. */
   stamps: number
+  /** The variant sold when the request named one. */
+  variant?: PondVariant
 }
 
 export type PondTradeResult =
@@ -1094,8 +1115,13 @@ export async function tradePondItem(
   itemId: unknown,
   count: unknown = 1,
   now = new Date(),
+  variant?: unknown,
 ): Promise<PondTradeResult> {
   if (!isPondTradeItem(itemId)) return { error: 'unknown_item' }
+  // A named variant sells that exact kind of fish; without one the species sells plainest first.
+  if (variant !== undefined && !(POND_VARIANTS as readonly unknown[]).includes(variant)) {
+    return { error: 'unknown_item' }
+  }
   const quantity = count as number
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > POND_TRADE_MAX) {
     return { error: 'invalid_count' }
@@ -1105,23 +1131,33 @@ export async function tradePondItem(
     const state = await lockPondState(client, memberId)
     await lockWalletBalance(client, memberId)
 
-    const held = await client.query<{ count: number }>(
-      `select count from pond_bucket where member_id = $1 and item_id = $2 for update`,
-      [memberId, itemId],
+    const held = await client.query<{ variant: PondVariant; count: number }>(
+      `select variant, count from pond_bucket
+        where member_id = $1 and item_id = $2 and ($3::text is null or variant = $3) for update`,
+      [memberId, itemId, variant ?? null],
     )
-    const have = held.rows[0]?.count ?? 0
+    const rows = [...held.rows].sort(
+      (a, b) => POND_VARIANTS.indexOf(a.variant) - POND_VARIANTS.indexOf(b.variant),
+    )
+    const have = rows.reduce((sum, row) => sum + row.count, 0)
     if (have < quantity) return { error: 'no_item' as const }
 
-    if (have === quantity) {
-      await client.query(`delete from pond_bucket where member_id = $1 and item_id = $2`, [
-        memberId,
-        itemId,
-      ])
-    } else {
-      await client.query(
-        `update pond_bucket set count = count - $3 where member_id = $1 and item_id = $2`,
-        [memberId, itemId, quantity],
-      )
+    let left = quantity
+    for (const row of rows) {
+      if (left === 0) break
+      const take = Math.min(row.count, left)
+      left -= take
+      if (take === row.count) {
+        await client.query(
+          `delete from pond_bucket where member_id = $1 and item_id = $2 and variant = $3`,
+          [memberId, itemId, row.variant],
+        )
+      } else {
+        await client.query(
+          `update pond_bucket set count = count - $4 where member_id = $1 and item_id = $2 and variant = $3`,
+          [memberId, itemId, row.variant, take],
+        )
+      }
     }
 
     const day = utcDay(now)
@@ -1154,7 +1190,7 @@ export async function tradePondItem(
       bucket: view.bucket,
       junk: view.junk,
       item,
-      sold: { item: itemId, count: quantity, price, stamps: granted },
+      sold: { item: itemId, count: quantity, price, stamps: granted, ...(variant ? { variant: variant as PondVariant } : {}) },
       state: view,
     }
   })

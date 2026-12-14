@@ -135,6 +135,14 @@ M.HALL_KEEPERS = {
   -- prop yet; add one beside him when there is art for it.
   { id = "sprig", at = "guestBoardX", dx = 1.3, facing = -1 },
 }
+-- Wade keeps a fixed post beside the fish journal's stump (lua/pondwalk.lua fishdex: x 12.6, visitors stand at
+-- 11.3), looking at the journal, instead of wandering the bank.
+M.POND_KEEPERS = { { id = "moss", x = 10.2, facing = 1 } }
+function M.pond_keepers()
+  local out = {}
+  for _, k in ipairs(M.POND_KEEPERS) do out[#out + 1] = { id = k.id, x = k.x, facing = k.facing, wanders = false } end
+  return out
+end
 -- Keepers are never also drawn from the shared schedule.
 M.KEEPER_IDS = {}
 for _, k in ipairs(M.HALL_KEEPERS) do M.KEEPER_IDS[k.id] = true end

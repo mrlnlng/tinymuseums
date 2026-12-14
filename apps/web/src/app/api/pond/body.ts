@@ -17,7 +17,7 @@ export function junkIdOf(body: unknown): PondJunkId | null {
 }
 
 export type PondTradeRequest =
-  | { ok: true; item: string; count: number; legacy: boolean }
+  | { ok: true; item: string; count: number; legacy: boolean; variant?: string }
   | { ok: false; error: 'invalid' | 'invalid_count' }
 
 /** `{item, count?}` is the current trade body; `{junk}` is the one-junk body older clients send. */
@@ -30,5 +30,6 @@ export function tradeOf(body: unknown): PondTradeRequest {
   if (!Number.isSafeInteger(count) || (count as number) < 1 || (count as number) > POND_TRADE_MAX) {
     return { ok: false, error: 'invalid_count' }
   }
-  return { ok: true, item, count: count as number, legacy }
+  if (body.variant !== undefined && typeof body.variant !== 'string') return { ok: false, error: 'invalid' }
+  return { ok: true, item, count: count as number, legacy, ...(body.variant !== undefined ? { variant: body.variant } : {}) }
 }

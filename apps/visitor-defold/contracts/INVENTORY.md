@@ -135,6 +135,11 @@ GET /api/pond/state
 }
 ```
 
+`state.bucket` is the species total (variants summed). `state.fish` lists the bucket's fish by variant, so a client can
+name the fish actually caught: `[{ "item": "star-snapper", "variant": "golden", "count": 1 }, ...]`. A trade may add
+`"variant": "golden"` to sell that exact kind (`409 no_item` when none is held); without it the species sells plainest
+first.
+
 `POST /api/pond/reel` and `POST /api/pond/scoop` carry the same `state`, and their `catch` adds
 `tradePrice` (the server price for that fish) beside the catch-time `stamps` value.
 

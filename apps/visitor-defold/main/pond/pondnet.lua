@@ -34,12 +34,12 @@ function M.request(opts)
 end
 
 -- POST /api/pond/trade through the shared net path; the answer's state replaces the client's bucket.
-function M.trade(item, count, done)
+function M.trade(item, count, done, variant)
   if not M.member then
     if done then done({ status = 401, outcome = "failed", body = "" }, nil) end
     return
   end
-  M.request({ method = "POST", path = "api/pond/trade", body = json.encode({ item = item, count = count or 1 }), done = function(r)
+  M.request({ method = "POST", path = "api/pond/trade", body = json.encode({ item = item, count = count or 1, variant = variant }), done = function(r)
     local body = r.outcome == "ok" and M.decode(r.body) or nil
     if type(body) == "table" and type(body.state) == "table" then M.set_state(body.state) end
     -- A granted prop (the tire swing) is owned now; keep the room's wallet copy in step for the shop.

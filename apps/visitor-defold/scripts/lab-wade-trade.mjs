@@ -262,7 +262,7 @@ for (const [vp, size] of Object.entries(VIEWS)) {
   const afterFishTalk = await tapFace()
   if (!afterFishTalk) { await shot('talk-fail'); console.log('DBG no talk after fish', lines.slice(-30)) }
   check(afterFishTalk, `${vp}: Wade talks again after fishing`)
-  await tapChoice('Trade')
+  await tapChoice('Sell')
   if (process.env.LAB_DEBUG) console.log('DBG after Trade', lines.slice(-12))
   check(Boolean(await waitLine('TM_PANEL show trade', 10000)), `${vp}: [Trade] opens the trade panel`)
   await page.waitForTimeout(900)
@@ -297,7 +297,7 @@ for (const [vp, size] of Object.entries(VIEWS)) {
   await page.waitForTimeout(700)
   await nearWade()
   check(await tapFace(), `${vp}: Wade still talks after the tire`)
-  await tapChoice('Trade')
+  await tapChoice('Sell')
   await waitLine('TM_PANEL show trade', 10000)
   await page.waitForTimeout(700)
   from = lines.length
@@ -311,7 +311,7 @@ for (const [vp, size] of Object.entries(VIEWS)) {
   await page.waitForTimeout(700)
   await nearWade()
   check(await tapFace(), `${vp}: Wade talks with an empty bucket`)
-  await tapChoice('Trade')
+  await tapChoice('Sell')
   check(!(await waitLine('TM_PANEL show trade', 2500)), `${vp}: an empty bucket does not open the panel`)
   check(Boolean(await waitLine('TM_TALK node moss 0', 3000)), `${vp}: it shows Wade's no-worries line`)
   await shot('trade-empty')

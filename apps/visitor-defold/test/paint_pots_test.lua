@@ -1,4 +1,4 @@
--- Checks lua/paint_pots.lua against the 160 golden cases generated from
+-- Checks lua/paint_pots.lua against the recipeKey golden cases generated from
 -- packages/core/src/paint/fixtures/pot-golden.json.
 local P = require "lua.paint_pots"
 local CASES = dofile("test/paint_pot_golden.lua")
@@ -31,7 +31,7 @@ local function repr (v)
 end
 
 test('pot golden has every case', function()
-  eq(#CASES, 160)
+  eq(#CASES, 20)
 end)
 
 for i, case in ipairs(CASES) do
@@ -42,3 +42,19 @@ for i, case in ipairs(CASES) do
     end
   end)
 end
+
+test('mix makes a recipe-only pot (reduced, sorted, no amount)', function()
+  local res = P.mix({ { 2, 4 }, { 0, 2 } })
+  eq(#res.pot.recipe, 2)
+  eq(res.pot.recipe[1][1], 0); eq(res.pot.recipe[1][2], 1)
+  eq(res.pot.recipe[2][1], 2); eq(res.pot.recipe[2][2], 2)
+  eq(res.pot.cu, nil)
+  eq(P.mix({}).error, 'bad_recipe')
+  eq(P.PAINTINGS_PER_TUBE, 5)
+end)
+
+test('missing lists the pigments with no paintings left', function()
+  local m = P.missing({ { 0, 1 }, { 3, 2 }, { 5, 1 } }, { [0] = 5, ['3'] = 0 })
+  eq(#m, 2); eq(m[1], 3); eq(m[2], 5)
+  eq(#P.missing({ { 0, 1 } }, { ['0'] = 1 }), 0)
+end)

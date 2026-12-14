@@ -47,7 +47,6 @@ test('golden vectors encode, decode and cost exactly', function()
     ok(decoded, 'vector ' .. i .. ' decode: ' .. tostring(decode_err))
     ok(same(decoded, v.decoded), 'vector ' .. i .. ' decode mismatch')
     eq(S.to_hex(S.from_hex(v.hex)), v.hex, 'vector ' .. i .. ' hex round trip')
-    eq(S.stroke_cu(v.decoded.points, S.BRUSH_WIDTHS[v.decoded.brush + 1]), v.cu, 'vector ' .. i .. ' cu')
     brushes[v.decoded.brush] = true
     if #v.decoded.points == 1 then has_single = true end
     if #v.decoded.points == S.MAX_POINTS then has_max = true end

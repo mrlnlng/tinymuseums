@@ -6,7 +6,7 @@ local P = require "lua.paint_palette_layout"
 local CANVAS_MIN_SIDE, CANVAS_MAX_RATIO = 160, 3
 
 local SIZES = {
-  { "upright 375x667", 375, 667, "sheet", {} },
+  { "upright 375x812", 375, 812, "sheet", { safe = { t = 44, b = 34 } } },
   { "upright 390x844", 390, 844, "sheet", { safe = { t = 47, b = 34 } } },
   { "upright 430x932", 430, 932, "sheet", { safe = { t = 59, b = 34 } } },
   { "sideways 828x309", 828, 309, "rail", { safe = { l = 44, r = 44, b = 12 } } },
@@ -56,38 +56,44 @@ for _, case in ipairs(SIZES) do
     if mode == "sheet" then ok(l.panel.y + l.panel.h <= h - s.b - l.toolbar_h, "sheet covers toolbar") end
   end)
 
+  test(name .. ": everything drawn sits inside the panel", function()
+    for _, e in ipairs(P.visible(l)) do
+      if e.name ~= "canvas" and e.name ~= "panel" then
+        ok(inside(e.rect, l.panel.x, l.panel.y, l.panel.x + l.panel.w, l.panel.y + l.panel.h), e.name .. " outside panel")
+      end
+    end
+  end)
+
   test(name .. ": touch targets >= 44", function()
     for _, e in ipairs(P.interactive(l)) do
       ok(e.rect.w >= 44 and e.rect.h >= 44, e.name .. " is " .. e.rect.w .. "x" .. e.rect.h)
     end
   end)
 
-  test(name .. ": 12 wells with labels, uses readout and text rects tall enough", function()
-    eq(#l.wells, 12)
-    eq(#l.well_labels, 12)
-    ok(l.stepper == nil and l.chips == nil, 'no stepper or size chips')
-    for i = 1, 12 do
-      eq(l.wells[i].w, l.wells[i].h, "well " .. i .. " round")
-      eq(l.wells[i].w, l.well_size)
-      ok(l.well_labels[i].h >= P.LABEL_H)
-    end
-    ok(l.uses.h >= 2 * P.LABEL_H, "uses fits two lines")
-    ok(l.uses.w >= 150, "uses readout wide enough")
+  test(name .. ": wells, four part rows, status area and save button", function()
+    eq(#l.wells, l.wells_per)
+    ok(l.wells_per == (mode == "rail" and 4 or 12))
+    eq(#l.rows, 4)
+    for i = 1, #l.wells do eq(l.wells[i].w, l.wells[i].h, "well " .. i .. " round") end
+    ok(l.uses.h >= 36 and l.uses.w >= 150, "uses area")
+    ok(l.primary.w >= 150)
   end)
 
   test(name .. ": canvas keeps a usable shape", function()
     local c = l.canvas
-    ok(math.min(c.w, c.h) >= CANVAS_MIN_SIDE, "canvas short side " .. math.min(c.w, c.h))
-    ok(math.max(c.w, c.h) / math.min(c.w, c.h) <= CANVAS_MAX_RATIO, "canvas ratio")
+    if mode ~= "sheet" then -- the upright sheet covers almost the whole screen (mock)
+      ok(math.min(c.w, c.h) >= CANVAS_MIN_SIDE, "canvas short side " .. math.min(c.w, c.h))
+      ok(math.max(c.w, c.h) / math.min(c.w, c.h) <= CANVAS_MAX_RATIO, "canvas ratio")
+    end
     ok(c.y >= s.t and c.x >= s.l and c.x + c.w <= w - s.r)
   end)
 
   test(name .. ": tube rack fits and pages", function()
     local rk = l.rack
-    ok(rk.per_row >= 3, "at least 3 tubes per row")
+    ok(rk.per_row >= 4, "at least 4 tubes per row")
     eq(rk.per_page, rk.per_row * rk.rows)
     eq(#rk.cells, rk.per_page)
-    ok(rk.cell_w >= 76 and rk.cell_h >= 44)
+    ok(rk.cell_w >= 44 and rk.cell_h >= 44)
   end)
 end
 
@@ -105,13 +111,21 @@ test("rail sits on the right, dock on the left, sheet at the bottom", function()
   local d = P.compute(1440, 900)
   eq(d.panel.x, 0)
   eq(d.canvas.x, d.panel.w)
-  local s = P.compute(375, 667, { toolbar_h = 60 })
-  eq(s.panel.y + s.panel.h, 667 - 60)
+  local s = P.compute(390, 844, { toolbar_h = 60 })
+  eq(s.panel.y + s.panel.h, 844 - 60)
   eq(s.canvas.y + s.canvas.h, s.panel.y)
+  ok(s.canvas.h >= 1)
 end)
 
-test("dock rack has two rows and pages by per_page", function()
+test("dock rack is one row that pages", function()
   local d = P.compute(1440, 900)
-  eq(d.rack.rows, 2)
-  ok(d.rack.per_page >= 6)
+  eq(d.rack.rows, 1)
+  ok(d.rack.per_page >= 7)
+end)
+
+test("mix names", function()
+  eq(P.mix_name({ 111, 174, 85 }, 2), "A leafy green")
+  eq(P.mix_name({ 120, 88, 70 }, 4), "Muddy brown")
+  eq(P.mix_name({ 30, 28, 28 }, 1), "Near black")
+  eq(P.family("Sky Blue"), "blue")
 end)

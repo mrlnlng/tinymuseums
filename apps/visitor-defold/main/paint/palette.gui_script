@@ -10,6 +10,7 @@ local Motion = require "lua.motion"
 local EASEL = "bootstrap:/easel#easel"
 local PRESS = hash("press")
 local redraw
+local M_WELLS = PaletteLayout.WELLS
 
 local function hit(x, y, r)
   return x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h
@@ -116,20 +117,83 @@ local function mix(self)
   redraw(self)
 end
 
-local function scrape(self)
-  if self.waiting or not current(self) then return end
-  self.waiting, self.clearing = true, true
-  State.current:request("POST", "/api/paint/pots/" .. self.well .. "/scrape", {},
-    function(body, status) palette_reply(self, body, status) end)
-  redraw(self)
-end
-
-local function button(self, words, r, action, style)
-  return UI.button(self, self.content, words, r.x, r.y, r.w, r.h, action, style)
-end
+local CRIMSON, CRIMSON_EDGE, PINK, LINE, SOFT, DARK = 0xc22252, 0x8e1438, 0xffa0be, 0xecd7b2, 0x8a604d, 0x5b3425
+local SHEET, CARD = 0xfffaf0, 0xfff3dc
 
 local function label(self, words, r, size, opts)
   return UI.label(self.screen, self.content, words, r.x, r.y, r.w, size, opts)
+end
+
+-- Right-aligned small text ending at the rect's right edge.
+local function rlabel(self, words, r, size)
+  local s = self.screen
+  local n = UI.label(s, self.content, words, r.x, r.y, r.w, size, { color = SOFT })
+  gui.set_pivot(n, gui.PIVOT_NE)
+  gui.set_position(n, vmath.vector3(s.left + (r.x + r.w) * s.css, s.top - r.y * s.css, 0))
+end
+
+-- A rounded rectangle (r = corner radius) from boxes and corner discs; returns its nodes.
+local function pill(self, x, y, w, h, color, r)
+  local s, root = self.screen, self.content
+  r = math.min(r or h / 2, h / 2, w / 2)
+  return {
+    UI.box(s, root, x + r, y, w - 2 * r, h, color), UI.box(s, root, x, y + r, w, h - 2 * r, color),
+    UI.circle(s, root, x, y, 2 * r, color), UI.circle(s, root, x + w - 2 * r, y, 2 * r, color),
+    UI.circle(s, root, x, y + h - 2 * r, 2 * r, color), UI.circle(s, root, x + w - 2 * r, y + h - 2 * r, 2 * r, color),
+  }
+end
+
+local function fade(nodes, a)
+  for _, n in ipairs(nodes) do gui.set_alpha(n, a) end
+end
+
+local function card(self, r, fill, edge)
+  local rad = math.min(16, r.h / 2)
+  pill(self, r.x, r.y, r.w, r.h, edge, rad)
+  pill(self, r.x + 2, r.y + 2, r.w - 4, r.h - 4, fill, rad - 2)
+end
+
+local function oval(self, x, y, w, h, color)
+  local n = UI.circle(self.screen, self.content, x, y, w, color)
+  UI.place(n, self.screen, x, y, w, h)
+  return n
+end
+
+-- A round disc button: shadow, ring, face. Returns the face centre.
+local function disc(self, r, face, ring, action)
+  local d = math.min(r.w, r.h)
+  UI.circle(self.screen, self.content, r.x, r.y + 3, d, 0xd9c4a0)
+  UI.circle(self.screen, self.content, r.x, r.y, d, ring)
+  UI.circle(self.screen, self.content, r.x + 3, r.y + 3, d - 6, face)
+  UI.hit_area(self, r.x, r.y, r.w, r.h, action)
+  return r.x + r.w / 2, r.y + r.h / 2
+end
+
+local function plus_sign(self, cx, cy, size, color)
+  UI.box(self.screen, self.content, cx - size / 2, cy - 1.25, size, 2.5, color)
+  UI.box(self.screen, self.content, cx - 1.25, cy - size / 2, 2.5, size, color)
+end
+
+-- A small paint tube: cap, shoulder, body in the colour with a label dot, crimped tail.
+local function tube(self, x, y, w, h, rgb, alpha)
+  local s, root = self.screen, self.content
+  local dark = UI.shade(rgb, 0.55)
+  local nodes = {
+    UI.box(s, root, x + w * 0.28, y, w * 0.44, h * 0.16, 0xe9e0d0),
+    UI.box(s, root, x + w * 0.1, y + h * 0.16, w * 0.8, h * 0.1, dark),
+    UI.box(s, root, x, y + h * 0.26, w, h * 0.58, dark),
+    UI.box(s, root, x + 2, y + h * 0.26 + 2, w - 4, h * 0.58 - 4, rgb),
+    UI.circle(s, root, x + w * 0.22, y + h * 0.4, w * 0.56, 0xfff8e6),
+    UI.circle(s, root, x + w * 0.38, y + h * 0.4 + w * 0.16, w * 0.24, dark),
+    UI.box(s, root, x, y + h * 0.84, w, h * 0.16, 0xe8d3ae),
+  }
+  if alpha then for _, n in ipairs(nodes) do gui.set_alpha(n, alpha) end end
+end
+
+local function count_pill(self, cx, y, n, alpha)
+  local w = 28
+  card(self, { x = cx - w / 2, y = y, w = w, h = 18 }, 0xfff8e6, LINE)
+  label(self, tostring(n), { x = cx - w / 2, y = y + 1, w = w }, 12, { center = true, heading = true })
 end
 
 local function rack(self, l)
@@ -142,39 +206,178 @@ local function rack(self, l)
     local id = ids[(self.page - 1) * l.rack.per_page + i]
     if id then
       local uses = tube_uses(id)
-      local n = button(self, "", r, function()
+      tube(self, r.x + (r.w - 18) / 2, r.y, 18, r.h - 24, color({ { id, 1 } }), uses > 0 and 1 or 0.45)
+      count_pill(self, r.x + r.w / 2, r.y + r.h - 18, uses)
+      UI.hit_area(self, r.x, r.y, r.w, r.h, function()
         if uses > 0 then change_part(self, id, 1)
         elseif State.shop_ready then
           close(self)
           msg.post("bootstrap:/paintshop#paintshop", "open", { page = "paints" })
         end
-      end, { color = uses > 0 and 0xfff8e9 or 0xe2d5c3 })
-      UI.circle(self.screen, self.content, r.x + 6, r.y + 6, 10, color({ { id, 1 } }))
-      local name = pigment_name(id)
-      label(self, name, { x = r.x + 19, y = r.y + 2, w = r.w - 22 }, 11, { wrap = true })
-      if uses > 0 then
-        -- one pip per painting left: PAINTINGS_PER_TUBE to a row, a second row for a bigger stock
-        local per = Pots.PAINTINGS_PER_TUBE
-        local pip, gap = 5, 3
-        local rows = math.min(2, math.ceil(uses / per))
-        local x0 = r.x + (r.w - (per * pip + (per - 1) * gap)) / 2
-        for row = 1, rows do
-          local left = math.min(per, math.max(0, uses - (row - 1) * per))
-          for k = 1, per do
-            UI.circle(self.screen, self.content, x0 + (k - 1) * (pip + gap), r.y + 24 + (row - 1) * (pip + 2), pip,
-              k <= left and UI.WINE or 0xdccbb0)
-          end
-        end
-      else
-        label(self, "Buy more", { x = r.x + 4, y = r.y + 26, w = r.w - 8 }, 12, { center = true })
-        gui.set_alpha(n, 0.8)
-      end
+      end)
     end
   end
   if pages > 1 then
-    label(self, self.page .. " / " .. pages, { x = l.rack.dots.x, y = l.rack.dots.y - 4, w = l.rack.dots.w }, 11, { center = true })
+    local d = l.rack.dots
+    for k = 1, pages do
+      UI.circle(self.screen, self.content, d.x + (d.w - (pages * 7 - 3)) / 2 + (k - 1) * 7, d.y, 4, k == self.page and DARK or 0xdccbb0)
+    end
   end
   self.pages = pages
+end
+
+local function ring_circle(self, x, y, d, rgb, ring)
+  UI.circle(self.screen, self.content, x, y, d, ring or DARK)
+  UI.circle(self.screen, self.content, x + 3, y + 3, d - 6, rgb)
+end
+
+local function mix_swatch(self, r, rgb)
+  local d = r.w
+  UI.circle(self.screen, self.content, r.x, r.y, d, DARK)
+  UI.circle(self.screen, self.content, r.x + 3, r.y + 3, d - 6, 0xfff8e6)
+  UI.circle(self.screen, self.content, r.x + 6, r.y + 6, d - 12, rgb)
+  gui.set_alpha(UI.spin(oval(self, r.x + d * 0.24, r.y + d * 0.2, d * 0.26, d * 0.15, 0xffffff), 30), 0.4)
+end
+
+local function wells(self, l, mix_rgb)
+  local per = l.wells_per
+  local npages = M_WELLS / per
+  self.wpage = math.max(0, math.min(npages - 1, self.wpage or math.floor(self.well / per)))
+  for i, r in ipairs(l.wells) do
+    local index = self.wpage * per + i - 1
+    local pot = State.current.pots[index + 1]
+    local selected = index == self.well
+    local rgb = type(pot) == "table" and color(pot.recipe) or nil
+    if selected and mix_rgb then rgb = mix_rgb end
+    if selected then UI.circle(self.screen, self.content, r.x - 5, r.y - 5, r.w + 10, PINK) end
+    if rgb then
+      ring_circle(self, r.x, r.y, r.w, rgb)
+    else
+      UI.circle(self.screen, self.content, r.x, r.y, r.w, 0xdcc9a3)
+      UI.circle(self.screen, self.content, r.x + 3, r.y + 3, r.w - 6, SHEET)
+      plus_sign(self, r.x + r.w / 2, r.y + r.h / 2, 12, 0xc9b080)
+    end
+    if selected and rgb then UI.tick(self.screen, self.content, r.x + r.w / 2, r.y + r.h / 2, 18, 0xfff8e6) end
+    UI.hit_area(self, r.x, r.y, r.w, r.h, function() well(self, index, true) end)
+  end
+  if per < M_WELLS then
+    local last = l.wells[#l.wells]
+    for k = 0, npages - 1 do
+      UI.circle(self.screen, self.content, l.wells[1].x + (last.x + last.w - l.wells[1].x) / 2 - (npages * 7 - 3) / 2 + k * 7,
+        l.wells[1].y + 45, 3, k == self.wpage and DARK or 0xdccbb0)
+    end
+  end
+end
+
+local function part_rows(self, l)
+  local total = 0
+  for _, part in ipairs(self.recipe) do total = total + part[2] end
+  for i, rr in ipairs(l.rows) do
+    local part = self.recipe[i]
+    if part then
+      local id, parts = part[1], part[2]
+      local rgb = color({ { id, 1 } })
+      tube(self, rr.tube.x, rr.tube.y, rr.tube.w, rr.tube.h, rgb)
+      local name = pigment_name(id)
+      if #name * 13 * 0.52 > rr.name.w then name = name:match("^(%S+)") end
+      label(self, name, rr.name, 14, { color = DARK })
+      local pw, gap = l.pip.w, l.pip.gap
+      for k = 1, 10 do
+        local x = rr.pips.x + (k - 1) * (pw + gap)
+        if k <= parts then
+          oval(self, x, rr.pips.y, pw, 14, UI.shade(rgb, 0.6))
+          oval(self, x + 1.5, rr.pips.y + 1.5, pw - 3, 11, rgb)
+        else
+          oval(self, x, rr.pips.y, pw, 14, 0xeadbbf)
+        end
+      end
+      label(self, tostring(parts), { x = rr.count.x, y = rr.count.y + 12, w = rr.count.w }, 16, { center = true, heading = true })
+      local mx, my = disc(self, rr.minus, 0xfff8e6, LINE, function() change_part(self, id, -1) end)
+      UI.box(self.screen, self.content, mx - 6, my - 1.25, 12, 2.5, DARK)
+      local px, py = disc(self, rr.plus, CRIMSON, 0xfdebc8, tube_uses(id) > 0 and function() change_part(self, id, 1) end or nil)
+      plus_sign(self, px, py, 14, 0xfff6e8)
+    else
+      local r = rr.row
+      card(self, { x = r.x, y = r.y, w = r.w, h = math.min(r.h, 42) }, SHEET, 0xe3cfa5)
+      plus_sign(self, r.x + 22, r.y + math.min(r.h, 42) / 2, 12, 0xb89d70)
+      local words = l.mode == "rail" and "Tap a tube to add" or "Tap a tube below to add a part"
+      UI.label(self.screen, self.content, words, r.x + 40, r.y + math.min(r.h, 42) / 2 - 9, r.w - 48, 14, { color = 0xa88c5e })
+    end
+  end
+  self.parts_total = total
+end
+
+-- "Blue and yellow make green." for the notebook strip.
+local function sentence(self, name)
+  local words = {}
+  for _, part in ipairs(self.recipe) do words[#words + 1] = PaletteLayout.family(pigment_name(part[1])) end
+  local text = (#words > 2 and table.concat(words, ", ", 1, #words - 1) or words[1]) .. " and " .. words[#words]
+  text = text:sub(1, 1):upper() .. text:sub(2)
+  return text .. " make " .. PaletteLayout.family(name) .. "."
+end
+
+local function hint(self, l, name, mix_rgb)
+  local r = l.hint
+  local n = #self.recipe
+  if self.status_pigments or self.status then
+    card(self, r, 0xfff0c8, 0xf0d680)
+    local note = { x = r.x + 10, y = r.y, w = r.w - 20, h = r.h }
+    if self.status_pigments then
+      local chip, gap = 22, 6
+      local c = #self.status_pigments
+      local x0 = note.x + (note.w - (c * chip + (c - 1) * gap)) / 2
+      for k, id in ipairs(self.status_pigments) do
+        ring_circle(self, x0 + (k - 1) * (chip + gap), note.y + (note.h - chip) / 2, chip, color({ { id, 1 } }))
+      end
+    else
+      UI.label(self.screen, self.content, self.status, note.x, note.y + 8, note.w, 13, { wrap = true, center = true })
+    end
+    return
+  end
+  if n < 2 then return end
+  local muddy = n >= 4
+  card(self, r, muddy and 0xfff0c8 or 0xe9f4ea, muddy and 0xf0d680 or 0xbfdcc5)
+  local tx = r.x + 14
+  local mid = r.y + r.h / 2
+  if muddy then
+    oval(self, tx + 2, mid - 9, 14, 18, DARK)
+    oval(self, tx + 5, mid - 5, 8, 11, 0xfff0c8)
+    tx = tx + 36
+    UI.label(self.screen, self.content, "Lots of colours turn muddy.", tx, r.y + 7, r.w - (tx - r.x) - 8, 13)
+    UI.label(self.screen, self.content, "Try two or three tubes, or add white to wake it up.", tx, r.y + 7 + 17, r.w - (tx - r.x) - 8, 13, { wrap = true })
+    return
+  end
+  local x, d = tx, 22
+  for k, part in ipairs(self.recipe) do
+    ring_circle(self, x, mid - d / 2, d, color({ { part[1], 1 } }))
+    x = x + d + 4
+    if k < n then plus_sign(self, x + 3, mid, 7, DARK); x = x + 10 end
+  end
+  UI.box(self.screen, self.content, x - 1, mid - 3.5, 7, 2, DARK)
+  UI.box(self.screen, self.content, x - 1, mid + 1.5, 7, 2, DARK)
+  x = x + 10
+  ring_circle(self, x, mid - d / 2, d, mix_rgb)
+  tx = x + d + 14
+  local w = r.x + r.w - tx - 8
+  local text = sentence(self, name)
+  local lines = math.ceil(#text * 13 * 0.55 / w)
+  UI.label(self.screen, self.content, text, tx, r.y + 7, w, 13, { wrap = true })
+  UI.label(self.screen, self.content, "Wally’s notebook", tx, r.y + 7 + lines * 17, w, 13, { color = SOFT })
+end
+
+local function tone_button(self, r, words, white, action)
+  card(self, r, CARD, LINE)
+  local x = r.x + (r.w - (12 + 8 + 16 + 8 + #words * 8.5)) / 2
+  local cy = r.y + r.h / 2
+  plus_sign(self, x + 6, cy, 12, DARK)
+  UI.circle(self.screen, self.content, x + 20, cy - 8, 16, DARK)
+  UI.circle(self.screen, self.content, x + 22.5, cy - 5.5, 11, white and 0xfffaf0 or 0x2d2422)
+  UI.label(self.screen, self.content, words, x + 42, cy - 11, 90, 15, { heading = true })
+  UI.hit_area(self, r.x, r.y, r.w, r.h, action)
+end
+
+local function add_tone(self, id)
+  if tube_uses(id) > 0 then change_part(self, id, 1) end
 end
 
 redraw = function(self)
@@ -200,70 +403,91 @@ redraw = function(self)
       canvas = { x = c.x * scale, y = c.y * scale, w = c.w * scale, h = c.h * scale } })
   end
   local panel = l.panel
-  UI.box(s, self.content, panel.x, panel.y, panel.w, panel.h, UI.CREAM)
-  local close_y = l.mode == "sheet" and math.max(8, panel.y - 47) or 10
-  local close_x = l.mode == "dock" and panel.x + panel.w + 14 or math.max(12, panel.x - (l.mode == "rail" and 82 or 0))
-  button(self, "Done", { x = close_x, y = close_y, w = 67, h = 40 }, function() close(self) end, { primary = true })
-  for i, r in ipairs(l.wells) do
-    local index = i - 1
-    local pot = State.current.pots[i]
-    local occupied = type(pot) == "table"
-    local size = math.min(r.w, r.h)
-    local ring = UI.circle(s, self.content, r.x, r.y, size, self.well == index and UI.WINE or 0xe0c59c)
-    local swatch = occupied and color(pot.recipe) or 0xfff8ea
-    UI.circle(s, self.content, r.x + 4, r.y + 4, size - 8, swatch)
-    if not occupied then
-      label(self, "·", l.well_labels[i], 12, { center = true, color = UI.INK })
+  -- the panel runs 40px past the bottom edge so only its top corners show as rounded
+  pill(self, panel.x, panel.y, panel.w, panel.h + 40, SHEET, 22)
+  if l.mode == "sheet" then UI.box(s, self.content, panel.x + panel.w / 2 - 22, panel.y + 8, 44, 5, 0xe3cfa5) end
+
+  local rgb = #self.recipe > 0 and Mix.mix_color(self.recipe) or nil
+  local hex = rgb and (rgb[1] * 65536 + rgb[2] * 256 + rgb[3]) or 0xe5d0a9
+  local name = #self.recipe == 0 and "" or #self.recipe == 1 and pigment_name(self.recipe[1][1])
+    or PaletteLayout.mix_name(rgb, #self.recipe)
+  local parts = 0
+  for _, part in ipairs(self.recipe) do parts = parts + part[2] end
+
+  local title_size = l.mode == "rail" and 20 or 28
+  UI.label(s, self.content, "MIXING TABLE", l.title.x, l.title.y + (l.mode == "rail" and 0 or 4), l.title.w, title_size,
+    { heading = true, color = CRIMSON })
+  local cx, cy = disc(self, l.close, 0xfff8e6, LINE, function() close(self) end)
+  UI.spin(UI.box(s, self.content, cx - 8, cy - 1.25, 16, 2.5, DARK), 45)
+  UI.spin(UI.box(s, self.content, cx - 8, cy - 1.25, 16, 2.5, DARK), -45)
+
+  if l.card then
+    card(self, l.card, CARD, LINE)
+    mix_swatch(self, l.swatch, hex)
+    local noun = #self.recipe == 1 and "colour" or "colours"
+    UI.label(s, self.content, ("Your mix · %d %s, %d %s"):format(#self.recipe, noun, parts, parts == 1 and "part" or "parts"),
+      l.kicker.x, l.kicker.y, l.kicker.w, 13, { color = SOFT })
+    UI.label(s, self.content, name, l.name.x, l.name.y, l.name.w, 20)
+    local bar = l.bar
+    pill(self, bar.x, bar.y, bar.w, bar.h, DARK, 5)
+    local x = bar.x + 1
+    for _, part in ipairs(self.recipe) do
+      local w = (bar.w - 2) * part[2] / parts
+      UI.box(s, self.content, x, bar.y + 1, w, bar.h - 2, color({ { part[1], 1 } }))
+      x = x + w
     end
-    self.buttons[#self.buttons + 1] = { node = ring, x = r.x, y = r.y, w = size, h = size, action = function() well(self, index, true) end }
+    hint(self, l, name, hex)
+  else
+    mix_swatch(self, l.swatch, hex)
+    UI.label(s, self.content, name, l.name.x, l.name.y, l.name.w, 15)
   end
+
+  part_rows(self, l)
+  if l.mode == "rail" and (self.status or self.status_pigments) then
+    hint(self, { hint = l.uses }, name, hex)
+  end
+
+  UI.label(s, self.content, l.mode == "rail" and "Tubes left" or "Your tubes", l.tubes_label.x, l.tubes_label.y, l.tubes_label.w, 15, { color = SOFT })
+  if l.mode ~= "rail" then rlabel(self, "tap +1 · tubes left", l.tubes_label, 15) end
   rack(self, l)
-  local sw = l.swatch
-  UI.circle(s, self.content, sw.x, sw.y, sw.w, #self.recipe > 0 and color(self.recipe) or 0xe5d0a9)
+  tone_button(self, l.lighter, "Lighter", true, function() add_tone(self, 3) end)
+  tone_button(self, l.darker, "Darker", false, function() add_tone(self, 4) end)
+
+  if l.mode ~= "rail" then
+    UI.label(s, self.content, "Save to a well", l.wells_label.x, l.wells_label.y, l.wells_label.w, 15, { color = SOFT })
+    rlabel(self, "Well " .. (self.well + 1) .. " selected", l.wells_label, 15)
+  end
+  wells(self, l, rgb and hex or nil)
+
   if self.pour then
     self.pour = false
+    local sw = l.swatch
     local pour = UI.circle(s, self.content, sw.x + sw.w / 3, sw.y + sw.h / 3, sw.w / 3, UI.GOLD)
-    local target = l.wells[self.well + 1]
+    local target = l.wells[self.well - self.wpage * l.wells_per + 1] or sw
     gui.animate(pour, gui.PROP_POSITION, vmath.vector3(s.left + (target.x + target.w / 2) * s.css,
       s.top - (target.y + target.h / 2) * s.css, 0), gui.EASING_INOUTQUAD, 0.25)
     gui.animate(pour, gui.PROP_COLOR, UI.rgb(UI.GOLD, 0), gui.EASING_INQUAD, 0.26)
   end
-  if #self.recipe == 0 then
-    label(self, "Tap a tube to add a part", l.parts_bar, 15, { center = true })
-  else
-    local bar = l.parts_bar
-    local total, x = 0, bar.x
-    for _, part in ipairs(self.recipe) do total = total + part[2] end
-    for _, part in ipairs(self.recipe) do
-      local id, parts = part[1], part[2]
-      local w = bar.w * parts / total
-      button(self, tostring(parts), { x = x, y = bar.y, w = w, h = bar.h },
-        function() change_part(self, id, -1) end, { color = color({ { id, 1 } }), size = 13 })
-      x = x + w
-    end
-  end
-  local note = l.uses
-  if self.status_pigments then
-    local chip, gap = 22, 6
-    local n = #self.status_pigments
-    local x0 = note.x + (note.w - (n * chip + (n - 1) * gap)) / 2
-    for k, id in ipairs(self.status_pigments) do
-      UI.circle(s, self.content, x0 + (k - 1) * (chip + gap), note.y + (note.h - chip) / 2, chip, color({ { id, 1 } }))
-    end
-  elseif self.status then
-    label(self, self.status, note, 13, { wrap = true, center = true })
-  end
+
   local ready = not self.waiting and #self.recipe > 0
-  button(self, self.waiting and "Mixing…" or "Mix", l.primary, ready and function() mix(self) end or nil,
-    { primary = true, size = l.primary.w < 220 and 14 or 16 })
-  local pot = current(self)
-  button(self, "Scrape pot", l.scrape, pot and not self.waiting and function() scrape(self) end or nil)
+  local p = l.primary
+  local face = pill(self, p.x, p.y + 4, p.w, p.h, CRIMSON_EDGE)
+  for _, n in ipairs(pill(self, p.x, p.y, p.w, p.h, CRIMSON)) do face[#face + 1] = n end
+  local words = self.waiting and "Saving…" or ("Save to well " .. (self.well + 1))
+  local lab = UI.label(s, self.content, words, p.x, p.y + (p.h - 20) / 2 - 3, p.w, 20, { center = true, heading = true, color = 0xfff6e8 })
+  if ready then
+    UI.tick(s, self.content, p.x + p.w / 2 - 6 - #words * 5.6, p.y + p.h / 2, 16, 0xfff6e8)
+    UI.hit_area(self, p.x, p.y, p.w, p.h, function() mix(self) end)
+  else
+    fade(face, 0.45)
+    gui.set_alpha(lab, 0.7)
+  end
   if Session.hooks and html5 then
     local r = l.rack.cells[1]
-    local target, action = l.wells[2], l.primary
+    local target = l.wells[2]
     html5.run(("window.__tmPalette={x:%f,y:%f,w:%f,h:%f,layoutW:%f,layoutH:%f,wellX:%f,wellY:%f,mixX:%f,mixY:%f}")
       :format(r.x, r.y, r.w, r.h, s.css_w, s.css_h, target.x + target.w / 2, target.y + target.h / 2,
-        action.x + action.w / 2, action.y + action.h / 2))
+        p.x + p.w / 2, p.y + p.h / 2))
   end
 end
 
@@ -279,7 +503,7 @@ function final(self) State.palette_ready = nil end
 function on_message(self, id, message)
   if id ~= hash("open") or self.open or not State.current then return end
   self.open, self.waiting = true, false
-  self.well, self.recipe, self.page = message.well or 0, {}, 1
+  self.well, self.recipe, self.page, self.wpage = message.well or 0, {}, 1, nil
   self.status, self.status_pigments = nil, nil
   gui.set_enabled(self.root, true)
   msg.post(".", "acquire_input_focus")
@@ -302,23 +526,26 @@ function on_input(self, id, action)
   end
   local gx, gy = Screen.press(action, self.screen)
   local x, y = UI.point(self.screen, gx, gy)
-  local r = self.layout.rack.rect
-  local over = x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h
+  local l = self.layout
+  -- swipe / wheel pages the tube rack, and (sideways) the four-well strip
+  local strip = { x = l.wells[1].x, y = l.wells[1].y, w = l.wells[#l.wells].x + l.wells[#l.wells].w - l.wells[1].x, h = l.wells[1].h }
+  local over = hit(x, y, l.rack.rect) and "rack" or (l.wells_per < M_WELLS and hit(x, y, strip)) and "wells" or nil
+  local function page(kind, dir)
+    if kind == "rack" and self.pages > 1 then self.page = self.page + dir; redraw(self); return true end
+    if kind == "wells" then self.wpage = math.max(0, math.min(M_WELLS / l.wells_per - 1, self.wpage + dir)); redraw(self); return true end
+  end
   if id == PRESS and action.pressed then
     self.pressed = nil
-    self.drag = over and x or nil
+    self.drag = over and { kind = over, x = x } or nil
     for _, b in ipairs(self.buttons) do if hit(x, y, b) then self.pressed = b; break end end
   elseif id == PRESS and action.released then
-    local delta = self.drag and x - self.drag or 0
-    local pressed = self.pressed
+    local drag, pressed = self.drag, self.pressed
     self.drag, self.pressed = nil, nil
-    if self.pages > 1 and math.abs(delta) > 24 then
-      self.page = self.page + (delta < 0 and 1 or -1)
-      redraw(self)
-    elseif pressed and hit(x, y, pressed) then pressed.action() end
+    local delta = drag and x - drag.x or 0
+    if not (drag and math.abs(delta) > 24 and page(drag.kind, delta < 0 and 1 or -1))
+      and pressed and hit(x, y, pressed) then pressed.action() end
   elseif over and action.pressed and (id == hash("wheel_up") or id == hash("wheel_down")) then
-    self.page = self.page + (id == hash("wheel_down") and 1 or -1)
-    redraw(self)
+    page(over, id == hash("wheel_down") and 1 or -1)
   end
   return true
 end

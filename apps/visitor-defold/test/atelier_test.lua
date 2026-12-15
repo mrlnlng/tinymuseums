@@ -69,11 +69,11 @@ test("atelier: the owner's rug lies on the carpet in front of the mirror, under 
     if it.name == "mirror-rug" then rug = it elseif it.name == "mirror" then mirror = it end
   end
   ok(rug, "the rug is laid")
-  near(rug.w / rug.h, 572 / 192, 1e-9, "the art's own shape")
+  near(rug.w / rug.h, 472 / 188, 1e-9, "the art's own shape")
   ok(math.abs(rug.x - mirror.x) < 0.1 * mirror.w, "under the mirror")
-  ok(rug.w > 0.85 * mirror.w and rug.w < mirror.w, "a little narrower than the frame, as in the mock")
+  ok(rug.w > 0.95 * mirror.w and rug.w < 1.2 * mirror.w, "about as wide as the frame, as in the mock")
   local feet = require("main.fixture").bunny.centerY - require("main.fixture").bunny.height / 2
-  ok(rug.y + rug.h / 2 < 0, "on the carpet, below the wall")
+  ok(rug.y < 0, "on the carpet, its middle below the floor line")
   ok(math.abs(rug.y - rug.h / 2 - feet) < 0.1, "its front edge at the visitor's feet")
   ok(rug.y + rug.h / 2 < mirror.y - mirror.h / 2, "below the mirror")
   ok(rug.z > 0.15 and rug.z < 0.25, "over the carpet, under the cabinet and wardrobe")
@@ -90,10 +90,10 @@ test("atelier: the larger mirror and its rug fit between the cabinet and the war
   local cabinet_right = cabinet.x - cabinet.w / 2 + 549 / 557 * cabinet.w -- the art's painted right edge
   ok(mirror.x - mirror.w / 2 >= cabinet_right, "clear of the cabinet")
   ok(mirror.x + mirror.w / 2 <= wardrobe.x - wardrobe.w / 2, "clear of the wardrobe")
-  near(mirror.w, 1.4 * 224 / 198, 0.01, "1.4 times the first size")
+  near(mirror.w, 261 * A.PS, 1e-9, "261 mock pixels, as in the owner's mock")
   ok(wardrobe.x + wardrobe.w / 2 <= A.END, "the wardrobe stays in the entrance")
   ok(mirror.y - mirror.h / 2 > 0, "the mirror hangs on the wall, above the floor")
-  near(rug.w / mirror.w, 208 / 224, 0.01, "the rug keeps its size against the mirror")
+  near(rug.w / mirror.w, 280 / 261, 0.01, "the rug keeps its size against the mirror")
 end)
 
 test("atelier: the door glow breathes, brightens near and holds still", function()
@@ -111,10 +111,11 @@ test("atelier: the door, the mirror's glass and the wardrobe answer taps", funct
   local function at(px, py) return -2.26 + (px - 195) / 108.35, (844 * 0.7766 - py) / 108.35 end
   eq(A.tap(items, at(104, 500)), "door") -- inside the web's "To the hall" button
   eq(A.tap(items, at(300, 200)), nil)
-  eq(A.tap(items, 1.914, 1.2), "mirror")
-  eq(A.tap(items, 1.914, 2.55), nil) -- the frame's crown, above the glass
-  eq(A.tap(items, 4.056, 1.4), "wardrobe")
-  near(A.WARDROBE_X, 1185, 1e-9, "moved right for the larger mirror")
+  local mx, my = A.pano_x(A.MIRROR.x), A.pano_y(A.MIRROR.y)
+  eq(A.tap(items, mx, my), "mirror")
+  eq(A.tap(items, mx, my + 0.5 * A.MIRROR.width * A.PS / (420 / 540) - 0.05), nil) -- the frame's crown, above the glass
+  eq(A.tap(items, A.pano_x(A.WARDROBE_X), A.pano_y(480)), "wardrobe")
+  near(A.WARDROBE_X, 2082.5, 1e-9, "the mock's wardrobe, past the mock's right edge")
   local lo, hi = A.camera_bounds()
   ok(lo < A.FLOOR.min and hi > A.FLOOR.max)
   ok(#A.backdrop(-6, 8, 6) > 10)
@@ -122,13 +123,14 @@ end)
 
 test("atelier: Bruce's booth joins the entrance, its tutu tried on by a tap and the camera stopping at its end", function()
   local items = A.entrance(1.8)
-  -- atelier-layout.ts: the booth's form at mock x 2057; ATELIER_END_X 2497.
-  near(A.MAX, (2497 - 297) / 198, 1e-9, "the end")
+  -- atelier-layout.ts: the booth's form 560 older-mock px into its room, its end 1120 px on; the room begins where the entrance ends.
+  local E = A.ENTRANCE_PX
+  near(A.MAX, (E + 1120 - 120 - 297) / 198, 1e-9, "the end")
   local _, hi = A.camera_bounds()
   near(hi, A.MAX + 0.15, 1e-9, "camera stop")
-  eq(A.tap(items, (2057 - 297) / 198, (628 - 400) / 198), "piece:tutu")
-  eq(A.tap(items, (2057 - 371 - 297) / 198, (628 - 209) / 198), "painting:left")
-  eq(A.tap(items, (2057 + 336 - 297) / 198, (628 - 148) / 198), "painting:right")
+  eq(A.tap(items, (E + 560 - 297) / 198, (628 - 400) / 198), "piece:tutu")
+  eq(A.tap(items, (E + 560 - 371 - 297) / 198, (628 - 209) / 198), "painting:left")
+  eq(A.tap(items, (E + 560 + 336 - 297) / 198, (628 - 148) / 198), "painting:right")
   local tutu
   for _, it in ipairs(items) do if it.piece == "tutu" then tutu = it end end
   near(tutu.h, 450 * 570 / 525 / 198, 1e-9, "the form's canvas height")

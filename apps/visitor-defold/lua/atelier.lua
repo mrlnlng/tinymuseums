@@ -1,7 +1,13 @@
--- The atelier's entrance and its two close-ups, as numbers. The entrance is scene/atelier.ts laid out in
--- the mock's pixels (config.ts atelier) and mapped to world units; the closet (ClosetView.tsx) and the
--- mirror (MirrorView.tsx) are laid out in CSS pixels, y down, from styles/museum.css .closet-* and
+-- The atelier's entrance and its two close-ups, as numbers. The entrance is laid out in the owner's
+-- Costume Atelier mock (feedback_mock_scenes_costume, 2026-12-14: two 1366x768 frames, the second 655 px
+-- further along, so one panorama 2021 px wide). Its pixels ("pano px", x right, y down) map to world units
+-- by PS: at 1366x768 the game shows 6.4 units over 768 px, so one mock pixel is one screen pixel. Pano x 158
+-- is the gallery door's centre (world -3.1) and pano y 680 is the carpet's top edge (world 0). The first
+-- collection room (Bruce's booth) is laid out in the older mock's pixels (UNIT 198, ORIGIN_X 297,
+-- FLOOR_Y 628) and now begins where the entrance ends. The closet (ClosetView.tsx) and the mirror
+-- (MirrorView.tsx) are laid out in CSS pixels, y down, from styles/museum.css .closet-* and
 -- .mirror-view-*, and held to the web's measured boxes at 390x844 (test/atelier_test.lua). No Defold calls.
+local C = require "lua.config"
 local M = {}
 
 local UNIT, ORIGIN_X, FLOOR_Y = 198, 297, 628
@@ -10,55 +16,81 @@ local function wy(py) return (FLOOR_Y - py) / UNIT end
 local function units(px) return px / UNIT end
 local function clamp(lo, v, hi) return math.max(lo, math.min(v, hi)) end
 
+-- Panorama pixels to world units.
+local PS = 6.4 / 768
+local DOOR_PX, FLOOR_PY = 158, 680
+local function X(p) return -3.1 + (p - DOOR_PX) * PS end
+local function Y(py) return (FLOOR_PY - py) * PS end
+local function ox(p) return ORIGIN_X + X(p) * UNIT end -- the older mock's pixels, for the booth
+M.PS = PS
+M.pano_x, M.pano_y = X, Y
+
+-- A wide, tall window (desktop, tablet) draws the floor line this far down, as the owner's mock does; every
+-- other screen keeps the hall's 0.7766 so the controls below the floor stay clear.
+function M.floor_ratio(w, h)
+  if h >= 600 and w / h >= 1.2 then return FLOOR_PY / 768 end
+  return C.world.floorTopRatio
+end
+
 M.CEILING = 4.97
-M.DOOR = { x = -3.1, foot = -0.26, h = 2.8, aspect = 1112 / 1590, clear = 0.85 } -- gallery-door.ts, doors.ts
-M.END = wx(1497)                                -- atelier-layout.ts ENTRANCE.endX: the first collection room
+M.DOOR = { x = -3.1, foot = -0.056, h = 2.8, aspect = 1112 / 1590, clear = 0.4 } -- gallery-door.ts, doors.ts; foot and clear from the mock
+M.END = X(2330)                                 -- the entrance ends past the wardrobe: the first collection room
+M.ENTRANCE_PX = ox(2330)                        -- the same, in the older mock's pixels (the booth's origin)
 -- atelier-layout.ts: one collection room (Bruce's booth) two swags wide; the camera stops 120 px short of its end.
 M.ROOM_W = 2 * 560
-M.MAX = wx(1497 + M.ROOM_W - 120)
+M.MAX = wx(M.ENTRANCE_PX + M.ROOM_W - 120)
 M.FLOOR = { min = M.DOOR.x, max = M.MAX - 0.45 }
-M.START_X = M.DOOR.x + M.DOOR.clear             -- in through the door, clear of it
+M.START_X = M.DOOR.x + M.DOOR.clear             -- in through the door, in its arch as in the mock
 M.CARPET = { 0x89 / 255, 0x0f / 255, 0x06 / 255 } -- config.ts atelier.carpet.color
 M.BAND = { 0x95 / 255, 0x18 / 255, 0x06 / 255 }   -- the curtain band over the swags
 
--- Camera bounds (rooms/atelier/room.ts cameraBounds): the door or the hall sign, whichever is wider.
+-- Camera bounds: the mock's left edge (pano x 0) to the booth's end.
 function M.camera_bounds()
-  local door_w = M.DOOR.h * M.DOOR.aspect
-  return M.DOOR.x - math.max(door_w, 1.977) / 2 - 0.15, M.MAX + 0.15
+  return X(0), M.MAX + 0.15
 end
 
 -- Image aspects (the art's width / height).
 M.ASPECT = { wallpaper = 721 / 718, carpet = 978 / 201, curtains = 874 / 1512, ["curtain-swag"] = 1160 / 426,
   ["curtain-drape"] = 428 / 756, shelf = 422 / 61, cabinet = 557 / 388, ["jewelry-box"] = 1651 / 1036,
-  perfume = 1043 / 1036, mirror = 420 / 540, ["mirror-rug"] = 572 / 192, wardrobe = 1493 / 1528, spotlight = 717 / 692, ["platform-blue"] = 219 / 55,
+  perfume = 1043 / 1036, mirror = 420 / 540, ["mirror-rug"] = 472 / 188, wardrobe = 1493 / 1528, spotlight = 717 / 692, ["platform-blue"] = 219 / 55,
   ["bruce-tag"] = 815 / 706, ["bruce-frame-blue"] = 709 / 946, ["bruce-frame-cream"] = 409 / 531,
   ["bruce-painting-garden"] = 508 / 728, ["bruce-painting-pond"] = 281 / 401, ["mannequin-bare"] = 891 / 1710,
   ["mannequin-tutu"] = 891 / 1710, ["flower-bush"] = 548 / 198, column = 549 / 629, ["pillow-red"] = 225 / 118,
   ["head-hibiscus-blue"] = 286 / 298, ["head-hibiscus-yellow"] = 286 / 298, ["head-hibiscus-pink"] = 286 / 298,
-  ["ribbon-blue"] = 63 / 35, ["portrait-bruce"] = 74 / 69 }
+  ["ribbon-blue"] = 63 / 35, ["portrait-bruce"] = 74 / 69,
+  chandelier = 291 / 296, ["brioche-frame"] = 269 / 320, ["sign-atelier"] = 227 / 50, ["sign-beauty"] = 210 / 60,
+  ["kiki-frame"] = 280 / 368, ["kiki-sign"] = 260 / 180, ["kiki-card"] = 113 / 47, tiara = 76 / 32,
+  ["bunny-portrait"] = 65 / 87, ["hat-blue"] = 80 / 54, boots = 67 / 73, ["mannequin-kiki"] = 248 / 525,
+  ["portrait-jiji"] = 100 / 98, ["head-kiki"] = 182 / 164, door = 448 / 640 }
 
--- The oval mirror (the owner's own art, 2026-12-10), hung on the wall between the cabinet and the
--- wardrobe at mock x, y (its centre), width wide: 1.4 times its first size, nearer the owner's mock,
--- which is why the wardrobe stands at M.WARDROBE_X. glass: the oval glass's box, as fractions of the art
--- in from each side; the reflection is clipped to the ellipse in that box. gems: the four character
--- gems set round the frame's top arc, at angles (degrees from straight up) on an ellipse of radii rx, ry
--- (fractions of the art) about the glass's centre; room: a room gem's 192 px cell as a fraction of the
--- art's width (the gem is the middle 55% of it), closeup: the close-up's gem.
+-- Where an art's painted part sits in its image, as fractions { left, top, right, bottom } (transparent margins).
+local FR = {
+  cabinet = { 8 / 557, 56 / 388, 549 / 557, 339 / 388 }, ["jewelry-box"] = { 26 / 275, 2 / 173, 271 / 275, 164 / 173 },
+  perfume = { 13 / 206, 32 / 205, 187 / 206, 196 / 205 }, ["pillow-red"] = { 1 / 225, 2 / 118, 216 / 225, 114 / 118 },
+  ["portrait-jiji"] = { 4 / 100, 2 / 98, 97 / 100, 96 / 98 }, ["head-kiki"] = { 22 / 182, 42 / 164, 160 / 182, 118 / 164 },
+  door = { 29 / 448, 34 / 640, 419 / 448, 625 / 640 }, spotlight = { 171 / 717, 0, 540 / 717, 426 / 692 },
+}
+local FULL = { 0, 0, 1, 1 }
+
+-- The oval mirror (the owner's own art), hung on the wall as in the mock: x, y (its centre) and width, in
+-- pano px. glass: the oval glass's box, as fractions of the art in from each side; the reflection is clipped
+-- to the ellipse in that box. gems: the four character gems set round the frame's top arc, at angles
+-- (degrees from straight up) on an ellipse of radii rx, ry (fractions of the art) about the glass's centre;
+-- room: a room gem's 192 px cell as a fraction of the art's width (the gem is the middle 55% of it),
+-- closeup: the close-up's gem.
 M.MIRROR = {
-  x = 716, y = 362, width = 314,
+  x = 1604.5, y = 441, width = 261,
   glass = { left = 0.105, right = 0.900, top = 0.141, bottom = 0.922 },
   gems = { angles = { -38, -13, 13, 38 }, rx = 0.4295, ry = 0.4155, room = 0.13, closeup = 0.08 },
 }
 
--- The owner's scalloped pink rug (2026-12-10), laid on the carpet in front of the mirror as in their mock:
--- at mock x, y (its centre), width wide, a little in front of the cabinet's and wardrobe's feet with its
--- front edge at the visitor's feet. z: over the carpet (0.15) and under the cabinet, the wardrobe and
--- everyone who walks over it.
-M.RUG = { x = 732, y = 690, width = 291, z = 0.16 }
+-- The owner's rug (mock 16), laid on the carpet in front of the mirror: pano x, y of its centre, width.
+-- z: over the carpet (0.15) and under the cabinet, the wardrobe and everyone who walks over it.
+M.RUG = { x = 1607, y = 696, width = 280, z = 0.16 }
 
--- The wardrobe's mock x (its centre; the web's 1100), moved right to make room for the larger mirror.
--- Its right edge stays short of the entrance's end (M.END) and Bruce's booth.
-M.WARDROBE_X = 1185
+-- The wardrobe's painted box in the mock (it runs past the mock's right edge), pano px.
+M.WARDROBE = { left = 1875, top = 268, right = 2290, bottom = 692 }
+M.WARDROBE_X = (M.WARDROBE.left + M.WARDROBE.right) / 2 -- pano x of its centre
 
 -- The gems' centres as fractions of the art, y down from its top.
 function M.gem_spots()
@@ -72,45 +104,73 @@ function M.gem_spots()
   return out
 end
 
--- The entrance's pictures and taps: { name, x, y (centre), w, h, z, tap?, flip? }. half: half the view's
--- width, which places the drape closing the far end (atelier.ts sync).
+-- The entrance's pictures and taps: { name, x, y (centre), w, h, z, tap?, flip?, dock? } in world units.
+-- half: half the view's width, which places the drape closing the far end. dock = d hangs the item from the
+-- top of the view, its top d units below it (the script sets its y each frame).
 function M.entrance(half)
   local A, items = M.ASPECT, {}
   local function add(it) items[#items + 1] = it; return it end
-  local function picture(name, x, y, width, z) -- atelier.ts picture(): centred at mock x, y
+  local function picture(name, x, y, width, z) -- the booth's: centred at older-mock x, y
     local w = units(width)
     return add({ name = name, x = wx(x), y = wy(y), w = w, h = w / A[name], z = z })
   end
-  local function standing(name, x, foot, height, z) -- atelier.ts standing(): foot on mock y
+  local function standing(name, x, foot, height, z) -- the booth's: foot on older-mock y
     local h = units(height)
     return add({ name = name, x = wx(x), y = wy(foot) + h / 2, w = h * A[name], h = h, z = z })
   end
+  -- The mock's: the painted part of `name` spans pano x l..r with its top at t.
+  local function fit(name, l, t, r, z)
+    local fr = FR[name] or FULL
+    local aw = (r - l) / (fr[3] - fr[1])
+    local ah = aw / A[name]
+    local left, top = l - fr[1] * aw, t - fr[2] * ah
+    return add({ name = name, x = X(left + aw / 2), y = Y(top + ah / 2), w = aw * PS, h = ah * PS, z = z })
+  end
   local d = M.DOOR
   add({ name = "door", x = d.x, y = d.foot + d.h / 2, w = d.h * d.aspect, h = d.h, z = 0.2, tap = "door" })
-  picture("shelf", 330, 207, 424, 0.2)
-  picture("cabinet", 330, 566, 463, 0.25)
-  picture("jewelry-box", 285, 403, 172, 0.27)
-  picture("perfume", 430, 398, 129, 0.27)
-  picture("mirror-rug", M.RUG.x, M.RUG.y, M.RUG.width, M.RUG.z)
-  local mirror = picture("mirror", M.MIRROR.x, M.MIRROR.y, M.MIRROR.width, 0.3)
+  fit("sign-atelier", 45, 296, 272, 0.2)
+  fit("brioche-frame", 292, 272, 497, 0.2)
+  fit("chandelier", 372, 0, 663, 0.52).dock = 0
+  fit("cabinet", 315, 566, 585, 0.25)
+  fit("jewelry-box", 332, 523, 410, 0.27)
+  fit("perfume", 497, 520, 560, 0.27)
+  fit("hat-blue", 354, 615, 434, 0.27)
+  fit("boots", 476, 596, 543, 0.27)
+  fit("column", 651, 553, 771, 0.3)
+  fit("pillow-red", 645, 505, 777, 0.34)
+  fit("tiara", 664, 502, 740, 0.36)
+  fit("kiki-frame", 788, 195, 1068, 0.2)
+  fit("kiki-card", 867, 588, 980, 0.2)
+  fit("spotlight", 1085, 120, 1250, 0.1)
+  fit("kiki-sign", 1048, 144, 1308, 0.3)
+  fit("platform-blue", 1048, 646, 1265, 0.32)
+  fit("mannequin-kiki", 1093, 360, 1240, 0.35)
+  fit("portrait-jiji", 1328, 330, 1393, 0.2)
+  fit("column", 1303, 535, 1425, 0.3)
+  fit("pillow-red", 1295, 486, 1427, 0.34)
+  fit("head-kiki", 1298, 455, 1418, 0.36)
+  fit("sign-beauty", 1494, 195, 1704, 0.2)
+  local rg = M.RUG
+  add({ name = "mirror-rug", x = X(rg.x), y = Y(rg.y), w = rg.width * PS, h = rg.width / A["mirror-rug"] * PS, z = rg.z })
+  local mw = M.MIRROR.width
+  local mirror = add({ name = "mirror", x = X(M.MIRROR.x), y = Y(M.MIRROR.y), w = mw * PS, h = mw / A.mirror * PS, z = 0.3 })
   -- The glass only: a tap there looks in.
   local g = M.MIRROR.glass
   add({ name = false, tap = "mirror", z = 0.3,
     x = mirror.x - mirror.w / 2 + (g.left + g.right) / 2 * mirror.w, w = (g.right - g.left) * mirror.w,
     y = mirror.y + mirror.h / 2 - (g.top + g.bottom) / 2 * mirror.h, h = (g.bottom - g.top) * mirror.h })
-  local ww = units(619)
-  local wh = ww / A.wardrobe
-  add({ name = "wardrobe-closed", x = wx(M.WARDROBE_X), y = wy(667) + wh / 2, w = ww, h = wh, z = 0.3 })
-  add({ name = false, tap = "wardrobe", x = wx(M.WARDROBE_X), y = wy(667) + wh / 2, w = ww * 0.92, h = wh, z = 0.3 })
-  local cw = units(455)
-  local ch = cw / A.curtains
-  add({ name = "curtains", x = wx(-40) + cw / 2, y = M.CEILING - ch / 2, w = cw, h = ch, z = 0.5 })
-  -- Swags from the one anchored 195 px into the first collection room, back past the curtain.
+  fit("bunny-portrait", 1775, 400, 1840, 0.2)
+  local W = M.WARDROBE
+  local ww, wh = (W.right - W.left) * PS, (W.bottom - W.top) * PS
+  add({ name = "wardrobe-closed", x = X(M.WARDROBE_X), y = Y((W.top + W.bottom) / 2), w = ww, h = wh, z = 0.3 })
+  add({ name = false, tap = "wardrobe", x = X(M.WARDROBE_X), y = Y((W.top + W.bottom) / 2), w = ww * 0.92, h = wh, z = 0.3 })
+  -- Swags hang from the top of the view across the entrance and on over the booth, continuing the one anchored 195 px into
+  -- the booth, back past the camera's left edge.
   local sw = units(574)
   local sh = sw / A["curtain-swag"]
   local step = sw - units(14)
-  local from = wx(-40) + cw - units(14)
-  local anchor = wx(1497 + 195)
+  local from = X(0) - 1
+  local anchor = wx(M.ENTRANCE_PX + 195)
   local first = anchor - math.ceil((anchor - from) / step) * step
   local dw = units(455)
   local dh = dw / A["curtain-drape"]
@@ -118,23 +178,21 @@ function M.entrance(half)
   local swags_to = M.MAX + 6.5 - dw + units(14)
   local left = first
   while left < M.END do
-    add({ name = "curtain-swag", x = left + sw / 2, y = wy(-349) - sh / 2, w = sw, h = sh, z = 0.49 })
+    add({ name = "curtain-swag", x = left + sw / 2, y = 0, w = sw, h = sh, z = 0.49, dock = 0 })
     left = left + step
   end
-  left = wx(1497 + 195 - 560)
+  left = wx(M.ENTRANCE_PX + 195 - 560)
   while left < swags_to do
-    add({ name = "curtain-swag", x = left + sw / 2, y = wy(-349) - sh / 2, w = sw, h = sh, z = 0.486 })
+    add({ name = "curtain-swag", x = left + sw / 2, y = 0, w = sw, h = sh, z = 0.486, dock = 0 })
     left = left + step
   end
   add({ name = "curtain-drape", x = M.MAX + math.min(half, 6.5) - dw / 2, y = M.CEILING - dh / 2, w = dw, h = dh, z = 0.5, flip = true })
-  -- The band above the swags, and the lintel left of them from the ceiling up.
-  local band_bottom, band_top = wy(-349) - 0.025, M.CEILING + 2
-  add({ name = "white", color = M.BAND, x = (first + swags_to) / 2, y = (band_top + band_bottom) / 2, w = swags_to - first, h = band_top - band_bottom, z = 0.491 })
-  add({ name = "white", color = M.BAND, x = (-10 + first) / 2, y = (band_top + M.CEILING) / 2, w = first + 10, h = band_top - M.CEILING, z = 0.491 })
-  -- Words over the shelf (overlay nodes on the web): mark centre, width, font size, all in world units.
-  M.TITLE = { text = "The Costume Atelier", x = wx(330), y = wy(147), w = units(390), font = units(390) * 0.088 }
-  M.PLAQUE = { text = "Costumes that inspired the works of Tiny Museum's permanent collection, presented here to be worn.",
-    x = wx(320), y = wy(317), w = units(380), font = units(380) * 0.058 }
+  -- The band over the swags, up past the top of the view.
+  add({ name = "white", color = M.BAND, x = (first + swags_to) / 2, y = 0, w = swags_to - first, h = 2, z = 0.491, dock = -1.975 })
+  -- Words beside the Brioche frame (overlay nodes on the web): mark centre, width, font size, all in world units.
+  M.TITLE = { text = "The Birth of Brioche", x = X(621), y = Y(353), w = 204 * PS, font = 204 * PS * 0.088 }
+  M.PLAQUE = { text = "This room contains all the costumes that inspired the works of Tiny Museum's permanent collection, presented here to be worn.",
+    x = X(621.5), y = Y(423), w = 215 * PS, font = 215 * PS * 0.0705 }
   M.collection(add, picture, standing)
   return items
 end
@@ -162,7 +220,7 @@ end
 -- the tutu on its form over the flowers, the column with its cushion of hibiscus, Bruce's portrait.
 -- The tutu (piece = "tutu") fades off the form while worn; a tap there tries it on or gives it back.
 function M.collection(add, picture, standing)
-  local C = 1497 + M.ROOM_W / 2
+  local C = M.ENTRANCE_PX + M.ROOM_W / 2
   picture("bruce-tag", C - 27, -46, 406, 0.2)
   local sh = units(692)
   add({ name = "spotlight", x = wx(C - 27), y = wy(-165) - sh / 2, w = sh * M.ASPECT.spotlight, h = sh, z = 0.05 })
@@ -194,21 +252,22 @@ end
 -- Glints and beacons (atelier.ts glint, beacon; museum.css .atelier-glint, .atelier-beacon) as world boxes:
 -- { x, y, w, h, key (what makes it rest: "piece", "closet" or "mirror"), seed (mock x) }.
 function M.glints()
-  local wh = units(619) / M.ASPECT.wardrobe
-  local wy0 = wy(667) + wh / 2
-  local mw = units(M.MIRROR.width)
+  local W = M.WARDROBE
+  local wcy, wcx = Y((W.top + W.bottom) / 2), X(M.WARDROBE_X)
+  local mw = M.MIRROR.width * PS
   local mh = mw / M.ASPECT.mirror
-  local my = wy(M.MIRROR.y)
+  local mx, my = X(M.MIRROR.x), Y(M.MIRROR.y)
   local g = M.MIRROR.glass
   local glass_y = my + (0.5 - (g.top + g.bottom) / 2) * mh
   local function box(x, y, w, aspect, key, seed) return { x = x, y = y, w = w, h = w / aspect, key = key, seed = seed } end
+  local ww = (W.right - W.left) * PS
   return {
     glints = {
-      box(wx(M.WARDROBE_X), wy0, units(150), 1.4, "closet", 1100),
-      box(wx(M.MIRROR.x), glass_y, 0.7 * (g.right - g.left) * mw, 0.8, "mirror", M.MIRROR.x),
-      box(M.GLINT.x, M.GLINT.y, M.GLINT.w, 0.95, "piece", 1497 + M.ROOM_W / 2),
+      box(wcx, wcy, ww * 0.24, 1.4, "closet", 1100),
+      box(mx, glass_y, 0.7 * (g.right - g.left) * mw, 0.8, "mirror", M.MIRROR.x),
+      box(M.GLINT.x, M.GLINT.y, M.GLINT.w, 0.95, "piece", M.ENTRANCE_PX + M.ROOM_W / 2),
     },
-    beacons = { box(wx(M.WARDROBE_X), wy0, units(619) * 1.16, 0.9, "closet"), box(wx(M.MIRROR.x), my, mw * 1.18, M.ASPECT.mirror, "mirror") },
+    beacons = { box(wcx, wcy, ww * 1.16, 0.9, "closet"), box(mx, my, mw * 1.18, M.ASPECT.mirror, "mirror") },
   }
 end
 

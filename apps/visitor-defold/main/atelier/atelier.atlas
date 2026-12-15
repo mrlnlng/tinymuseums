@@ -259,6 +259,42 @@ images {
 images {
   image: "/assets/atelier/hanger-sweater-bear.png"
 }
+images {
+  image: "/assets/atelier/kiki-frame.png"
+}
+images {
+  image: "/assets/atelier/kiki-card.png"
+}
+images {
+  image: "/assets/atelier/tiara.png"
+}
+images {
+  image: "/assets/atelier/bunny-portrait.png"
+}
+images {
+  image: "/assets/atelier/sign-atelier.png"
+}
+images {
+  image: "/assets/atelier/sign-beauty.png"
+}
+images {
+  image: "/assets/atelier/kiki-sign.png"
+}
+images {
+  image: "/assets/atelier/hat-blue.png"
+}
+images {
+  image: "/assets/atelier/boots.png"
+}
+images {
+  image: "/assets/atelier/brioche-frame.png"
+}
+images {
+  image: "/assets/atelier/chandelier.png"
+}
+images {
+  image: "/assets/atelier/mannequin-kiki.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

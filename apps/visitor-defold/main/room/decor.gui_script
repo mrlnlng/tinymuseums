@@ -834,6 +834,55 @@ local function repair_rect(self, badge)
 end
 
 local WORK = { build = rgb("f4a7bf"), clean = rgb("f2c75c") }
+local function build_status(self, status)
+  local countdown = status.left and status.left .. "s" or nil
+  local w = math.max(76, width_of(hash("ui"), status.label, 12) + (countdown and 49 or 24))
+  local h = countdown and 30 or 25
+  local L = self.L
+  local right = L and L.mode == "side" and L.panel.x or self.W
+  if status.x < 0 or status.x > right then return end
+  local x = math.max(8, math.min(status.x - w / 2, right - w - 8))
+  local top = L and L.done and L.done.y + L.done.h + 9 or 16
+  if self.edit_notice then top = top + 39 end
+  local bottom = L and L.mode ~= "side" and L.tab_area.y or self.H
+  local y = math.max(top, math.min(status.y - h - 8, bottom - h - 8))
+  local bg = picture(self, "chip", "fx")
+  place_picture(self, bg, "chip", { x = x, y = y, w = w, h = h })
+  local label = text(self, "ui", PLUM, "fx")
+  set_text(self, label, status.label, 12, countdown and x + 10 or x + w / 2, y + 12,
+    countdown and gui.PIVOT_W or gui.PIVOT_CENTER)
+  if countdown then
+    local timer = text(self, "ui", INK, "fx")
+    set_text(self, timer, countdown, 11, x + w - 10, y + 12, gui.PIVOT_E)
+    local bar = plain(self, rgb("e3c8a6"), "fx")
+    place_box(self, bar, { x = x + 10, y = y + 22, w = w - 20, h = 2 })
+    if status.p > 0 then
+      local progress = plain(self, WORK.build, "fx")
+      place_box(self, progress, { x = x + 10, y = y + 22, w = (w - 20) * status.p, h = 2 })
+    end
+  end
+end
+
+local function cleanup_status(self, ring)
+  local c = at(self, ring.x, ring.y - 19)
+  local bg = gui.new_pie_node(c, vmath.vector3(38 * self.u, 38 * self.u, 0))
+  gui.set_color(bg, vmath.vector4(1, 0.965, 0.902, 0.55))
+  gui.set_perimeter_vertices(bg, 64)
+  track(self, bg, "fx")
+  local fill = gui.new_pie_node(c, vmath.vector3(38 * self.u, 38 * self.u, 0))
+  gui.set_color(fill, WORK.clean)
+  gui.set_perimeter_vertices(fill, 64)
+  gui.set_rotation(fill, vmath.quat_rotation_z(math.rad(90)))
+  gui.set_fill_angle(fill, -360 * ring.p)
+  track(self, fill, "fx")
+  local inner = gui.new_pie_node(c, vmath.vector3(31.2 * self.u, 31.2 * self.u, 0))
+  gui.set_color(inner, rgb("fff6e6"))
+  gui.set_perimeter_vertices(inner, 64)
+  track(self, inner, "fx")
+  local t = text(self, "ui", INK, "fx")
+  set_text(self, t, ring.left .. "s", 11, ring.x, ring.y - 19, gui.PIVOT_CENTER)
+end
+
 local function draw_fx(self)
   clear_group(self, "fx")
   local fx = Shared.fx
@@ -854,24 +903,7 @@ local function draw_fx(self)
     if b.pending then gui.set_color(n, rgb("ffffff", 0.45)) end
   end
   for _, ring in ipairs(fx.rings) do
-    -- .decor-work: a 38 px disc, the time gone filling clockwise from the top in the work's colour.
-    local c = at(self, ring.x, ring.y - 19)
-    local bg = gui.new_pie_node(c, vmath.vector3(38 * self.u, 38 * self.u, 0))
-    gui.set_color(bg, vmath.vector4(1, 0.965, 0.902, 0.55))
-    gui.set_perimeter_vertices(bg, 64)
-    track(self, bg, "fx")
-    local fill = gui.new_pie_node(c, vmath.vector3(38 * self.u, 38 * self.u, 0))
-    gui.set_color(fill, WORK[ring.kind] or WORK.build)
-    gui.set_perimeter_vertices(fill, 64)
-    gui.set_rotation(fill, vmath.quat_rotation_z(math.rad(90)))
-    gui.set_fill_angle(fill, -360 * ring.p)
-    track(self, fill, "fx")
-    local inner = gui.new_pie_node(c, vmath.vector3(31.2 * self.u, 31.2 * self.u, 0))
-    gui.set_color(inner, rgb("fff6e6"))
-    gui.set_perimeter_vertices(inner, 64)
-    track(self, inner, "fx")
-    local t = text(self, "ui", INK, "fx")
-    set_text(self, t, ring.left .. "s", 11, ring.x, ring.y - 19, gui.PIVOT_CENTER)
+    if ring.kind == "build" then build_status(self, ring) else cleanup_status(self, ring) end
   end
   if self.mode == "edit" and fx.edges and not self.theme_open then
     local area_right = (self.L and self.L.mode == "side") and (self.L.panel.x - 10) or (self.W - 10 - (self.safe.right or 0))

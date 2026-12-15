@@ -73,3 +73,33 @@ images {
 images {
   image: "/assets/npcs/emote-24.png"
 }
+images {
+  image: "/assets/npcs/juno-walk-0.png"
+}
+images {
+  image: "/assets/npcs/juno-walk-1.png"
+}
+images {
+  image: "/assets/npcs/juno-walk-2.png"
+}
+images {
+  image: "/assets/npcs/juno-walk-3.png"
+}
+images {
+  image: "/assets/npcs/juno-walk-4.png"
+}
+images {
+  image: "/assets/npcs/juno-walk-5.png"
+}
+images {
+  image: "/assets/npcs/juno-idle-0.png"
+}
+images {
+  image: "/assets/npcs/juno-idle-1.png"
+}
+images {
+  image: "/assets/npcs/juno-idle-2.png"
+}
+images {
+  image: "/assets/npcs/juno-idle-3.png"
+}

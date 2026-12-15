@@ -12,6 +12,7 @@ local Decorate = require "lua.decorate"
 local Letters = require "lua.letters"
 local Draft = require "lua.decor_draft"
 local Broom = require "main.room.broom"
+local BuildSite = require "main.room.build_site"
 local Room = require "lua.room"
 local Layout = require "lua.room_layout"
 local RoomPacks = require "lua.room_packs"
@@ -21,6 +22,7 @@ local Shared = require "main.room.shared"
 local Session = require "main.session"
 local Demo = require "lua.demo_room"
 local Catalog = require "lua.catalog"
+local Motion = require "lua.motion"
 local Screen = require "lua.screen"
 
 local M = {}
@@ -183,6 +185,7 @@ end
 local show_band
 
 local function select(self, id)
+  if id and ((self.pending_builds and self.pending_builds[id]) or (self.active_build and self.active_build.id == id)) then id = nil end
   self.selected = id
   draw_outline(self)
   -- PersonalRoom.tsx select: a floor thing shows the floor band it stands in.
@@ -435,7 +438,14 @@ end
 local function start_job(self, id, kind, seconds, at, celebrate)
   local _, i = job_of(self, id)
   if i then table.remove(self.jobs, i) end
-  self.jobs[#self.jobs + 1] = { id = id, kind = kind, seconds = seconds, started = self.clock, at = at, celebrate = celebrate }
+  local job = { id = id, kind = kind, seconds = seconds, at = at, celebrate = celebrate }
+  if kind == "build" then
+    self.pending_builds = self.pending_builds or {}
+    self.pending_builds[id] = true
+  else
+    job.started = self.clock
+  end
+  self.jobs[#self.jobs + 1] = job
   probe(("TM_DECOR job %s %s %ss"):format(kind, id, tostring(seconds)))
 end
 
@@ -447,8 +457,8 @@ local function set_cover_alpha(self, id, a)
   end
 end
 
--- cozy.ts work(): built from the floor up, wobbling; or scrubbed at, shrinking and fading.
-local function show_work(self, job, t)
+-- Scrub a mess away without changing how its timer or placement is saved.
+local function show_cleanup(self, job, t)
   local it
   for _, i in ipairs(self.items or {}) do if i.id == job.id then it = i end end
   if not it then return end
@@ -457,20 +467,10 @@ local function show_work(self, job, t)
   local url = msg.url(nil, it.go, "sprite")
   local base = it.y - it.h / 2
   for k = 2, #(it.extras or {}) do self.enable_part(it.extras[k], false) end
-  if job.kind == "build" then
-    local rise = 0.12 + 0.88 * (1 - (1 - t) ^ 2)
-    go.set(url, "size", vmath.vector3(it.w, it.h * rise, 0))
-    go.set_position(vmath.vector3(it.x, base + it.h * rise / 2, it.z), it.go)
-    go.set_rotation(vmath.quat_rotation_z(math.sin(self.clock / 0.09) * 0.03 * (1 - t)), it.go)
-    local a = 0.45 + 0.55 * t
-    go.set(url, "tint", vmath.vector4(1, 1, 1, a))
-  else
-    local shrink = 1 - 0.18 * t
-    go.set(url, "size", vmath.vector3(it.w * shrink, it.h * shrink, 0))
-    go.set_position(vmath.vector3(it.x + math.sin(self.clock / 0.045) * 0.02 * (1 - t * 0.5), base + it.h * shrink / 2, it.z), it.go)
-    local a = 1 - 0.85 * t
-    go.set(url, "tint", vmath.vector4(1, 1, 1, a))
-  end
+  local shrink = 1 - 0.18 * t
+  go.set(url, "size", vmath.vector3(it.w * shrink, it.h * shrink, 0))
+  go.set_position(vmath.vector3(it.x + math.sin(self.clock / 0.045) * 0.02 * (1 - t * 0.5), base + it.h * shrink / 2, it.z), it.go)
+  go.set(url, "tint", vmath.vector4(1, 1, 1, 1 - 0.85 * t))
 end
 
 -- cozy.ts settle: a quick squash, a small overshoot, then rest; squashed from the base.
@@ -500,12 +500,12 @@ local finish_job
 local function tick_jobs(self)
   for i = #self.jobs, 1, -1 do
     local job = self.jobs[i]
-    if job then
+    if job and job.kind ~= "build" then
       -- Put away, or swapped out by another tab: nothing left to work on.
       if not find(self.decor.draft, job.id) then finish_job(self, job, false)
       else
         local t = (self.clock - job.started) / job.seconds
-        if t >= 1 then finish_job(self, job, true) else show_work(self, job, t) end
+        if t >= 1 then finish_job(self, job, true) else show_cleanup(self, job, t) end
       end
     end
   end
@@ -515,15 +515,8 @@ finish_job = function(self, job, completed)
   local _, i = job_of(self, job.id)
   if i then table.remove(self.jobs, i) end
   local s = self.decor
-  if job.kind == "build" or not completed then redraw(self) end
+  if not completed then redraw(self) end
   if not completed then return end
-  if job.kind == "build" then
-    self.bounces[job.id] = 0
-    M.puff_at(self, job.id)
-    play("jump")
-    probe("TM_DECOR built " .. job.id)
-    return
-  end
   local box = box_of(self, job.id)
   local next = {}
   for _, p in ipairs(s.draft) do if p.id ~= job.id then next[#next + 1] = p end end
@@ -550,6 +543,69 @@ finish_job = function(self, job, completed)
   end
   -- Tidying keeps each clean as it finishes; leaving without Done loses nothing.
   if not last and self.mode == "tidy" then Draft.finish(s, true) end
+end
+
+local function clear_build_site(self)
+  if self.active_build then self.draw_build_site({}) end
+  self.active_build, Shared.builder = nil, nil
+end
+
+local function remove_build(self, job, index)
+  table.remove(self.jobs, index)
+  self.pending_builds[job.id] = nil
+  if self.active_build == job then clear_build_site(self) end
+end
+
+local function tick_builds(self)
+  local job
+  for i = #self.jobs, 1, -1 do
+    local queued = self.jobs[i]
+    if queued.kind == "build" then
+      if not find(self.decor.draft, queued.id) then
+        remove_build(self, queued, i)
+      else
+        job = queued
+      end
+    end
+  end
+  if not job then return end
+  local _, index = job_of(self, job.id)
+  local it = item_of(self, job.id)
+  if not it then
+    -- A just-confirmed drop still needs its first layout. An unavailable asset should never hold Done.
+    if not self.decor.changed then remove_build(self, job, index) end
+    return
+  end
+  if not job.plan or (not job.revealed and (job.plan.item_x ~= it.x or job.plan.item_y ~= it.y
+      or job.plan.item_top ~= it.y + it.h / 2)) then
+    job.plan, job.started, job.beat = BuildSite.plan(it, self.width, job.seconds), self.clock, 0
+    self.active_build = job
+  end
+  local frame = BuildSite.frame(job.plan, self.clock - job.started, Motion.still(self.motion))
+  if not job.revealed and frame.revealed then
+    job.revealed = true
+    self.pending_builds[job.id] = nil
+    redraw(self)
+    msg.post(AUDIO, "play", { name = "confirm-03", gain = 0.55 })
+    probe("TM_DECOR built " .. job.id)
+  elseif frame.phase == "work" then
+    local beat = math.floor(frame.progress * 5 + 0.6)
+    if beat > job.beat then
+      job.beat = beat
+      msg.post(AUDIO, "play", { name = "tick", gain = 0.40 })
+    end
+  end
+  if Session.hooks and (not job.frame or job.frame.phase ~= frame.phase) then
+    probe(("TM_BUILD_SITE %s %s %s %.3f %.3f"):format(it.placement.zone,
+      job.plan.lift and "lift" or "screen", frame.phase, frame.worker.x, frame.worker.floor_y))
+  end
+  job.frame = frame
+  if frame.done then
+    remove_build(self, job, index)
+  else
+    Shared.builder = frame.worker
+    self.draw_build_site(BuildSite.parts(job.plan, frame))
+  end
 end
 
 -- The legacy tidy view still accepts a tap, using the same free, quick repair.
@@ -650,14 +706,26 @@ local function update_fx(self)
       end
     end
     for _, job in ipairs(self.jobs) do
-      local t = (self.clock - job.started) / job.seconds
-      local x, y
-      if job.at then x, y = world_to_css(self, job.at.x, job.at.y)
+      if job.kind == "build" then
+        local it = item_of(self, job.id)
+        if it then
+          local x, y = world_to_css(self, it.x, it.y + it.h / 2 + 0.10)
+          local frame = job.frame
+          local label = not frame and "Queued" or (frame.revealed and "All set!"
+            or (frame.phase == "arrive" and "Juno is on her way" or "Juno is building"))
+          fx.rings[#fx.rings + 1] = { x = x, y = math.max(54, y), kind = "build", label = label,
+            p = frame and frame.progress, left = frame and not frame.revealed and frame.remaining or nil }
+        end
       else
-        local b = box_of(self, job.id)
-        if b then x, y = b.left, job.kind == "build" and b.bottom - 70 or b.top - 6 end
+        local t = (self.clock - job.started) / job.seconds
+        local x, y
+        if job.at then x, y = world_to_css(self, job.at.x, job.at.y)
+        else
+          local b = box_of(self, job.id)
+          if b then x, y = b.left, b.top - 6 end
+        end
+        if x then fx.rings[#fx.rings + 1] = { x = x, y = y, kind = job.kind, p = math.min(1, t), left = math.ceil(job.seconds * (1 - t)) } end
       end
-      if x then fx.rings[#fx.rings + 1] = { x = x, y = y, kind = job.kind, p = math.min(1, t), left = math.ceil(job.seconds * (1 - t)) } end
     end
   end
   Shared.fx = fx
@@ -781,9 +849,15 @@ local function enter(self, mode, tab)
   end })
 end
 
+function M.release(self)
+  clear_build_site(self)
+  self.pending_builds = nil
+end
+
 local function leave(self)
   self.flush_key = nil
   if html5 then html5.run("window.__tmRoomFlush=null") end
+  M.release(self)
   self.preview, self.jobs, self.mode, self.close_after = nil, {}, nil, nil
   self.armed, self.armed_press = nil, nil
   dim(self, 1)
@@ -949,9 +1023,17 @@ function M.on_message(self, message_id, message)
     return true
   elseif message_id == hash("done") then
     if #self.jobs > 0 then
-      local left = 0
-      for _, j in ipairs(self.jobs) do left = math.max(left, j.started + j.seconds - self.clock) end
-      s.notice = ("Hold on, still working: about %ds to go."):format(math.max(1, math.ceil(left)))
+      local building, cleanup = false, 0
+      for _, j in ipairs(self.jobs) do
+        if j.kind == "build" then
+          building = true
+        else
+          cleanup = math.max(cleanup, j.started + j.seconds - self.clock)
+        end
+      end
+      s.notice = building and "Juno is still working. Save when the builds are done."
+        or ("Hold on, still working: about %ds to go."):format(math.max(1, math.ceil(cleanup)))
+      self.work_notice = s.notice
       probe("TM_DECOR hold " .. s.notice)
     else
       s.notice = nil
@@ -1003,9 +1085,17 @@ function M.update(self, dt, fh, center_y)
   if self.band then
     go.set(self.band.url, "tint.w", self.band.pulse and Room.band_opacity(self.band.surface, self.clock * 1000) or 0.42)
   end
-  if self.can_edit and self.camera_y then update_fx(self) end
-  if not s then return self.rise end
+  if not s then
+    if self.can_edit and self.camera_y then update_fx(self) end
+    return self.rise
+  end
   tick_jobs(self)
+  tick_builds(self)
+  if #self.jobs == 0 and self.work_notice then
+    if s.notice == self.work_notice then s.notice = nil; send_view(self) end
+    self.work_notice = nil
+  end
+  if self.can_edit and self.camera_y then update_fx(self) end
   if self.close_after then
     self.close_after = self.close_after - dt
     if self.close_after <= 0 and not s.publishing then

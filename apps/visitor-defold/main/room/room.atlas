@@ -340,3 +340,18 @@ images {
 margin: 0
 extrude_borders: 2
 inner_padding: 0
+images {
+  image: "/assets/room/build-screen-side.png"
+}
+images {
+  image: "/assets/room/build-screen-middle.png"
+}
+images {
+  image: "/assets/room/build-lift-base.png"
+}
+images {
+  image: "/assets/room/build-lift-mast.png"
+}
+images {
+  image: "/assets/room/build-lift-basket.png"
+}

@@ -513,6 +513,16 @@ end)
 
 local L = M.Layout
 
+test("projected shelves only take a floor-level drop aimed at the edge", function()
+  local cabinet = { id = "cabinet", kind = "prop", ref = "cabinet", zone = "floor", x = 5, d = 0.95 }
+  local edge = M.surfacesIn({ cabinet })[1]
+  ok(edge.y < COZY.floorY)
+  eq(M.restAt("mug", 5, edge.y - 0.12, { cabinet }), nil)
+  eq(M.restAt("mug", 5, edge.y + 0.07, { cabinet }), nil)
+  eq(M.restAt("mug", 5, edge.y + 0.03, { cabinet }).on, cabinet.id)
+  eq(M.restAt("mug", 5, edge.y, { cabinet }, { [cabinet.id] = true }), nil)
+end)
+
 test("zoneAt picks the ceiling near it for props that allow the ceiling", function()
   eq(M.zoneAt(COZY, "bare-bulb", 4.0), "ceiling")
   eq(M.zoneAt(COZY, "bare-bulb", 3.79), "wall")

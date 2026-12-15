@@ -1011,6 +1011,7 @@ function update(self, dt)
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
   self.cam = { cx = cx, cy = self.camera_y }
+  Decor.refresh_placement(self)
   step_clouds(self, dt)
   -- The arch window's day/night face, checked every 30 s (a clock crossing changes it in place).
   self.clock_check = (self.clock_check or 0) + dt

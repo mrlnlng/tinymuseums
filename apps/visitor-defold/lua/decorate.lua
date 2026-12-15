@@ -495,11 +495,15 @@ function M.restAt(ref, x, y, placements, exclude, theme, size)
   theme = theme or COZY
   local prop = theme.props[ref]
   if not prop or not prop.rests then return nil end
+  local onFloor = y <= (theme.floorY or Layout.FLOOR_Y)
   local best
   for _, surface in ipairs(M.surfacesIn(placements, exclude, theme)) do
     local half, height = riderSpan(surface, ref, size)
+    -- Deep furniture can project a shelf over the floor. Aim at the actual edge there.
+    local overEdge = onFloor and math.abs(y - surface.y) <= 0.05
+    local overHeight = not onFloor and y >= surface.y - REST_BELOW and y <= surface.y + height + REST_ABOVE
     if x >= surface.minX and x <= surface.maxX
-      and y >= surface.y - REST_BELOW and y <= surface.y + height + REST_ABOVE
+      and (overEdge or overHeight)
       and not (surface.clearance ~= nil and height > surface.clearance + 1e-9) then
       local distance = math.abs(y - (surface.y + height / 2))
       if not best or distance < best.distance then best = { surface = surface, distance = distance, half = half } end

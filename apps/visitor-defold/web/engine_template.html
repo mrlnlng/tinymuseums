@@ -3343,6 +3343,13 @@
 					// point with the new canvas instead of trusting the old GUI coordinates.
 					window.__tmDownCx = t.clientX;
 					window.__tmDownCy = t.clientY;
+					window.__tmUpCx = window.__tmUpCy = undefined;
+				}
+				// The engine can sample a button release with the previous move's coordinates.
+				if ((e.type === 'mouseup' && e.button === 0 && !window.__tmTouchActive)
+					|| (e.type === 'touchend' && !e.touches.length)) {
+					window.__tmUpCx = t.clientX;
+					window.__tmUpCy = t.clientY;
 				}
 			}
 			window.addEventListener('mousemove', noteInput, true);

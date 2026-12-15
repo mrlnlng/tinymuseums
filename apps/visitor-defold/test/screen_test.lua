@@ -13,6 +13,18 @@ local CASES = {
 
 local function window_of(c) return c.css_w * c.dpr, c.css_h * c.dpr end
 
+test("screen: placing uses the browser release rather than a stale engine pointer", function()
+  local previous_html5, previous_window = html5, window
+  local query
+  html5 = { run = function(js) query = js; return "780 1688 150 300" end }
+  window = { get_size = function() return 780, 1688 end }
+  local x, y = S.placement_point({ released = true, screen_x = 282, screen_y = 591 })
+  html5, window = previous_html5, previous_window
+  ok(query:find("__tmUpCx", 1, true))
+  eq(x, 300)
+  eq(y, 600)
+end)
+
 test("screen: the fit scale and centring offset are min(w/390, h/844) in window pixels", function()
   for _, c in ipairs(CASES) do
     local w, h = window_of(c)

@@ -175,7 +175,8 @@ function M.layout(W, H, o)
   end
 
   local tile = math.max(104 * k, target)
-  local tile_h = math.max(112 * k, target)
+  -- Keep both rows on short screens and leave room above the tabs for the placement area.
+  local tile_h = math.max(math.min(112 * k, H * 0.17), target)
   local grid_h = 2 * tile_h + gap
   local panel_h = grid_h + (compact and 32 or 56) * k
   L.panel = rect(left, bottom - panel_h, right - left, panel_h)
@@ -219,6 +220,11 @@ function M.layout(W, H, o)
   L.done = rect(right - save_w - 10 * k, top + 14 * k, save_w, math.max(86 * k, target))
   L.actions_row = rect(left, top + 14 * k, right - left, math.max(L.done.h, 10 * k + L.undo.h))
   return L
+end
+
+-- The tabs sit above the panel and also cover the room while the drawer is open.
+function M.room_edge(L)
+  return L.tab_area and math.min(L.panel.y, L.tab_area.y) or L.panel.y
 end
 
 -- A tab's rect. Bottom drawers scroll sideways; side drawers scroll the vertical rail.

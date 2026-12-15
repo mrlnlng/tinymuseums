@@ -6,7 +6,7 @@
 -- and hears decorate, decorate { id } (a hold), place { ref }, carry { ref, x, y }, size { dir },
 -- pack { id }, done, flip, away, focus { id }, finish { zone, ref }, preview { zone, ref },
 -- drawer { top, height }, seen { refs }. It answers with pack_applied { id, skipped }, returned { ref }
--- and boop { id }. The letters are main/quests/quests.script's (Session.letters).
+-- The letters are main/quests/quests.script's (Session.letters).
 local Dobo = require "main.ui_kit.dobo"
 local UI = require "lua.decor_ui"
 local ART = require "lua.decor_art"
@@ -584,8 +584,10 @@ end
 layout_drawer = function(self)
   if not self.view then return end
   self.card_list = drawer_cards(self)
-  local L = Drawer.layout(self.W, self.H, { duck = self.duck, safe = self.safe,
-    min_target = self.phone and 44 / math.max(0.4, self.unit_css or 1) or nil })
+  local opts = { safe = self.safe, min_target = self.phone and 44 / math.max(0.4, self.unit_css or 1) or nil }
+  local expanded = Drawer.layout(self.W, self.H, opts)
+  opts.duck = self.duck
+  local L = self.duck and Drawer.layout(self.W, self.H, opts) or expanded
   self.L = L
   clear_group(self, "cards"); clear_group(self, "tabs"); clear_group(self, "drawer")
   self.tab_nodes, self.cards = {}, {}
@@ -614,9 +616,10 @@ layout_drawer = function(self)
   self.storage_hit = round_button(self, L.basket, "storage", 46 * L.scale, "drawer", self.catch == "over")
   self.basket_rect = L.basket
   drawer_scroll(self)
-  if self.drawer_top ~= L.panel.y or self.drawer_h ~= self.H - L.panel.y then
-    self.drawer_top, self.drawer_h = L.panel.y, self.H - L.panel.y
-    msg.post(ROOM, "drawer", { top = L.panel.y, height = self.H })
+  local top, view_top = Drawer.room_edge(L), Drawer.room_edge(expanded)
+  if self.drawer_top ~= top or self.drawer_view_top ~= view_top or self.drawer_height ~= self.H then
+    self.drawer_top, self.drawer_view_top, self.drawer_height = top, view_top, self.H
+    msg.post(ROOM, "drawer", { top = top, view_top = view_top })
   end
   if Session.hooks then
     local function coords(r) return r and ("%.1f,%.1f,%.1f,%.1f"):format(r.x, r.y, r.w, r.h) or "none" end
@@ -844,7 +847,7 @@ local function build_status(self, status)
   local x = math.max(8, math.min(status.x - w / 2, right - w - 8))
   local top = L and L.done and L.done.y + L.done.h + 9 or 16
   if self.edit_notice then top = top + 39 end
-  local bottom = L and L.mode ~= "side" and L.tab_area.y or self.H
+  local bottom = L and Drawer.room_edge(L) or self.H
   local y = math.max(top, math.min(status.y - h - 8, bottom - h - 8))
   local bg = picture(self, "chip", "fx")
   place_picture(self, bg, "chip", { x = x, y = y, w = w, h = h })
@@ -996,8 +999,8 @@ local function show_toolbar(self, x, y)
   if not can_grow then gui.set_color(plus, vmath.vector4(1, 1, 1, 0.45)) end
   local step = RoomUI.size_index((self.view and self.view.size) or 1)
   -- Put away: the basket.
-  local away = picture(self, "storage-box", "toolbar")
-  place_picture(self, away, "storage-box", { x = t.away.x + (btn - 40) / 2, y = t.away.y + (btn - 40) / 2, w = 40, h = 40 })
+  editor_art(self, "storage", { x = t.away.x + (btn - 40) / 2, y = t.away.y + (btn - 40) / 2,
+    w = 40, h = 40 }, "toolbar")
   -- The size dots.
   local dm = t.x + t.w / 2
   for i = 1, #RoomUI.SIZE_STEPS do
@@ -1063,10 +1066,11 @@ local function set_mode(self, mode)
     self.catch, self.keep, self.wipe, self.theme_open, self.theme_choice = nil, nil, nil, nil, nil
     clear_group(self, "catch")
     show_toolbar(self, nil)
-    self.drawer_top, self.drawer_h, self.duck = nil, nil, false
+    self.drawer_top, self.drawer_view_top, self.drawer_height, self.duck = nil, nil, nil, false
     self.L = nil
     self.sparkled = {}
     self.armed, self.hint = nil, nil
+    self.press, self.room_press, self.carrying = nil, nil, false
   end
   if mode == "edit" or mode == "tidy" then layout_action(self) end
   if mode ~= "tidy" then clear_group(self, "notice") end
@@ -1737,7 +1741,7 @@ function update(self, dt)
   draw_fx(self)
   draw_wipe(self, dt)
   -- F12: the drawer ducks while an item is dragged and the basket stays.
-  local duck = self.mode == "edit" and (self.carrying or self.room_dragging) or false
+  local duck = self.mode == "edit" and (self.carrying or self.catch ~= nil) or false
   if duck ~= self.duck then
     self.duck = duck
     if self.mode == "edit" and self.view then layout_drawer(self) end
@@ -1810,7 +1814,6 @@ function on_message(self, message_id, message)
     if self.mode == "tidy" then show_tidy_notice(self, self.view.notice) end
   elseif message_id == hash("toolbar") then
     self.toolbar_css = not message.hide and { message.x, message.y } or nil
-    self.room_dragging = message.hide == true and self.press_down == true
     if message.hide then show_toolbar(self, nil) else show_toolbar(self, message.x, message.y) end
   elseif message_id == hash("hold") then
     show_hold(self, message)
@@ -1839,13 +1842,16 @@ function on_message(self, message_id, message)
     self.armed, self.hint = nil, nil
   elseif message_id == hash("returned") then
     if self.mode == "edit" then
-      self.returned_ref = message.ref
-      switch_tab(self, Drawer.tab_of(message.ref))
-      pulse_tile(self, message.ref)
+      if message.retry then
+        self.armed = message.ref
+        self.hint = { name = label_for(message.ref), copy = message.hint or "that spot is taken. Tap another spot" }
+        layout_drawer(self)
+      else
+        self.returned_ref = message.ref
+        switch_tab(self, Drawer.tab_of(message.ref))
+        pulse_tile(self, message.ref)
+      end
     end
-  elseif message_id == hash("boop") then
-    -- The room boops a carried thing away; the drawer has nothing to add.
-    return true
   end
 end
 
@@ -1888,6 +1894,11 @@ function on_input(self, action_id, action)
   -- A card being carried into the room: the room has the pointer until it is let go.
   if self.carrying then
     if action_id == PRESS and action.released then self.carrying = false end
+    return false
+  end
+  -- A press that began in the room owns its release, even over a button or the drawer.
+  if self.room_press and (action_id == nil or action_id == PRESS) then
+    if action_id == PRESS and action.released then self.room_press = nil end
     return false
   end
   if action_id == TAB and action.pressed and #(self.focus_list or {}) > 0 then
@@ -2050,11 +2061,6 @@ function on_input(self, action_id, action)
   for _, node in ipairs({ self.done_hit, self.undo_hit, self.redo_hit }) do
     if not in_drawer and hit(node, action) then in_drawer = true end
   end
-  -- A press that began in the room stays the room's, even let go over the drawer (put away).
-  if self.room_press then
-    if action_id == PRESS and action.released then self.room_press, self.room_dragging = nil, false end
-    return false
-  end
   if action_id == PRESS and action.pressed then
     if not in_drawer then
       self.room_press = true
@@ -2074,20 +2080,18 @@ function on_input(self, action_id, action)
   local p = self.press
   if action_id == nil and p then
     local dx, dy = px - p.x, py - p.y
-    if not p.moved and math.abs(dx) + math.abs(dy) > DRAG_PX then
-      p.moved = true
-      -- Drag a tile towards the room to carry it: up for a bottom drawer, left for a side drawer.
-      local c = p.card and p.card.card
-      local towards = dy < -math.abs(dx)
-      if c and c.owned and c.kind == "prop" and towards then
-        self.press = nil
-        self.armed, self.hint = nil, nil
-        self.carrying = true
-        msg.post(ROOM, "carry", { ref = c.ref, x = action.screen_x, y = action.screen_y })
-        probe("TM_CARRY " .. c.ref)
-        return false
-      end
+    local started = not p.moved and math.abs(dx) + math.abs(dy) > DRAG_PX
+    local c = p.card and p.card.card
+    -- A diagonal drag can start as a scroll and turn into a carry as it leaves the drawer.
+    if c and c.owned and c.kind == "prop" and ((started and dy < -math.abs(dx)) or py < Drawer.room_edge(L)) then
+      self.press = nil
+      self.armed, self.hint = nil, nil
+      self.carrying = true
+      msg.post(ROOM, "carry", { ref = c.ref, x = action.screen_x, y = action.screen_y })
+      probe("TM_CARRY " .. c.ref)
+      return false
     end
+    if started then p.moved = true end
     if p.moved and p.row then scroll_drawer(self, px - p.lx, py - p.ly) end
     p.lx, p.ly = px, py
     return true

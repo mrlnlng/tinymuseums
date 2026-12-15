@@ -1,5 +1,7 @@
 -- Ported from apps/web/src/features/rooms/camera-bounds.test.ts, plus the CameraRig.resize rule.
 local Camera = require "lua.camera"
+local Drawer = require "lua.room_drawer"
+local Layout = require "lua.room_layout"
 
 test("the visible edges stop at the room ends on narrow and wide screens", function()
   for _, width in ipairs({ 3.6, 6.4, 12.8 }) do
@@ -43,4 +45,27 @@ test("screen points map to world units around the camera", function()
   near(wx, 2 - 1.8)
   near(wy, 0 - (1 - 0.7766) * 3.6 * 844 / 390)
   near(Camera.zoom(844, Camera.frustum_height(390, 844)), 390 / 3.6)
+end)
+
+test("the full placement depth is visible above the expanded decoration tabs", function()
+  for _, size in ipairs({ { 320, 640 }, { 390, 844 }, { 844, 390 }, { 1366, 768 } }) do
+    local w, h = unpack(size)
+    local fh = Camera.frustum_height(w, h)
+    local cy = Camera.center_y(fh)
+    local safe = { left = 12, right = 12, top = 15, bottom = 21 }
+    local open = Drawer.layout(w, h, { safe = safe, min_target = 44 })
+    local duck = Drawer.layout(w, h, { safe = safe, min_target = 44, duck = true })
+    local edge = Drawer.room_edge(open)
+    near(edge, open.tab_area.y)
+    ok(edge < Drawer.room_edge(duck))
+    local front = Layout.FLOOR_Y - Layout.LAYOUT.depthMax
+    local edit_y = cy + Camera.editor_rise(fh, cy, h, edge, front)
+    for _, d in ipairs({ 0, Layout.LAYOUT.depthMax / 2, Layout.LAYOUT.depthMax }) do
+      local feet = Layout.FLOOR_Y - d
+      local px = h / 2 + (feet - edit_y) * h / fh
+      ok(h - px > safe.top and h - px < edge)
+      local _, picked = Camera.world_point(w / 2, px, w, h, 5, edit_y)
+      near(picked, feet)
+    end
+  end
 end)

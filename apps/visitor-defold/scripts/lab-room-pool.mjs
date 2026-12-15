@@ -32,7 +32,7 @@ const FLOOR_PROPS = ['cubby', 'round-table', 'side-table', 'chair', 'armchair', 
   'moonwake-rug', 'lily-stitch-rug', 'studio-stripe-carpet', 'faded-floral-carpet', 'carpet', 'plant', 'mug', 'tulip-vase',
   'reading-lamp', 'sketchbooks', 'ammonite-display', 'opening-night-invite', 'paint-stained-palette', 'storeroom-letter',
   'cabinet', 'cat', 'broom', 'pillow-blue', 'pillow-red', 'column', 'jewelry-box', 'perfume']
-const WALL_MESSES = ['cobweb', 'stain', 'peeling-paper', 'boards']
+const WALL_MESSES = ['cobweb', 'stain', 'peeling-paper']
 const FLOOR_MESSES = ['dust', 'old-canvases', 'old-paint']
 
 // placements: 2 finishes + 40 props + 8 messes at most, exactly the server's cozy maxPlacements (50).

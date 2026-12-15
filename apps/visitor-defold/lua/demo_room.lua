@@ -24,7 +24,6 @@ local function starter()
     { id = "starter-window", kind = "prop", ref = "attic-window", zone = "wall", x = 8, y = 2.25 },
     { id = "mess-peeling", kind = "mess", ref = "peeling-paper", zone = "wall", x = 6.6, y = 1.3 },
     { id = "mess-stain", kind = "mess", ref = "stain", zone = "wall", x = 4.4, y = 2.25 },
-    { id = "mess-boards", kind = "mess", ref = "boards", zone = "wall", x = 11, y = 0.1 },
     { id = "mess-wall-wear", kind = "mess", ref = "wall-wear", zone = "wall", x = 6, y = 1 },
     { id = "mess-floor-wear", kind = "mess", ref = "floor-wear", zone = "floor", x = 6 },
   }

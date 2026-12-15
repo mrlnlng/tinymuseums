@@ -170,7 +170,6 @@ const MESS_NAMES: Record<string, string> = {
   dust: 'Dust',
   'old-canvases': 'Old canvases',
   'old-paint': 'Old paint tin',
-  boards: 'Old boards',
   'wall-wear': 'Worn wall',
   'floor-wear': 'Worn floor',
 }

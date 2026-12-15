@@ -29,7 +29,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 const PLACE = (id, kind, ref, zone, x, y, flip) => ({ id, kind, ref, zone, x, ...(y === undefined ? {} : { y }), ...(flip ? { flip: true } : {}) })
 // Every ordinary mess the web glows in tidy mode (wall-wear and floor-wear have repair badges, no halo).
 const MESSES = [['m-stain', 'stain', 'wall', 4], ['m-peel', 'peeling-paper', 'wall', 9], ['m-cobweb', 'cobweb', 'wall', 0.7],
-  ['m-boards', 'boards', 'wall', 13.5], ['m-dust', 'dust', 'floor', 3], ['m-canvases', 'old-canvases', 'floor', 10], ['m-paint', 'old-paint', 'floor', 11.5]]
+  ['m-dust', 'dust', 'floor', 3], ['m-canvases', 'old-canvases', 'floor', 10], ['m-paint', 'old-paint', 'floor', 11.5]]
 const placements = [
   PLACE('finish-wallpaper', 'finish', 'wallpaper-cream', 'wallpaper', 0), PLACE('finish-baseboard', 'finish', 'baseboard-short', 'baseboard', 0),
   PLACE('p-window', 'prop', 'attic-window', 'wall', 8), PLACE('p-bulb', 'prop', 'bare-bulb', 'wall', 13),

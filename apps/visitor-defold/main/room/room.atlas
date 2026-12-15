@@ -41,9 +41,6 @@ images {
   image: "/assets/room/prop-bare-bulb.png"
 }
 images {
-  image: "/assets/room/prop-boards.png"
-}
-images {
   image: "/assets/room/prop-broom.png"
 }
 images {
@@ -276,9 +273,6 @@ images {
 }
 images {
   image: "/assets/room/halo-prop-old-paint.png"
-}
-images {
-  image: "/assets/room/halo-prop-boards.png"
 }
 images {
   image: "/assets/room/floor-honey.png"

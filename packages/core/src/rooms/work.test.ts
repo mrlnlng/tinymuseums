@@ -29,18 +29,18 @@ test('only the big starting damage is paid for; everyday junk is free', () => {
     assert.equal(item?.price, cleanupFor(mess.ref).price)
     total += item.price
   }
-  assert.equal(total, 130)
+  assert.equal(total, 90)
   for (const ref of ['cobweb', 'dust', 'old-canvases', 'old-paint']) {
     assert.equal(isFreeMess(ref), true, ref)
     assert.equal(cleanupFor(ref).price, 0, ref)
     assert.equal(ITEMS[`clean:${ref}`], undefined, ref)
   }
-  assert.equal(CLEANABLE_MESSES.length, 5)
-  assert.equal(CLOSET_MESSES.length, 7)
+  assert.equal(CLEANABLE_MESSES.length, 4)
+  assert.equal(CLOSET_MESSES.length, 6)
 })
 
 test('damage is repaired; dust, cobwebs and loose junk are swept', () => {
-  assert.ok(isRepair('stain') && isRepair('boards') && isRepair('floor-wear'))
+  assert.ok(isRepair('stain') && isRepair('floor-wear'))
   assert.ok(!isRepair('cobweb') && !isRepair('dust') && !isRepair('old-canvases'))
   for (const ref of Object.keys(THEMES.cozy.messes ?? {})) {
     assert.ok(cleanupFor(ref).seconds >= 3, ref)

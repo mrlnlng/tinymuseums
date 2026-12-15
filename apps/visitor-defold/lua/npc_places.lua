@@ -56,11 +56,12 @@ function M.hall_info(layout, atelier_x)
   return M.room_places(LOBBY.minX, layout.totalLength, places)
 end
 
--- atelier-layout.ts in the mock's pixels (CONFIG.atelier.mock): ENTRANCE.endX 1497, one collection room
--- two swags wide; ROOM_TEMPLATE's walls and portrait. atelierX(px) = (px - 297) / 198.
+-- The atelier's places come from lua/atelier.lua: the wardrobe's rail where it stands in the owner's mock, and
+-- the first collection room's paintings in the older mock's pixels (atelier-layout.ts), which begins where
+-- the entrance ends. atelierX(px) = (px - 297) / 198.
+local Atelier = require "lua.atelier"
 local function atelier_x(px) return (px - 297) / 198 end
--- The wardrobe stands at lua/atelier.lua WARDROBE_X (moved right of the web's 1100 for the larger mirror).
-local WARDROBE_X, ROOM_CENTER = atelier_x(1185), 1497 + 560
+local WARDROBE_X, ROOM_CENTER = Atelier.pano_x(Atelier.WARDROBE_X), Atelier.ENTRANCE_PX + 560
 local ATELIER_PAINTINGS = { ROOM_CENTER - 371, ROOM_CENTER + 148, ROOM_CENTER + 336 }
 
 -- Each collection's wall paintings, its wardrobe rail and the door back to the hall (atelierRoomInfo).

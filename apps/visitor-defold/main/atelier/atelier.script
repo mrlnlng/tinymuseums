@@ -430,10 +430,12 @@ function init(self)
   self.sprites = {}
   for _, it in ipairs(Atelier.backdrop(self.lo - 1, self.hi + half + 1, 8)) do spawn(it) end
   self.pieces = {}
+  self.docked = {} -- hung from the top of the view (the swags, the chandelier)
   for _, it in ipairs(self.items) do
     if it.tap == "mirror" then self.glass = it end
     if it.name then
       local s = spawn(it)
+      if it.dock then self.docked[#self.docked + 1] = { id = s.id, it = it } end
       if it.name == "wardrobe-closed" then self.wardrobe = s end
       if it.piece then -- a room opens as things stand, not as a change to animate
         self.pieces[#self.pieces + 1] = { id = it.piece, url = s.url, shown = worn_on_stand(self, it.piece) and 0 or 1 }
@@ -556,8 +558,11 @@ function update(self, dt)
     if t:take_jump() then play("jump") end
   end
   local cx = Camera.bounded_x(t.camera_x, vw, self.lo, self.hi)
-  local cy = Camera.center_y(fh)
+  local cy = fh * (Atelier.floor_ratio(ww, wh) - 0.5)
   go.set_position(vmath.vector3(cx, cy, fixture.world.camera_z), "camera")
+  for _, d in ipairs(self.docked) do
+    go.set_position(vmath.vector3(d.it.x, cy + fh / 2 - d.it.dock - d.it.h / 2, d.it.z), d.id)
+  end
   self.seasonal_rects = Seasonal.rects(self.seasonal_items or {}, Screen.live(), { x = cx, y = cy }, fh)
   msg.post("bootstrap:/seasonal#seasonal", "frame", { room = "atelier", items = self.seasonal_rects })
   if Session.hooks and socket.gettime() - (self.seasonal_probe or 0) >= 0.5 then

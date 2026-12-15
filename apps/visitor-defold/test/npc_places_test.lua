@@ -57,16 +57,18 @@ test("npc cast: the idle timeline holds neutral, breathes and blinks once per 3.
 end)
 
 test("npc places: the atelier has its gallery door, wardrobe rail and Bruce's three paintings", function()
-  local max_x = (2497 - 297) / 198 - 0.45
+  local A = require "lua.atelier"
+  local E = A.ENTRANCE_PX
+  local max_x = (E + 1120 - 297) / 198 - 0.45
   local info = Places.atelier_info(-3.1, max_x)
   eq(info.minX, -3.1); near(info.maxX, max_x, 1e-9)
-  eq(xs(info, "door"), "-3.1"); eq(xs(info, "rail"), tostring((1185 - 297) / 198))
+  eq(xs(info, "door"), "-3.1"); near(tonumber(xs(info, "rail")), A.pano_x(A.WARDROBE_X), 1e-9)
   local px = {}
   for _, p in ipairs(info.places) do if p.kind == "painting" then px[#px + 1] = p.x end end
   eq(#px, 3)
-  near(px[1], (2057 - 371 - 297) / 198, 1e-9)
-  near(px[2], (2057 + 148 - 297) / 198, 1e-9)
-  near(px[3], (2057 + 336 - 297) / 198, 1e-9)
+  near(px[1], (E + 560 - 371 - 297) / 198, 1e-9)
+  near(px[2], (E + 560 + 148 - 297) / 198, 1e-9)
+  near(px[3], (E + 560 + 336 - 297) / 198, 1e-9)
 end)
 
 test("npc places: the pond lists only its gate and ripples, and carries the ground", function()

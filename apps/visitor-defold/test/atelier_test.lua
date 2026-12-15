@@ -115,6 +115,10 @@ test("atelier: the door, the mirror's glass and the wardrobe answer taps", funct
   eq(A.tap(items, mx, my), "mirror")
   eq(A.tap(items, mx, my + 0.5 * A.MIRROR.width * A.PS / (420 / 540) - 0.05), nil) -- the frame's crown, above the glass
   eq(A.tap(items, A.pano_x(A.WARDROBE_X), A.pano_y(480)), "wardrobe")
+  eq(A.tap(items, A.pano_x(400), A.pano_y(400)), "painting:brioche", "the Brioche frame opens the viewer")
+  eq(A.tap(items, A.pano_x(620), A.pano_y(420)), "painting:brioche", "so does its plaque")
+  eq(A.tap(items, A.pano_x(900), A.pano_y(380)), "painting:kiki", "Kiki's frame")
+  eq(A.tap(items, A.pano_x(920), A.pano_y(610)), "painting:kiki", "and its card")
   near(A.WARDROBE_X, 2082.5, 1e-9, "the mock's wardrobe, past the mock's right edge")
   local lo, hi = A.camera_bounds()
   ok(lo < A.FLOOR.min and hi > A.FLOOR.max)

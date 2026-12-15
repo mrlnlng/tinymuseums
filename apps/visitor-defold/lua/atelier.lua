@@ -62,7 +62,7 @@ M.ASPECT = { wallpaper = 721 / 718, carpet = 978 / 201, curtains = 874 / 1512, [
   ["mannequin-tutu"] = 891 / 1710, ["flower-bush"] = 548 / 198, column = 549 / 629, ["pillow-red"] = 225 / 118,
   ["head-hibiscus-blue"] = 286 / 298, ["head-hibiscus-yellow"] = 286 / 298, ["head-hibiscus-pink"] = 286 / 298,
   ["ribbon-blue"] = 63 / 35, ["portrait-bruce"] = 74 / 69,
-  chandelier = 291 / 296, ["brioche-frame"] = 269 / 320, ["sign-atelier"] = 227 / 50, ["sign-beauty"] = 210 / 60,
+  chandelier = 291 / 296, ["brioche-text"] = 896 / 592, ["brioche-frame"] = 269 / 320, ["sign-atelier"] = 227 / 50, ["sign-beauty"] = 210 / 60,
   ["kiki-frame"] = 280 / 368, ["kiki-sign"] = 260 / 180, ["kiki-card"] = 113 / 47, tiara = 76 / 32,
   ["bunny-portrait"] = 65 / 87, ["hat-blue"] = 80 / 54, boots = 67 / 73, ["mannequin-kiki"] = 248 / 525,
   ["portrait-jiji"] = 100 / 98, ["head-kiki"] = 182 / 164, door = 448 / 640 }
@@ -134,6 +134,16 @@ function M.entrance(half)
   add({ name = "door", x = d.x, y = d.foot + d.h / 2, w = d.h * d.aspect, h = d.h, z = 0.2, tap = "door" })
   fit("sign-atelier", 45, 296, 272, 0.2)
   fit("brioche-frame", 292, 272, 497, 0.2)
+  -- The Brioche title and its plaque, baked sharp from the mock's own type (assets/atelier/brioche-text.png).
+  add({ name = "brioche-text", x = X(620), y = Y(404), w = 224 * PS, h = 224 / A["brioche-text"] * PS, z = 0.21 })
+  -- A tap on a painting, its plaque or its card opens the viewer (the hall's way): a box in pano px.
+  local function tap_box(tap, l, t, r, b)
+    add({ name = false, tap = tap, x = X((l + r) / 2), y = Y((t + b) / 2), w = (r - l) * PS, h = (b - t) * PS, z = 0.4 })
+  end
+  tap_box("painting:brioche", 292, 272, 497, 515) -- the frame
+  tap_box("painting:brioche", 508, 335, 732, 475) -- the title and plaque
+  tap_box("painting:kiki", 788, 181, 1068, 578)   -- the frame
+  tap_box("painting:kiki", 867, 588, 980, 635)    -- the card
   fit("chandelier", 372, 0, 663, 0.52).dock = 0
   fit("cabinet", 315, 566, 585, 0.25)
   fit("jewelry-box", 332, 523, 410, 0.27)
@@ -193,10 +203,6 @@ function M.entrance(half)
   add({ name = "curtain-drape", x = M.MAX + math.min(half, 6.5) - dw / 2, y = M.CEILING - dh / 2, w = dw, h = dh, z = 0.5, flip = true })
   -- The band over the swags, up past the top of the view.
   add({ name = "white", color = M.BAND, x = (first + swags_to) / 2, y = 0, w = swags_to - first, h = 2, z = 0.491, dock = -1.975 })
-  -- Words beside the Brioche frame (overlay nodes on the web): mark centre, width, font size, all in world units.
-  M.TITLE = { text = "The Birth of Brioche", x = X(621), y = Y(353), w = 204 * PS, font = 204 * PS * 0.088 }
-  M.PLAQUE = { text = "This room contains all the costumes that inspired the works of Tiny Museum's permanent collection, presented here to be worn.",
-    x = X(621.5), y = Y(423), w = 215 * PS, font = 215 * PS * 0.0705 }
   M.collection(add, picture, standing)
   return items
 end
@@ -310,9 +316,9 @@ function M.backdrop(x0, x1, top)
   local ch = 1.25
   local cw = ch * M.ASPECT.carpet
   for c = math.floor((x0 + 10) / cw), math.ceil((x1 + 10) / cw) do
-    out[#out + 1] = { name = "carpet", x = -10 + (c + 0.5) * cw, y = -ch / 2 + M.CARPET_RISE, w = cw, h = ch, z = 0.15 }
+    out[#out + 1] = { name = "carpet", x = -10 + (c + 0.5) * cw, y = -ch / 2 + M.CARPET_RISE, w = cw + 0.04, h = ch, z = 0.15, flip = c % 2 == 1 } -- every other tile mirrored: the art is not seamless
   end
-  out[#out + 1] = { name = "white", color = M.CARPET, x = (x0 + x1) / 2, y = -ch - (3 - ch) / 2 + 0.01, w = x1 - x0 + 2, h = 3 - ch, z = 0.14 }
+  out[#out + 1] = { name = "white", color = M.CARPET, x = (x0 + x1) / 2, y = (-ch + M.CARPET_RISE + 0.05 - 3) / 2, w = x1 - x0 + 2, h = 3 - ch + M.CARPET_RISE + 0.05, z = 0.14 }
   return out
 end
 

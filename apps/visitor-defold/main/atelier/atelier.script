@@ -456,17 +456,6 @@ function init(self)
   local g = self.glass
   self.sheen = spawn({ name = "glass-sheen", x = g.x, y = g.y, w = g.w, h = g.h, z = SHEEN_Z })
   go.set(self.sheen.url, "tint.w", 0)
-  -- The title and plaque: label text in its font's units, scaled to the web's font size in world units.
-  -- The plaque's pivot is PIVOT_W (left), as the web's .atelier-plaque is left-aligned in a box centred
-  -- on its mark; its node sits half a box to the left so the text starts where the web's does.
-  for _, words in ipairs({ { "title", Atelier.TITLE, 48, false, false }, { "plaque", Atelier.PLAQUE, 32, true, true } }) do
-    local id, spec, px, upper, left = words[1], words[2], words[3], words[4], words[5]
-    local s = spec.font / px
-    go.set_position(vmath.vector3(spec.x - (left and spec.w / 2 or 0), spec.y, 0.3), id)
-    go.set_scale(vmath.vector3(s, s, 1), id)
-    label.set_text(id .. "#label", upper and spec.text:upper() or spec.text)
-    go.set(id .. "#label", "size", vmath.vector3(spec.w / s, 400, 0))
-  end
   self.stage_sprites, self.slides = {}, {}
   load_member(self)
   msg.post(ECONOMY, "earn", { source = "secret", feature = "atelier" }) -- room.ts onShown
@@ -775,13 +764,32 @@ local function booth_works()
   return works
 end
 
--- The paintings open up close, as the hall's do, among the room's two (atelier.ts frames.map). This
+-- The entrance's two framed paintings (the owner's mock): the Brioche frame with its plaque and Kiki's with
+-- its card. Each is the framed picture itself, bundled like the booth's; a tap on the frame, the plaque
+-- or the card opens it among the two.
+local ENTRANCE_WORKS = {
+  { id = "atelier:brioche", image = "brioche-frame.png", aspect = 269 / 320, title = "The Birth of Brioche",
+    description = "This room contains all the costumes that inspired the works of Tiny Museum's permanent collection, presented here to be worn." },
+  { id = "atelier:kiki", image = "kiki-frame.png", aspect = 280 / 368, title = "Kiki's Art Retreat",
+    description = "When Kiki loses her flying magic, she escaped to her friend Ursula's cabin in the woods and learned an artist's secret: when inspiration won't come, stop chasing it. Get a little lost, daydream, and let it find you." },
+}
+local function entrance_works()
+  local works = {}
+  for i, w in ipairs(ENTRANCE_WORKS) do
+    works[i] = { id = w.id, title = w.title, description = w.description, resource = "/assets/atelier/" .. w.image,
+      aspect = w.aspect, artistLinks = w.artistLinks }
+  end
+  return works
+end
+
+-- The paintings open up close, as the hall's do, among the room's own (atelier.ts frames.map). This
 -- is a tap on a painting: its own image, not an artist wall to fetch.
 local function open_booth_painting(self, tap)
-  local index = tap == "painting:left" and 1 or 2
+  local entrance = tap == "painting:brioche" or tap == "painting:kiki"
+  local index = (tap == "painting:left" or tap == "painting:brioche") and 1 or 2
   play("painting-open")
-  msg.post("bootstrap:/viewer#viewer", "open", { works = booth_works(), index = index })
-  probe(("TM_ATELIER painting %d of 2"):format(index))
+  msg.post("bootstrap:/viewer#viewer", "open", { works = entrance and entrance_works() or booth_works(), index = index })
+  probe(("TM_ATELIER painting %d of 2%s"):format(index, entrance and " entrance" or ""))
 end
 
 -- Enter or Space on a focused stage button: what a click on it does (the door is not a stop).
@@ -790,7 +798,7 @@ function activate_focus(self, tap)
     if tap == "mirror" then self.mirror_seen = true; OutfitStore.set_flag(MIRROR_SEEN)
     else self.closet_seen = true; OutfitStore.set_flag(CLOSET_SEEN) end
     open(self, tap == "mirror" and "mirror" or "closet")
-  elseif tap == "painting:left" or tap == "painting:right" then
+  elseif tap == "painting:left" or tap == "painting:right" or tap == "painting:brioche" or tap == "painting:kiki" then
     open_booth_painting(self, tap)
   elseif tap and tap:sub(1, 6) == "piece:" then
     local l, id = self.look, tap:sub(7)

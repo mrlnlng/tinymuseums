@@ -40,7 +40,7 @@ function roomView() {
   return view
 }
 
-const state = { member: OWNER, items: BASE_ITEMS.slice(), balance: 5000, room: null, writes: [] }
+const state = { member: OWNER, items: BASE_ITEMS.slice(), balance: 5000, room: null, writes: [], repairFails: false, buys: 0 }
 function resetRoom() {
   const view = roomView()
   state.room = { view, owner: OWNER, draft: structuredClone(view.placements), version: 1 }
@@ -65,12 +65,15 @@ const server = createServer(async (req, res) => {
   if (path === '/api/me') return json(res, 200, { member: me ? { id: me, email: 'owner@example.test' } : null })
   if (path === '/api/me/slots') return json(res, 200, { slots: {} })
   if (path === '/api/wallet') return json(res, 200, { balance: state.balance, items: state.items, bait: {}, today: { coin: 0, games: 0, note: 0 } })
-  if (path === '/api/wallet/buy' && req.method === 'POST') return json(res, 200, { balance: state.balance, items: state.items, bait: {} })
+  if (path === '/api/wallet/buy' && req.method === 'POST') {
+    state.buys += 1
+    return json(res, 200, { balance: state.balance, items: state.items, bait: {} })
+  }
   if (path === '/api/rooms/home' && req.method === 'POST') return json(res, 200, { slug: SLUG })
   if (path === '/api/events' || path === '/api/visit') return res.writeHead(204).end()
   if (path === '/api/guestboard') return json(res, 200, { notes: [], nextCursor: null })
   if (path === '/api/presence/ticket') return json(res, 404, { error: 'off' })
-  const m = path.match(/^\/api\/rooms\/([^/]+)(?:\/(draft|publish|open))?$/)
+  const m = path.match(/^\/api\/rooms\/([^/]+)(?:\/(draft|publish|open|repair))?$/)
   if (m) {
     const action = m[2]
     if (!action && req.method === 'GET') {
@@ -80,6 +83,13 @@ const server = createServer(async (req, res) => {
     if (!editor) return json(res, 403, { error: 'forbidden' })
     const body = JSON.parse((await readBody(req)) || '{}')
     state.writes.push({ action, body })
+    if (action === 'repair') {
+      if (state.repairFails) return json(res, 503, { error: 'unavailable' })
+      const keep = (p) => p.kind !== 'mess' || p.id !== body.id
+      room.draft = room.draft.filter(keep)
+      room.view.placements = room.view.placements.filter(keep)
+      return json(res, 200, { ok: true, version: ++room.version })
+    }
     if (action === 'open') return json(res, 200, { open: true })
     if (action === 'draft') {
       if (body.version !== room.version) return json(res, 409, { error: 'conflict', version: room.version, draft: room.draft })
@@ -311,6 +321,40 @@ try {
     await shot(device, `themes-${size.label}`)
     await device.context.close()
   }
+
+  resetRoom()
+  state.writes = []
+  state.buys = 0
+  state.repairFails = true
+  const repairs = [
+    { id: 'mess-stain', kind: 'mess', ref: 'stain', zone: 'wall', x: 2.25, y: 2.25 },
+    { id: 'mess-floor-wear', kind: 'mess', ref: 'floor-wear', zone: 'floor', x: 6 },
+  ]
+  state.room.draft.push(...repairs)
+  state.room.view.placements.push(...repairs)
+  state.room.view.dust = [{ id: 'dust-1', ref: 'dust', zone: 'floor', x: 1.25 }]
+  const repair = await newPage(browser, phone)
+  const targetFor = async (id) => {
+    const targets = lastLine(repair.lines, /^TM_REPAIR_TARGETS /)
+    const point = targets?.split(' ').find((p) => p.startsWith(id + '@'))?.split('@')[1]
+    requireCheck(point, `repair marker visible for ${id}`, repair)
+    return point.split(',').map(Number)
+  }
+  await repair.page.waitForTimeout(400)
+  await press(repair, ...await targetFor('mess-stain'))
+  requireCheck(await waitFor(repair, /^TM_BROOM repair failed mess-stain 503/, 5000), 'a failed repair leaves the spot available to retry', repair)
+  requireCheck(state.room.draft.some((p) => p.id === 'mess-stain'), 'failed repair does not remove the stain', repair)
+  await shot(repair, 'repair-retry-phone')
+  state.repairFails = false
+  await press(repair, ...await targetFor('mess-stain'))
+  requireCheck(await waitFor(repair, /^TM_BROOM repaired mess-stain/, 5000), 'one tap repairs the stain while dust is still there', repair)
+  await press(repair, ...await targetFor('mess-floor-wear'))
+  requireCheck(await waitFor(repair, /^TM_BROOM repaired mess-floor-wear/, 5000), 'the floor marker repairs the full floor in one tap', repair)
+  requireCheck(state.writes.length === 3 && state.writes.every((w) => w.action === 'repair') && state.buys === 0,
+    'repairs use their own saves, with no purchase, room draft, or publish step', repair)
+  requireCheck(state.room.view.placements.every((p) => p.kind !== 'mess'), 'both repairs are saved in the visible room', repair)
+  await shot(repair, 'repairs-finished-phone')
+  await repair.context.close()
 } finally {
   await browser.close()
   server.close()

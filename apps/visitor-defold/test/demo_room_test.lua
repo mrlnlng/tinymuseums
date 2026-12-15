@@ -40,6 +40,25 @@ test("publishing makes the draft the room; open and sweep answer", function()
   eq(r.reward.granted, 0)
 end)
 
+test("a free demo repair saves one spot immediately and tolerates retry", function()
+  local state = Demo.new()
+  local path = "api/rooms/demo-room/repair"
+  local status, first = Demo.handle(state, "POST", path, { id = "mess-stain" })
+  eq(status, 200)
+  eq(first.version, 2)
+  eq(Demo.has_work(state), true)
+  for _, placements in ipairs({ state.draft, state.published }) do
+    local peeling = false
+    for _, p in ipairs(placements) do
+      ok(p.id ~= "mess-stain")
+      if p.id == "mess-peeling" then peeling = true end
+    end
+    ok(peeling)
+  end
+  local _, retry = Demo.handle(state, "POST", path, { id = "mess-stain" })
+  eq(retry.version, first.version)
+end)
+
 test("the state survives a save and load, and bad saves start fresh", function()
   local state = Demo.new()
   Demo.handle(state, "PUT", "api/rooms/demo-room/draft", { placements = { { id = "z" } }, version = 1 })

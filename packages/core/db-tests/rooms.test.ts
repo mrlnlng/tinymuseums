@@ -9,6 +9,7 @@ import {
   publish,
   roomPageView,
   restartInCloset,
+  repairRoom,
   saveDraft,
   setOpen,
   sweepRoom,
@@ -133,7 +134,7 @@ test('starting over puts a full-size room back to a new closet and keeps what th
   assert.deepEqual(owned.filter((row) => row.item_id.startsWith('room:')).map((row) => row.item_id), ['room:closet'])
 })
 
-test('everyday junk goes free; big damage still has to be paid for', async () => {
+test('a room draft can save cleaning from the demo without a purchase', async () => {
   const owner = await member()
   const room = await personalRoomFor(owner)
   const actor = { memberId: owner, isOwnerArtist: false }
@@ -143,9 +144,40 @@ test('everyday junk goes free; big damage still has to be paid for', async () =>
   // Gone from the saved draft, the free junk stays gone without paying again.
   assert.equal((await saveDraft(room.slug, withoutFree, actor)).ok, true)
   const withoutStain = withoutFree.filter((placement) => placement.id !== 'mess-stain')
-  assert.deepEqual(await saveDraft(room.slug, withoutStain, actor), { ok: false, reason: 'not_cleaned', id: 'mess-stain' })
-  await query(`insert into wallet_items (member_id, item_id, price) values ($1, 'clean:mess-stain', 15)`, [owner])
   assert.equal((await saveDraft(room.slug, withoutStain, actor)).ok, true)
+})
+
+test('one tap repairs only the requested damage, without spending or publishing other edits', async () => {
+  const owner = await member()
+  const room = await personalRoomFor(owner)
+  const actor = { memberId: owner }
+  const draft = [...room.draft, { id: 'draft-only', kind: 'prop', zone: 'wall', ref: 'shelf', x: 2.6, y: 2.8 }] as const
+  const save = await saveDraft(room.slug, draft, actor, room.draftVersion)
+  assert.ok(save.ok)
+  const before = await queryOne(`select balance from wallets where member_id = $1`, [owner])
+  assert.deepEqual(await repairRoom(room.slug, 'mess-stain', { memberId: await member() }), { ok: false, reason: 'forbidden' })
+
+  // A sweep and a repair can finish in either order.
+  const [fixed, swept] = await Promise.all([
+    repairRoom(room.slug, 'mess-stain', actor),
+    sweepRoom(room.slug, ['legacy-mess-paint'], actor),
+  ])
+  assert.ok(fixed.ok && swept.ok)
+  const after = await getRoom(room.slug)
+  assert.ok(after)
+  for (const placements of [after.draft, after.published]) {
+    assert.ok(!placements.some((p) => p.id === 'mess-stain' || p.id === 'mess-paint'))
+    assert.ok(placements.some((p) => p.id === 'mess-peeling'))
+  }
+  assert.ok(after.draft.some((p) => p.id === 'draft-only'))
+  assert.ok(!after.published.some((p) => p.id === 'draft-only'))
+  assert.deepEqual(await queryOne(`select balance from wallets where member_id = $1`, [owner]), before)
+  assert.deepEqual(await repairRoom(room.slug, 'mess-stain', actor), { ok: true, version: after.draftVersion })
+  assert.deepEqual(await repairRoom(room.slug, 'starter-window', actor), { ok: true, version: after.draftVersion })
+
+  const stale = after.draft.concat(room.draft.filter((p) => p.id === 'mess-stain'))
+  assert.ok((await saveDraft(room.slug, stale, actor)).ok)
+  assert.ok(!(await getRoom(room.slug))?.draft.some((p) => p.id === 'mess-stain'))
 })
 
 test('an old room shows its free junk as dust; the broom sweeps it and records the sweep', async () => {

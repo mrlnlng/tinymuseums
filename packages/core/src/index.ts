@@ -342,6 +342,7 @@ export {
   saveDraft,
   setOpen,
   sweepRoom,
+  repairRoom,
   homeSlugOf,
   type RoomAccess,
   type RoomKind,

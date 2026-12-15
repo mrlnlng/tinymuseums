@@ -11,6 +11,7 @@
 local Decorate = require "lua.decorate"
 local Letters = require "lua.letters"
 local Draft = require "lua.decor_draft"
+local Broom = require "main.room.broom"
 local Room = require "lua.room"
 local Layout = require "lua.room_layout"
 local RoomPacks = require "lua.room_packs"
@@ -551,47 +552,10 @@ finish_job = function(self, job, completed)
   if not last and self.mode == "tidy" then Draft.finish(s, true) end
 end
 
--- cleanNow: pays for a piece of junk (unless it already is) and starts clearing it. The very first
--- clean is free of the confirmation and takes two seconds.
-local function start_clean(self, c)
-  local p = self.decor and find(self.decor.draft, c.id)
-  if p then
-    self.glide = p.x
-    local work = Decorate.cleanupFor(c.ref)
-    start_job(self, c.id, "clean", c.celebrate and math.min(2, work.seconds) or work.seconds, c.at, c.celebrate)
-  end
-end
-
-local function clean_now(self, id, ref, at, celebrate)
-  if self.paying then return end
+-- The legacy tidy view still accepts a tap, using the same free, quick repair.
+local function clean_now(self, id, at, celebrate)
   self.decor.notice = nil
-  local item = Decorate.cleanItemId(id)
-  local c = { id = id, ref = ref, at = at, celebrate = celebrate, item = item }
-  -- Letter 5's quest: the room is free to clean while it is the active letter (lua/letters.lua).
-  if Letters.room_cleaning_free(Session.letters) then
-    probe("TM_DECOR clean free " .. tostring(c.id))
-    return start_clean(self, c)
-  end
-  for _, owned in ipairs(owned_items()) do
-    if owned == item then return start_clean(self, c) end
-  end
-  self.paying = c
-  msg.post("bootstrap:/economy#economy", "buy", { item_id = item })
-end
-
-local function paid(self, item, outcome)
-  local c = self.paying
-  if not c or c.item ~= item then return end
-  self.paying = nil
-  if not self.decor then return end
-  if outcome ~= "ok" then
-    self.decor.notice = outcome == "insufficient" and ("Not enough stamps to %s that yet."):format(Decorate.isRepair(c.ref) and "repair" or "clear")
-      or "That could not be paid for just now."
-    play("error")
-    return
-  end
-  play("purchase")
-  start_clean(self, c)
+  start_job(self, id, "clean", 0.35, at, celebrate)
 end
 
 -- messAt: the mess under the finger, the smallest first; its glow and a little more, so a faint
@@ -620,7 +584,7 @@ local function offer_wear(self, wx, wy)
   local surface = wy >= 0 and "wall" or "floor"
   for _, p in ipairs(self.decor.draft) do
     if p.kind == "mess" and Decorate.WEAR[p.ref] == surface then
-      if not job_of(self, p.id) then clean_now(self, p.id, p.ref, { x = wx, y = wy }, not first_clean_done(self)) end
+      if not job_of(self, p.id) then clean_now(self, p.id, { x = wx, y = wy }, not first_clean_done(self)) end
       return
     end
   end
@@ -644,9 +608,14 @@ local function update_fx(self)
     if sig ~= self.mess_probe then self.mess_probe = sig; probe("TM_MESS " .. sig) end
   end
   if not self.decor then
-    for _, p in ipairs(placements) do
-      local b = p.kind == "mess" and box_of(self, p.id)
-      if b then fx.sparkles[#fx.sparkles + 1] = { x = b.left, y = (b.top + b.bottom) / 2 } end
+    fx.badges = Broom.repair_targets(self)
+    if Session.hooks then
+      local marks = {}
+      for _, target in ipairs(fx.badges) do
+        marks[#marks + 1] = ("%s@%.1f,%.1f"):format(target.id, target.cx, target.cy)
+      end
+      local line = "TM_REPAIR_TARGETS " .. table.concat(marks, " ")
+      if line ~= self.repair_probe then self.repair_probe = line; probe(line) end
     end
   else
     local view = view_range(self)
@@ -775,6 +744,10 @@ end
 
 local function enter(self, mode, tab)
   if self.decor or self.entering then return end
+  if next(self.repairs_pending or {}) then
+    self.decorate_after_repairs = { mode = mode or "decorate", tab = tab }
+    return
+  end
   self.entering = true
   mode = mode or "decorate"
   local slug = self.view.slug
@@ -811,7 +784,7 @@ end
 local function leave(self)
   self.flush_key = nil
   if html5 then html5.run("window.__tmRoomFlush=null") end
-  self.preview, self.jobs, self.mode, self.close_after, self.paying = nil, {}, nil, nil, nil
+  self.preview, self.jobs, self.mode, self.close_after = nil, {}, nil, nil
   self.armed, self.armed_press = nil, nil
   dim(self, 1)
   drop_ghost(self)
@@ -877,6 +850,12 @@ end
 function M.on_message(self, message_id, message)
   if message_id == hash("decorate") then enter(self, nil, message.tab); return true end
   if message_id == hash("tidy") then enter(self, "tidy"); return true end
+  if message_id == hash("repair_spot") then
+    for _, target in ipairs(Broom.repair_targets(self)) do
+      if target.id == message.id then Broom.repair(self, target); break end
+    end
+    return true
+  end
   if message_id == hash("wallet") then
     if self.can_edit then wallet_changed(self) end
     if self.decor then send_view(self) end
@@ -885,8 +864,7 @@ function M.on_message(self, message_id, message)
   if message_id == hash("drawer") then self.drawer_top, self.drawer_h = message.top, message.height - message.top; return true end
   local s = self.decor
   if not s then return false end
-  if message_id == hash("buy_result") then paid(self, message.item_id, message.outcome)
-  elseif message_id == hash("undo") then
+  if message_id == hash("undo") then
     if Draft.undo(s, self.history) then
       if self.selected and not find(s.draft, self.selected) then select(self, nil) end
       play("click")
@@ -970,9 +948,7 @@ function M.on_message(self, message_id, message)
     for _, ref in ipairs(message.refs or {}) do set_seen(self, ref, true) end
     return true
   elseif message_id == hash("done") then
-    if self.paying then
-      s.notice = "Hold on, still paying for that."
-    elseif #self.jobs > 0 then
+    if #self.jobs > 0 then
       local left = 0
       for _, j in ipairs(self.jobs) do left = math.max(left, j.started + j.seconds - self.clock) end
       s.notice = ("Hold on, still working: about %ds to go."):format(math.max(1, math.ceil(left)))
@@ -1321,7 +1297,7 @@ function M.on_input(self, action_id, action)
       local mess = mess_at(self, cx, cy)
       if mess then
         select(self, nil)
-        if not job_of(self, mess.id) then clean_now(self, mess.id, mess.ref, nil, not first_clean_done(self)) end
+        if not job_of(self, mess.id) then clean_now(self, mess.id, nil, not first_clean_done(self)) end
         send_view(self)
         return true
       end

@@ -13,7 +13,7 @@ import {
 } from '../rooms/placements.ts'
 import { FULL_ROOM_WIDTH, roomSizeFor, sizedTheme } from '../rooms/sizes.ts'
 import { THEMES, type ThemeId } from '../rooms/themes.ts'
-import { CLOSET_MESSES, cleanItemId, dustSpotsFor, isRepair, isSweepId, sweptPlacements, withoutFreeMesses, type DustSpot } from '../rooms/work.ts'
+import { CLOSET_MESSES, dustSpotsFor, isRepair, isSweepId, sweptPlacements, withoutFreeMesses, type DustSpot } from '../rooms/work.ts'
 import { getPaintState, PORTFOLIO_CAP } from './paint.ts'
 import { countEaselUse, hungPaintings } from './paint-wall.ts'
 import { nameOf } from './members.ts'
@@ -120,29 +120,56 @@ export async function sweepRoom(
   can: RoomAccess,
   now: Date = new Date(),
 ): Promise<SweepResult> {
-  const room = await getRoom(slug)
-  if (!room) return { ok: false, reason: 'not_found' }
-  if (!canEdit(room, can)) return { ok: false, reason: 'forbidden' }
-
   const swept = [...new Set(ids)].filter(isSweepId)
-  if (swept.length === 0) return { ok: false, reason: 'nothing_to_sweep' }
+  return transaction(async (client) => {
+    const { rows: [row] } = await client.query<RoomDbRow>(
+      `select ${ROOM_COLUMNS} from rooms where slug = $1 for update`, [slug],
+    )
+    if (!row) return { ok: false, reason: 'not_found' }
+    const room = toRoom(row)
+    if (!canEdit(room, can)) return { ok: false, reason: 'forbidden' }
+    if (swept.length === 0) return { ok: false, reason: 'nothing_to_sweep' }
 
-  const drop = new Set(swept)
-  const row = await queryOne<{ draftVersion: number }>(
-    `update rooms
-        set draft = $2::jsonb, published = $3::jsonb, draft_version = draft_version + 1,
-            last_swept_at = $4, updated_at = now()
-      where slug = $1
-      returning draft_version as "draftVersion"`,
-    [
-      slug,
-      JSON.stringify(sweptPlacements(room.draft, drop)),
-      JSON.stringify(sweptPlacements(room.published, drop)),
-      now,
-    ],
-  )
-  if (!row) return { ok: false, reason: 'not_found' }
-  return { ok: true, swept, version: row.draftVersion }
+    const drop = new Set(swept)
+    const { rows: [updated] } = await client.query<{ draftVersion: number }>(
+      `update rooms
+          set draft = $2::jsonb, published = $3::jsonb, draft_version = draft_version + 1,
+              last_swept_at = $4, updated_at = now()
+        where slug = $1 returning draft_version as "draftVersion"`,
+      [slug, JSON.stringify(sweptPlacements(room.draft, drop)), JSON.stringify(sweptPlacements(room.published, drop)), now],
+    )
+    return { ok: true, swept, version: updated!.draftVersion }
+  })
+}
+
+export type RepairResult =
+  | { ok: true; version: number }
+  | { ok: false; reason: 'not_found' | 'forbidden' }
+
+/** Fix a single worn spot in both room versions without publishing any unrelated edits. */
+export async function repairRoom(slug: string, id: string, actor: RoomAccess): Promise<RepairResult> {
+  return transaction(async (client) => {
+    const { rows: [row] } = await client.query<RoomDbRow>(
+      `select ${ROOM_COLUMNS} from rooms where slug = $1 for update`, [slug],
+    )
+    if (!row || row.kind !== 'personal') return { ok: false, reason: 'not_found' }
+    const room = toRoom(row)
+    if (!canEdit(room, actor)) return { ok: false, reason: 'forbidden' }
+
+    const keep = (p: Placement) => p.id !== id || p.kind !== 'mess' || !isRepair(p.ref)
+    const draft = room.draft.filter(keep)
+    const published = room.published.filter(keep)
+    if (draft.length === room.draft.length && published.length === room.published.length) {
+      return { ok: true, version: room.draftVersion }
+    }
+    const { rows: [updated] } = await client.query<{ draftVersion: number }>(
+      `update rooms set draft = $2::jsonb, published = $3::jsonb,
+                        draft_version = draft_version + 1, updated_at = now()
+        where slug = $1 returning draft_version as "draftVersion"`,
+      [slug, JSON.stringify(draft), JSON.stringify(published)],
+    )
+    return { ok: true, version: updated!.draftVersion }
+  })
 }
 
 /**
@@ -248,7 +275,7 @@ export async function hangablePaintings(client?: PoolClient): Promise<Set<string
   return new Set(paintings.map((row) => row.id))
 }
 
-async function ownershipFor(client: PoolClient, room: RoomRow): Promise<PlacementOwnership & { width: number; cleaned(placementId: string): boolean }> {
+async function ownershipFor(client: PoolClient, room: RoomRow): Promise<PlacementOwnership & { width: number }> {
   const owned = new Set<string>()
   if (room.kind === 'personal' && room.ownerMemberId) {
     const { rows } = await client.query<{ item_id: string }>(
@@ -277,7 +304,6 @@ async function ownershipFor(client: PoolClient, room: RoomRow): Promise<Placemen
     hasPainting: (pieceId) => pieces.has(pieceId),
     ownsFinish: (finishId) => owned.has(`finish:${finishId}`),
     width: room.kind === 'personal' ? roomSizeFor(owned).width : FULL_ROOM_WIDTH,
-    cleaned: (placementId) => owned.has(cleanItemId(placementId)),
   }
 }
 
@@ -301,8 +327,12 @@ export async function saveDraft(
       return { ok: false, reason: 'conflict', version: room.draftVersion, draft: room.draft }
     }
 
-    const parsed = parsePlacements(placements)
-    if (!parsed) return { ok: false, reason: 'invalid' }
+    const submitted = parsePlacements(placements)
+    if (!submitted) return { ok: false, reason: 'invalid' }
+    const formerDamage = new Map(room.draft.filter((p) => p.kind === 'mess' && isRepair(p.ref)).map((p) => [p.id, p.ref]))
+    const parsed = room.kind === 'personal'
+      ? submitted.filter((p) => p.kind !== 'mess' || !isRepair(p.ref) || formerDamage.get(p.id) === p.ref)
+      : submitted
     const theme = THEMES[room.theme]
     if (!theme) return { ok: false, reason: 'unknown_theme' }
 
@@ -322,12 +352,6 @@ export async function saveDraft(
         }
       }
     }
-    // Big damage only goes once it has been paid for. Everyday junk and dust are free.
-    const kept = new Set(parsed.map((p) => p.id))
-    const unpaid = room.draft.find((p) =>
-      p.kind === 'mess' && isRepair(p.ref) && !kept.has(p.id) && !ownership.cleaned(p.id),
-    )
-    if (unpaid) return { ok: false, reason: 'not_cleaned', id: unpaid.id }
     const { rows: [updated] } = await client.query<{ draftVersion: number }>(
       `update rooms set draft = $2::jsonb, draft_version = draft_version + 1, updated_at = now()
         where slug = $1 returning draft_version as "draftVersion"`,

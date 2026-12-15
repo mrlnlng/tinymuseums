@@ -828,6 +828,11 @@ end
 
 -- The overlays the room asks for each frame (Shared.fx), redrawn every frame: edge markers, work
 -- rings, sparkles over the messes, repair badges.
+local function repair_rect(self, badge)
+  local size = math.max(44, 44 / (self.unit_css or 1))
+  return { x = badge.u * self.W - size / 2, y = badge.v * self.H - size / 2, w = size, h = size }
+end
+
 local WORK = { build = rgb("f4a7bf"), clean = rgb("f2c75c") }
 local function draw_fx(self)
   clear_group(self, "fx")
@@ -845,7 +850,8 @@ local function draw_fx(self)
   end
   for _, b in ipairs(fx.badges) do
     local n = picture(self, "repair", "fx")
-    place_picture(self, n, "repair", { x = b.x - 20, y = b.y - 20, w = 40, h = 40 })
+    place_picture(self, n, "repair", b.u and repair_rect(self, b) or { x = b.x - 20, y = b.y - 20, w = 40, h = 40 })
+    if b.pending then gui.set_color(n, rgb("ffffff", 0.45)) end
   end
   for _, ring in ipairs(fx.rings) do
     -- .decor-work: a 38 px disc, the time gone filling clockwise from the top in the work's colour.
@@ -980,6 +986,16 @@ local function show_toolbar(self, x, y)
   end
 end
 
+local function notice_box(self, s, font)
+  local px = UI.FONT.toast
+  local width = math.min(self.W - (self.safe.left or 0) - (self.safe.right or 0) - 20, 540)
+  local r = UI.toast(self.W, math.min(width_of(hash(font), s, px), width - 40))
+  local left = (self.safe.left or 0) + 10
+  r.x = math.max(left, math.min(r.x, self.W - (self.safe.right or 0) - 10 - r.w))
+  r.h = math.max(r.h, 20 + lines_of(hash(font), s, px, r.w - 32, 0) * (px + 3))
+  return r
+end
+
 function show_toast(self, s, error_)
   local had = self.toast_text
   clear_group(self, "toast")
@@ -991,12 +1007,11 @@ function show_toast(self, s, error_)
     return
   end
   local font = self.mode == "edit" and "sniglet" or "ui"
-  local tw = width_of(hash(font), s, UI.FONT.toast)
-  local r = UI.toast_clear(UI.toast(self.W, tw), self.mode == "edit" and self.L or nil)
+  local r = UI.toast_clear(notice_box(self, s, font), self.mode == "edit" and self.L or nil)
   local pill = picture(self, "toast", "toast")
   place_picture(self, pill, "toast", r)
   local t = text(self, font, error_ and rgb("a33a3a") or PLUM, "toast")
-  set_text(self, t, s, UI.FONT.toast, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER)
+  set_text(self, t, s, UI.FONT.toast, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER, nil, r.w - 32)
   -- museum.css .decor-toast: 2.6 s then gone; .decor-toast.is-error has animation: none, so an error's
   -- notice stays until the next one replaces it. `error_ and nil or 2.6` is always 2.6 in Lua (R2-19).
   self.toast_left = nil
@@ -1030,16 +1045,15 @@ end
 local function show_tidy_notice(self, s)
   clear_group(self, "notice")
   if not s then return end
-  local tw = width_of(hash("ui"), s, UI.FONT.toast)
-  local r = UI.toast(self.W, tw)
+  local r = notice_box(self, s, "sniglet")
   -- Above the action button, not over DONE, the only way out.
   local a = self.action_rect
   local top = a and a.y or (self.H - 18 - self.safe.bottom - 56)
   r.y = top - 10 - r.h
   local pill = picture(self, "toast", "notice")
   place_picture(self, pill, "toast", r)
-  local t = text(self, "ui", rgb("a33a3a"), "notice")
-  set_text(self, t, s, UI.FONT.toast, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER)
+  local t = text(self, "sniglet", rgb("a33a3a"), "notice")
+  set_text(self, t, s, UI.FONT.toast, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER, nil, r.w - 32)
 end
 
 -- Lifecycle --------------------------------------------------------------------------------------
@@ -1524,6 +1538,9 @@ function focus_stops(self)
   elseif self.mode == "idle" then
     add("decorate", self.enter_rect)
     add("letters", self.mailbox_rect)
+    for _, badge in ipairs(Shared.fx and Shared.fx.badges or {}) do
+      if badge.u and not badge.pending then add("repair:" .. badge.id, repair_rect(self, badge)) end
+    end
   elseif self.mode == "tidy" then
     add("done", self.action_rect)
   elseif self.mode == "edit" and self.L then
@@ -1575,6 +1592,8 @@ function activate_focus(self, id)
     play("click"); msg.post(ROOM, "back")
   elseif id == "decorate" then
     play("click"); msg.post(ROOM, "decorate")
+  elseif id:match("^repair:") then
+    msg.post(ROOM, "repair_spot", { id = id:sub(8) })
   elseif id == "letters" then
     open_letter(self, waiting_letter(self))
   elseif id == "done" then

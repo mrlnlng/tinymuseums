@@ -3,6 +3,7 @@
 -- the same routes the server answers (GET api/bootstrap, GET api/rooms/<slug>, PUT draft, POST publish /
 -- open / sweep), so nothing in the room has a special case: main/room/room.script routes the demo slug's
 -- URLs here and everything else to the real transport. Pure: tables in, tables out, no Defold calls.
+local Decorate = require "lua.decorate"
 local DemoPaint = require "lua.demo_paint"
 local M = {}
 
@@ -118,6 +119,22 @@ function M.handle(state, method, path, body)
   if method == "POST" and sub == "/open" then
     state.open = body.open == true
     return 200, { ok = true, open = state.open }
+  end
+  if method == "POST" and sub == "/repair" then
+    if type(body.id) ~= "string" then return 400, { error = "invalid" } end
+    local function keep_repairs(list)
+      local kept = {}
+      for _, p in ipairs(list) do
+        if p.id ~= body.id or p.kind ~= "mess" or not Decorate.isRepair(p.ref) then kept[#kept + 1] = p end
+      end
+      return kept
+    end
+    local draft, published = keep_repairs(state.draft), keep_repairs(state.published)
+    if #draft ~= #state.draft or #published ~= #state.published then
+      state.draft, state.published = draft, published
+      state.version, state.touched = state.version + 1, true
+    end
+    return 200, { ok = true, version = state.version }
   end
   if method == "POST" and sub == "/sweep" then
     local ids = {}

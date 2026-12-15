@@ -120,6 +120,19 @@ if (process.env.VIEWPORTS_ONLY !== '1') {
     offsets.A = offOf(c0)
     await shot('A')
     console.log(`A: camera x ${c0.toFixed(3)} -> off ${offsets.A.toFixed(1)} (start view)`)
+    if (process.env.TAP_TEST === '1') { // taps on the entrance's paintings, plaque and card open the viewer
+      const got = []
+      page.on('console', (m) => { if (/TM_ATELIER painting|TM_TAP/.test(m.text())) got.push(m.text()) })
+      const kx = 22 + 1322 / 1366, ky = 12 + 744 / 768
+      for (const [name, px, py] of [['brioche-frame', 400, 400], ['brioche-plaque', 620, 420], ['kiki-frame', 900, 380], ['kiki-card', 880, 612]]) {
+        got.length = 0
+        await page.mouse.click(22 + px * 1322 / 1366, 12 + py * 744 / 768)
+        await page.waitForTimeout(2500)
+        await page.screenshot({ path: `${out}/tap-${name}.png` })
+        console.log(`TAP ${name}: ${got.join(' | ') || 'nothing'}`)
+        await page.keyboard.press('Escape'); await page.waitForTimeout(1200)
+      }
+    }
     // Far-left bound in world x: where the left edge is panorama 0.
     for (const [name, target] of [['B', 655], ['C', 1e9]]) {
       let wx = target > 5000 ? 99 : cxOf(target), cx = c0, off = 0

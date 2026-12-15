@@ -295,6 +295,9 @@ images {
 images {
   image: "/assets/atelier/mannequin-kiki.png"
 }
+images {
+  image: "/assets/atelier/brioche-text.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

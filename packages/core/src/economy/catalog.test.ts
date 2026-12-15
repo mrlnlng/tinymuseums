@@ -124,7 +124,6 @@ const expected: Record<string, number> = {
   'room:studio': 450,
   'clean:mess-peeling': 15,
   'clean:mess-stain': 15,
-  'clean:mess-boards': 40,
   'clean:mess-wall-wear': 30,
   'clean:mess-floor-wear': 30,
 }

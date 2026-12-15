@@ -227,7 +227,6 @@ local MESS_NAMES = {
   dust = "Dust",
   ["old-canvases"] = "Old canvases",
   ["old-paint"] = "Old paint tin",
-  boards = "Old boards",
   ["wall-wear"] = "Worn wall",
   ["floor-wear"] = "Worn floor",
 }
@@ -910,7 +909,7 @@ end
 -- takes to put together.
 M.WEAR = { ["wall-wear"] = "wall", ["floor-wear"] = "floor" }
 local DAMAGE = { stain = true, ["peeling-paper"] = true, ["wall-wear"] = true, ["floor-wear"] = true }
-local SET_WORK = { boards = { price = 40, seconds = 16 }, ["wall-wear"] = { price = 30, seconds = 15 }, ["floor-wear"] = { price = 30, seconds = 15 } }
+local SET_WORK = { ["wall-wear"] = { price = 30, seconds = 15 }, ["floor-wear"] = { price = 30, seconds = 15 } }
 local function round(x) return math.floor(x + 0.5) end
 local function area_of(spec) return spec and spec.width * spec.height or 1 end
 

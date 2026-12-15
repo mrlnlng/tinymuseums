@@ -11,7 +11,6 @@ export const CLOSET_MESSES: readonly Placement[] = [
   { id: 'mess-stain', kind: 'mess', ref: 'stain', zone: 'wall', x: 4.4, y: 2.25 },
   { id: 'mess-canvases', kind: 'mess', ref: 'old-canvases', zone: 'floor', x: 9.6 },
   { id: 'mess-paint', kind: 'mess', ref: 'old-paint', zone: 'floor', x: 7.8 },
-  { id: 'mess-boards', kind: 'mess', ref: 'boards', zone: 'wall', x: 11, y: 0.1 },
   { id: 'mess-wall-wear', kind: 'mess', ref: 'wall-wear', zone: 'wall', x: 6, y: 1 },
   { id: 'mess-floor-wear', kind: 'mess', ref: 'floor-wear', zone: 'floor', x: 6 },
 ]
@@ -20,7 +19,7 @@ export const CLOSET_MESSES: readonly Placement[] = [
 export const WEAR: Record<string, 'wall' | 'floor'> = { 'wall-wear': 'wall', 'floor-wear': 'floor' }
 
 /** Big starting damage is repaired; everyday junk is swept up free with the broom. */
-const DAMAGE = new Set(['stain', 'peeling-paper', 'boards', 'wall-wear', 'floor-wear'])
+const DAMAGE = new Set(['stain', 'peeling-paper', 'wall-wear', 'floor-wear'])
 /** Everyday junk: free to clear, and the broom's dust and cobwebs come back while the owner is away. */
 const FREE_REFS = new Set(['cobweb', 'dust', 'old-canvases', 'old-paint'])
 
@@ -38,7 +37,6 @@ export const CLEANABLE_MESSES: readonly Placement[] = CLOSET_MESSES.filter((mess
 
 /** Work whose price and time aren't simply its size. */
 const SET_WORK: Record<string, { price: number; seconds: number }> = {
-  boards: { price: 40, seconds: 16 },
   'wall-wear': { price: 30, seconds: 15 },
   'floor-wear': { price: 30, seconds: 15 },
 }

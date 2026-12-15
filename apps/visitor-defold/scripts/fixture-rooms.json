@@ -103,14 +103,6 @@
     "x": 6.4
    },
    {
-    "id": "mess-boards",
-    "kind": "mess",
-    "ref": "boards",
-    "zone": "wall",
-    "x": 11,
-    "y": 0.1
-   },
-   {
     "id": "mess-wall-wear",
     "kind": "mess",
     "ref": "wall-wear",

@@ -504,7 +504,7 @@ await page.screenshot({ path: join(out, 'repairing.png') })
 await press(W - 86 - 28, H - 18 - 28)
 check(Boolean(await waitFor(/^TM_NOTICE Hold on, still working/, 2000)), 'the broom waits for the work in hand')
 state.balance = 0
-const [, stain] = inView(await settled()).find(([id]) => id !== firstId && id !== 'mess-wall-wear' && /stain|peeling|cobweb|boards|dust|paint|canvases/.test(id))
+const [, stain] = inView(await settled()).find(([id]) => id !== firstId && id !== 'mess-wall-wear' && /stain|peeling|cobweb|dust|paint|canvases/.test(id))
 await press(stain[0], stain[1])
 check(Boolean(await waitFor(/^TM_NOTICE Not enough stamps to (repair|clear) that yet\./, 5000)), 'too few stamps: "Not enough stamps to repair/clear that yet."')
 await page.waitForTimeout(300)

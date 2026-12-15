@@ -88,19 +88,17 @@ test("placements stand where cozy.ts puts them", function()
   eq(Room.depth({ zone = "wall", kind = "mess" }, 1, all), 0.03)
 end)
 
-test("cobwebs keep to the corners, boards to the far end, wear covers its surface", function()
+test("cobwebs keep to the corners, wear covers its surface", function()
   local items = Room.items({
     { id = "a", kind = "mess", ref = "cobweb", zone = "wall", x = 0.6, y = 2.85 },
     { id = "b", kind = "mess", ref = "cobweb", zone = "wall", x = 11.4, y = 2.85, flip = true },
-    { id = "c", kind = "mess", ref = "boards", zone = "wall", x = 3, y = 0.1 },
     { id = "d", kind = "mess", ref = "wall-wear", zone = "wall", x = 6, y = 1 },
     { id = "e", kind = "prop", ref = "fish-koi", zone = "wall", x = 6, y = 1 },
   }, 12)
-  eq(#items, 4, "a removed procedural fish has no picture")
+  eq(#items, 3, "a removed procedural fish has no picture")
   near(items[1].x, 0.55); eq(items[1].flip, false); near(items[1].y + items[1].h / 2, Room.CEILING)
   near(items[2].x, 12 - 0.55); eq(items[2].flip, true)
-  near(items[3].x, 12 - 0.65 - 0.05)
-  eq(items[4].cover, true); eq(items[4].x1, 12)
+  eq(items[3].cover, true); eq(items[3].x1, 12)
   eq(#Room.kept({ { ref = "fish-koi" }, { ref = "mug" } }), 1)
 end)
 

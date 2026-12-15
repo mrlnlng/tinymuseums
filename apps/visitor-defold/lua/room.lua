@@ -137,10 +137,9 @@ function M.depth(p, width, all)
   return floor_depth(p.ref, width)
 end
 
--- cozyTheme.pose: cobwebs keep to the corners and the boards to the far end, whatever their saved x.
+-- cozyTheme.pose: cobwebs keep to the corners, whatever their saved x.
 function M.pose(p, w, h, room_width)
   if p.kind ~= "mess" then return nil end
-  if p.ref == "boards" then return room_width - w / 2 - 0.05, 0.1, false end
   if p.ref ~= "cobweb" then return nil end
   local left = p.x < room_width / 2
   return left and w / 2 or room_width - w / 2, M.CEILING - h, not left

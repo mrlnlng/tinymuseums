@@ -12,7 +12,6 @@ M.ITEMS = {
   ["bow:kiki"] = { price = 60, kind = "piece", collection = "bow" },
   ["character:bruce"] = { price = 250, kind = "character", collection = "character" },
   ["character:otter"] = { price = 250, kind = "character", collection = "character" },
-  ["clean:mess-boards"] = { price = 40, kind = "clean", collection = "clean" },
   ["clean:mess-floor-wear"] = { price = 30, kind = "clean", collection = "clean" },
   ["clean:mess-peeling"] = { price = 15, kind = "clean", collection = "clean" },
   ["clean:mess-stain"] = { price = 15, kind = "clean", collection = "clean" },
@@ -223,7 +222,6 @@ M.ORDER = {
   "room:studio",
   "clean:mess-peeling",
   "clean:mess-stain",
-  "clean:mess-boards",
   "clean:mess-wall-wear",
   "clean:mess-floor-wear",
 }

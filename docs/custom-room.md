@@ -261,8 +261,7 @@ follows their wallet, so a knock-through shows at once.
 
 **Look:** past either end of the room, the walls end in a plaster edge with darkness beyond. That
 shows only when the screen is wider than the room; a full-size room on a normal screen never shows
-it. Until the room is full size, boards are nailed across the wall at its right end. Knocking
-through moves them, with a dust puff, a fanfare, a toast and a pan into the new space.
+it. Knocking through is a dust puff, a fanfare, a toast and a pan into the new space.
 
 **Dirt** (`kind: 'mess'`, `ThemeSpec.messes`): cobwebs, a water stain, wallpaper peeled back to
 brick (no curled strip), dust, the last tenant's old canvases under a dust sheet, and an old paint tin. All are drawn
@@ -302,9 +301,7 @@ left or removed, and it doesn't count as a thing or toward coziness.
   "Finish cleaning" for free next time. Cleaning can't be undone.
 - Junk is cleaned up; damage (the damp stain, the peeling paper, and wall and floor wear) is
   repaired (`isRepair`): same flow, the card and buttons say "Repair".
-- The boards over the closet's far end are junk too (`mess-boards`, 40 stamps, 16s). They always
-  show at the room's right end (`PlacementTheme.pose`), so after a knock-through they move to the
-  new end until taken down. They used to be part of the backdrop.
+- The old boards over the closet's far end were retired; saved rooms lose them when read.
 - Wear is fixed a surface at a time. `mess-wall-wear` (cracks, chips, nail holes, scuffs) and
   `mess-floor-wear` (scratches, scuffs, knots' rings, a water ring, a crack) are drawn as covers over
   the whole wall or floor (`PlacementTheme.cover`), not as things you can pick. Tapping bare wall
@@ -338,6 +335,6 @@ books balance. The admin tools then hide on that browser (`tm_admin_off` in loca
 "Turn admin mode back on" button; turning it on again only shows the tools.
 
 Not done yet:
-- Art for the dirt, the boards, the window and the bare bulb is drawn in code; real art would replace it.
+- Art for the dirt, the window and the bare bulb is drawn in code; real art would replace it.
 - Cleaning gives no stamps, which would need an idempotent claim per mess.
 - Other visitors in the room (presence) aren't shaded yet; only your own character is.

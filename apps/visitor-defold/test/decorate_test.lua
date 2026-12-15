@@ -453,14 +453,13 @@ test("work: repair prices match the catalogue's clean items, and build times run
   local Catalog = require "lua.catalog"
   -- Everyday junk is free to sweep now (core rooms/work.ts isFreeMess): only the big starting damage
   -- has a paid clean item.
-  local closet = { { "mess-peeling", "peeling-paper" }, { "mess-stain", "stain" }, { "mess-boards", "boards" },
+  local closet = { { "mess-peeling", "peeling-paper" }, { "mess-stain", "stain" },
     { "mess-wall-wear", "wall-wear" }, { "mess-floor-wear", "floor-wear" } }
   for _, m in ipairs(closet) do eq(M.cleanupFor(m[2]).price, Catalog.price_of(M.cleanItemId(m[1])), m[2]) end
   ok(Catalog.price_of(M.cleanItemId("mess-dust")) == nil)
   ok(Catalog.price_of(M.cleanItemId("mess-cobweb-door")) == nil)
   eq(M.cleanupFor("cobweb").seconds, 9)
   eq(M.cleanupFor("dust").seconds, 5) -- the taller pile covers more area
-  eq(M.cleanupFor("boards").seconds, 16)
   eq(M.buildSecondsFor("mug"), 2)
   eq(M.buildSecondsFor("armchair"), 5)
   eq(M.buildSecondsFor("carpet"), 4)

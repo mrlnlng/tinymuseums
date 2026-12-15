@@ -941,45 +941,6 @@ const DRAWN: Record<string, () => HTMLCanvasElement> = {
   'old-canvases': oldCanvasesCanvas,
   'attic-window': atticWindowCanvas,
   'bare-bulb': bareBulbCanvas,
-  boards: boardsCanvas,
-}
-
-/** Boards nailed across where the next room will be knocked through. */
-function boardsCanvas(): HTMLCanvasElement {
-  const [canvas, ctx] = drawingOn(256, 728)
-  const planks = [
-    { y: 43, tilt: -0.05, color: '#8d6240' },
-    { y: 170, tilt: 0.04, color: '#9b6d47' },
-    { y: 304, tilt: -0.02, color: '#87603f' },
-    { y: 426, tilt: 0.06, color: '#9a6a43' },
-    { y: 557, tilt: -0.04, color: '#8b5f3c' },
-  ]
-  for (const plank of planks) {
-    ctx.save()
-    ctx.translate(128, plank.y + 48)
-    ctx.rotate(plank.tilt)
-    ctx.fillStyle = plank.color
-    ctx.strokeStyle = INK
-    ctx.lineWidth = 5
-    ctx.fillRect(-124, -44, 248, 88)
-    ctx.strokeRect(-124, -44, 248, 88)
-    ctx.strokeStyle = 'rgba(70, 40, 25, 0.35)'
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.moveTo(-110, -10)
-    ctx.bezierCurveTo(-40, -18, 30, 4, 112, -8)
-    ctx.moveTo(-100, 14)
-    ctx.bezierCurveTo(-20, 6, 50, 22, 108, 12)
-    ctx.stroke()
-    ctx.fillStyle = '#3a2a24'
-    for (const nx of [-106, 106]) {
-      ctx.beginPath()
-      ctx.arc(nx, 0, 5, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    ctx.restore()
-  }
-  return canvas
 }
 
 export async function loadCozyArt(): Promise<CozyArt> {
@@ -1082,8 +1043,6 @@ export const cozyTheme: PlacementTheme<CozyArt> = {
 
   pose(placement, size, roomWidth) {
     if (placement.kind !== 'mess' || !Number.isFinite(roomWidth)) return null
-    // The boards are nailed over the far end, where the next room will be knocked through.
-    if (placement.ref === 'boards') return { x: roomWidth - size.width / 2 - 0.05, baseY: 0.1, flip: false }
     if (placement.ref !== 'cobweb') return null
     const left = placement.x < roomWidth / 2
     return { x: left ? size.width / 2 : roomWidth - size.width / 2, baseY: CEILING - size.height, flip: !left }

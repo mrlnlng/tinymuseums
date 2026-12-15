@@ -66,6 +66,11 @@ const ROOM_COLUMNS = `slug, theme, kind,
 
 const SLUG_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 
+/** The old boards over the closet's far end were retired; rooms saved with them lose them on read. */
+function withoutBoards(placements: Placement[] | null): Placement[] | null {
+  return placements && placements.filter((p) => !(p.kind === 'mess' && p.ref === 'boards'))
+}
+
 function toRoom(row: RoomDbRow): RoomRow {
   return {
     slug: row.slug,
@@ -73,9 +78,9 @@ function toRoom(row: RoomDbRow): RoomRow {
     kind: row.kind,
     ownerMemberId: row.ownerMemberId,
     visibility: row.visibility,
-    draft: parsePlacements(row.draft) ?? [],
+    draft: withoutBoards(parsePlacements(row.draft)) ?? [],
     draftVersion: row.draftVersion,
-    published: parsePlacements(row.published) ?? [],
+    published: withoutBoards(parsePlacements(row.published)) ?? [],
     publishedAt: row.publishedAt,
     lastSweptAt: row.lastSweptAt,
   }

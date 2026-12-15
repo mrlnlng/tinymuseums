@@ -355,3 +355,12 @@ images {
 images {
   image: "/assets/room/build-lift-basket.png"
 }
+images {
+  image: "/assets/room/build-screen-post.png"
+}
+images {
+  image: "/assets/room/build-lift-wheel.png"
+}
+images {
+  image: "/assets/room/build-lift-collar.png"
+}

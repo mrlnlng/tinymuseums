@@ -5,6 +5,12 @@ local function plan(zone, y, x)
   return Build.plan({ x = x or 8, y = y, w = 1.1, h = 0.82, placement = { zone = zone } }, 20, 4)
 end
 
+local function part(parts, image)
+  for _, value in ipairs(parts) do
+    if value.image == image then return value end
+  end
+end
+
 test("furniture build: Juno walks in and the floor screen hides the work until the reveal", function()
   local p = plan("floor", 0.12)
   local walk = Build.frame(p, p.walk / 2)
@@ -16,7 +22,10 @@ test("furniture build: Juno walks in and the floor screen hides the work until t
   eq(work.worker.sheet, "idle")
   eq(work.revealed, false)
   near(work.progress, 0.25)
-  eq(#Build.parts(p, work), 3)
+  ok(part(Build.parts(p, work), "build-screen-post"))
+  local open = part(Build.parts(p, work), "build-screen-middle")
+  local folding = part(Build.parts(p, Build.frame(p, p.reveal + p.clear / 2)), "build-screen-middle")
+  ok(folding.w < open.w, "the cloth folds towards its stand")
   local reveal = Build.frame(p, p.reveal)
   eq(reveal.revealed, true)
   eq(reveal.done, false)
@@ -38,7 +47,12 @@ test("furniture build: the same lift reaches wall, ceiling and high tabletop pla
     eq(work.cart, true)
     ok(work.worker.floor_y > floor.worker.floor_y)
     ok(work.worker.floor_y + 0.68 <= Room.CEILING + 1e-9)
-    eq(#Build.parts(p, work), 5)
+    ok(part(Build.parts(p, work), "build-lift-basket"))
+    local wheel = part(Build.parts(p, Build.frame(p, p.walk / 2)), "build-lift-wheel")
+    ok(wheel.angle ~= 0, "the wheel turns when the cart travels")
+    local board = Build.frame(p, p.walk + 0.10)
+    near(board.elevation, 0, nil, "the cart waits for Juno to board")
+    ok(board.worker.floor_y > p.ground and board.worker.floor_y < work.worker.floor_y)
     local clear = Build.frame(p, p.reveal + p.clear)
     eq(clear.revealed, true)
     eq(clear.elevation, 0)

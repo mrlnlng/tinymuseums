@@ -6,7 +6,10 @@ local M = {}
 local ID = "button"
 local HEIGHT = 0.68
 local GROUND = -0.48
-local PLATFORM_FLOOR = 0.12
+local PLATFORM_FLOOR = 0.17
+local BOARD_TIME, PAUSE = 0.28, 0.20
+local WHEEL_RADIUS = 0.083
+local STAND_ASIDE = 0.33
 local WALK_FPS = 11
 local WALK_SPEED = Cast.member(ID).stride * WALK_FPS / Cast.FRAME.count
 local PANELS = { "build-screen-side", "build-screen-middle", "build-screen-side" }
@@ -40,46 +43,67 @@ function M.plan(item, room_width, seconds)
   -- Time footsteps by distance so Juno's painted stride and the floor agree.
   local walk = math.max(0.20, math.abs(site - entrance) / WALK_SPEED)
   local height = lift and math.max(0.16, raised - ground) or 0
-  local setup = lift and 0.43 + height * 0.25 or 0.30
+  local lift_time = lift and 0.46 + height * 0.27 or 0
+  local setup = lift and BOARD_TIME + lift_time or 0.55
+  local clear = lift and lift_time + BOARD_TIME or 0.58
   return {
     item_x = item.x, item_y = item.y, item_top = item.y + item.h / 2,
     ground = ground, site = site, entrance = entrance, direction = direction,
     lift = lift, height = height, screen = screen, walk = walk, setup = setup,
     work_start = walk + setup, seconds = seconds, reveal = walk + setup + seconds,
-    clear = setup, total = walk * 2 + setup * 2 + seconds + 0.22,
+    lift_time = lift_time, clear = clear, total = walk * 2 + setup + clear + seconds + PAUSE,
   }
+end
+
+-- Rolling keeps a steady middle speed and eases in and out without a hard stop.
+local function roll(t)
+  local edge = 0.16
+  t = clamp(t, 0, 1)
+  if t < edge then return t * t / (2 * edge * (1 - edge)) end
+  if t > 1 - edge then return 1 - (1 - t) ^ 2 / (2 * edge * (1 - edge)) end
+  return (t - edge / 2) / (1 - edge)
 end
 
 function M.frame(plan, elapsed, still)
   local t = math.max(0, elapsed)
   local arrive = t < plan.walk
   local clear = t >= plan.reveal
-  local leave = t >= plan.reveal + plan.clear + 0.22
+  local depart = plan.reveal + plan.clear + PAUSE
+  local leave = t >= depart
   local up = ease((t - plan.walk) / plan.setup)
   local down = ease((t - plan.reveal) / plan.clear)
   local open = arrive and 0 or (clear and 1 - down or up)
   local x = plan.site
   if arrive then
-    x = plan.entrance + (plan.site - plan.entrance) * clamp(t / plan.walk, 0, 1)
+    x = plan.entrance + (plan.site - plan.entrance) * roll(t / plan.walk)
   elseif leave then
-    local distance = clamp((t - plan.reveal - plan.clear - 0.22) / plan.walk, 0, 1)
+    local distance = roll((t - depart) / plan.walk)
     x = plan.site + (plan.entrance - plan.site) * distance
   end
   local stage = arrive and "arrive" or (clear and (leave and "leave" or "reveal")
     or (t < plan.work_start and "setup" or "work"))
-  local elevation = plan.height * open
-  if still then
-    x, elevation = plan.site, plan.height
-    open = clear and 0 or 1
-  end
   local cart = plan.lift and (not still or not clear)
   local walking = (arrive or leave) and not still
-  local riding = cart and not walking
   local facing = leave and -plan.direction or plan.direction
-  local worker_x = x
-  if cart and walking then
-    local moving = arrive and (plan.walk - t) or (t - plan.reveal - plan.clear - 0.22)
-    worker_x = x - facing * 0.40 * ease(moving / 0.38)
+  local worker_x, elevation, boarded = x, 0, 0
+  if cart then
+    if clear then
+      elevation = plan.height * (1 - ease((t - plan.reveal) / plan.lift_time))
+      boarded = 1 - ease((t - plan.reveal - plan.lift_time) / BOARD_TIME)
+      if boarded < 1 then
+        facing = -plan.direction
+        walking = walking or boarded > 0
+      end
+    else
+      boarded = ease((t - plan.walk) / BOARD_TIME)
+      elevation = plan.height * ease((t - plan.walk - BOARD_TIME) / plan.lift_time)
+      walking = walking or (boarded > 0 and boarded < 1)
+    end
+    worker_x = x - plan.direction * STAND_ASIDE * (1 - boarded)
+  end
+  if still then
+    x, worker_x, elevation = plan.site, plan.site, plan.height
+    open, boarded, walking = clear and 0 or 1, cart and 1 or 0, false
   end
   local progress = clamp((t - plan.work_start) / plan.seconds, 0, 1)
   if stage == "work" and not cart and not still then
@@ -91,8 +115,8 @@ function M.frame(plan, elapsed, still)
   end
   local worker = {
     id = ID, builder = true, x = worker_x, facing = facing,
-    floor_y = plan.ground + (riding and (PLATFORM_FLOOR + elevation) or 0),
-    sheet = walking and "walk" or "idle", hide_shadow = riding,
+    floor_y = plan.ground + PLATFORM_FLOOR * boarded + elevation,
+    sheet = walking and "walk" or "idle", hide_shadow = boarded > 0.25,
     cel = still and 0 or (walking and math.floor(t * WALK_FPS) % Cast.FRAME.count or Cast.idle_cel(t * 1000)),
   }
   return {
@@ -100,33 +124,51 @@ function M.frame(plan, elapsed, still)
     progress = progress,
     remaining = math.ceil(math.max(0, plan.reveal - t - 1e-6)),
     worker = worker, cart = cart, x = x, elevation = elevation, open = open,
+    wheel = still and 0 or -(x - plan.entrance) / WHEEL_RADIUS,
+    rustle = not still and stage == "work" and math.sin(progress * math.pi * 4) * math.sin(progress * math.pi) * 0.009 or 0,
   }
 end
 
--- Mesh-free site pieces, drawn above the room and around the existing NPC layer.
+-- The linen, wood carving and brass details are cut from the room's canvases, Reading Nook
+-- table and museum stanchions. The same work kit is reused across furniture.
 function M.parts(plan, frame)
   local z = Room.NPC_LAYERS.body
   local parts = {}
-  local function add(image, x, y, w, h, front)
+  local function add(image, x, y, w, h, front, angle, alpha)
     parts[#parts + 1] = { image = image, x = x, y = y, w = w, h = h,
-      z = z + (front and 0.008 or -0.004) }
+      z = z + (front and 0.008 or -0.004), angle = angle, alpha = alpha }
   end
   if frame.cart then
-    local base = plan.ground + 0.20
+    local base = plan.ground + PLATFORM_FLOOR
     if frame.elevation > 0.012 then
       local segment = frame.elevation / 3
       for i = 1, 3 do
-        add("build-lift-mast", frame.x, base + segment * (i - 0.5), 0.49 - (i - 1) * 0.09, segment + 0.035, false)
+        local w = 0.40 - (i - 1) * 0.075
+        add("build-lift-mast", frame.x, base + segment * (i - 0.5), w, segment + 0.025, false)
+        if segment > 0.095 then add("build-lift-collar", frame.x, base + segment * i, w, 0.061, false) end
       end
     end
-    add("build-lift-base", frame.x, plan.ground + 0.085, 0.86, 0.20, true)
-    add("build-lift-basket", frame.x, base + frame.elevation + 0.145, 0.75, 0.34, true)
-  elseif not plan.lift and frame.open > 0.015 then
-    local width = plan.screen * frame.open / #PANELS
-    local edge = plan.site + plan.screen / 2
-    for i, image in ipairs(PANELS) do
-      add(image, edge - (#PANELS - i + 0.5) * width, plan.ground + 0.22, width + 0.003, 0.44, true)
+    for _, sign in ipairs({ -1, 1 }) do
+      add("build-lift-wheel", frame.x + sign * 0.27, plan.ground + WHEEL_RADIUS, WHEEL_RADIUS * 2,
+        WHEEL_RADIUS * 2, false, frame.wheel)
     end
+    add("build-lift-base", frame.x, plan.ground + 0.175, 0.87, 0.15, true)
+    add("build-lift-basket", frame.x, base + frame.elevation + 0.16, 0.77, 0.34, true)
+  elseif not plan.lift and frame.open > 0.015 then
+    local anchor = plan.site + plan.direction * plan.screen / 2
+    local width = plan.screen / #PANELS
+    local at = anchor
+    local alpha = ease(frame.open / 0.10)
+    for i, image in ipairs(PANELS) do
+      local f = ease((frame.open - (i - 1) * 0.085) / (1 - (i - 1) * 0.085))
+      local panel = width * (0.13 + 0.87 * f)
+      local next_edge = at - plan.direction * panel
+      local hem = i == 2 and frame.rustle or 0
+      add(image, (at + next_edge) / 2, plan.ground + 0.225 + hem / 2, panel + 0.018, 0.42 - hem, true, nil, alpha)
+      at = next_edge
+    end
+    add("build-screen-post", anchor, plan.ground + 0.255, 0.115, 0.53, true, nil, alpha)
+    add("build-screen-post", at, plan.ground + 0.255, 0.115, 0.53, true, nil, alpha)
   end
   return parts
 end

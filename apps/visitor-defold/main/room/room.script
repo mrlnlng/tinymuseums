@@ -381,10 +381,21 @@ local function draw_build_site(self, parts)
     local e = self.build_pool[i]
     if not e or not e.on or e.image ~= p.image then
       e = acquire(self, "build_pool", i, "#things", p.image, p.x, p.y, p.z, p.w, p.h)
-      if e then e.image = p.image end
+      if e then e.image, e.angle, e.alpha = p.image, 0, 1 end
     else
       go.set_position(vmath.vector3(p.x, p.y, p.z), e.id)
       go.set(e.url, "size", vmath.vector3(p.w, p.h, 0))
+    end
+    if e then
+      local angle, alpha = p.angle or 0, p.alpha or 1
+      if e.angle ~= angle then
+        go.set_rotation(vmath.quat_rotation_z(angle), e.id)
+        e.angle = angle
+      end
+      if e.alpha ~= alpha then
+        go.set(e.url, "tint.w", alpha)
+        e.alpha = alpha
+      end
     end
   end
   release(self, "build_pool", #parts)

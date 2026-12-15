@@ -32,6 +32,10 @@ function M.floor_ratio(w, h)
   return C.world.floorTopRatio
 end
 
+-- The owner's mock has its carpet's bright edge at pano y 651 in the second frame (679 in the first), and the
+-- art's top margin hides another 10 px: raise the carpet so its edge sits there and the things on it stand on it.
+M.CARPET_RISE = (690 - 651) * PS
+
 M.CEILING = 4.97
 M.DOOR = { x = -3.1, foot = -0.056, h = 2.8, aspect = 1112 / 1590, clear = 0.4 } -- gallery-door.ts, doors.ts; foot and clear from the mock
 M.END = X(2330)                                 -- the entrance ends past the wardrobe: the first collection room
@@ -306,7 +310,7 @@ function M.backdrop(x0, x1, top)
   local ch = 1.25
   local cw = ch * M.ASPECT.carpet
   for c = math.floor((x0 + 10) / cw), math.ceil((x1 + 10) / cw) do
-    out[#out + 1] = { name = "carpet", x = -10 + (c + 0.5) * cw, y = -ch / 2, w = cw, h = ch, z = 0.15 }
+    out[#out + 1] = { name = "carpet", x = -10 + (c + 0.5) * cw, y = -ch / 2 + M.CARPET_RISE, w = cw, h = ch, z = 0.15 }
   end
   out[#out + 1] = { name = "white", color = M.CARPET, x = (x0 + x1) / 2, y = -ch - (3 - ch) / 2 + 0.01, w = x1 - x0 + 2, h = 3 - ch, z = 0.14 }
   return out

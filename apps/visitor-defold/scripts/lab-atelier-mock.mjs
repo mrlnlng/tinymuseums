@@ -147,7 +147,7 @@ if (process.env.VIEWPORTS_ONLY !== '1') {
 }
 
 if (viewportsMode) {
-  const sizes = [[828, 309, 2], [757, 283, 2], [375, 667, 2], [390, 844, 2], [430, 932, 2], [1024, 768, 1], [1366, 768, 1]]
+  const sizes = process.env.SIZES ? process.env.SIZES.split(",").map((s) => s.split("x").map(Number).concat(1).slice(0, 3)).map(([w, h, d]) => [w, h, d || 1]) : [[828, 309, 2], [757, 283, 2], [375, 667, 2], [390, 844, 2], [430, 932, 2], [1024, 768, 1], [1366, 768, 1]]
   for (const [W, H, dpr] of sizes) {
     await session(W, H, dpr, async ({ page, cameraX, warp }) => {
       await page.screenshot({ path: `${out}/size-${W}x${H}-start.png` })

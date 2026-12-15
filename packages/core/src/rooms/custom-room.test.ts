@@ -90,14 +90,14 @@ test('a finish slot holds one finish', () => {
 })
 
 test('a wall prop with y must fit between the wall base and wall top', () => {
-  assert.deepEqual(validatePlacements(cozy, [wallProp({ y: 0.25 })], ownsAll), { ok: true })
-  assert.deepEqual(validatePlacements(cozy, [wallProp({ y: 3.6 })], ownsAll), { ok: true })
-  assert.deepEqual(validatePlacements(cozy, [wallProp({ y: 0.24 })], ownsAll), {
+  assert.deepEqual(validatePlacements(cozy, [wallProp({ y: 0.18 })], ownsAll), { ok: true })
+  assert.deepEqual(validatePlacements(cozy, [wallProp({ y: 4.35 })], ownsAll), { ok: true })
+  assert.deepEqual(validatePlacements(cozy, [wallProp({ y: 0.17 })], ownsAll), {
     ok: false,
     reason: 'out_of_bounds',
     id: 'pl-prop',
   })
-  assert.deepEqual(validatePlacements(cozy, [wallProp({ y: 3.61 })], ownsAll), {
+  assert.deepEqual(validatePlacements(cozy, [wallProp({ y: 4.36 })], ownsAll), {
     ok: false,
     reason: 'out_of_bounds',
     id: 'pl-prop',
@@ -110,13 +110,13 @@ test('a top placement needs a y and a parent with surfaces, in any order', () =>
   assert.deepEqual(validatePlacements(cozy, [table(), vase()], ownsAll), { ok: true })
   assert.deepEqual(validatePlacements(cozy, [vase(), table()], ownsAll), { ok: true })
   assert.deepEqual(validatePlacements(cozy, [table(), vase({ y: -0.05 })], ownsAll), { ok: true })
-  assert.deepEqual(validatePlacements(cozy, [table(), vase({ y: 3.8 })], ownsAll), { ok: true })
+  assert.deepEqual(validatePlacements(cozy, [table(), vase({ y: 4.55 })], ownsAll), { ok: true })
   assert.deepEqual(validatePlacements(cozy, [table(), vase({ y: -0.051 })], ownsAll), {
     ok: false,
     reason: 'out_of_bounds',
     id: 'pl-vase',
   })
-  assert.deepEqual(validatePlacements(cozy, [table(), vase({ y: 3.801 })], ownsAll), {
+  assert.deepEqual(validatePlacements(cozy, [table(), vase({ y: 4.551 })], ownsAll), {
     ok: false,
     reason: 'out_of_bounds',
     id: 'pl-vase',

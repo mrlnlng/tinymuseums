@@ -124,7 +124,7 @@ end
 test("a demo room saved just before a reload survives the engine's delayed web flush", function()
   with_demo_module(function(room, session, files, web, json)
     local state = room.load()
-    eq(#state.published, 11)
+    eq(#state.published, 10)
     local transport = room.transport(function() error("the demo's routes must not reach the wire") end,
       "https://api.example/")
     transport("PUT", "https://api.example/api/rooms/demo-room/draft", nil,

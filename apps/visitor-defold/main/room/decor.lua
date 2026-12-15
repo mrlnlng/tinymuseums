@@ -185,7 +185,6 @@ end
 local show_band
 
 local function select(self, id)
-  if id and ((self.pending_builds and self.pending_builds[id]) or (self.active_build and self.active_build.id == id)) then id = nil end
   self.selected = id
   draw_outline(self)
   -- PersonalRoom.tsx select: a floor thing shows the floor band it stands in.
@@ -258,7 +257,6 @@ local function carried_to(self, carry, wx, wy)
     return out
   end
   if prop and prop.rests then
-    for id in pairs(self.pending_builds or {}) do exclude[id] = true end
     local rest = Decorate.restAt(ref, wx, wy, self.decor.draft, exclude, th, plain.size)
     if rest then
       local surface = Layout.surfaceFor(th, self.decor.draft, rest.on, rest.s, exclude)
@@ -555,27 +553,14 @@ local function remove_build(self, job, index)
 end
 
 local function tick_builds(self)
-  local job
-  for i = #self.jobs, 1, -1 do
-    local queued = self.jobs[i]
-    if queued.kind == "build" then
-      if not find(self.decor.draft, queued.id) then
-        remove_build(self, queued, i)
-      else
-        job = queued
-      end
-    end
-  end
-  if not job then return end
-  local _, index = job_of(self, job.id)
+  local job = self.jobs[1]
+  if not job or job.kind ~= "build" then return end
   local it = item_of(self, job.id)
   if not it then
-    -- A just-confirmed drop still needs its first layout. An unavailable asset should never hold Done.
-    if not self.decor.changed then remove_build(self, job, index) end
+    remove_build(self, job, 1)
     return
   end
-  if not job.plan or (not job.revealed and (job.plan.item_x ~= it.x or job.plan.item_y ~= it.y
-      or job.plan.item_top ~= it.y + it.h / 2)) then
+  if not job.plan then
     job.plan, job.started, job.beat = BuildSite.plan(it, self.width, job.seconds), self.clock, 0
     self.active_build = job
   end
@@ -583,7 +568,8 @@ local function tick_builds(self)
   if not job.revealed and frame.revealed then
     job.revealed = true
     self.pending_builds[job.id] = nil
-    redraw(self)
+    self.redraw()
+    cover_floor(self)
     msg.post(AUDIO, "play", { name = "confirm-03", gain = 0.55 })
     probe("TM_DECOR built " .. job.id)
   elseif frame.phase == "work" then
@@ -599,7 +585,7 @@ local function tick_builds(self)
   end
   job.frame = frame
   if frame.done then
-    remove_build(self, job, index)
+    remove_build(self, job, 1)
   else
     Shared.builder = frame.worker
     self.draw_build_site(BuildSite.parts(job.plan, frame))
@@ -704,27 +690,24 @@ local function update_fx(self)
       end
     end
     for _, job in ipairs(self.jobs) do
-      if job.kind == "build" then
-        local it = item_of(self, job.id)
-        if it then
-          local x, y = world_to_css(self, it.x, it.y + it.h / 2 + 0.10)
-          local frame = job.frame
-          local label = not frame and "Queued" or (frame.revealed and "All set!"
-            or (frame.phase == "arrive" and "Juno is on her way" or "Juno is building"))
-          fx.rings[#fx.rings + 1] = { x = x, y = math.max(54, y), kind = "build", label = label,
-            p = frame and frame.progress, left = frame and not frame.revealed and frame.remaining or nil }
-        end
+      local t = (self.clock - job.started) / job.seconds
+      local x, y
+      if job.at then x, y = world_to_css(self, job.at.x, job.at.y)
       else
-        local t = (self.clock - job.started) / job.seconds
-        local x, y
-        if job.at then x, y = world_to_css(self, job.at.x, job.at.y)
-        else
-          local b = box_of(self, job.id)
-          if b then x, y = b.left, b.top - 6 end
-        end
-        if x then fx.rings[#fx.rings + 1] = { x = x, y = y, kind = job.kind, p = math.min(1, t), left = math.ceil(job.seconds * (1 - t)) } end
+        local b = box_of(self, job.id)
+        if b then x, y = b.left, b.top - 6 end
       end
+      if x then fx.rings[#fx.rings + 1] = { x = x, y = y, kind = job.kind, p = math.min(1, t), left = math.ceil(job.seconds * (1 - t)) } end
     end
+  end
+  local job = self.active_build
+  local it = job and item_of(self, job.id)
+  local frame = job and job.frame
+  if it and frame then
+    local x, y = world_to_css(self, it.x, it.y + it.h / 2 + 0.10)
+    local label = frame.revealed and "All set!" or (frame.phase == "arrive" and "Juno is on her way" or "Juno is building")
+    fx.rings[#fx.rings + 1] = { x = x, y = math.max(54, y), kind = "build", label = label,
+      p = frame.progress, left = not frame.revealed and frame.remaining or nil }
   end
   Shared.fx = fx
   if self.mode == "tidy" then
@@ -833,6 +816,8 @@ local function enter(self, mode, tab)
     for _, p in ipairs(draft) do if not Decorate.isRemovedProceduralFish(p.ref) then kept[#kept + 1] = p end end
     self.entering = false
     self.decor = Draft.new(kept, type(body.draftVersion) == "number" and body.draftVersion or nil)
+    self.decor.published = type(body.published) == "table" and body.published or self.arrangement
+    M.release(self)
     self.history = Draft.history(40)
     self.mode, self.jobs, self.close_after = mode, {}, nil
     if mode == "tidy" then self.drawer_top, self.drawer_view_top = nil, nil end
@@ -894,7 +879,6 @@ local function place_new(self, ref)
   apply(self, list)
   set_seen(self, ref, true)
   select(self, nil)
-  start_job(self, next.id, "build", Decorate.buildSecondsFor(ref))
   play("click")
   probe("TM_DECOR place " .. ref .. " " .. next.zone .. " " .. next.x)
 end
@@ -921,7 +905,7 @@ end
 
 local function frame_placement_zone(self, zone)
   if zone == "floor" then self.peek = 0 end
-  if zone == "ceiling" then self.peek = -(self.lowered or 0) end
+  if zone == "wall" or zone == "ceiling" then self.peek = -(self.lowered or 0) end
 end
 
 function M.on_message(self, message_id, message)
@@ -944,6 +928,7 @@ function M.on_message(self, message_id, message)
   end
   local s = self.decor
   if not s then return false end
+  if s.publishing and not s.stay then return true end
   if message_id == hash("undo") then
     if Draft.undo(s, self.history) then
       if self.selected and not find(s.draft, self.selected) then select(self, nil) end
@@ -1033,16 +1018,11 @@ function M.on_message(self, message_id, message)
     return true
   elseif message_id == hash("done") then
     if #self.jobs > 0 then
-      local building, cleanup = false, 0
-      for _, j in ipairs(self.jobs) do
-        if j.kind == "build" then
-          building = true
-        else
-          cleanup = math.max(cleanup, j.started + j.seconds - self.clock)
-        end
+      local cleanup = 0
+      for _, job in ipairs(self.jobs) do
+        cleanup = math.max(cleanup, job.started + job.seconds - self.clock)
       end
-      s.notice = building and "Juno is still working. Save when the builds are done."
-        or ("Hold on, still working: about %ds to go."):format(math.max(1, math.ceil(cleanup)))
+      s.notice = ("Hold on, still working: about %ds to go."):format(math.max(1, math.ceil(cleanup)))
       self.work_notice = s.notice
       probe("TM_DECOR hold " .. s.notice)
     else
@@ -1095,11 +1075,11 @@ function M.update(self, dt, fh, center_y)
     go.set(self.band.url, "tint.w", self.band.pulse and Room.band_opacity(self.band.surface, self.clock * 1000) or 0.42)
   end
   if not s then
+    tick_builds(self)
     if self.can_edit and self.camera_y then update_fx(self) end
     return self.rise
   end
   tick_jobs(self)
-  tick_builds(self)
   if #self.jobs == 0 and self.work_notice then
     if s.notice == self.work_notice then s.notice = nil; send_view(self) end
     self.work_notice = nil
@@ -1148,8 +1128,12 @@ function M.update(self, dt, fh, center_y)
     if f.ok and not f.stay then
       local placements = s.draft
       local quiet = self.quiet
+      local builds = not quiet and Decorate.buildChanges(s.published, placements, theme(self)) or {}
       leave(self)
       self.arrangement = placements
+      for _, p in ipairs(builds) do
+        start_job(self, p.id, "build", Decorate.buildSecondsFor(p.ref))
+      end
       self.redraw()
       cover_floor(self)
       if not quiet then
@@ -1264,15 +1248,8 @@ local function carry_end(self, c, sx, sy)
     -- Keep a new item selected for another try. Existing things return to their original spot.
     if outcome.action == "drawer" then
       self.armed = placement.ref
-      local hint
-      for _, id in ipairs(blocked) do
-        if self.pending_builds and self.pending_builds[id] then
-          hint = "that spot is reserved for a build. Tap another spot"
-          break
-        end
-      end
       probe("TM_DECOR returned " .. placement.ref)
-      msg.post(GUI, "returned", { ref = placement.ref, retry = true, hint = hint })
+      msg.post(GUI, "returned", { ref = placement.ref, retry = true })
       play("close")
     else
       probe("TM_DECOR stay " .. placement.id)
@@ -1284,9 +1261,7 @@ local function carry_end(self, c, sx, sy)
   local size = ("%.2f"):format(spot.size or 1)
   local d = ("%.2f"):format(spot.d or 0)
   if #blocked > 0 then probe(("TM_DECOR blocked %s %s"):format(spot.id, table.concat(blocked, " "))) end
-  -- Only a surface thing still slides along its edge to a free gap (F9); floor/wall/ceiling drops
-  -- land exactly where they are let go.
-  local slid = placement.zone == "top" and spot.zone == "top"
+  local slid = (placement.zone == "top" or placement.zone == "wall") and spot.zone == placement.zone
     and (math.abs((spot.x or 0) - (placement.x or 0)) > 1e-6
       or math.abs((spot.y or 0) - (placement.y or 0)) > 1e-6)
   local function slide_probe()
@@ -1308,7 +1283,6 @@ local function carry_end(self, c, sx, sy)
     apply(self, list)
     set_seen(self, placement.ref, true)
     select(self, nil)
-    start_job(self, spot.id, "build", Decorate.buildSecondsFor(placement.ref))
     if slid then slide_probe() else play("click") end
     probe(("TM_DECOR drop %s %s %.3f d=%s size=%s"):format(spot.ref, spot.zone, spot.x, d, size))
     return
@@ -1358,6 +1332,7 @@ end
 -- Returns true when decorating takes the input.
 function M.on_input(self, action_id, action)
   if not self.decor then return false end
+  if self.decor.publishing and not self.decor.stay then return true end
   local PRESS = hash("press")
   if action_id ~= nil and action_id ~= PRESS then
     on_key(self, action_id, action)

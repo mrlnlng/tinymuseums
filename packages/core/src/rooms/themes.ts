@@ -206,7 +206,7 @@ export const THEMES: Record<ThemeId, ThemeSpec> = {
     id: 'cozy',
     kind: 'personal',
     zones: {
-      wall: { minX: 0.3, maxX: 19.7, minY: 0.25, maxY: 3.8, accepts: ['prop', 'mess'] },
+      wall: { minX: 0.3, maxX: 19.7, minY: 0.18, maxY: 4.55, accepts: ['prop', 'mess'] },
       floor: { minX: 0.3, maxX: 19.7, accepts: ['prop', 'mess'] },
       top: { minX: 0.3, maxX: 19.7, accepts: ['prop'] },
       ceiling: { minX: 0.3, maxX: 19.7, accepts: ['prop'] },

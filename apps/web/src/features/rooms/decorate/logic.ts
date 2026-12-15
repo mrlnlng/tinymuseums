@@ -514,8 +514,8 @@ export function clampY(ref: string, y: number): number {
   const wall = COZY.zones.wall
   const height = propHeight(ref)
   const min = wall.minY ?? 0
-  const max = (wall.maxY ?? min + height) - height
-  return tidy(Math.min(Math.max(min, max), Math.max(min, y)))
+  const max = Math.max(min, (wall.maxY ?? min + height) - height)
+  return Math.min(max, Math.max(min, tidy(y)))
 }
 
 export function ridersOf(id: string, placements: readonly Placement[]): Placement[] {

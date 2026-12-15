@@ -420,3 +420,13 @@ test('the flooring default needs no ownership', () => {
   })
   assert.deepEqual(validatePlacements(THEMES.cozy, [finish('floor-honey')], ownsAll), { ok: true })
 })
+
+test('personal rooms accept wall props against the ceiling and just above the trim', () => {
+  const window = THEMES.cozy.props['arch-window']
+  const high = { id: 'high', kind: 'prop', ref: 'arch-window', zone: 'wall', x: 4, y: 4.55 - window.height } satisfies Placement
+  const low: Placement = { id: 'low', kind: 'prop', ref: 'pressed-fern', zone: 'wall', x: 7, y: 0.18 }
+  assert.deepEqual(validatePlacements(THEMES.cozy, [high, low], ownsAll), { ok: true })
+  assert.deepEqual(validatePlacements(THEMES.cozy, [{ ...high, y: high.y + 0.01 }], ownsAll), {
+    ok: false, reason: 'out_of_bounds', id: 'high',
+  })
+})

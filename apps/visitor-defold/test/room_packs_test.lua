@@ -81,15 +81,15 @@ test("apply puts every current prop back, keeps messes and replaces finishes wit
   ok(not has(refs, "window"))
   ok(not has(refs, "carpet"))
   ok(not find(new, "old-rug"))
-  ok(has(refs, "rug"))
-  ok(has(refs, "armchair"))
+  ok(has(refs, "reading-table"))
+  ok(has(refs, "reading-armchair"))
   ok(find(new, "dust-1"), "messes stay")
   local wallpaper, flooring
   for _, entry in ipairs(new) do
     if entry.kind == "finish" and entry.zone == "wallpaper" then wallpaper = entry.ref end
     if entry.kind == "finish" and entry.zone == "flooring" then flooring = entry.ref end
   end
-  eq(wallpaper, "wallpaper-cream")
+  eq(wallpaper, "wallpaper-reading-floral")
   eq(flooring, "floor-oak")
 end)
 
@@ -97,36 +97,31 @@ test("apply skips props the member does not own", function()
   local current = { { id = "dust-1", kind = "mess", ref = "dust", zone = "floor", x = 4 } }
   local new, skipped = P.apply(current, "cozy", STARTER, SPEC)
   local refs = propRefs(new)
-  ok(has(refs, "shelf"))
-  ok(has(refs, "pillow-red"))
-  ok(has(refs, "cubby"))
-  ok(not has(refs, "armchair"))
-  ok(not has(refs, "cat"))
-  ok(not has(refs, "gold-frame"))
-  ok(has(skipped, "armchair"))
-  ok(has(skipped, "rug"))
-  ok(has(skipped, "reading-lamp"))
-  ok(has(skipped, "mug"))
+  eq(#refs, 0)
+  ok(has(skipped, "reading-cabinet"))
+  ok(has(skipped, "reading-nook-lamp"))
+  ok(has(skipped, "reading-armchair"))
+  ok(has(skipped, "tulip-vase"))
   ok(find(new, "dust-1"))
 end)
 
 test("a rider whose parent is not owned is skipped", function()
   local owned = {}
   for _, item in ipairs(STARTER) do owned[#owned + 1] = item end
-  owned[#owned + 1] = "prop:side-table"
-  owned[#owned + 1] = "prop:reading-lamp"
-  owned[#owned + 1] = "prop:mug"
+  owned[#owned + 1] = "prop:reading-cabinet"
+  owned[#owned + 1] = "prop:reading-nook-lamp"
+  owned[#owned + 1] = "prop:reading-book-stack"
   local new, skipped = P.apply({}, "cozy", owned, SPEC)
   local refs = propRefs(new)
-  ok(has(refs, "side-table"))
-  ok(has(refs, "reading-lamp"))
-  ok(not has(refs, "armchair"))
-  ok(not has(refs, "mug"))
-  ok(has(skipped, "mug"))
-  local lamp = find(new, "pack-cozy-4")
+  ok(has(refs, "reading-cabinet"))
+  ok(has(refs, "reading-nook-lamp"))
+  ok(not has(refs, "reading-table"))
+  ok(not has(refs, "reading-book-stack"))
+  ok(has(skipped, "reading-book-stack"))
+  local lamp = find(new, "pack-cozy-2")
   ok(lamp)
   eq(lamp.zone, "top")
-  eq(lamp.on, "pack-cozy-3")
+  eq(lamp.on, "pack-cozy-1")
 end)
 
 test("finishes are applied only when owned; the oak floor is always free", function()

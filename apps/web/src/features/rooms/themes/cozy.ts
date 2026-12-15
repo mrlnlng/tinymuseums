@@ -73,6 +73,7 @@ const ATELIER_PROPS: Record<string, AtelierImage> = {
 const HOME_PROPS = [
   'old-paint',
   'window',
+  'arch-window',
   'wall-hooks',
   'wall-shelf',
   'gold-frame',
@@ -87,6 +88,12 @@ const HOME_PROPS = [
   'mug',
   'tulip-vase',
   'reading-lamp',
+  'reading-table',
+  'reading-armchair',
+  'reading-wall-books',
+  'reading-book-stack',
+  'reading-cabinet',
+  'reading-nook-lamp',
   'sketchbooks',
   'ammonite-display',
   'pressed-fern',
@@ -108,6 +115,7 @@ const HOME_PROPS = [
 
 /** Art finishes: the tile, and how wide one tile is on the wall in world units. */
 const FINISH_TILES: Record<string, { image: AssetName; width: number; mirrored?: boolean }> = {
+  'wallpaper-reading-floral': { image: 'home/wallpaper-reading-floral', width: 3.7 },
   'wallpaper-pink-stripes': { image: 'home/wallpaper-pink-stripes', width: 1.2 },
   'wallpaper-blue-floral': { image: 'home/wallpaper-blue-floral', width: 5.4 },
   'wallpaper-ornate': { image: 'home/wallpaper-ornate', width: 2.1 },

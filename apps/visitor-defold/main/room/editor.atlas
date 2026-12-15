@@ -1,0 +1,138 @@
+images {
+  image: "/assets/decor/editor/check.png"
+}
+images {
+  image: "/assets/decor/editor/close.png"
+}
+images {
+  image: "/assets/decor/editor/coastal_preview.png"
+}
+images {
+  image: "/assets/decor/editor/decorate_roller.png"
+}
+images {
+  image: "/assets/decor/editor/drawer_panel.png"
+}
+images {
+  image: "/assets/decor/editor/garden_preview.png"
+}
+images {
+  image: "/assets/decor/editor/label_new.png"
+}
+images {
+  image: "/assets/decor/editor/more.png"
+}
+images {
+  image: "/assets/decor/editor/olympus_preview.png"
+}
+images {
+  image: "/assets/decor/editor/panel_stitched.png"
+}
+images {
+  image: "/assets/decor/editor/reading_preview.png"
+}
+images {
+  image: "/assets/decor/editor/redo.png"
+}
+images {
+  image: "/assets/decor/editor/ribbon_cream.png"
+}
+images {
+  image: "/assets/decor/editor/round_button_cream.png"
+}
+images {
+  image: "/assets/decor/editor/round_button_pink.png"
+}
+images {
+  image: "/assets/decor/editor/save.png"
+}
+images {
+  image: "/assets/decor/editor/slot.png"
+}
+images {
+  image: "/assets/decor/editor/slot_selected.png"
+}
+images {
+  image: "/assets/decor/editor/storage.png"
+}
+images {
+  image: "/assets/decor/editor/surface-baseboard-short.png"
+}
+images {
+  image: "/assets/decor/editor/surface-baseboard-tall.png"
+}
+images {
+  image: "/assets/decor/editor/surface-carpet-rose.png"
+}
+images {
+  image: "/assets/decor/editor/surface-carpet-sage.png"
+}
+images {
+  image: "/assets/decor/editor/surface-floor-honey.png"
+}
+images {
+  image: "/assets/decor/editor/surface-floor-oak.png"
+}
+images {
+  image: "/assets/decor/editor/surface-floor-slate.png"
+}
+images {
+  image: "/assets/decor/editor/surface-floor-walnut.png"
+}
+images {
+  image: "/assets/decor/editor/surface-wallpaper-blue-floral.png"
+}
+images {
+  image: "/assets/decor/editor/surface-wallpaper-cream.png"
+}
+images {
+  image: "/assets/decor/editor/surface-wallpaper-ornate.png"
+}
+images {
+  image: "/assets/decor/editor/surface-wallpaper-peach-stripes.png"
+}
+images {
+  image: "/assets/decor/editor/surface-wallpaper-pink-stripes.png"
+}
+images {
+  image: "/assets/decor/editor/surface-wallpaper-plaster.png"
+}
+images {
+  image: "/assets/decor/editor/surface-wallpaper-reading-floral.png"
+}
+images {
+  image: "/assets/decor/editor/tab_active.png"
+}
+images {
+  image: "/assets/decor/editor/tab_furniture.png"
+}
+images {
+  image: "/assets/decor/editor/tab_inactive.png"
+}
+images {
+  image: "/assets/decor/editor/tab_lights.png"
+}
+images {
+  image: "/assets/decor/editor/tab_plants.png"
+}
+images {
+  image: "/assets/decor/editor/tab_wall_decor.png"
+}
+images {
+  image: "/assets/decor/editor/tab_walls_floors.png"
+}
+images {
+  image: "/assets/decor/editor/theme_card.png"
+}
+images {
+  image: "/assets/decor/editor/theme_card_selected.png"
+}
+images {
+  image: "/assets/decor/editor/themes.png"
+}
+images {
+  image: "/assets/decor/editor/undo.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

@@ -812,6 +812,7 @@ local function leave(self)
   self.flush_key = nil
   if html5 then html5.run("window.__tmRoomFlush=null") end
   self.preview, self.jobs, self.mode, self.close_after, self.paying = nil, {}, nil, nil, nil
+  self.armed, self.armed_press = nil, nil
   dim(self, 1)
   drop_ghost(self)
   set_hidden(self, nil)
@@ -906,8 +907,13 @@ function M.on_message(self, message_id, message)
     end
     return true
   elseif message_id == hash("edge") then pan_toward(self, message.side)
+  elseif message_id == hash("arm") then
+    self.armed, self.armed_press = message.ref, nil
+    if self.armed and self.selected then select(self, nil) end
+    return true
   elseif message_id == hash("place") then place_new(self, message.ref)
   elseif message_id == hash("carry") then
+    self.armed, self.armed_press = nil, nil
     local zone = Decorate.zoneFor(theme(self), message.ref)
     if zone and Decorate.canPlaceNew(message.ref, s.draft) then
       self.carry = { kind = "new", placement = { id = Decorate.newPlacementId(), kind = "prop", ref = message.ref, zone = zone, x = self.t.camera_x },
@@ -1207,6 +1213,8 @@ local function carry_end(self, c, sy)
     local list = {}
     for i, p in ipairs(s.draft) do list[i] = p end
     list[#list + 1] = spot
+    self.armed = nil
+    msg.post(GUI, "prop_placed")
     apply(self, list)
     set_seen(self, placement.ref, true)
     select(self, nil)
@@ -1283,7 +1291,28 @@ function M.on_input(self, action_id, action)
     end
     return true
   end
+  if self.armed and action_id == PRESS and action.released and self.armed_press then
+    local gesture = self.armed_press
+    self.armed_press = nil
+    if not (self.pan and self.pan.moved) and not over_drawer(self, action.screen_y) then
+      self.pan = nil
+      local zone = Decorate.zoneFor(theme(self), self.armed)
+      local item = "prop:" .. self.armed
+      if zone and RoomUI.counts(owned_items())[item] and Decorate.canPlaceNew(self.armed, self.decor.draft) then
+        local c = { kind = "new", moved = true, lx = gesture.x, tilt = 0,
+          placement = { id = Decorate.newPlacementId(), kind = "prop", ref = self.armed, zone = zone, x = self.t.camera_x } }
+        carry_move(self, c, action.screen_x, action.screen_y)
+        carry_end(self, c, action.screen_y)
+      end
+      return true
+    end
+  end
   if action_id == PRESS and action.pressed then
+    if self.armed then
+      self.armed_press = { x = action.screen_x }
+      self.pan = { lx = action.screen_x, ly = action.screen_y, moved = false }
+      return true
+    end
     if self.decor.notice then self.decor.notice = nil; send_view(self) end
     local wx, wy = world_at(self, action.screen_x, action.screen_y)
     -- Tidying only cleans; decorating never touches messes. Anything else under the finger pans.

@@ -1640,6 +1640,78 @@
         "h": 304,
         "src": "home-apple-rug@2x.d79569bb86.webp"
       }
+    },
+    "home/reading-table": {
+      "w": 441,
+      "h": 212,
+      "x2": {
+        "w": 441,
+        "h": 212,
+        "src": "home-reading-table@2x.3d3a4fefbf.webp"
+      }
+    },
+    "home/reading-armchair": {
+      "w": 371,
+      "h": 350,
+      "x2": {
+        "w": 371,
+        "h": 350,
+        "src": "home-reading-armchair@2x.cf79dfc118.webp"
+      }
+    },
+    "home/reading-wall-books": {
+      "w": 263,
+      "h": 142,
+      "x2": {
+        "w": 263,
+        "h": 142,
+        "src": "home-reading-wall-books@2x.74cb70ad27.webp"
+      }
+    },
+    "home/reading-book-stack": {
+      "w": 146,
+      "h": 116,
+      "x2": {
+        "w": 146,
+        "h": 116,
+        "src": "home-reading-book-stack@2x.bc918cac55.webp"
+      }
+    },
+    "home/reading-cabinet": {
+      "w": 241,
+      "h": 251,
+      "x2": {
+        "w": 241,
+        "h": 251,
+        "src": "home-reading-cabinet@2x.421b1b0e9b.webp"
+      }
+    },
+    "home/reading-nook-lamp": {
+      "w": 140,
+      "h": 203,
+      "x2": {
+        "w": 140,
+        "h": 203,
+        "src": "home-reading-nook-lamp@2x.44f8eec448.webp"
+      }
+    },
+    "home/wallpaper-reading-floral": {
+      "w": 960,
+      "h": 480,
+      "x2": {
+        "w": 960,
+        "h": 480,
+        "src": "home-wallpaper-reading-floral@2x.67f555da92.webp"
+      }
+    },
+    "home/arch-window": {
+      "w": 704,
+      "h": 736,
+      "x2": {
+        "w": 704,
+        "h": 736,
+        "src": "home-arch-window@2x.9a106cb870.webp"
+      }
     }
   },
   "atlases": {

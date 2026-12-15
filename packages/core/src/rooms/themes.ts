@@ -76,6 +76,14 @@ function prop(zones: string[], width: number, height: number, extra: Partial<Pro
 }
 
 const COZY_PROPS: Record<string, PropSpec> = {
+  // Grandma’s Reading Nook.
+  'reading-table': prop(['floor'], 2.05, 0.99, { footDepth: 0.42, surfaces: [{ y: 0.94, from: 0.09, to: 0.93 }] }),
+  'reading-armchair': prop(['floor'], 1.55, 1.46, { footDepth: 0.52 }),
+  'reading-wall-books': prop(['wall'], 1.2, 0.65),
+  'reading-book-stack': prop(['floor', 'top'], 0.43, 0.34, { rests: true }),
+  'reading-cabinet': prop(['floor'], 1.12, 1.17, { footDepth: 0.35, surfaces: [{ y: 0.98, from: 0.08, to: 0.92 }] }),
+  'reading-nook-lamp': prop(['floor', 'top'], 0.53, 0.77, { rests: true }),
+
   // Wall things.
   mirror: prop(['wall'], 0.9, 2.25),
   painting: prop(['wall'], 1.1, 1.53),
@@ -85,6 +93,7 @@ const COZY_PROPS: Record<string, PropSpec> = {
   'portrait-wink': prop(['wall'], 0.8, 0.67),
   shelf: prop(['wall'], 1.4, 0.2, { surfaces: [{ y: 0.95, from: 0.03, to: 0.97 }] }),
   window: prop(['wall'], 1.45, 1.84),
+  'arch-window': prop(['wall'], 1.35, 1.411119936457506),
   'wall-hooks': prop(['wall'], 0.86, 0.4),
   'wall-shelf': prop(['wall'], 1.43, 0.19, { surfaces: [{ y: 0.95, from: 0.02, to: 0.98 }] }),
   'gold-frame': prop(['wall'], 0.95, 1.12),
@@ -211,6 +220,7 @@ export const THEMES: Record<ThemeId, ThemeSpec> = {
           'wallpaper-pink-stripes',
           'wallpaper-blue-floral',
           'wallpaper-ornate',
+          'wallpaper-reading-floral',
         ],
         default: 'wallpaper-cream',
       },

@@ -284,6 +284,12 @@ local PROP_NAMES = {
   mug = "Mug",
   ["tulip-vase"] = "Tulip vase",
   ["reading-lamp"] = "Reading lamp",
+  ["reading-table"] = "Carved reading table",
+  ["reading-armchair"] = "Reading armchair",
+  ["reading-wall-books"] = "Books on the wall",
+  ["reading-book-stack"] = "Stack of books",
+  ["reading-cabinet"] = "Reading cabinet",
+  ["reading-nook-lamp"] = "Brass table lamp",
   sketchbooks = "Sketchbooks",
   ["ammonite-display"] = "Ammonite display",
   ["pressed-fern"] = "Pressed fern",
@@ -322,6 +328,7 @@ local FINISH_NAMES = {
   ["wallpaper-pink-stripes"] = "Pink stripes",
   ["wallpaper-blue-floral"] = "Blue floral",
   ["wallpaper-ornate"] = "Ornate",
+  ["wallpaper-reading-floral"] = "Reading nook floral",
   ["baseboard-tall"] = "Panelled",
   ["baseboard-short"] = "Skirting only",
   ["floor-oak"] = "Oak",
@@ -348,7 +355,7 @@ function M.categoryOf(ref)
 end
 
 local PLANTS = { plant = true, ["tulip-vase"] = true, ["pressed-fern"] = true }
-local LIGHTS = { ["reading-lamp"] = true, ["bare-bulb"] = true }
+local LIGHTS = { ["reading-nook-lamp"] = true, ["reading-lamp"] = true, ["bare-bulb"] = true }
 
 -- The picture-tab drawer's tab for a prop (plants, lights and trophies win over their zone).
 function M.tabOf(ref)

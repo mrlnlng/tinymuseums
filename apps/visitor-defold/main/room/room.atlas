@@ -313,6 +313,30 @@ images {
 images {
   image: "/assets/room/prop-window-sky.png"
 }
+images {
+  image: "/assets/room/wallpaper-reading-floral.png"
+}
+images {
+  image: "/assets/room/prop-reading-table.png"
+}
+images {
+  image: "/assets/room/prop-reading-armchair.png"
+}
+images {
+  image: "/assets/room/prop-reading-wall-books.png"
+}
+images {
+  image: "/assets/room/prop-reading-book-stack.png"
+}
+images {
+  image: "/assets/room/prop-reading-cabinet.png"
+}
+images {
+  image: "/assets/room/prop-reading-nook-lamp.png"
+}
+images {
+  image: "/assets/room/reading-door.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

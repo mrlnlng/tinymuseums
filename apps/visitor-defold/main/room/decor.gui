@@ -26,3 +26,11 @@ textures {
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 4096
+textures {
+  name: "editor"
+  texture: "/main/room/editor.atlas"
+}
+fonts {
+  name: "sniglet"
+  font: "/main/gui/sniglet-regular.font"
+}

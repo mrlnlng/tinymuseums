@@ -332,6 +332,17 @@ local function show_arrangement(self)
     end
     probe(("TM_ROOM parts items=%d parts=%d bad=%d %s"):format(#self.items, parts, #bad, table.concat(bad, "|")))
   end
+  if self.door_sprite then
+    local reading = Room.finish_in(self.arrangement, "wallpaper") == "wallpaper-reading-floral"
+    local art = reading and "reading-door" or "door"
+    if self.door_art ~= art then
+      self.door_art = art
+      local w, h = image_size(art)
+      self.door.w = self.door.h * w / h
+      go.set(self.door_sprite, "size", vmath.vector3(self.door.w, self.door.h, 0))
+      sprite.play_flipbook(self.door_sprite, art)
+    end
+  end
   self.strips = Room.backdrop(self.arrangement, self.width, image_size)
   paint_shade(self)
   build_atmosphere(self)
@@ -671,7 +682,8 @@ local function build(self, view)
   local door_h = Room.DOOR_HEIGHT
   local dw, dh = image_size("door")
   self.door = { x = Room.DOOR_X, y = Room.DOOR_BASE + door_h / 2, w = door_h * dw / dh, h = door_h }
-  spawn("door", self.door.x, self.door.y, 0.2, self.door.w, self.door.h)
+  local _, door_sprite = spawn("door", self.door.x, self.door.y, 0.2, self.door.w, self.door.h)
+  self.door_sprite, self.door_art = door_sprite, "door"
   place_signs(self)
   self.plate_ink, self.name_ink = go.get("plate#label", "color"), go.get("name_text#label", "color")
   show_open(self)

@@ -125,6 +125,10 @@ const atlasPath = join(app, 'main/room/room.atlas')
 const kept = existsSync(atlasPath)
   ? [...readFileSync(atlasPath, 'utf8').matchAll(/image: "\/assets\/room\/([^"]+)\.png"/g)].map((m) => m[1])
   : []
+if (kept.includes('reading-door')) {
+  const { width, height } = await sharp(join(out, 'reading-door.png')).metadata()
+  sizes['reading-door'] = [width, height]
+}
 const names = Object.keys(images).sort()
 for (const name of kept) if (!images[name]) names.push(name)
 writeFileSync(atlasPath, names.map((n) => `images {\n  image: "/assets/room/${n}.png"\n}\n`).join('') + 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n')
@@ -140,3 +144,16 @@ console.log(`${names.length} images`)
 await import('./export-room-halo.mjs')
 // The placeholder floor finishes are tinted from floor.png and added to room.atlas too.
 await import('./export-floors.mjs')
+
+
+// The editor shows a rounded square cover crop of the same textures used in the room.
+const swatchMask = Buffer.from('<svg width="148" height="148"><rect width="148" height="148" rx="24" fill="white"/></svg>')
+for (const { ids } of Object.values(cozy.finishes)) {
+  for (const ref of ids) {
+    const tile = ref === 'floor-oak' ? 'floor' : ref
+    await sharp(join(out, `${tile}.png`)).resize(148, 148, { fit: 'cover' }).ensureAlpha()
+      .composite([{ input: swatchMask, blend: 'dest-in' }])
+      .png({ compressionLevel: 9 })
+      .toFile(join(app, 'assets/decor/editor', `surface-${ref}.png`))
+  }
+}

@@ -235,6 +235,7 @@ end
 
 -- cozy.ts FINISH_TILES and tileSize: one tile's width in world units.
 local TILE_W = {
+  ["wallpaper-reading-floral"] = 3.7,
   ["wallpaper-pink-stripes"] = 1.2, ["wallpaper-blue-floral"] = 5.4, ["wallpaper-ornate"] = 2.1,
   ["baseboard-tall"] = (PANELLING.top - PANELLING.bottom) * (627 / 180), ["baseboard-short"] = SKIRTING.tile,
   ["wallpaper-peach-stripes"] = 0.62, ["wallpaper-plaster"] = 1.7, ["wallpaper-cream"] = 1,

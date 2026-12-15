@@ -7,6 +7,10 @@ fonts {
   name: "body"
   font: "/main/gui/body.font"
 }
+fonts {
+  name: "sniglet"
+  font: "/main/gui/sniglet-regular.font"
+}
 textures {
   name: "talk"
   texture: "/assets/npc-talk/npc-talk.atlas"
@@ -26,6 +30,10 @@ textures {
 textures {
   name: "paintart"
   texture: "/assets/paint-art/paintart.atlas"
+}
+textures {
+  name: "foldertabs"
+  texture: "/main/gui/folder_tabs.atlas"
 }
 textures {
   name: "faces"

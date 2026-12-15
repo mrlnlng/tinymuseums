@@ -59,6 +59,7 @@ local function draw(self)
     self.ox, self.oy, self.scale, self.H, self.W, SS.w, SS.h, SS.css_w, SS.css_h, tostring(SS.mode),
     SS.shrink or 1, SS.panel_boost or 1, SS.k or 1))
   probe(("TM_BACKPACK card %.1f %.1f %.1f %.1f"):format(card.x, card.y, card.w, card.h))
+  if self.L.meta and self.L.meta.tabs then probe("TM_BACKPACK tabs " .. self.L.meta.tabs) end
   if clip then
     probe(("TM_BACKPACK scrollbox %.1f %.1f %.1f %.1f content %.1f"):format(
       clip.x, clip.y, clip.w, clip.h, self.L.content or 0))

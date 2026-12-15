@@ -8,13 +8,15 @@ local Wardrobe = require "lua.wardrobe"
 local Decorate = require "lua.decorate"
 local Spec = require "lua.cozy_spec"
 local Art = require "lua.dobo_art"
+local Tabs = require "lua.folder_tabs"
 
 local M = {}
 
+-- icon: an outline glyph (i_<name>, doboicons) or a folder-tab atlas piece (lua/folder_tabs.lua).
 M.TABS = {
-  { id = "objects", label = "OBJECTS" },
-  { id = "outfits", label = "OUTFITS" },
-  { id = "characters", label = "CHARACTERS" },
+  { id = "objects", label = "Objects", icon = "tab_furniture" },
+  { id = "outfits", label = "Outfits", icon = "i_hanger" },
+  { id = "characters", label = "Characters", icon = "i_face" },
 }
 M.COLS = 4
 M.MIN_SLOTS = 12
@@ -26,6 +28,7 @@ M.hex = hex
 local C = {
   scrim = hex(0x0d121e, 0.58),
   ink = hex(0x502d27), link = hex(0x9b2450),
+  plum = hex(0x70243a), tab_ink = hex(0x8a6450),
 }
 M.C = C
 
@@ -182,20 +185,29 @@ function Painter:art(name, cx, cy, size)
   self:image(icon and "doboicons" or "dobo", name, { x = cx - w / 2, y = cy - h / 2, w = w, h = h })
 end
 
--- Let the collected items stand out against the empty slots.
+-- Decorate's slots: one soft tan rim (pink when selected); empty ones fade so the collected things stand out.
 function Painter:slot(r, selected, occupied)
-  self:box(r, { 1, 1, 1, occupied and 1 or 0.42 }, { art = selected and "slotsel_wood" or "slot_cream" })
+  self:image(Tabs.TEXTURE, selected and Tabs.ART.slot_selected or Tabs.ART.slot, r,
+    { color = { 1, 1, 1, occupied and 1 or 0.55 }, cut = Tabs.CUT.slot, border = math.min(16, r.w * 0.22) })
 end
 
--- Full outlines keep each tab distinct from the inventory grid.
-function Painter:tab(r, selected)
-  self:box(r, nil, { art = selected and "btn_rect_pink" or "btn_rect_cream" })
+-- A folder tab from lua/folder_tabs.lua M.row, with its icon over a short Sniglet label.
+function Painter:tab(t, tab)
+  self:image(Tabs.TEXTURE, t.art, t.r)
+  local icon, label = Tabs.content(t, t.on and 24 or 21, t.on and 13 or 12)
+  if Art.icons[tab.icon] then
+    self:art(tab.icon, icon.cx, icon.cy, icon.size)
+  else
+    self:image(Tabs.TEXTURE, tab.icon, { x = icon.cx - icon.size / 2, y = icon.cy - icon.size / 2, w = icon.size, h = icon.size })
+  end
+  self:text(tab.label, label.x, label.y, t.on and 13 or 12,
+    { font = "sniglet", pivot = "c", color = t.on and C.plum or C.tab_ink })
 end
 
 function Painter:image(texture, anim, r, o)
   o = o or {}
   self.ops[#self.ops + 1] = { k = "image", layer = self.layer, texture = texture, anim = anim, r = r,
-    color = o.color }
+    color = o.color, cut = o.cut, border = o.border }
 end
 
 function Painter:text(s, x, y, px, o)
@@ -225,6 +237,10 @@ function Painter:hit(id, r, data) self.hits[#self.hits + 1] = { id = id, r = r, 
 function Painter:scroll(clip) self.layer = "scroll"; self.clip = clip end
 function Painter:fixed() self.layer = "fixed" end
 
+-- The title row and the folder tabs above the page; the grid's clip starts HEAD + 12 below the card top.
+M.HEAD = 102
+M.TAB_STRIP = { top = 56, h = 56, inset = 12 }
+
 local function card_rect(W, H, safe, count, extra, center)
   local s = safe or {}
   local sl, sr, st = s.left or 0, s.right or 0, s.top or 0
@@ -238,7 +254,7 @@ local function card_rect(W, H, safe, count, extra, center)
   local slot_h = slot_w * 1.2
   local rows = math.max(3, math.ceil(math.max(count or 0, M.MIN_SLOTS) / M.COLS))
   local content = rows * slot_h + (rows - 1) * gap
-  local desired = 96 + 2 * pad + content + 8 + (extra or 0)
+  local desired = M.HEAD + 2 * pad + content + 8 + (extra or 0)
   local max_h = H - st - (s.bottom or 0) - 2 * margin
   local h = math.min(math.max(desired, 456), max_h)
   if h < 220 then h = math.max(120, max_h) end
@@ -332,17 +348,30 @@ local function sheet_head(p, c)
   p:hit("close", { x = cx - 22, y = cy - 22, w = 44, h = 44 })
 end
 
--- Objects / Outfits / Characters as folder tabs on the page's top edge; the open one is blue.
+-- The folder tabs' row on the card (lua/folder_tabs.lua): the strip under the title and the page below it.
+function M.tab_row(c, tab)
+  local s = M.TAB_STRIP
+  local strip = { x = c.x + s.inset, y = c.y + s.top, w = c.w - 2 * s.inset, h = s.h }
+  local tabs, page_y = Tabs.row(strip, #M.TABS, M.tab_index(tab))
+  return tabs, { x = c.x + 10, y = page_y, w = c.w - 20, h = c.y + c.h - 10 - page_y }
+end
+
+-- Objects / Outfits / Characters as Decorate's folder tabs: the closed ones behind the page, then the page,
+-- then the open tab standing on it so the two read as one sheet.
 local function tab_row(p, c, m)
-  local gap, h = 6, 32
-  local w = (c.w - 20 - 2 * gap) / 3
-  for i, t in ipairs(M.TABS) do
-    local on = t.id == m.tab
-    local r = { x = c.x + 10 + (i - 1) * (w + gap), y = c.y + 66, w = w, h = h }
-    p:tab(r, on)
-    p:text(t.label, r.x + r.w / 2, r.y + r.h * 0.43, 12, { font = "ui", color = C.ink, pivot = "c" })
-    p:hit("tab", r, t.id)
+  local tabs, page = M.tab_row(c, m.tab)
+  local ids = {}
+  for i, t in ipairs(tabs) do
+    ids[i] = M.TABS[i].id
+    if not t.on then p:tab(t, M.TABS[i]) end
   end
+  p:image(Tabs.TEXTURE, Tabs.ART.page, page, { cut = Tabs.CUT.page, border = 20 })
+  for i, t in ipairs(tabs) do
+    if t.on then p:tab(t, M.TABS[i]) end
+    p:hit("tab", t.hit, M.TABS[i].id)
+  end
+  p.meta = p.meta or {}
+  p.meta.tabs = Tabs.probe(tabs, ids)
 end
 
 -- The panel for model m at W x H. Returns { ops, hits, card, clip, content, meta } as CSS px, y down.
@@ -357,8 +386,7 @@ function M.layout(m, W, H, measure, safe, center)
   p:box(c, nil, { art = "box_cream" })
   p:hit("card", c)
   sheet_head(p, c)
-  local clip = { x = c.x + 20, y = c.y + 108, w = c.w - 40, h = c.h - 128 }
-  p:box({ x = c.x + 10, y = clip.y - 10, w = c.w - 20, h = 1 }, hex(0xbd9477))
+  local clip = { x = c.x + 20, y = c.y + M.HEAD + 12, w = c.w - 40, h = c.h - M.HEAD - 32 }
   tab_row(p, c, m)
 
   if m.status ~= "ready" then

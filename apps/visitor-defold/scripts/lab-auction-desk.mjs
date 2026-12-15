@@ -137,7 +137,8 @@ for (const size of SIZES) {
   check(A.lots === 3 && A.paintings === 2, `${size.id}: the desk lists 2 paintings and 3 lots`)
   const compact = size.w > size.h || size.h < 420
   const ox = (size.w - A.layoutW) / 2, oy = (size.h - A.layoutH) / 2 // sideways centres a narrower layout
-  await page.mouse.click(ox + A.x + A.w * 0.75, oy + A.y + (compact ? 23 : 99))
+  const sales = /sales@([-\d.]+),([-\d.]+)/.exec(A.tabs ?? '') // the My sales folder tab's probe centre
+  await page.mouse.click(ox + (sales ? +sales[1] : A.x + A.w * 0.75), oy + (sales ? +sales[2] : A.y + (compact ? 23 : 99)))
   await page.waitForFunction(() => window.__tmAuction?.tab === 2, undefined, { timeout: 5000 })
   await shot(size, 'sales')
   await page.keyboard.press('Escape')

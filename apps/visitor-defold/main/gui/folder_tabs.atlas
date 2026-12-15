@@ -1,0 +1,21 @@
+images {
+  image: "/assets/decor/editor/tab_active.png"
+}
+images {
+  image: "/assets/decor/editor/tab_inactive.png"
+}
+images {
+  image: "/assets/decor/editor/drawer_panel.png"
+}
+images {
+  image: "/assets/decor/editor/slot.png"
+}
+images {
+  image: "/assets/decor/editor/slot_selected.png"
+}
+images {
+  image: "/assets/decor/editor/tab_furniture.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

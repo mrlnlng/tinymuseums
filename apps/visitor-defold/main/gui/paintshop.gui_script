@@ -10,6 +10,7 @@ local Paint = require "lua.paint_state"
 local Pigments = require "lua.paint_pigments"
 local Mix = require "lua.paint_mix"
 local Dobo = require "main.ui_kit.dobo"
+local Tabs = require "lua.folder_tabs"
 
 local EASELS = { 150, 300, 500, 800 }
 local PRESS = hash("press")
@@ -106,7 +107,9 @@ end
 -- ---------------------------------------------------------------------------------------------------
 -- Ochre's stall, drawn to the paint mocks (output/paint-mocks/03*). Two shapes: a column (phones upright,
 -- desktop) that scrolls Paints / Canvases / Easels in one sheet, and a sideways-phone layout with a left
--- character panel and Paints / Canvases / Easels / Starter kit pills over one page at a time.
+-- character panel, one page at a time and the starter-kit button beside the tabs. Both put Paints / Canvases /
+-- Easels on folder tabs (lua/folder_tabs.lua, the Backpack's and Decorate's look) over a drawer_panel page;
+-- in the column a tab scrolls to its section and follows the scroll.
 -- ---------------------------------------------------------------------------------------------------
 local CARD2 = 0xfff4de
 local CRIM, CRIM_EDGE = 0xc22252, 0x8e1438
@@ -114,6 +117,9 @@ local TEXT, SOFT, OK = 0x6d402e, 0x8a604d, 0x4f8a63
 local TIERS = { { "basic", "Basic" }, { "studio", "Studio" }, { "heritage", "Heritage" } }
 local KIT_SHOWN = { 1, 2, 0 }
 local SIDE_PAGES = { "Paints", "Canvases", "Easels" }
+-- The sideways layout is drawn at 757x283 and scaled down to the canvas (about 0.64 in a phone's browser), so its
+-- strip is taller and its tab art larger: (SIDE_STRIP - join) * 0.64 keeps every tap target >= 44 css px.
+local SIDE_STRIP = 78
 
 local function ordinal(n) return n .. (n == 3 and "rd" or "th") end
 
@@ -164,15 +170,7 @@ local function price_pill(s, root, x, y, w, h, price, grey)
   stamp_value(s, root, face, price, h >= 30 and 16 or 14, face.h - 3, grey)
 end
 
-local function tab_pill(s, root, x, y, w, h, value, state, tick)
-  if state == "active" then pill(s, root, "pink", x, y, w, h, value, 14)
-  elseif state == "crimson" then
-    pill(s, root, tick and "green" or "red", x, y, w, h, value, 14)
-    if tick then Dobo.image(s, root, "tick_white", x + 12, y + (h - 18) / 2 - 2, 21, 18) end
-  else
-    pill(s, root, "cream", x, y, w, h, value, 14)
-  end
-end
+-- The starter kit beside the sideways tabs: red to collect, green with a tick once collected.
 
 local function add_hit(self, scrolling, x, y, w, h, action)
   if action then self.buttons[#self.buttons + 1] = { action = action, x = x, y = y, w = w, h = h, scroll = scrolling } end
@@ -268,6 +266,111 @@ local function easel_icon(s, root, cx, y, color)
   UI.box(s, root, cx - 1.3, y + 15, 2.6, 8, color)
   UI.box(s, root, cx - 11, y, 22, 17, color)
   UI.box(s, root, cx - 8.4, y + 2.6, 16.8, 11.8, CARD2)
+end
+
+-- ---------------------------------------------------------------------------------------------------
+-- Folder tabs. The strip sits in its own holder node, made where the page belongs in the draw order, so a
+-- scroll that moves the column's open tab repaints only the tabs (no full draw from inside set_scroll).
+-- ---------------------------------------------------------------------------------------------------
+local PLUM, TAB_INK = 0x70243a, 0x8a6450
+local TAB_CUT, PAGE_BORDER = Tabs.CUT.page, 20
+
+-- A folder_tabs piece stretched over r; `cut` nine-slices it so the rounded rim keeps PAGE_BORDER css px.
+local function tab_art(s, root, name, r, cut)
+  local n = UI.box(s, root, r.x, r.y, r.w, r.h, 0xffffff)
+  gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
+  gui.set_texture(n, Tabs.TEXTURE)
+  gui.play_flipbook(n, name)
+  if cut then
+    local k = PAGE_BORDER / cut
+    gui.set_slice9(n, vmath.vector4(cut, cut, cut, cut))
+    gui.set_size(n, vmath.vector3(r.w / k, r.h / k, 0))
+    gui.set_scale(n, vmath.vector3(s.css * k, s.css * k, 1))
+  end
+  return n
+end
+
+-- Each section's picture, from the shop's own art: a crimson tube, a framed canvas, Ochre's easel in plum.
+-- `s` zoomed by k about (cx, cy): art drawn at k times its size lands at its real size, centred there.
+local function zoom(s, cx, cy, k)
+  return setmetatable({ css = s.css * k, left = s.left + cx * s.css * (1 - k), top = s.top - cy * s.css * (1 - k) },
+    { __index = s })
+end
+
+local function tab_icon(s, root, i, cx, cy, size)
+  if i == 1 then
+    local h = size * 1.08
+    ArtG.tube(s, root, cx - h * 44 / 84 / 2, cy - h / 2, h, CRIM)
+  elseif i == 2 then
+    -- The Gallery canvas in a plum frame, the same plum as the easel.
+    local c = Paint.CANVASES.gallery2
+    local w = size * 1.15
+    local h = w * c.h / c.w
+    local edge = math.max(2, size / 10)
+    UI.box(s, root, cx - w / 2 - edge, cy - h / 2 - edge, w + 2 * edge, h + 2 * edge, PLUM)
+    ArtG.image(s, root, "canvas_gallery", cx - w / 2, cy - h / 2, w, h)
+  else
+    easel_icon(zoom(s, cx, cy, size / 23), root, cx, cy - 11.5, PLUM)
+  end
+end
+
+local function tab_label(s, root, value, cx, cy, px, color)
+  local n = gui.new_text_node(vmath.vector3(s.left + cx * s.css, s.top - cy * s.css, 0), value)
+  gui.set_parent(n, root)
+  gui.set_font(n, "sniglet")
+  gui.set_pivot(n, gui.PIVOT_CENTER)
+  gui.set_color(n, UI.rgb(color))
+  local k = s.css * px / 32
+  gui.set_scale(n, vmath.vector3(k, k, 1))
+  return n
+end
+
+-- The starter kit beside the sideways tabs: red to collect, green with a tick once collected.
+local function kit_pill(s, root, x, y, w, h, tick)
+  local _, face = pill(s, root, tick and "green" or "red", x, y, w, h)
+  local shift = tick and 12 or 0
+  if tick then Dobo.image(s, root, "tick_white", x + 12, face.y + (face.h - 18) / 2, 21, 18) end
+  tab_label(s, root, "Starter kit", face.x + face.w / 2 + shift, face.y + face.h / 2, 18, Dobo.INK)
+end
+
+-- big: the sideways strip's larger icon and label (it is scaled down with the rest of that layout).
+local function folder_tab(s, root, t, i, big)
+  tab_art(s, root, t.art, t.r)
+  local icon_px = big and (t.on and 34 or 30) or (t.on and 24 or 21)
+  local label_px = big and (t.on and 18 or 17) or (t.on and 13 or 12)
+  local icon, label = Tabs.content(t, icon_px, label_px)
+  tab_icon(s, root, i, icon.cx, icon.cy, icon.size)
+  tab_label(s, root, SIDE_PAGES[i], label.x, label.y, label_px, t.on and PLUM or TAB_INK)
+end
+
+-- Repaint the strip for self.tab: the closed tabs, the page over them, then the open tab standing on it.
+local function paint_tabs(self)
+  local ui = self.tab_ui
+  if not ui then return end
+  if ui.holder then gui.delete_node(ui.holder) end
+  ui.holder = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_parent(ui.holder, ui.root)
+  local tabs = Tabs.row(ui.strip, #SIDE_PAGES, self.tab)
+  local big = ui.strip.h > 60
+  for i, t in ipairs(tabs) do if not t.on then folder_tab(ui.s, ui.holder, t, i, big) end end
+  tab_art(ui.s, ui.holder, Tabs.ART.page, ui.page, TAB_CUT)
+  for i, t in ipairs(tabs) do if t.on then folder_tab(ui.s, ui.holder, t, i, big) end end
+end
+
+-- Lay the strip out over `strip` with the page from x to x + w and down to `bottom`, add the tap targets
+-- and paint it. Returns the tabs and the page rect.
+local function tab_row(self, s, root, strip, x, w, bottom, choose)
+  local tabs, page_y = Tabs.row(strip, #SIDE_PAGES, self.tab)
+  local page = { x = x, y = page_y, w = w, h = bottom - page_y }
+  local holder_root = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_parent(holder_root, root)
+  self.tab_ui = { s = s, root = holder_root, strip = strip, page = page }
+  for i, t in ipairs(tabs) do
+    local h = t.hit
+    add_hit(self, false, h.x, h.y, h.w, h.h, function() choose(i) end)
+  end
+  paint_tabs(self)
+  return tabs, page
 end
 
 local function next_easel(self)
@@ -413,22 +516,23 @@ local function column_content(self, s, root, x, w)
 end
 
 -- Sideways page for tab `tab`, from the view's top-left (x, 0), `w` wide.
-local function side_content(self, s, root, x, w, tab)
+local function side_content(self, s, root, x, w, tab, view_h)
   if self.loading then return 0 end
   if tab == 1 then
     local ch = self.member and 54 or 46
     for i, t in ipairs(TIERS) do
       local group = tier_card(self, s, root, true, x, 0, w, t[1], t[2])
-      local y = 6 + (i - 1) * 60
+      local y = 2 + (i - 1) * 56
       tier_ribbon(s, root, x, y + 2, t[2], 12, 90)
       local price = group[1] and group[1].price or 0
       price_pill(s, root, x, y + 26, 64, 26, price, self.member and not affordable(self, price))
       tubes_row(self, s, root, true, x + 92, y, w - 92, group, ch)
     end
-    return 6 + 3 * 60
+    return 2 + 3 * 56
   elseif tab == 2 then
-    canvas_cards(self, s, root, true, x, 2, w, 178)
-    return 184
+    local ch = math.max(140, math.min(178, view_h - 6))
+    canvas_cards(self, s, root, true, x, 2, w, ch)
+    return ch + 6
   end
   UI.label(s, root, "You have " .. easel_count(self) .. " easels. Extra easels are bought in order and stay yours.", x, 28, w, 14, { color = SOFT })
   easel_cards(self, s, root, true, x, 54, w, 98)
@@ -452,8 +556,8 @@ end
 local function publish(self)
   local p = self.hook
   if not (Session.hooks and html5 and p) then return end
-  html5.run(("window.__tmShop={x:%f,y:%f,w:%f,h:%f,tab:%d,tabX:%f,tabW:%f,tabY:%f,collectX:%f,collectY:%f,owned:%s,layoutW:%f,layoutH:%f,column:%s}")
-    :format(p.x, p.y, p.w, p.h, self.tab, p.tabX, p.tabW, p.tabY, p.collectX, p.collectY,
+  html5.run(("window.__tmShop={x:%f,y:%f,w:%f,h:%f,tab:%d,tabX:%f,tabW:%f,tabY:%f,tabH:%f,collectX:%f,collectY:%f,owned:%s,layoutW:%f,layoutH:%f,column:%s}")
+    :format(p.x, p.y, p.w, p.h, self.tab, p.tabX, p.tabW, p.tabY, p.tabH, p.collectX, p.collectY,
       tostring(self.inventory.starterKitClaimed == true), p.lw, p.lh, tostring(p.column)))
 end
 
@@ -462,10 +566,17 @@ local function set_scroll(self, value)
   if self.scroller and self.screen then
     gui.set_position(self.scroller, vmath.vector3(0, self.scroll * self.screen.css, 0))
   end
-  if self.layout == "column" and self.section_y then
+  -- A tapped column tab holds (tab_hold) until the reader scrolls; at the sheet's bottom the last section
+  -- in view is open, since the short ones there can never scroll to the top.
+  if self.layout == "column" and self.section_y and not self.tab_hold then
     local tab = 1
     if self.scroll + 60 >= self.section_y[3] then tab = 3 elseif self.scroll + 60 >= self.section_y[2] then tab = 2 end
-    if tab ~= self.tab then self.tab = tab; publish(self) end
+    if self.view and (self.max_scroll or 0) > 0 and self.scroll >= self.max_scroll - 1 then
+      for i = #self.section_y, 1, -1 do
+        if self.section_y[i] < self.scroll + self.view.h then tab = math.max(tab, i); break end
+      end
+    end
+    if tab ~= self.tab then self.tab = tab; paint_tabs(self); publish(self) end
   end
 end
 
@@ -485,7 +596,8 @@ draw = function(self)
   local ds = s
   self.ux = { uf = 1, ox = 0, oy = 0 }
   local x, y, w, h, hx, hy, hw
-  local collect_x, collect_y, tab_x, tab_w, tab_y = 0, 0, 0, 0, 0
+  local collect_x, collect_y, tab_x, tab_w, tab_y, tab_h = 0, 0, 0, 0, 0, 0
+  self.tab_ui = nil
   local content_h
   local sx, sy, sw, sh
   local view_x, view_y, view_w, view_h
@@ -512,30 +624,25 @@ draw = function(self)
     text_in(ds, root, "OCHRE", px - 36, ny, 72, 24, 12, Dobo.INK, true)
     -- The sheet.
     Dobo.panel(ds, root, "box_cream", x, y, w, h)
-    local pad = 17
-    local gap = 6
+    local pad = 14
     local kit_open = self.member and not self.inventory.starterKitClaimed and not self.loading
-    local px0 = x + pad
-    local pill_w = math.min(110, (w - 2 * pad - 3 * gap) * 0.23)
-    local kit_w = w - 2 * pad - 3 * (pill_w + gap)
-    tab_y, tab_w, tab_x = y + 13, pill_w + gap, px0
-    for i, title in ipairs(SIDE_PAGES) do
-      local tab = i
-      local tx = px0 + (i - 1) * (pill_w + gap)
-      tab_pill(ds, root, tx, tab_y, pill_w, 47, title, self.tab == i and "active" or "idle")
-      add_hit(self, false, tx, tab_y, pill_w, 47, function()
-        self.tab = tab
-        set_scroll(self, 0)
-        draw(self)
-      end)
-    end
-    local kx = px0 + 3 * (pill_w + gap)
-    tab_pill(ds, root, kx, tab_y, kit_w, 47, "Starter kit", "crimson", not kit_open)
-    collect_x, collect_y = kx + kit_w / 2, tab_y + 22
-    if kit_open then add_hit(self, false, kx, tab_y, kit_w, 47, function() buy(self, "kit") end) end
-    view_x, view_y, view_w, view_h = x + 8, y + 70, w - 16, h - 70 - 6
+    local kit_w = 128
+    local strip = { x = x + pad + 6, y = y + 4, w = w - 2 * pad - 12 - kit_w - 10, h = SIDE_STRIP }
+    local tabs, page = tab_row(self, ds, root, strip, x + pad, w - 2 * pad, y + h - 6, function(i)
+      self.tab = i
+      set_scroll(self, 0)
+      draw(self)
+    end)
+    local hit = tabs[1].hit
+    tab_x, tab_w, tab_y, tab_h = hit.x, hit.w + Tabs.DEFAULTS.gap, hit.y + hit.h / 2 - 22, hit.h
+    local kh = 60
+    local kx, ky = strip.x + strip.w + 10, page.y - 6 - kh
+    kit_pill(ds, root, kx, ky, kit_w, kh, not kit_open)
+    collect_x, collect_y = kx + kit_w / 2, ky + kh / 2
+    if kit_open then add_hit(self, false, kx, ky - 6, kit_w, kh + 10, function() buy(self, "kit") end) end
+    view_x, view_y, view_w, view_h = page.x + 8, page.y + 6, page.w - 16, page.h - 12
     local s2, scroller = scroll_view(self, ds, root, view_x, view_y, view_w, view_h)
-    content_h = side_content(self, s2, scroller, pad - 8, w - 2 * pad, self.tab)
+    content_h = side_content(self, s2, scroller, 6, view_w - 12, self.tab, view_h)
     sx, sy, sw, sh = x, y, w, h
   else
     local sheet = width <= 520
@@ -563,14 +670,22 @@ draw = function(self)
     local right = sheet and x + w - 62 or bal_x - 12
     UI.label(s, root, "OCHRE’S STALL", tx, ay + (sheet and 3 or 16), right - tx, 19,
       { heading = true, color = Dobo.INK })
-    view_x, view_y = x + 8, ay + 62
-    view_w, view_h = w - 16, y + h - view_y - (sheet and 0 or 8)
+    local strip = { x = x + 16, y = ay + 60, w = w - 32, h = 56 }
+    local tabs, page = tab_row(self, s, root, strip, x + 10, w - 20, y + h - (sheet and 6 or 12), function(i)
+      self.tab_hold = true
+      set_scroll(self, self.section_y and self.section_y[i] or 0)
+      if self.tab ~= i then self.tab = i; paint_tabs(self) end
+      publish(self)
+    end)
+    local hit = tabs[1].hit
+    tab_x, tab_w, tab_y, tab_h = hit.x, hit.w + Tabs.DEFAULTS.gap, hit.y + hit.h / 2 - 22, hit.h
+    view_x, view_y = page.x + 8, page.y + 10
+    view_w, view_h = page.w - 16, page.y + page.h - 10 - view_y
     local s2, scroller = scroll_view(self, s, root, view_x, view_y, view_w, view_h)
-    content_h, collect_x, collect_y = column_content(self, s2, scroller, 9, view_w - 18)
+    content_h, collect_x, collect_y = column_content(self, s2, scroller, 4, view_w - 8)
     if collect_x then
       collect_x, collect_y = collect_x + view_x, collect_y + view_y
     end
-    tab_x, tab_w, tab_y = x + 12, 0, y
   end
 
   self.max_scroll = math.max(0, content_h - view_h)
@@ -583,7 +698,7 @@ draw = function(self)
   self.list_rect = self.view
   local ux = self.ux
   self.hook = { x = x * ux.uf + ux.ox, y = y * ux.uf + ux.oy, w = w * ux.uf, h = h * ux.uf, tabX = tab_x * ux.uf + ux.ox,
-    tabW = tab_w * ux.uf, tabY = (tab_y + 22) * ux.uf + ux.oy, collectX = (collect_x or 0) * ux.uf + ux.ox,
+    tabW = tab_w * ux.uf, tabY = (tab_y + 22) * ux.uf + ux.oy, tabH = tab_h * ux.uf, collectX = (collect_x or 0) * ux.uf + ux.ox,
     collectY = (collect_y or 0) * ux.uf + ux.oy, column = self.layout == "column", lw = s.css_w, lh = s.css_h }
   publish(self)
 end
@@ -596,7 +711,7 @@ local function open(self, message)
   self.was_paint = Overlays.open.paint
   self.tab = message.page == "canvases" and 2 or (message.page == "easels" and 3 or 1)
   self.inventory, self.owned, self.sample = {}, {}, {}
-  self.scroll, self.status, self.member, self.balance = 0, nil, nil, nil
+  self.scroll, self.status, self.member, self.balance, self.tab_hold = 0, nil, nil, nil, nil
   gui.set_enabled(self.root, true)
   Overlays.set("paint", true)
   msg.post(".", "acquire_input_focus")
@@ -678,8 +793,9 @@ function on_input(self, id, action)
     end
   elseif self.drag and not action.pressed and not action.released then
     if math.abs(y - self.drag.y) > 8 then self.drag.moved = true end
-    if self.drag.moved then set_scroll(self, self.drag.scroll - (y - self.drag.y)) end
+    if self.drag.moved then self.tab_hold = nil; set_scroll(self, self.drag.scroll - (y - self.drag.y)) end
   elseif (id == hash("wheel_up") or id == hash("wheel_down")) and action.pressed then
+    self.tab_hold = nil
     set_scroll(self, (self.scroll or 0) + (id == hash("wheel_down") and 60 or -60))
   end
   return true

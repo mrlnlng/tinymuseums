@@ -5,7 +5,7 @@ local Dobo = require "main.ui_kit.dobo"
 local Art = require "lua.dobo_art"
 local M = {}
 
-local FONT_PX = { body = 32, ui = 32 }
+local FONT_PX = { body = 32, ui = 32, sniglet = 32 }
 local PIVOT = { w = gui.PIVOT_W, e = gui.PIVOT_E, c = gui.PIVOT_CENTER, nw = gui.PIVOT_NW, ne = gui.PIVOT_NE, n = gui.PIVOT_N }
 M.FONT_PX = FONT_PX
 
@@ -57,6 +57,12 @@ local function image(cv, op, parent, py)
   local n = gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w * s, r.h * s, 0))
   gui.set_texture(n, op.texture)
   gui.play_flipbook(n, op.anim)
+  if op.cut then -- nine-slice: `cut` source px become `border` CSS px, like decor.gui_script's editor_art
+    local k = op.border / op.cut
+    gui.set_slice9(n, vmath.vector4(op.cut, op.cut, op.cut, op.cut))
+    gui.set_size(n, vmath.vector3(r.w / k, r.h / k, 0))
+    gui.set_scale(n, vmath.vector3(s * k, s * k, 1))
+  end
   gui.set_color(n, v4(op.color))
   if parent then gui.set_parent(n, parent) end
   return track(cv, n)

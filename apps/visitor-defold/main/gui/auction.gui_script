@@ -9,6 +9,7 @@ local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
 local UI = require "main.paint.ui"
 local Desk = require "lua.auction_desk"
+local Tabs = require "lua.folder_tabs"
 
 local PRESS = hash("press")
 local draw
@@ -78,7 +79,7 @@ local function withdraw(self, id)
 end
 
 -- Painting redesign R5 (output/paint-mocks/05*.png): colours are paint.css's.
-local CRIMSON, PINK, LIP, TRACK, BORDER, SHEET, SOFT, GOLDEN = 0xc22252, 0xffa0be, 0xe27aa0, 0xf2e2c4, 0xecdcb8, 0xfffaf0, 0xfff3d9, 0xffe98f
+local CRIMSON, PINK, LIP, BORDER, SHEET, SOFT, GOLDEN = 0xc22252, 0xffa0be, 0xe27aa0, 0xecdcb8, 0xfffaf0, 0xfff3d9, 0xffe98f
 local function round(s, root, x, y, w, h, color, r)
   r = math.min(r or h / 2, w / 2, h / 2)
   local n = UI.box(s, root, x, y, w, h, color)
@@ -104,9 +105,23 @@ local function stamp(s, root, x, y, h)
   round(s, root, x, y, h * 0.8, h, 0xd9b98a, 2)
   round(s, root, x + 1.5, y + 1.5, h * 0.8 - 3, h - 3, PINK, 2)
 end
-local function thumb(s, root, x, y, size, tint)
-  round(s, root, x, y, size, size, 0x8a5a3c, size * 0.14)
-  round(s, root, x + 3, y + 3, size - 6, size - 6, tint or 0xf3e3c6, size * 0.1)
+-- A folder-tab atlas piece (lua/folder_tabs.lua); with `cut`, nine-sliced so `cut` source px become `border`
+-- CSS px, as backpack_ops.lua image() does.
+local function piece(s, root, anim, x, y, w, h, cut, border)
+  local n = UI.box(s, root, x, y, w, h, 0xffffff)
+  gui.set_texture(n, Tabs.TEXTURE)
+  gui.play_flipbook(n, anim)
+  if cut then
+    local k = border / cut
+    gui.set_slice9(n, vmath.vector4(cut, cut, cut, cut))
+    gui.set_size(n, vmath.vector3(w / k, h / k, 0))
+    gui.set_scale(n, vmath.vector3(s.css * k, s.css * k, 1))
+  end
+  return n
+end
+-- A painting's place: Decorate's item slot (soft tan rim, pink when it is the one chosen).
+local function thumb(s, root, x, y, size, selected)
+  piece(s, root, selected and Tabs.ART.slot_selected or Tabs.ART.slot, x, y, size, size, Tabs.CUT.slot, math.min(16, size * 0.22))
 end
 local function pill(self, root, text, x, y, w, h, tone, size, action)
   local n, face = Dobo.button(self.screen, root, "rect", tone, x, y, w, h)
@@ -116,10 +131,58 @@ local function pill(self, root, text, x, y, w, h, tone, size, action)
   UI.hit_area(self, x, y - math.max(0, 44 - h) / 2, w, math.max(44, h), action)
 end
 
+-- The two views as Decorate's folder tabs (lua/folder_tabs.lua): an outline icon over a short Sniglet word.
+local TABS = { { id = "sell", label = "Sell", icon = "shop" }, { id = "sales", label = "My sales", icon = "coin" } }
+local PLUM, TAB_INK = 0x70243a, 0x8a6450
+
+-- The tab strip and the page under it. Tall sheets: tabs on their own row under the title; short (sideways)
+-- sheets: on the title row, left of the X. The page stops above the offer bar (`bottom`).
+local function tab_layout(self, x, y, w, compact, bottom)
+  local th = compact and 50 or 60
+  local tw = compact and 90 or 124
+  local sw = 2 * tw + Tabs.DEFAULTS.gap
+  local sx = x + 16
+  local sy = compact and y + 4 or y + 80
+  if compact then sx = math.max(x + 14 + 34 + 150, x + w - 14 - 44 - 8 - sw) end
+  local tabs, page_y = Tabs.row({ x = sx, y = sy, w = sw, h = th }, #TABS, self.tab)
+  for _, t in ipairs(tabs) do -- every target at least 44 tall, grown upward off the page
+    local grow = math.max(0, Tabs.MIN_HIT - t.hit.h)
+    t.hit = { x = t.hit.x, y = t.hit.y - grow, w = t.hit.w, h = t.hit.h + grow }
+  end
+  return tabs, { x = x + 10, y = page_y, w = w - 20, h = bottom - page_y }
+end
+
+local function draw_tab(s, root, t, tab, compact)
+  piece(s, root, t.art, t.r.x, t.r.y, t.r.w, t.r.h)
+  local isize = compact and (t.on and 19 or 17) or (t.on and 24 or 21)
+  local px = compact and (t.on and 12 or 11) or (t.on and 14 or 13)
+  -- Clear of the tab's rounded rim: centre in the body below it.
+  local b = t.body
+  local icon, label = Tabs.content({ body = { x = b.x, y = b.y + 4, w = b.w, h = b.h - 4 } }, isize, px)
+  Dobo.glyph(s, root, tab.icon, icon.cx, icon.cy, icon.size)
+  local n = UI.label(s, root, tab.label, t.body.x, label.y, t.body.w, px, { color = t.on and PLUM or TAB_INK })
+  gui.set_font(n, "sniglet")
+  gui.set_pivot(n, gui.PIVOT_CENTER)
+  gui.set_position(n, vmath.vector3(s.left + label.x * s.css, s.top - label.y * s.css, 0))
+end
+
+-- Closed tab behind the page, then the page, then the open tab standing on it so the two read as one sheet.
+local function tab_row(self, root, tabs, page, compact)
+  local s = self.screen
+  for i, t in ipairs(tabs) do if not t.on then draw_tab(s, root, t, TABS[i], compact) end end
+  piece(s, root, Tabs.ART.page, page.x, page.y, page.w, page.h, Tabs.CUT.page, compact and 14 or 20)
+  for i, t in ipairs(tabs) do if t.on then draw_tab(s, root, t, TABS[i], compact) end end
+end
+
+local function tab_hits(self, tabs)
+  for i, t in ipairs(tabs) do
+    local tab = i
+    UI.hit_area(self, t.hit.x, t.hit.y, t.hit.w, t.hit.h, function() self.tab, self.scroll, self.status = tab, 0, nil; draw(self) end)
+  end
+end
+
 local function sheet_header(self, root, x, y, w, compact)
   local s = self.screen
-  local top = compact and y + 46 or y + 130
-  UI.box(s, root, x, y + 12, w, top - y - 12, SHEET) -- covers content scrolled underneath
   local av = compact and 34 or 56
   local ay = compact and y + 6 or y + 16
   UI.circle(s, root, x + 14, ay, av, 0x6d402e)
@@ -134,18 +197,6 @@ local function sheet_header(self, root, x, y, w, compact)
   local cx, cy = x + w - 14 - 44, compact and y + 2 or y + 14
   Dobo.glyph(s, root, "close", cx + 22, cy + 22, 34)
   UI.hit_area(self, cx, cy, 44, 44, function() close(self) end)
-  local tw, th = compact and 190 or w - 28, compact and 34 or 46
-  local tx = compact and x + w - 14 - 44 - 8 - tw or x + 14
-  local ty = compact and y + 6 or y + 76
-  if compact then tx = math.max(x + 14 + av + 140, tx) end
-  round(s, root, tx, ty, tw, th, TRACK)
-  for i, title in ipairs({ "List a painting", "Your sales" }) do
-    local tab, bx = i, tx + 3 + (i - 1) * (tw - 6) / 2
-    local on = self.tab == i
-    pill(self, root, title, bx, ty + 3, (tw - 6) / 2, th - 9, on and "pink" or "cream", compact and 12 or 14,
-      function() self.tab, self.scroll, self.status = tab, 0, nil; draw(self) end)
-  end
-  return top
 end
 
 local function offer_tab(self, root, x, y, w, state)
@@ -158,7 +209,7 @@ local function offer_tab(self, root, x, y, w, state)
     UI.label(s, root, "Nothing is ready to offer. Sign a painting at your easel first.", p, y + 8, iw, 14, { wrap = true })
     return y + 60, nil
   end
-  thumb(s, root, p, y, 72)
+  thumb(s, root, p, y, 72, true)
   UI.label(s, root, item.title or "Untitled", p + 86, y + 6, iw - 86, 17, { heading = true })
   UI.label(s, root, (item.canvasId or ""):sub(1, 1):upper() .. (item.canvasId or ""):sub(2), p + 86, y + 30, iw - 86, 12)
   card(s, root, p + 86, y + 46, 130, 28, SHEET)
@@ -302,38 +353,58 @@ draw = function(self)
   UI.box(s, root, x, y + 30, w, h + 10, SHEET) -- the disc's edge pixels are see-through; only the top corners need the round
   local state = self.state
   local bar = (self.tab == 1 and state and self.member and #state.paintings > 0) and (compact and 52 or 72) or 0
-  local top = y + (compact and 46 or 130)
   local bottom = y + h - bar
+  local tabs, page = tab_layout(self, x, y, w, compact, bottom - (bar > 0 and 2 or 10))
+  tab_row(self, root, tabs, page, compact)
+  -- The views scroll inside the page: a stencil clip over its inside, and a holder that undoes the clip's
+  -- offset so the views keep drawing in sheet coordinates (as backpack_ops.lua's scroll layer does).
+  local inset = compact and 5 or 7
+  local clip = { x = page.x + inset, y = page.y + inset, w = page.w - 2 * inset, h = page.h - 2 * inset }
+  local clip_node = UI.box(s, root, clip.x, clip.y, clip.w, clip.h, 0xffffff)
+  gui.set_clipping_mode(clip_node, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(clip_node, false)
+  local body = gui.new_box_node(-gui.get_position(clip_node), vmath.vector3())
+  gui.set_parent(body, clip_node)
+  local first = #self.buttons + 1
+  local top = page.y + (compact and 2 or 6)
   local item, content_end
   self.scroll = self.scroll or 0
   if self.loading then
-    UI.label(s, root, "Opening the desk…", x + 15, top + 8, w - 30, 15)
+    UI.label(s, body, "Opening the desk…", x + 15, top + 8, w - 30, 15)
   elseif not self.member then
-    UI.label(s, root, "Members can offer paintings. Sign in to bring one.", x + 15, top + 8, w - 30, 15, { wrap = true })
+    UI.label(s, body, "Members can offer paintings. Sign in to bring one.", x + 15, top + 8, w - 30, 15, { wrap = true })
   elseif not state then
-    UI.label(s, root, self.status or "", x + 15, top + 8, w - 30, 14, { wrap = true, color = UI.WINE })
+    UI.label(s, body, self.status or "", x + 15, top + 8, w - 30, 14, { wrap = true, color = UI.WINE })
   else
     if self.tab == 1 and not self.selected and state.paintings[1] then self.selected = state.paintings[1].id end
     local cy = top + 8 - self.scroll
     if self.status then
-      UI.label(s, root, self.status, x + 14, cy, w - 28, 12, { color = UI.WINE, wrap = true })
+      UI.label(s, body, self.status, x + 20, cy, w - 40, 12, { color = UI.WINE, wrap = true })
       cy = cy + 22
     end
-    if self.tab == 1 then content_end, item = offer_tab(self, root, x, cy, w, state)
-    else content_end = sales_tab(self, root, x, cy, w, state) end
-    self.max_scroll = math.max(0, content_end + self.scroll - bottom + 8)
+    if self.tab == 1 then content_end, item = offer_tab(self, body, page.x, cy, page.w, state)
+    else content_end = sales_tab(self, body, page.x, cy, page.w, state) end
+    self.max_scroll = math.max(0, content_end + self.scroll - (clip.y + clip.h) + 8)
+  end
+  -- A view's buttons answer only where they show: trimmed to the clip, gone once scrolled out of it.
+  for i = #self.buttons, first, -1 do
+    local b = self.buttons[i]
+    local x0, y0 = math.max(b.x, clip.x), math.max(b.y, clip.y)
+    local x1, y1 = math.min(b.x + b.w, clip.x + clip.w), math.min(b.y + b.h, clip.y + clip.h)
+    if x1 <= x0 or y1 <= y0 then table.remove(self.buttons, i)
+    else b.x, b.y, b.w, b.h = x0, y0, x1 - x0, y1 - y0 end
   end
   sheet_header(self, root, x, y, w, compact)
+  tab_hits(self, tabs)
   if bar > 0 then
-    UI.box(s, root, x, bottom, w, bar + 40, SHEET)
-    UI.box(s, root, x, bottom, w, 1, BORDER)
     local ready = item ~= nil and not self.waiting
     pill(self, root, self.waiting and "Offering…" or "Put it on show", x + 14, bottom + (compact and 6 or 10), w - 28, compact and 40 or 48,
       "pink", compact and 15 or 18, ready and function() offer(self) end or nil)
   end
   if Session.hooks and html5 then
-    html5.run(("window.__tmAuction={x:%f,y:%f,w:%f,h:%f,tab:%d,layoutW:%f,layoutH:%f,lots:%d,paintings:%d}")
-      :format(x, y, w, h, self.tab, s.css_w, s.css_h, state and #state.lots or -1, state and #state.paintings or -1))
+    html5.run(("window.__tmAuction={x:%f,y:%f,w:%f,h:%f,tab:%d,layoutW:%f,layoutH:%f,lots:%d,paintings:%d,tabs:'%s',page:[%f,%f,%f,%f]}")
+      :format(x, y, w, h, self.tab, s.css_w, s.css_h, state and #state.lots or -1, state and #state.paintings or -1,
+        Tabs.probe(tabs, { TABS[1].id, TABS[2].id }), page.x, page.y, page.w, page.h))
   end
 end
 

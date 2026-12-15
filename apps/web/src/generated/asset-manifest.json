@@ -1044,6 +1044,114 @@
         "src": "home-chair@2x.79caa8d79c.webp"
       }
     },
+    "home/baseboard-coastal": {
+      "w": 1430,
+      "h": 25,
+      "x2": {
+        "w": 1430,
+        "h": 25,
+        "src": "home-baseboard-coastal@2x.0a3f61829d.webp"
+      }
+    },
+    "home/coastal-armchair": {
+      "w": 270,
+      "h": 255,
+      "x2": {
+        "w": 270,
+        "h": 255,
+        "src": "home-coastal-armchair@2x.a8c39513a8.webp"
+      }
+    },
+    "home/coastal-hanging-plant": {
+      "w": 91,
+      "h": 233,
+      "x2": {
+        "w": 91,
+        "h": 233,
+        "src": "home-coastal-hanging-plant@2x.41edb2d377.webp"
+      }
+    },
+    "home/coastal-lamp": {
+      "w": 127,
+      "h": 166,
+      "x2": {
+        "w": 127,
+        "h": 166,
+        "src": "home-coastal-lamp@2x.668c0d362f.webp"
+      }
+    },
+    "home/coastal-potted-plant": {
+      "w": 85,
+      "h": 97,
+      "x2": {
+        "w": 85,
+        "h": 97,
+        "src": "home-coastal-potted-plant@2x.6f2dc2505f.webp"
+      }
+    },
+    "home/coastal-sand-mat": {
+      "w": 331,
+      "h": 80,
+      "x2": {
+        "w": 331,
+        "h": 80,
+        "src": "home-coastal-sand-mat@2x.15e6d963d5.webp"
+      }
+    },
+    "home/coastal-shell": {
+      "w": 98,
+      "h": 85,
+      "x2": {
+        "w": 98,
+        "h": 85,
+        "src": "home-coastal-shell@2x.0f18b1252d.webp"
+      }
+    },
+    "home/coastal-tiered-table": {
+      "w": 202,
+      "h": 253,
+      "x2": {
+        "w": 202,
+        "h": 253,
+        "src": "home-coastal-tiered-table@2x.9b88a91494.webp"
+      }
+    },
+    "home/coastal-wicker-table": {
+      "w": 214,
+      "h": 155,
+      "x2": {
+        "w": 214,
+        "h": 155,
+        "src": "home-coastal-wicker-table@2x.26a3cc16bd.webp"
+      }
+    },
+    "home/coastal-window": {
+      "w": 227,
+      "h": 227,
+      "x2": {
+        "w": 227,
+        "h": 227,
+        "src": "home-coastal-window@2x.1cb88aa27e.webp"
+      }
+    },
+    "home/floor-coastal": {
+      "w": 1417,
+      "h": 289,
+      "x2": {
+        "w": 1417,
+        "h": 289,
+        "src": "home-floor-coastal@2x.f95b1aecbb.webp"
+      }
+    },
+    "home/wallpaper-coastal": {
+      "w": 706,
+      "h": 514,
+      "x2": {
+        "w": 706,
+        "h": 514,
+        "src": "home-wallpaper-coastal@2x.256a9b38b3.webp"
+      }
+    },
     "home/cubby": {
       "w": 421,
       "h": 535,

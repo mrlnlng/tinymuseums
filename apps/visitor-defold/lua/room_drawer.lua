@@ -19,7 +19,7 @@ for i, tab in ipairs(M.TABS) do M.TAB_BY_ID[tab.id] = tab; tab.index = i end
 -- them (the GUI only chooses and confirms).
 M.THEMES = {
   { id = "cozy", label = "Grandma’s\nReading Nook", preview = "reading_preview" },
-  { id = "ocean", label = "Coastal Beach\nHouse", preview = "coastal_preview" },
+  { id = "ocean", label = "Coastal Beach\nHouse", preview = "coastal_preview", preview_aspect = 683 / 384 },
   { id = "garden", label = "Cottagecore\nGarden", preview = "garden_preview" },
   { id = "museum", label = "Gallery of\nOlympus", preview = "olympus_preview" },
 }

@@ -337,6 +337,45 @@ images {
 images {
   image: "/assets/room/reading-door.png"
 }
+images {
+  image: "/assets/room/baseboard-coastal.png"
+}
+images {
+  image: "/assets/room/coastal-door.png"
+}
+images {
+  image: "/assets/room/floor-coastal.png"
+}
+images {
+  image: "/assets/room/prop-coastal-armchair.png"
+}
+images {
+  image: "/assets/room/prop-coastal-hanging-plant.png"
+}
+images {
+  image: "/assets/room/prop-coastal-lamp.png"
+}
+images {
+  image: "/assets/room/prop-coastal-potted-plant.png"
+}
+images {
+  image: "/assets/room/prop-coastal-sand-mat.png"
+}
+images {
+  image: "/assets/room/prop-coastal-shell.png"
+}
+images {
+  image: "/assets/room/prop-coastal-tiered-table.png"
+}
+images {
+  image: "/assets/room/prop-coastal-wicker-table.png"
+}
+images {
+  image: "/assets/room/prop-coastal-window.png"
+}
+images {
+  image: "/assets/room/wallpaper-coastal.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

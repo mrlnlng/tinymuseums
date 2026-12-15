@@ -142,7 +142,7 @@ local RETIRED = {
 function M.isRetired(ref)
   if RETIRED[ref] then return true end
   local spec = M.COZY.props[ref]
-  return spec ~= nil and spec.floorCovering == true
+  return spec ~= nil and spec.floorCovering == true and ref ~= "coastal-sand-mat"
 end
 
 local function propIds(items)
@@ -290,6 +290,15 @@ local PROP_NAMES = {
   ["reading-book-stack"] = "Stack of books",
   ["reading-cabinet"] = "Reading cabinet",
   ["reading-nook-lamp"] = "Brass table lamp",
+  ["coastal-armchair"] = "Coastal armchair",
+  ["coastal-hanging-plant"] = "Hanging ivy",
+  ["coastal-window"] = "Porthole window",
+  ["coastal-tiered-table"] = "Three-tier display table",
+  ["coastal-wicker-table"] = "Wicker side table",
+  ["coastal-sand-mat"] = "Seashell doormat",
+  ["coastal-lamp"] = "Sea-glass lamp",
+  ["coastal-potted-plant"] = "Terracotta succulent",
+  ["coastal-shell"] = "Spiral seashell",
   sketchbooks = "Sketchbooks",
   ["ammonite-display"] = "Ammonite display",
   ["pressed-fern"] = "Pressed fern",
@@ -329,6 +338,9 @@ local FINISH_NAMES = {
   ["wallpaper-blue-floral"] = "Blue floral",
   ["wallpaper-ornate"] = "Ornate",
   ["wallpaper-reading-floral"] = "Reading nook floral",
+  ["wallpaper-coastal"] = "Coastal blue floral",
+  ["baseboard-coastal"] = "Natural pine trim",
+  ["floor-coastal"] = "Pale plank floor",
   ["baseboard-tall"] = "Panelled",
   ["baseboard-short"] = "Skirting only",
   ["floor-oak"] = "Oak",
@@ -354,8 +366,8 @@ function M.categoryOf(ref)
   return "furniture"
 end
 
-local PLANTS = { plant = true, ["tulip-vase"] = true, ["pressed-fern"] = true }
-local LIGHTS = { ["reading-nook-lamp"] = true, ["reading-lamp"] = true, ["bare-bulb"] = true }
+local PLANTS = { plant = true, ["coastal-hanging-plant"] = true, ["coastal-potted-plant"] = true, ["tulip-vase"] = true, ["pressed-fern"] = true }
+local LIGHTS = { ["coastal-lamp"] = true, ["reading-nook-lamp"] = true, ["reading-lamp"] = true, ["bare-bulb"] = true }
 
 -- The picture-tab drawer's tab for a prop (plants, lights and trophies win over their zone).
 function M.tabOf(ref)

@@ -12,7 +12,7 @@ export type { RoomLight } from './room-light'
 type AtelierImage = keyof typeof manifest.atelier
 
 export interface CozyArt {
-  /** Wallpaper and baseboard textures by finish id; plain cream has none. */
+  /** Textures by wallpaper, baseboard, and flooring finish id. */
   finishes: Record<string, THREE.Texture>
   floor: THREE.Texture
   /** Wear drawn over the whole wall or floor, by mess ref. */
@@ -94,6 +94,15 @@ const HOME_PROPS = [
   'reading-book-stack',
   'reading-cabinet',
   'reading-nook-lamp',
+  'coastal-armchair',
+  'coastal-hanging-plant',
+  'coastal-window',
+  'coastal-tiered-table',
+  'coastal-wicker-table',
+  'coastal-sand-mat',
+  'coastal-lamp',
+  'coastal-potted-plant',
+  'coastal-shell',
   'sketchbooks',
   'ammonite-display',
   'pressed-fern',
@@ -116,11 +125,14 @@ const HOME_PROPS = [
 /** Art finishes: the tile, and how wide one tile is on the wall in world units. */
 const FINISH_TILES: Record<string, { image: AssetName; width: number; mirrored?: boolean }> = {
   'wallpaper-reading-floral': { image: 'home/wallpaper-reading-floral', width: 3.7 },
+  'wallpaper-coastal': { image: 'home/wallpaper-coastal', width: 4.85 },
   'wallpaper-pink-stripes': { image: 'home/wallpaper-pink-stripes', width: 1.2 },
   'wallpaper-blue-floral': { image: 'home/wallpaper-blue-floral', width: 5.4 },
   'wallpaper-ornate': { image: 'home/wallpaper-ornate', width: 2.1 },
   'baseboard-tall': { image: 'home/baseboard-tall', width: (PANELLING.top - PANELLING.bottom) * (627 / 180) },
   'baseboard-short': { image: 'home/baseboard-short', width: SKIRTING.tile, mirrored: true },
+  'baseboard-coastal': { image: 'home/baseboard-coastal', width: 9.8 },
+  'floor-coastal': { image: 'home/floor-coastal', width: 13 },
 }
 
 // The standing cat is in public/immutable but predates the atelier manifest group.
@@ -1115,7 +1127,7 @@ export const cozyTheme: PlacementTheme<CozyArt> = {
 }
 
 /** The finish a slot shows: its placement, or the theme's default. */
-export function finishIn(placements: readonly Placement[], zone: 'wallpaper' | 'baseboard'): string {
+export function finishIn(placements: readonly Placement[], zone: 'wallpaper' | 'baseboard' | 'flooring'): string {
   const chosen = placements.find((placement) => placement.kind === 'finish' && placement.zone === zone)?.ref
   const slot = THEMES.cozy.finishes?.[zone]
   return chosen && slot?.ids.includes(chosen) ? chosen : slot?.default ?? ''
@@ -1261,10 +1273,10 @@ export function createCozyBackdrop(scene: THREE.Scene, art: CozyArt, width = ROO
   // Each tile keeps its own aspect and lines up with the room's left end and the wall's foot.
   for (const [id, texture] of Object.entries(art.finishes)) {
     const tile = tileSize(id, texture)
-    const isSkirting = id === 'baseboard-short'
+    const isSkirting = id === 'baseboard-short' || id === 'baseboard-coastal'
     const isPanelling = id === 'baseboard-tall'
-    const height = isSkirting ? SKIRTING.top - SKIRTING.bottom : isPanelling ? PANELLING.top - PANELLING.bottom : WALL_HEIGHT
-    texture.repeat.set(span / tile.width, isSkirting || isPanelling ? 1 : height / tile.height)
+    const isPlankFloor = id === 'floor-coastal'
+    texture.repeat.set(span / tile.width, isSkirting || isPanelling || isPlankFloor ? 1 : WALL_HEIGHT / tile.height)
     texture.offset.set((left - ROOM_LEFT) / tile.width, 0)
   }
   art.floor.repeat.set(span / FLOOR_TILE, 1)
@@ -1289,13 +1301,15 @@ export function createCozyBackdrop(scene: THREE.Scene, art: CozyArt, width = ROO
     (PANELLING.top + PANELLING.bottom) / 2,
     -0.48,
   )
+  const skirting = new THREE.MeshBasicMaterial({ map: art.finishes['baseboard-short'], transparent: true })
   add(
     SKIRTING.top - SKIRTING.bottom,
-    new THREE.MeshBasicMaterial({ map: art.finishes['baseboard-short'], transparent: true }),
+    skirting,
     (SKIRTING.top + SKIRTING.bottom) / 2,
     -0.47,
   )
-  add(FLOOR_HEIGHT, new THREE.MeshBasicMaterial({ map: art.floor }), -FLOOR_HEIGHT / 2, -0.4)
+  const floor = new THREE.MeshBasicMaterial({ map: art.floor })
+  add(FLOOR_HEIGHT, floor, -FLOOR_HEIGHT / 2, -0.4)
 
 
   // The room's ends are walls too, receding toward the viewer, papered and skirted like the back wall.
@@ -1538,7 +1552,15 @@ export function createCozyBackdrop(scene: THREE.Scene, art: CozyArt, width = ROO
         sidePaper.map = sideMap(paper, art.finishes[paperId] ? paperId : 'wallpaper-cream')
         sidePaper.needsUpdate = true
       }
-      panelling.visible = finishIn(placements, 'baseboard') === 'baseboard-tall'
+      const baseboard = finishIn(placements, 'baseboard')
+      const skirtingId = baseboard === 'baseboard-coastal' ? baseboard : 'baseboard-short'
+      const trim = art.finishes[skirtingId]
+      if (skirting.map !== trim) {
+        skirting.map = trim
+        sideSkirting.map = sideMap(trim, skirtingId, SKIRTING)
+      }
+      floor.map = art.finishes[finishIn(placements, 'flooring')] ?? art.floor
+      panelling.visible = baseboard === 'baseboard-tall'
       for (const mesh of sides) if (mesh.material === sidePanelling) mesh.visible = panelling.visible
     },
 

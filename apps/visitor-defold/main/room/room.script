@@ -339,8 +339,9 @@ local function show_arrangement(self)
     probe(("TM_ROOM parts items=%d parts=%d bad=%d %s"):format(#self.items, parts, #bad, table.concat(bad, "|")))
   end
   if self.door_sprite then
-    local reading = Room.finish_in(self.arrangement, "wallpaper") == "wallpaper-reading-floral"
-    local art = reading and "reading-door" or "door"
+    local paper = Room.finish_in(self.arrangement, "wallpaper")
+    local art = paper == "wallpaper-coastal" and "coastal-door"
+      or paper == "wallpaper-reading-floral" and "reading-door" or "door"
     if self.door_art ~= art then
       self.door_art = art
       local w, h = image_size(art)

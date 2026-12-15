@@ -7,8 +7,8 @@ local Layout = require "lua.room_layout"
 
 local M = {}
 
--- A pack is a list of { ref, zone, x, d?, y?, size?, flip?, on = <parent index>, o? } plus its label
--- and the finishes it would like ({ wallpaper, baseboard, flooring }; unowned ones are not applied).
+-- A pack is a list of placements with a label and optional finishes.
+-- Riders can specify a parent (on), tier (s), and offset (o).
 M.PACKS = {
   cozy = {
     label = "Grandma’s Reading Nook",
@@ -24,17 +24,19 @@ M.PACKS = {
   },
   ocean = {
     label = "Coastal Beach House",
-    finishes = { wallpaper = "wallpaper-blue-floral", baseboard = "baseboard-short", flooring = "floor-slate" },
-    { ref = "moonwake-rug", zone = "floor", x = 6, d = 0.85 },
-    { ref = "cabinet", zone = "floor", x = 2.2, d = 0.3, size = 1.25 },
-    { ref = "plant", zone = "floor", x = 9.7, d = 0.3 },
-    { ref = "shelf", zone = "wall", x = 6, y = 2.4 },
-    { ref = "fish-star-snapper", zone = "wall", x = 4, y = 2.5 },
-    { ref = "fish-crab", zone = "wall", x = 8, y = 2.3 },
-    { ref = "fish-puffer", zone = "wall", x = 5.5, y = 1.7 },
-    { ref = "fish-blobfish", zone = "wall", x = 7, y = 1.3 },
-    { ref = "column", zone = "floor", x = 10.7, d = 0.2 },
-    { ref = "mug", zone = "top", x = 2.2, on = 2, o = 0.5 },
+    finishes = { wallpaper = "wallpaper-coastal", baseboard = "baseboard-coastal", flooring = "floor-coastal" },
+    { ref = "coastal-sand-mat", zone = "floor", x = 1.30, d = 0.43 },
+    { ref = "wall-shelf", zone = "wall", x = 3.75, y = 1.88 },
+    { ref = "reading-wall-books", zone = "wall", x = 3.75, y = 2.07 },
+    { ref = "coastal-tiered-table", zone = "floor", x = 3.28, d = 0.28 },
+    { ref = "coastal-potted-plant", zone = "top", x = 3.28, on = 4, s = 0, o = 0.5 },
+    { ref = "coastal-shell", zone = "top", x = 3.28, on = 4, s = 1, o = 0.60 },
+    { ref = "reading-book-stack", zone = "top", x = 3.28, on = 4, s = 2, o = 0.40 },
+    { ref = "coastal-window", zone = "wall", x = 5.64, y = 1.16 },
+    { ref = "coastal-wicker-table", zone = "floor", x = 5.75, d = 0.36 },
+    { ref = "coastal-lamp", zone = "top", x = 5.75, on = 9, o = 0.5 },
+    { ref = "coastal-hanging-plant", zone = "wall", x = 7.10, y = 1.18 },
+    { ref = "coastal-armchair", zone = "floor", x = 7.65, d = 0.33 },
   },
   garden = {
     label = "Cottagecore Garden",
@@ -67,7 +69,7 @@ M.PACKS = {
 -- Short names of the art a fuller pack would want (shown as lines, not used by apply()).
 M.MISSING_ART = {
   cozy = { "fireplace", "rocking chair", "wall clock", "a framed photo" },
-  ocean = { "shells", "boat", "waves wallpaper" },
+  ocean = {},
   garden = { "watering can", "trellis", "flower boxes", "garden arch" },
   museum = { "marble bust", "velvet rope", "spotlights", "a bench" },
 }
@@ -123,11 +125,11 @@ function M.apply(placements, packId, ownedItems, theme)
         local parentId = placedByIndex[entry.on]
         if parentId then
           local k = entry.size or 1
-          local half = spec.width * k / 2
-          local height = spec.height * k
           local surfaces = {}
           for _, surface in ipairs(Layout.surfaces(theme, new)) do
-            if surface.parentId == parentId then surfaces[#surfaces + 1] = surface end
+            if surface.parentId == parentId and (entry.s == nil or surface.s == entry.s) then
+              surfaces[#surfaces + 1] = surface
+            end
           end
           for _, surface in ipairs(surfaces) do
             local halfScaled = spec.width * k * surface.ds / 2

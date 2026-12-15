@@ -724,7 +724,10 @@ end
 local function theme_picture(self, theme, r, group, selected, k)
   editor_art(self, selected and "theme_card_selected" or "theme_card", r, group, nil, nil, 64, 24 * k)
   local size = math.min(128 * k, r.w - 22 * k, r.h - 68 * k)
-  local art = { x = r.x + (r.w - size) / 2, y = r.y + 28 * k, w = size, h = size }
+  local aspect = theme.preview_aspect or 1
+  local width = math.min(size * aspect, r.w - 22 * k)
+  local height = width / aspect
+  local art = { x = r.x + (r.w - width) / 2, y = r.y + 28 * k + (size - height) / 2, w = width, h = height }
   editor_art(self, theme.preview, art, group)
   local label = text(self, "sniglet", EDIT_INK, group)
   set_text(self, label, theme.label, math.max(12, 18 * k), r.x + r.w / 2, r.y + 182 * k,

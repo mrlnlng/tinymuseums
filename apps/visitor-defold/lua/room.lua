@@ -236,6 +236,7 @@ end
 -- cozy.ts FINISH_TILES and tileSize: one tile's width in world units.
 local TILE_W = {
   ["wallpaper-reading-floral"] = 3.7,
+  ["wallpaper-coastal"] = 4.85, ["baseboard-coastal"] = 9.8, ["floor-coastal"] = 13,
   ["wallpaper-pink-stripes"] = 1.2, ["wallpaper-blue-floral"] = 5.4, ["wallpaper-ornate"] = 2.1,
   ["baseboard-tall"] = (PANELLING.top - PANELLING.bottom) * (627 / 180), ["baseboard-short"] = SKIRTING.tile,
   ["wallpaper-peach-stripes"] = 0.62, ["wallpaper-plaster"] = 1.7, ["wallpaper-cream"] = 1,
@@ -257,14 +258,16 @@ function M.backdrop(placements, room_width, size)
   local paper_h = VERTICAL_WALLPAPER[paper] and WALL_HEIGHT or TILE_W[paper] * ph / pw
   local flooring = M.finish_in(placements, "flooring")
   local floor_image = (flooring == "floor-oak" or flooring == "") and "floor" or flooring
+  local baseboard = M.finish_in(placements, "baseboard")
+  local skirting = baseboard == "baseboard-coastal" and baseboard or "baseboard-short"
   local strips = {
     { image = paper, bottom = 0, top = WALL_HEIGHT, tile_w = TILE_W[paper], tile_h = paper_h, z = -0.5 },
-    { image = "baseboard-short", bottom = SKIRTING.bottom, top = SKIRTING.top, tile_w = SKIRTING.tile, z = -0.47 },
-    { image = floor_image, bottom = -FLOOR_HEIGHT, top = 0, tile_w = FLOOR_TILE, z = -0.4 },
+    { image = skirting, bottom = SKIRTING.bottom, top = SKIRTING.top, tile_w = TILE_W[skirting], z = -0.47 },
+    { image = floor_image, bottom = -FLOOR_HEIGHT, top = 0, tile_w = TILE_W[floor_image] or FLOOR_TILE, z = -0.4, floor = true },
     -- In front of anything hung on the wall, so a bulb's cord vanishes into it.
     { image = "ceiling", bottom = M.CEILING, top = WALL_HEIGHT, tile_w = 2.2, z = 0.12 },
   }
-  if M.finish_in(placements, "baseboard") == "baseboard-tall" then
+  if baseboard == "baseboard-tall" then
     table.insert(strips, 2, { image = "baseboard-tall", bottom = PANELLING.bottom, top = PANELLING.top, tile_w = TILE_W["baseboard-tall"], z = -0.48 })
   end
   for _, s in ipairs(strips) do s.x0, s.x1 = left, right end
@@ -307,7 +310,7 @@ end
 -- personal/room.ts lightOf: the attic windows' sun and the bare bulbs.
 -- Every window lets the room's light in. The owner's cloud window and arched window join the attic
 -- window here, so the shade plane does not leave their new art in the dark.
-local SUNS = { ["attic-window"] = true, window = true, ["arch-window"] = true }
+local SUNS = { ["attic-window"] = true, window = true, ["arch-window"] = true, ["coastal-window"] = true }
 function M.light(placements)
   local suns, lamps = {}, {}
   for _, p in ipairs(placements) do

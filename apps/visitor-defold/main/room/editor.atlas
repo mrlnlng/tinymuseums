@@ -133,6 +133,15 @@ images {
 images {
   image: "/assets/decor/editor/undo.png"
 }
+images {
+  image: "/assets/decor/editor/surface-baseboard-coastal.png"
+}
+images {
+  image: "/assets/decor/editor/surface-floor-coastal.png"
+}
+images {
+  image: "/assets/decor/editor/surface-wallpaper-coastal.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

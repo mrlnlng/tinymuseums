@@ -3,6 +3,7 @@
 local P = require "lua.room_packs"
 local L = require "lua.room_layout"
 local SPEC = L.SPEC
+local Decorate = require "lua.decorate"
 
 local function allOwned()
   local owned = {}
@@ -56,15 +57,34 @@ test("four packs exist, use only real props and finishes, and name missing art",
       ok(finish, packId .. " finish slot " .. tostring(slot))
       ok(has(finish.ids, ref), packId .. " finish " .. ref)
     end
-    ok(#P.MISSING_ART[packId] >= 2, packId .. " missing art")
     for _, name in ipairs(P.MISSING_ART[packId]) do ok(#name > 0 and #name < 30) end
   end
   local count = 0
   for _ in pairs(P.PACKS) do count = count + 1 end
   eq(count, 4)
-  ok(has(P.MISSING_ART.ocean, "shells"))
-  ok(has(P.MISSING_ART.ocean, "boat"))
-  ok(has(P.MISSING_ART.ocean, "waves wallpaper"))
+  eq(#P.MISSING_ART.ocean, 0)
+end)
+
+test("Coastal Beach House applies the mock finishes and puts each accent on its authored tier", function()
+  local placements, skipped = P.apply({}, "ocean", allOwned(), Decorate.sizedTheme(SPEC, 12))
+  eq(#skipped, 0)
+  eq(#placements, 15)
+  local byRef = {}
+  for _, placement in ipairs(placements) do byRef[placement.ref] = placement end
+  eq(byRef["wallpaper-coastal"].zone, "wallpaper")
+  eq(byRef["baseboard-coastal"].zone, "baseboard")
+  eq(byRef["floor-coastal"].zone, "flooring")
+  local tableId = byRef["coastal-tiered-table"].id
+  for index, ref in ipairs({ "coastal-potted-plant", "coastal-shell", "reading-book-stack" }) do
+    eq(byRef[ref].on, tableId)
+    eq(byRef[ref].s, index - 1)
+  end
+  eq(byRef["coastal-lamp"].on, byRef["coastal-wicker-table"].id)
+
+  local partial, unplaced = P.apply({}, "ocean", { "prop:coastal-shell", "finish:floor-coastal" }, Decorate.sizedTheme(SPEC, 12))
+  eq(#partial, 1)
+  eq(partial[1].ref, "floor-coastal")
+  ok(has(unplaced, "coastal-shell"))
 end)
 
 test("apply puts every current prop back, keeps messes and replaces finishes with owned ones", function()
@@ -125,7 +145,10 @@ test("a rider whose parent is not owned is skipped", function()
 end)
 
 test("finishes are applied only when owned; the oak floor is always free", function()
-  local current = { { id = "paper", kind = "finish", ref = "wallpaper-ornate", zone = "wallpaper", x = 0 } }
+  local current = {
+    { id = "paper", kind = "finish", ref = "wallpaper-ornate", zone = "wallpaper", x = 0 },
+    { id = "trim", kind = "finish", ref = "baseboard-short", zone = "baseboard", x = 0 },
+  }
   local new, skipped = P.apply(current, "ocean", STARTER, SPEC)
   local wallpaper, baseboard, flooring
   for _, entry in ipairs(new) do
@@ -134,10 +157,11 @@ test("finishes are applied only when owned; the oak floor is always free", funct
     if entry.kind == "finish" and entry.zone == "flooring" then flooring = entry.ref end
   end
   eq(wallpaper, "wallpaper-ornate", "an unowned wallpaper leaves the old one alone")
-  eq(baseboard, "baseboard-short", "the free starter baseboard is applied")
+  eq(baseboard, "baseboard-short", "an unowned baseboard leaves the old one alone")
   eq(flooring, nil, "an unowned floor leaves the old floor alone")
-  ok(has(skipped, "wallpaper-blue-floral"))
-  ok(has(skipped, "floor-slate"))
+  ok(has(skipped, "wallpaper-coastal"))
+  ok(has(skipped, "baseboard-coastal"))
+  ok(has(skipped, "floor-coastal"))
 
   local oak = P.apply({}, "cozy", {}, SPEC)
   local oakFloor

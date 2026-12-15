@@ -84,6 +84,26 @@ const COZY_PROPS: Record<string, PropSpec> = {
   'reading-cabinet': prop(['floor'], 1.12, 1.17, { footDepth: 0.35, surfaces: [{ y: 0.98, from: 0.08, to: 0.92 }] }),
   'reading-nook-lamp': prop(['floor', 'top'], 0.53, 0.77, { rests: true }),
 
+  // Coastal Beach House. Shelf heights follow the contact points on the painted rattan and wood.
+  'coastal-armchair': prop(['floor'], 1.8, 1.7, { footDepth: 0.52 }),
+  'coastal-hanging-plant': prop(['wall'], 0.6, 1.54),
+  'coastal-window': prop(['wall'], 1.56, 1.56),
+  'coastal-tiered-table': prop(['floor'], 1.24, 1.55, {
+    footDepth: 0.38,
+    surfaces: [
+      { y: 0.95, from: 0.46, to: 0.94 },
+      { y: 0.73, from: 0.04, to: 0.66, clearance: 0.55 },
+      { y: 0.33, from: 0.17, to: 0.93, clearance: 0.49 },
+    ],
+  }),
+  'coastal-wicker-table': prop(['floor'], 1.44, 1.04, {
+    footDepth: 0.46, surfaces: [{ y: 0.92, from: 0.04, to: 0.96 }],
+  }),
+  'coastal-sand-mat': prop(['floor'], 1.85, 0.447, { floorCovering: true }),
+  'coastal-lamp': prop(['floor', 'top'], 0.69, 0.9, { rests: true }),
+  'coastal-potted-plant': prop(['floor', 'top'], 0.54, 0.62, { rests: true }),
+  'coastal-shell': prop(['floor', 'top'], 0.59, 0.51, { rests: true }),
+
   // Wall things.
   mirror: prop(['wall'], 0.9, 2.25),
   painting: prop(['wall'], 1.1, 1.53),
@@ -221,16 +241,16 @@ export const THEMES: Record<ThemeId, ThemeSpec> = {
           'wallpaper-blue-floral',
           'wallpaper-ornate',
           'wallpaper-reading-floral',
+          'wallpaper-coastal',
         ],
         default: 'wallpaper-cream',
       },
       baseboard: {
-        ids: ['baseboard-tall', 'baseboard-short'],
+        ids: ['baseboard-tall', 'baseboard-short', 'baseboard-coastal'],
         default: 'baseboard-tall',
       },
-      // Placeholder tints of the floor picture until real floor and carpet art exists.
       flooring: {
-        ids: ['floor-oak', 'floor-honey', 'floor-walnut', 'floor-slate', 'carpet-rose', 'carpet-sage'],
+        ids: ['floor-oak', 'floor-honey', 'floor-walnut', 'floor-slate', 'carpet-rose', 'carpet-sage', 'floor-coastal'],
         default: 'floor-oak',
       },
     },

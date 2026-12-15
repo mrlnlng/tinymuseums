@@ -395,7 +395,7 @@ end
 local FLOOR_COVER_TILES = 2
 local function cover_floor(self)
   for _, s in ipairs(self.strips or {}) do
-    if s.image == "floor" then
+    if s.floor then
       if not s.home_bottom then s.home_bottom, s.tile_h = s.bottom, (s.top - s.bottom) end
       local bottom = (self.rise or 0) < -0.001 and (s.home_bottom - FLOOR_COVER_TILES * s.tile_h) or s.home_bottom
       if s.bottom ~= bottom then s.bottom = bottom end

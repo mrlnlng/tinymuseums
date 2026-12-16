@@ -245,6 +245,8 @@ function on_message(self, message_id, message, sender)
     self.walking = message.on == true
   elseif message_id == hash("song") then
     set_song(self, message.on)
+  elseif message_id == hash("song_toggle") then
+    set_song(self, not self.song_on)
   elseif message_id == hash("announce") then
     local text = message.text or ""
     if html5 then html5.run(Announce.script(text)) else print("TM_ANNOUNCE " .. text) end

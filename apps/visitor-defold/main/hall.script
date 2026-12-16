@@ -664,6 +664,7 @@ local function load_rig(self, kind)
 end
 
 local function wear_doc(self, doc)
+  self.outfit_doc = doc
   local kind, dress, bow, top = Outfit.worn(doc)
   self.outfit = { dress = dress, bow = bow, top = top }
   load_rig(self, RIGS[kind] and kind or "bunny")
@@ -2026,7 +2027,16 @@ end
 
 function on_message(self, message_id, message)
   if self.failed then return end
-  if message_id == hash("guide_go") then self.guide_go = { to = message.to, frames = 1 }
+  if message_id == hash("backpack_outfit") then
+    local saved = Session.outfit
+    if saved and saved.member == self.member_id and saved.doc ~= self.outfit_doc then
+      wear_doc(self, saved.doc)
+      if Session.hooks then
+        local kind, costume, bow, top = Outfit.worn(saved.doc)
+        probe(("TM_HALL outfit %s %s %s %s"):format(kind, costume or "-", bow or "-", top or "-"))
+      end
+    end
+  elseif message_id == hash("guide_go") then self.guide_go = { to = message.to, frames = 1 }
   elseif message_id == hash("welcome_done") then
     if FirstVisit.claim_swipe_hint() then msg.post("bootstrap:/swipehint#swipehint", "show"); probe("TM_SWIPE show") end
   end

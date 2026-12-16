@@ -18,9 +18,8 @@ test("dust sinks like the room's own dust; cobwebs keep to the wall's top corner
   eq(dust.image, "prop-dust")
   near(dust.w, COZY.messes.dust.width)
   near(dust.x, 4)
-  near(dust.y - dust.h / 2, COZY.floorY - 0.35 * dust.h)
-  -- The owner's replacement is the tall 393x238 pile, not the old flat 2.67 pile.
-  near(COZY.aspect.dust, 393 / 238, 1e-12)
+  near(dust.y - dust.h / 2, COZY.floorY - 0.22 * dust.h)
+  near(COZY.aspect.dust, 254 / 200, 1e-12)
   near(COZY.messes.dust.height, COZY.messes.dust.width / COZY.aspect.dust, 1e-12)
 
   local web = B.layout({ id = "dust-2", ref = "cobweb", zone = "wall", x = 0.1 }, 12)
@@ -37,6 +36,9 @@ test("a spot is clamped inside the room, and a wall thing uses the server's bott
   near(left.x, left.w / 2)
   local wall = B.layout({ id = "dust-4", ref = "stain", zone = "wall", x = 5, y = 1.25 }, 12)
   near(wall.y - wall.h / 2, 1.25)
+  local authored = B.layout({ id = "legacy-starter-dust-left-web", ref = "cobweb", zone = "wall", x = 2.94, y = 1.87 }, 12)
+  near(authored.x, 2.94)
+  near(authored.y - authored.h / 2, 1.87)
 end)
 
 test("a pointer hit takes a padded box, an arrow a disc", function()

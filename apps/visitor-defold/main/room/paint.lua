@@ -4,6 +4,7 @@ local Screen = require "lua.screen"
 local Art = require "lua.art"
 local Session = require "main.session"
 local Demo = require "lua.demo_room"
+local Room = require "lua.room"
 local M = {}
 local EASEL = "bootstrap:/easel#easel"
 local W, H = 1.2, 0.9
@@ -27,7 +28,8 @@ local function unlocked(self)
 end
 
 local function make_easel(self)
-  local x = 4.75
+  local starter = Room.finish_in(self.arrangement, "wallpaper") == "wallpaper-starter-cream"
+  local x = starter and 8.35 or 4.75
   local parts = {}
   local function rect(cx, cy, w, h, tint, angle)
     local id = self.spawn("white", x + cx, cy, 0.30 + #parts * 0.001, w, h, false, tint)
@@ -136,7 +138,7 @@ function M.refresh(self)
     local ok, body = pcall(json.decode, r.body or "")
     if ok and body.room and body.room.placements then
       self.view.placements = body.room.placements
-      self.arrangement = require("lua.room").kept(body.room.placements)
+      self.arrangement = Room.kept(body.room.placements)
       self.redraw()
     end
   end })

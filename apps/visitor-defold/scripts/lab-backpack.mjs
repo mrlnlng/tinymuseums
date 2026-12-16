@@ -20,12 +20,10 @@ const fixture = JSON.parse(readFileSync(join(app, 'scripts/fixture-rooms.json'),
 const room = fixture.closet
 const OWNER = '11111111-1111-4111-8111-111111111111'
 const BASE_ITEMS = ['prop:cubby', 'prop:mug', 'prop:plant', 'prop:window', 'prop:shelf', 'prop:wall-shelf',
-  'costume:tutu', 'costume:cardigan-red', 'bow:kiki', 'character:otter', 'character:bruce']
-const MANY_ITEMS = ['prop:cubby', 'prop:mug', 'prop:plant', 'prop:window', 'prop:shelf', 'prop:wall-shelf',
-  'prop:carpet', 'prop:rug', 'prop:armchair', 'prop:chair', 'prop:round-table', 'prop:side-table', 'prop:cabinet',
-  'prop:cat', 'prop:mirror', 'prop:painting', 'prop:gold-frame', 'prop:hanger', 'prop:pillow-red', 'prop:tulip-vase',
-  'prop:reading-lamp', 'prop:sketchbooks', 'prop:column', 'prop:perfume']
-const STATE = { guest: false, items: BASE_ITEMS, writes: [] }
+  'costume:tutu', 'costume:cardigan-red', 'bow:kiki', 'character:otter', 'character:bruce', 'keepsake:camera', 'keepsake:mp3-player']
+const ALL_FISH = ['star-snapper', 'crab', 'puffer', 'blobfish'].flatMap((item) =>
+  ['normal', 'shiny', 'golden', 'moonlit', 'prismatic'].map((variant) => ({ item, variant, count: 2 })))
+const STATE = { guest: false, items: BASE_ITEMS, writes: [], crowded: false }
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json',
   '.png': 'image/png', '.ogg': 'audio/ogg', '.ttf': 'font/ttf', '.otf': 'font/otf', '.css': 'text/css' }
@@ -45,11 +43,17 @@ const server = createServer(async (req, res) => {
     return json(res, 200, { v: 1, doors: [] })
   }
   if (path === '/api/me') return json(res, 200, { member: STATE.guest ? null : { id: OWNER, email: 'owner@example.test' } })
-  if (path === '/api/me/slots') return STATE.guest ? json(res, 401, { error: 'signed_out' }) : json(res, 200, { slots: {} })
+  if (path === '/api/me/slots') return STATE.guest ? json(res, 401, { error: 'signed_out' })
+    : json(res, 200, { slots: STATE.outfit ? { outfit: STATE.outfit } : {} })
+  if (path === '/api/pond/state') return json(res, 200, {
+    bucket: { 'star-snapper': 2, boot: 1 }, fish: STATE.crowded ? ALL_FISH : [{ item: 'star-snapper', variant: 'golden', count: 2 }],
+  })
   if (path === '/api/me/slots/outfit' && req.method === 'PUT') {
     const body = JSON.parse((await readBody(req)) || '{}')
+    if (req.headers['x-tm-member'] !== OWNER) return json(res, 403, { error: 'wrong_member' })
     STATE.writes.push({ action: 'outfit', body })
-    return json(res, 200, { slots: {} })
+    STATE.outfit = body
+    return json(res, 200, body)
   }
   if (path === '/api/wallet') return STATE.guest ? json(res, 401, { error: 'signed_out' })
     : json(res, 200, { is_member: true, balance: 500, items: STATE.items, bait: {}, today: { coin: 0, games: 0, note: 0 } })
@@ -75,7 +79,7 @@ const server = createServer(async (req, res) => {
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 const base = `http://127.0.0.1:${server.address().port}`
 
-const browser = await chromium.launch()
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 let passed = true
 const check = (ok, line) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${line}`); passed &&= !!ok; return ok }
 const errors = []
@@ -86,10 +90,10 @@ const last = (lines, re) => {
   return null
 }
 const num = (m, i) => Number(m[i])
-async function waitFor(P, re, ms = 20000) {
+async function waitFor(P, re, ms = 20000, from = 0) {
   const end = Date.now() + ms
   while (Date.now() < end) {
-    const m = last(P.lines, re)
+    const m = last(P.lines.slice(from), re)
     if (m) return m
     await P.page.waitForTimeout(80)
   }
@@ -143,6 +147,9 @@ async function openPage(viewport, dpr, touch, guest = false) {
     console.log('BOOT TAIL\n' + P.lines.slice(-40).join('\n'))
     throw new Error('game did not start')
   }
+  if (touch && viewport.width > viewport.height) {
+    await page.getByRole('button', { name: 'Keep playing sideways' }).tap()
+  }
   const cdp = touch ? await context.newCDPSession(page) : null
   async function tap(x, y) {
     if (cdp) {
@@ -164,8 +171,9 @@ async function openPage(viewport, dpr, touch, guest = false) {
 }
 
 async function openPanel(P) {
-  await P.page.evaluate(() => { window.__tmBackpack = 'open' })
-  return waitFor(P, /^TM_BACKPACK model /, 10000)
+  const from = P.lines.length
+  await P.page.evaluate(() => { window.__tmBackpack = 'open objects' })
+  return waitFor(P, STATE.guest ? /^TM_BACKPACK model guest/ : /^TM_BACKPACK rect item keepsake:camera /, 10000, from)
 }
 
 const SIZES = [
@@ -219,22 +227,25 @@ for (const size of SIZES) {
   await P.context.close()
 }
 
-// Each kind routes where the panel says it does.
+// Catches stay in the bag, gadgets activate, and wardrobe changes reach the current rig.
 {
   STATE.items = BASE_ITEMS
   const P = await openPage({ width: 1366, height: 768 }, 1, false)
   await openPanel(P)
-  const obj = rectFor(P, 'item', 'prop:cubby')
-  check(!!obj, 'route: object thumb')
-  const before = P.lines.length
-  if (obj) await tapRect(P, obj)
-  check(!!await waitFor(P, /^TM_BACKPACK tap object prop:cubby/, 3000), 'route: object tap')
-  check(!!await waitFor(P, /^TM_BACKPACK home r-closet/, 8000), 'route: object asks for the member room')
-  check(!!await waitFor(P, /^TM_BACKPACK decorate starter-cubby/, 12000), 'route: object enters Decorate with the placement')
-  check(!!await waitFor(P, /^TM_DECOR enter decorate/, 12000), 'route: the room hears decorate')
-  check(!!await waitFor(P, /^TM_TOOLBAR starter-cubby /, 12000), 'route: Decorate selects the tapped thing')
-  check(!!await waitFor(P, /^TM_BACKPACK closed/, 4000), 'route: the panel closes first')
-  check(P.lines.length > before, 'route: object probes')
+  const fish = rectFor(P, 'item', 'catch:star-snapper:golden')
+  check(!!fish && !rectFor(P, 'item', 'prop:cubby'), 'objects: catches and gadgets instead of room props')
+  if (fish) await tapRect(P, fish)
+  check(!!await waitFor(P, /^TM_BACKPACK tap object catch:star-snapper:golden/, 3000), 'objects: inspect a catch')
+  check(!last(P.lines, /^TM_BACKPACK closed/), 'objects: the bag stays open when looking at a catch')
+  const ipod = rectFor(P, 'item', 'keepsake:mp3-player')
+  check(!!ipod, 'objects: the iPod appears once')
+  if (ipod) await tapRect(P, ipod)
+  check(!!await waitFor(P, /^TM_AUDIO song play/, 4000), 'objects: the iPod plays')
+  await openPanel(P)
+  const camera = rectFor(P, 'item', 'keepsake:camera')
+  check(!!camera, 'objects: the camera appears')
+  if (camera) await tapRect(P, camera)
+  check(!!await waitFor(P, /^TM_CAMTOOL message toolbar_camera/, 5000), 'objects: the camera opens')
   await P.context.close()
 }
 
@@ -242,35 +253,31 @@ for (const size of SIZES) {
   STATE.items = BASE_ITEMS
   const P = await openPage({ width: 1366, height: 768 }, 1, false)
   await openPanel(P)
-  check(!!await showTab(P, 'outfits'), 'route: outfits tab')
+  check(!!await showTab(P, 'outfits'), 'wardrobe: outfits tab')
   const outfit = rectFor(P, 'item', 'costume:tutu')
-  check(!!outfit, 'route: outfit thumb')
+  check(!!outfit, 'wardrobe: outfit thumb')
   if (outfit) await tapRect(P, outfit)
-  check(!!await waitFor(P, /^TM_BACKPACK tap outfit costume:tutu/, 3000), 'route: outfit tap')
-  check(!!await waitFor(P, /^TM_BACKPACK go atelier/, 3000), 'route: outfit goes to the atelier')
-  await P.context.close()
-}
+  check(!!await waitFor(P, /^TM_HALL outfit bunny tutu /, 7000), 'wardrobe: the hall visitor wears the outfit in place')
+  check(!!await waitFor(P, /^TM_BACKPACK save 200 ok/, 5000), 'wardrobe: the outfit saves')
 
-{
-  STATE.items = BASE_ITEMS
-  const P = await openPage({ width: 1366, height: 768 }, 1, false)
+  await P.page.evaluate(() => { window.__tmRoom = 'personal:r-closet' })
+  check(!!await waitFor(P, /^TM_PERSONAL r-closet /, 20000), 'wardrobe: personal room loads')
   await openPanel(P)
-  check(!!await showTab(P, 'characters'), 'route: characters tab')
-  const ch = rectFor(P, 'item', 'character:otter')
-  check(!!ch, 'route: character thumb')
-  if (ch) await tapRect(P, ch)
-  check(!!await waitFor(P, /^TM_BACKPACK tap character character:otter/, 3000), 'route: character tap')
-  check(!!await waitFor(P, /^TM_BACKPACK switch otter/, 3000), 'route: character switches like the picker')
-  check(!!await waitFor(P, /^TM_BACKPACK save 200 ok/, 5000), 'route: character saves the outfit slot')
-  const write = STATE.writes.filter((w) => w.action === 'outfit').pop()
-  check(!!(write && write.body && write.body.doc && write.body.doc.character && write.body.doc.character.v === 'otter'),
-    'route: the PUT body names the otter')
+  check(!!await showTab(P, 'characters'), 'wardrobe: characters tab')
+  const character = rectFor(P, 'item', 'character:otter')
+  check(!!character, 'wardrobe: character thumb')
+  if (character) await tapRect(P, character)
+  check(!!await waitFor(P, /^TM_ROOM outfit otter tutu /, 7000), 'wardrobe: personal room switches to the otter and keeps its outfit')
+  check(!!await waitFor(P, /^TM_RIG ready otter/, 7000), 'wardrobe: the otter rig finishes loading')
+  const write = STATE.writes.at(-1)
+  check(write?.body?.doc?.character?.v === 'otter' && write?.body?.doc?.costume?.v === 'tutu', 'wardrobe: the save keeps both choices')
+  await P.shot('wear-in-place')
   await P.context.close()
 }
 
 // The grid scrolls in a short window and the content moves under the fixed header.
 {
-  STATE.items = MANY_ITEMS
+  STATE.crowded = true
   const P = await openPage({ width: 1266, height: 420 }, 1, false)
   await openPanel(P)
   const box = last(P.lines, /TM_BACKPACK scrollbox (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) content (-?[\d.]+)/)
@@ -294,6 +301,7 @@ for (const size of SIZES) {
   }
   await P.shot('short-1266x420-objects-scrolled')
   await P.context.close()
+  STATE.crowded = false
 }
 
 // A scrim tap, the X and Escape all close.
@@ -314,7 +322,7 @@ for (const size of SIZES) {
   await P.context.close()
 }
 
-// Guests get the same sign-in line as the journal, and no thumbs.
+// A guest early in onboarding sees the quiet empty state.
 {
   STATE.items = BASE_ITEMS
   const P = await openPage({ width: 390, height: 844 }, 2, true, true)
@@ -322,8 +330,7 @@ for (const size of SIZES) {
   check(!!opened, 'guest: opens')
   check(!!await waitFor(P, /^TM_BACKPACK model guest /, 4000), 'guest: the model is signed out')
   const signin = last(P.lines, /^TM_BACKPACK meta signin (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)/)
-  check(!!signin, 'guest: reports the sign-in line')
-  check(!!rectFor(P, 'signin'), 'guest: the line is tappable')
+  check(!signin && !rectFor(P, 'signin'), 'guest: the sign-in invitation waits for onboarding')
   check(!rectFor(P, 'item'), 'guest: no item thumbs')
   await P.shot('portrait-390x844-guest')
   await P.context.close()

@@ -204,7 +204,7 @@ local function build_clouds(self)
   self.clouds = {}
   for _, it in ipairs(self.items or {}) do
     local c = it.cloud
-    if c then
+    if c and it.go then
       for copy = 1, 2 do
         local e = take(c.image, c.x + (copy - 1) * c.w + c.w / 2, c.y, c.z, c.w, c.h, false, WHITE)
         if e then
@@ -268,7 +268,14 @@ end
 -- Every placement and its extras; called again whenever the arrangement changes.
 local function show_arrangement(self)
   self.tile_failed = nil -- a redraw may have freed the sprite slots sync_tiles could not use
-  self.light = Room.light(self.arrangement)
+  local lit = self.arrangement
+  if self.pending_builds and next(self.pending_builds) then
+    lit = {}
+    for _, p in ipairs(self.arrangement) do
+      if not self.pending_builds[p.id] then lit[#lit + 1] = p end
+    end
+  end
+  self.light = Room.light(lit)
   if Session.hooks then probe(("TM_ROOM light gloom=%.2f suns=%d lamps=%d"):format(self.light.gloom, #self.light.suns, #self.light.lamps)) end
   self.items = Room.items(self.arrangement, self.width)
   PaintRoom.sync(self)
@@ -281,7 +288,7 @@ local function show_arrangement(self)
   for _, it in ipairs(self.items) do
     if it.cover then
       self.covers[#self.covers + 1] = { id = it.id, strip = { image = it.image, x0 = it.x0, x1 = it.x1, bottom = it.bottom, top = it.top, tile_w = it.tile_w, z = it.z }, tiles = {} }
-    else
+    elseif not (self.pending_builds and self.pending_builds[it.id]) then
       it.extras = {}
       -- The window's back layer (sky and hills) under the frame; both use the item's box fractions.
       for _, layer in ipairs(it.layers or {}) do
@@ -315,8 +322,7 @@ local function show_arrangement(self)
   end
   release(self, "thing_pool", slot)
   build_clouds(self)
-  -- Test builds: every extra the redraw kept was re-enabled, and every reused main is upright. A
-  -- build job disables its item's extras and turns it; the next redraw must restore both.
+  -- Test builds: every extra the redraw kept was re-enabled, and every reused main is upright.
   if Session.hooks then
     local parts, bad = 0, {}
     for _, it in ipairs(self.items) do
@@ -332,6 +338,17 @@ local function show_arrangement(self)
     end
     probe(("TM_ROOM parts items=%d parts=%d bad=%d %s"):format(#self.items, parts, #bad, table.concat(bad, "|")))
   end
+  if self.door_sprite then
+    local paper = Room.finish_in(self.arrangement, "wallpaper")
+    local art = Room.door_for(paper)
+    if self.door_art ~= art then
+      self.door_art = art
+      local w, h = image_size(art)
+      self.door.w = self.door.h * w / h
+      go.set(self.door_sprite, "size", vmath.vector3(self.door.w, self.door.h, 0))
+      sprite.play_flipbook(self.door_sprite, art)
+    end
+  end
   self.strips = Room.backdrop(self.arrangement, self.width, image_size)
   paint_shade(self)
   build_atmosphere(self)
@@ -341,7 +358,7 @@ local function show_arrangement(self)
   if Session.hooks then
     local drawn, wanted = 0, 0
     for _, it in ipairs(self.items) do
-      if not it.cover then
+      if not it.cover and not (self.pending_builds and self.pending_builds[it.id]) then
         wanted = wanted + 1
         if it.go and pcall(go.get, msg.url(nil, it.go, "sprite"), "size") then drawn = drawn + 1 end
       end
@@ -359,11 +376,36 @@ local function show_arrangement(self)
   if self.broom_dust ~= nil then Broom.redraw(self) end
 end
 
+local function draw_build_site(self, parts)
+  for i, p in ipairs(parts) do
+    local e = self.build_pool[i]
+    if not e or not e.on or e.image ~= p.image then
+      e = acquire(self, "build_pool", i, "#things", p.image, p.x, p.y, p.z, p.w, p.h)
+      if e then e.image, e.angle, e.alpha = p.image, 0, 1 end
+    else
+      go.set_position(vmath.vector3(p.x, p.y, p.z), e.id)
+      go.set(e.url, "size", vmath.vector3(p.w, p.h, 0))
+    end
+    if e then
+      local angle, alpha = p.angle or 0, p.alpha or 1
+      if e.angle ~= angle then
+        go.set_rotation(vmath.quat_rotation_z(angle), e.id)
+        e.angle = angle
+      end
+      if e.alpha ~= alpha then
+        go.set(e.url, "tint.w", alpha)
+        e.alpha = alpha
+      end
+    end
+  end
+  release(self, "build_pool", #parts)
+end
+
 -- cozy.ts placeGlows: light and air are additive and sit over the dirty-room shade. The glow pool is
 -- rebuilt in place, like the things: the light and the motes do not blink out for a frame on a redraw.
 build_atmosphere = function(self)
   local light = self.light or Room.light({})
-  local dirty = math.max(0, math.min(1, light.gloom))
+  local dirty = Room.gloom(self.arrangement)
   local color = Room.BULB.color
   local glows = {}
   local function want(image, x, y, z, w, h, tint, extra, flip)
@@ -671,7 +713,8 @@ local function build(self, view)
   local door_h = Room.DOOR_HEIGHT
   local dw, dh = image_size("door")
   self.door = { x = Room.DOOR_X, y = Room.DOOR_BASE + door_h / 2, w = door_h * dw / dh, h = door_h }
-  spawn("door", self.door.x, self.door.y, 0.2, self.door.w, self.door.h)
+  local _, door_sprite = spawn("door", self.door.x, self.door.y, 0.2, self.door.w, self.door.h)
+  self.door_sprite, self.door_art = door_sprite, "door"
   place_signs(self)
   self.plate_ink, self.name_ink = go.get("plate#label", "color"), go.get("name_text#label", "color")
   show_open(self)
@@ -692,6 +735,15 @@ local function build(self, view)
   end
   if not Session.in_demo then msg.post("presence#presence", "join", { room = view.slug }) end -- personal/room.ts presence.key
   probe(("TM_PERSONAL %s things=%d width=%d edit=%s open=%s"):format(view.slug, #self.items, self.width, tostring(self.can_edit), tostring(self.open)))
+end
+
+local function wear_doc(self, doc)
+  self.outfit_doc = doc
+  local kind, dress, bow, top = Outfit.worn(doc)
+  self.outfit = { dress = dress, bow = bow, top = top }
+  Walker.load(self, Walker.RIGS[kind] and kind or "bunny")
+  Walker.apply_outfit(self)
+  if Session.hooks then probe(("TM_ROOM outfit %s %s %s %s"):format(kind, dress or "-", bow or "-", top or "-")) end
 end
 
 local function load_room(self)
@@ -736,11 +788,12 @@ local function load_room(self)
       local slots = r.outcome == "ok" and denull(decode(r.body)) or nil
       local stored = type(slots) == "table" and type(slots.slots) == "table" and slots.slots.outfit or nil
       local ok, doc = pcall(function() return type(stored) == "table" and Outfit.upgrade(stored.version, stored.doc) or nil end)
-      if not ok or not doc then return end
-      local kind, dress, bow, top = Outfit.worn(doc)
-      self.outfit = { dress = dress, bow = bow, top = top }
-      Walker.load(self, Walker.RIGS[kind] and kind or "bunny")
-      Walker.apply_outfit(self)
+      if not ok then return end
+      local saved = Session.outfit
+      if saved and saved.member == id then doc = doc and Outfit.merge(doc, saved.doc) or saved.doc end
+      if not doc then return end
+      if not Session.in_demo then Session.outfit = { member = id, doc = doc } end
+      wear_doc(self, doc)
     end })
   end })
 end
@@ -832,7 +885,7 @@ function init(self)
   self.min_x, self.max_x = Room.MIN_X, 20
   self.shade_n = 0
   self.covers, self.strips = {}, {}
-  self.thing_pool, self.glow_pool, self.cloud_pool = {}, {}, {}
+  self.thing_pool, self.glow_pool, self.cloud_pool, self.build_pool = {}, {}, {}, {}
   self.clouds, self.cloud_time = {}, 0
   self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
@@ -840,6 +893,7 @@ function init(self)
   self.mote_drift, self.random_seed = Room.drift(3, Room.AIR_MOTES)
   self.spawn = spawn
   self.redraw = function() show_arrangement(self) end
+  self.draw_build_site = function(parts) draw_build_site(self, parts) end
   self.enable_part = function(id, on) return enable_part(self, id, on) end
   -- Test builds: ?tilefail=create|free makes a tile creation fail once, for scripts/lab-room-pool.mjs.
   if Session.hooks then
@@ -859,6 +913,7 @@ function final(self)
   Cursor.stops("room", nil, nil)
   Broom.release(self)
   PaintRoom.release(self)
+  Decor.release(self)
   msg.post("@render:", "clear_color", { color = vmath.vector4(sys.get_config_number("render.clear_color_red", 0),
     sys.get_config_number("render.clear_color_green", 0), sys.get_config_number("render.clear_color_blue", 0),
     sys.get_config_number("render.clear_color_alpha", 1)) })
@@ -940,6 +995,10 @@ end
 
 function update(self, dt)
   if self.net then self.net:update(dt) end
+  local saved = Session.outfit
+  if saved and self.net and saved.member == self.net.member and saved.doc ~= self.outfit_doc then
+    wear_doc(self, saved.doc)
+  end
   if Session.in_demo then demo_signed_up(self) end
   local ww, wh = window.get_size()
   local fh = Camera.frustum_height(ww, wh)
@@ -977,6 +1036,7 @@ function update(self, dt)
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(wh / window.get_display_scale(), fh))
   self.cam = { cx = cx, cy = self.camera_y }
+  Decor.refresh_placement(self)
   step_clouds(self, dt)
   -- The arch window's day/night face, checked every 30 s (a clock crossing changes it in place).
   self.clock_check = (self.clock_check or 0) + dt

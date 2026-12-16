@@ -18,7 +18,7 @@ end
 local ITEMS = {
   "prop:cubby", "prop:mug", "prop:plant", "prop:window", "prop:fish-minnow",
   "finish:wallpaper-cream", "costume:tutu", "costume:cardigan-red", "costume:cardigan-forest-green",
-  "bow:kiki", "character:otter", "character:bruce",
+  "bow:kiki", "character:otter", "character:bruce", "keepsake:camera", "keepsake:mp3-player",
 }
 
 test("backpack: guests and opening members get the sign-in/loading line", function()
@@ -31,18 +31,27 @@ test("backpack: guests and opening members get the sign-in/loading line", functi
   eq(B.status(wallet(ITEMS)), "ready")
 end)
 
-test("backpack: objects are owned drawable props the Decorate drawer can show", function()
-  local m = B.model(wallet(ITEMS), "objects", "bunny")
+local CATCHES = {
+  bucket = { ["star-snapper"] = 2, puffer = 1, ["old-tire"] = 1 },
+  fish = {
+    { item = "star-snapper", variant = "golden", count = 2 },
+    { item = "puffer", variant = "shiny", count = 1 },
+  },
+}
+
+test("backpack: objects show current catches and owned gadgets", function()
+  local m = B.model(wallet(ITEMS), "objects", "bunny", CATCHES)
   local ids = {}
-  for _, item in ipairs(m.objects) do ids[item.id] = true end
+  for _, item in ipairs(m.objects) do ids[item.id] = item end
   eq(m.counts.objects, 4)
-  ok(ids["prop:cubby"], "starter cubby")
-  ok(ids["prop:mug"], "bought mug")
-  ok(ids["prop:window"], "starter window")
-  ok(not ids["prop:fish-minnow"], "a prop with no Decorate art is not a thumbnail")
-  ok(not ids["finish:wallpaper-cream"], "finishes are not objects")
-  eq(m.objects[1].texture, "room")
-  eq(m.objects[1].anim:sub(1, 5), "prop-")
+  eq(ids["keepsake:camera"].gadget, "camera")
+  eq(ids["keepsake:camera"].count, 1, "the camera catch and keepsake share one slot")
+  eq(ids["keepsake:mp3-player"].gadget, "mp3-player")
+  eq(ids["catch:star-snapper:golden"].label, "Clown Fish")
+  eq(ids["catch:star-snapper:golden"].count, 2)
+  eq(ids["catch:old-tire"].count, 1)
+  ok(not ids["prop:cubby"] and not ids["finish:wallpaper-cream"])
+  for _, item in ipairs(m.objects) do eq(item.texture, "fish"); ok(item.aspect > 0) end
 end)
 
 test("backpack: outfits are the closet's owned lists, not every catalog costume", function()
@@ -74,7 +83,7 @@ test("backpack: characters are the free pair plus owned character items", functi
 end)
 
 test("backpack: the desktop card sits top-right at the mock's size, with twelve slots", function()
-  local m = B.model(wallet(ITEMS), "objects", "bunny")
+  local m = B.model(wallet(ITEMS), "objects", "bunny", CATCHES)
   local L = B.layout(m, 1366, 768, measure, {})
   eq(L.card.w, 374)
   ok(L.card.h >= 456 and L.card.h <= 732, "card keeps the mock's proportions")
@@ -94,14 +103,14 @@ test("backpack: the desktop card sits top-right at the mock's size, with twelve 
 end)
 
 test("backpack: a short window scrolls the grid and keeps the header fixed", function()
-  local items = {}
-  for _, id in ipairs(require("lua.catalog").ORDER) do
-    local ref = id:match("^prop:(.+)$")
-    if ref and require("lua.cozy_spec").aspect[ref] then items[#items + 1] = id end
-    if #items >= 20 then break end
+  local pond, P = { fish = {} }, require("lua.pondpanels")
+  for _, family in ipairs(P.FAMILIES) do
+    for _, grade in ipairs(P.GRADES) do
+      pond.fish[#pond.fish + 1] = { item = family.species, variant = grade.variant, count = 1 }
+    end
   end
-  eq(#items, 20)
-  local m = B.model(wallet(items), "objects", "bunny")
+  local m = B.model(wallet({}), "objects", "bunny", pond)
+  eq(#m.objects, 20)
   local L = B.layout(m, 1266, 420, measure, {})
   ok(L.content > L.clip.h, "more slots than the page can show")
   ok(B.max_scroll(L) > 100)
@@ -134,7 +143,7 @@ test("backpack: a guest sees the journal's sign-in line and plain empty slots", 
 end)
 
 test("backpack: every thumbnail names a real atlas animation and keeps its aspect", function()
-  local m = B.model(wallet(ITEMS), "objects", "bunny")
+  local m = B.model(wallet(ITEMS), "objects", "bunny", CATCHES)
   for _, tab in ipairs({ "objects", "outfits", "characters" }) do
     local mm = B.model(wallet(ITEMS), tab, "bunny")
     for _, item in ipairs(mm[tab]) do

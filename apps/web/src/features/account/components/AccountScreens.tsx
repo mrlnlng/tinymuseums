@@ -30,6 +30,7 @@ const NAME_ERRORS: Record<NameError, string> = {
   contact: "Names can't hold web addresses or phone numbers.",
   reserved: 'That name is kept for the museum — try another.',
   blocked: "That name isn't allowed — try another.",
+  taken: 'That name is taken. Try another.',
   failed: FAILED,
 }
 
@@ -54,6 +55,7 @@ export function AccountHomeScreen({
   const [nameDraft, setNameDraft] = useState('')
   const [nameError, setNameError] = useState<string | null>(null)
   const [nameBusy, setNameBusy] = useState(false)
+  const [nameSuggestions, setNameSuggestions] = useState<string[]>([])
 
   const since = memberSinceLabel(member.memberSince)
   const stamps = balance === null ? null : stampLabel(balance)
@@ -74,13 +76,13 @@ export function AccountHomeScreen({
     }
   }
 
-  async function rerollName() {
+  async function suggestNames() {
     setNameBusy(true)
     setNameError(null)
     try {
-      const failed = await visitorName.reroll()
-      if (failed) setNameError(NAME_ERRORS[failed])
-      else setRenaming(false)
+      const suggestions = await visitorName.suggest()
+      if (suggestions) setNameSuggestions(suggestions)
+      else setNameError(FAILED)
     } finally {
       setNameBusy(false)
     }
@@ -99,7 +101,9 @@ export function AccountHomeScreen({
           </span>
           <div className={styles.passText}>
             <div className={styles.passNameRow}>
-              <span className={styles.passName}>{displayName}</span>
+              <span className={displayName.includes('_') ? `${styles.passName} ${styles.passHandle}` : styles.passName}>
+                {displayName}
+              </span>
               {name !== null ? (
                 <button
                   type="button"
@@ -109,6 +113,7 @@ export function AccountHomeScreen({
                   onClick={() => {
                     setNameDraft(name)
                     setNameError(null)
+                    setNameSuggestions([])
                     setRenaming(true)
                   }}
                 >
@@ -156,8 +161,20 @@ export function AccountHomeScreen({
               Save
             </Button>
           </div>
-          <TextLink className={styles.alignCenter} onClick={() => void rerollName()} disabled={nameBusy}>
-            Pick a name for me
+          {nameSuggestions.length > 0 ? (
+            <div className={styles.nameSuggestions} role="group" aria-label="Suggested usernames">
+              {nameSuggestions.map((suggestion) => (
+                <TextLink key={suggestion} disabled={nameBusy} onClick={() => {
+                  setNameDraft(suggestion)
+                  setNameError(null)
+                }}>
+                  {suggestion}
+                </TextLink>
+              ))}
+            </div>
+          ) : null}
+          <TextLink className={styles.alignCenter} onClick={() => void suggestNames()} disabled={nameBusy}>
+            {nameSuggestions.length ? 'Reroll suggestions' : 'Suggest names'}
           </TextLink>
         </form>
       ) : null}

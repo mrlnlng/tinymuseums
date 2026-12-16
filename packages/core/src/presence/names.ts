@@ -44,7 +44,7 @@ export const NAME_LIMITS = { min: 2, max: 20 }
 
 export type NameCheck =
   | { ok: true; name: string }
-  | { ok: false; reason: 'length' | 'characters' | 'contact' | 'reserved' | 'blocked' }
+  | { ok: false; reason: 'length' | 'characters' | 'contact' | 'reserved' | 'blocked' | 'taken' }
 
 const RESERVED = ['curator', 'staff', 'admin', 'moderator', 'tinymuseum', 'inspiratiq', 'official', 'support']
 

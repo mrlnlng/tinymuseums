@@ -34,3 +34,7 @@ CLI, on PATH as `graphify`; if it is missing, use `~/.local/bin/graphify`).
   (AST-only, no API cost) and mention it in your report.
 - Do not treat changes to `graphify-out/graph.json` as churn — it is rewritten
   whole on every build.
+
+## Building the iOS app (IPA)
+
+To build or rebuild the Tiny Museums iOS .ipa, read and follow `.claude/skills/build-ios-ipa/SKILL.md`. Do not run a plain `scripts/build.sh ios`: without the gamma server settings and `VARIANT=debug` the app installs but shows no paintings or NPCs and its buttons do nothing.

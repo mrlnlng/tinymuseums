@@ -21,6 +21,7 @@ local NpcHit = require "lua.npc_hit"
 local Cursor = require "lua.cursor"
 local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
+local RoomShared = require "main.room.shared"
 local emotes = require "main.npcs.emotes"
 
 local WPP = Cast.WORLD_PER_PX
@@ -119,16 +120,20 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S)
   -- Warm the sheets a screen ahead of the sprite in either direction; on a slow or metered connection
   -- that optional warm-up waits until the sprite is on screen (connection.ts deferPrefetch).
   local ahead = self.defer_prefetch and 0 or 1.5 * vw
-  if not v.loading and self.art_base and math.abs(dx) - reach <= ahead then load_sheets(self, v) end
-  if not v.ready or math.abs(dx) - reach > vw / 2 then return hide(v) end
+  local bundled = d.id == "button"
+  if not bundled and not v.loading and self.art_base and math.abs(dx) - reach <= ahead then load_sheets(self, v) end
+  if not (bundled or v.ready) or math.abs(dx) - reach > vw / 2 then return hide(v) end
 
   local anim = d.sheet .. d.cel
-  if v.sheet ~= d.sheet then
+  if not bundled and v.sheet ~= d.sheet then
     v.sheet = d.sheet
     go.set(v.body.url, "image", v[d.sheet])
     v.anim = nil
   end
-  if v.anim ~= anim then v.anim = anim; sprite.play_flipbook(v.body.url, "c" .. d.cel) end
+  if v.anim ~= anim then
+    v.anim = anim
+    sprite.play_flipbook(v.body.url, bundled and ("juno-" .. d.sheet .. "-" .. d.cel) or ("c" .. d.cel))
+  end
   if v.facing ~= d.facing then v.facing = d.facing; sprite.set_hflip(v.body.url, d.facing < 0) end
   go.set(v.body.url, "size", vmath.vector3(cel_w, cel_h, 0))
   -- The sheet's anchor (feet) stands at x; mirroring about the cel's centre moves it, so move back.
@@ -147,14 +152,16 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S)
   local ppu_css = ppu * S.css_w / (S.w / S.dpr)
   local tap_top = body_y + cel_h / 2
   local tap_bottom = math.max(body_y - cel_h / 2, d.counter_top or -math.huge)
-  NpcHit.add(d.id, S.css_w / 2 + (d.x + d.facing * anchor_dx - cam_x) * ppu_css,
-    S.css_h / 2 - ((tap_top + tap_bottom) / 2 - cam_y) * ppu_css, cel_w * ppu_css, (tap_top - tap_bottom) * ppu_css, d.guide)
+  if not d.builder then
+    NpcHit.add(d.id, S.css_w / 2 + (d.x + d.facing * anchor_dx - cam_x) * ppu_css,
+      S.css_h / 2 - ((tap_top + tap_bottom) / 2 - cam_y) * ppu_css, cel_w * ppu_css, (tap_top - tap_bottom) * ppu_css, d.guide)
+  end
   go.set_position(vmath.vector3(d.x, floor, z_shadow), v.shadow.id)
   go.set(v.shadow.url, "size", vmath.vector3(cel_w * 0.6, cel_w * 0.18, 0))
   go.set(v.body.url, "tint.w", d.opacity or 1)
   go.set(v.shadow.url, "tint.w", d.opacity or 1)
   if not v.body.on then probe(("TM_NPC shown %s %.2f"):format(d.id, d.x)) end
-  show(v.body, true); show(v.shadow, not d.counter_top)
+  show(v.body, true); show(v.shadow, not (d.counter_top or d.hide_shadow))
 
   local e = d.emote and emotes[d.emote]
   if not e then
@@ -368,8 +375,12 @@ function update(self, dt)
       cel = Motion.still(self.motion) and 0 or Cast.idle_cel(now - self.age_start),
       facing = player_x < x and -1 or 1, emote = "✉️" }
   end
+  local builder = self.room == "personal" and self.staff_enabled and RoomShared.builder
   for _, v in pairs(self.views) do v.drawn = false end
-  for _, d in ipairs(out) do draw(self, d, cam_x, cam_y, vw, ppu, S) end
+  for _, d in ipairs(out) do
+    if not builder or d.id ~= builder.id then draw(self, d, cam_x, cam_y, vw, ppu, S) end
+  end
+  if builder then draw(self, builder, cam_x, cam_y, vw, ppu, S) end
   for _, s in ipairs(self.guide_spots or {}) do
     -- door-guide.ts is an HTML button in the overlay, so the visitor's DOM layer covers it; keep the
     -- guide above the scenery and below the NPC layer and the visitor.

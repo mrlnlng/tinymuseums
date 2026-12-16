@@ -341,8 +341,8 @@ test("putting furniture away drops what rested on it to the floor", function()
 end)
 
 test("wall things stay on the wall", function()
-  eq(M.clampY("window", -3), 0.25)
-  eq(M.clampY("window", 9), 2.493)
+  eq(M.clampY("window", -3), 0.18)
+  near(M.clampY("window", 9) + M.propHeight("window"), 4.55, 1e-9)
   eq(M.clampY("window", 1.5), 1.5)
 end)
 
@@ -458,8 +458,8 @@ test("work: repair prices match the catalogue's clean items, and build times run
   for _, m in ipairs(closet) do eq(M.cleanupFor(m[2]).price, Catalog.price_of(M.cleanItemId(m[1])), m[2]) end
   ok(Catalog.price_of(M.cleanItemId("mess-dust")) == nil)
   ok(Catalog.price_of(M.cleanItemId("mess-cobweb-door")) == nil)
-  eq(M.cleanupFor("cobweb").seconds, 9)
-  eq(M.cleanupFor("dust").seconds, 5) -- the taller pile covers more area
+  eq(M.cleanupFor("cobweb").seconds, 12)
+  eq(M.cleanupFor("dust").seconds, 7)
   eq(M.buildSecondsFor("mug"), 2)
   eq(M.buildSecondsFor("armchair"), 5)
   eq(M.buildSecondsFor("carpet"), 4)
@@ -511,6 +511,16 @@ end)
 -- Placement v2: scaled sizes, depth, surfaces with s/o, sizes, landing and the picture tabs.
 
 local L = M.Layout
+
+test("projected shelves only take a floor-level drop aimed at the edge", function()
+  local cabinet = { id = "cabinet", kind = "prop", ref = "cabinet", zone = "floor", x = 5, d = 0.95 }
+  local edge = M.surfacesIn({ cabinet })[1]
+  ok(edge.y < COZY.floorY)
+  eq(M.restAt("mug", 5, edge.y - 0.12, { cabinet }), nil)
+  eq(M.restAt("mug", 5, edge.y + 0.07, { cabinet }), nil)
+  eq(M.restAt("mug", 5, edge.y + 0.03, { cabinet }).on, cabinet.id)
+  eq(M.restAt("mug", 5, edge.y, { cabinet }, { [cabinet.id] = true }), nil)
+end)
 
 test("zoneAt picks the ceiling near it for props that allow the ceiling", function()
   eq(M.zoneAt(COZY, "bare-bulb", 4.0), "ceiling")
@@ -574,8 +584,8 @@ test("withSize steps 75/100/125, keeps a wall thing's centre, and carries riders
   local bigger = M.withSize({ mirror }, "m", 1)
   eq(bigger[1].size, 1.25)
   near(bigger[1].y + 2.25 * 1.25 / 2, 2.3, 1e-3)
-  local low = { id = "m2", kind = "prop", ref = "mirror", zone = "wall", x = 5, y = 1.5 }
-  eq(M.withSize({ low }, "m2", 1), nil)
+  local high = { id = "m2", kind = "prop", ref = "mirror", zone = "wall", x = 5, y = 2.25 }
+  eq(M.withSize({ high }, "m2", 1), nil)
   eq(M.withSize({ { id = "s", kind = "prop", ref = "mug", zone = "floor", x = 5, size = 0.75 } }, "s", -1), nil)
 end)
 
@@ -610,7 +620,7 @@ test("placeNew uses the new depths, finds a free spot, and returns nil when noth
   eq(M.placeNew("chair", blocked, 0.65, nil, "new-x", noRoom), nil)
 end)
 
-test("landing: floor and wall drops stay exactly where they are, surfaces still slide", function()
+test("landing: blocked floor and wall centers stay put, surfaces still slide", function()
   -- A taken floor spot is not slid aside: landing keeps the ghost where it is, so drop can return it.
   local chair = { id = "c", kind = "prop", ref = "chair", zone = "floor", x = 5, d = 0.5 }
   local ghost = { id = "g", kind = "prop", ref = "chair", zone = "floor", x = 5, d = 0.5 }
@@ -637,7 +647,7 @@ test("landing: floor and wall drops stay exactly where they are, surfaces still 
   eq(drop.placement.x, free.x)
   eq(drop.placement.d, free.d)
 
-  -- A wall thing lands where it hangs, not at the nearest free spot.
+  -- A wall drop fully over an existing item is too far from any free gap.
   local mirror = { id = "m", kind = "prop", ref = "mirror", zone = "wall", x = 5, y = 1.5 }
   local wallGhost = { id = "wg", kind = "prop", ref = "mirror", zone = "wall", x = 5, y = 1.5 }
   local wall = M.landing(COZY, { mirror }, wallGhost)
@@ -762,4 +772,38 @@ test("restInView says which surface a rider landed on", function()
   eq(spot.s, 0)
   ok(spot.o >= 0 and spot.o <= 1)
   eq(spot.on, "table-1")
+end)
+
+test("wall drops use the wall up to the ceiling and snap into narrow gaps between frames", function()
+  local left = { id = "left", kind = "prop", ref = "portrait-jiji", zone = "wall", x = 4.6, y = 3.6 }
+  local right = { id = "right", kind = "prop", ref = "portrait-otter", zone = "wall", x = 6.219, y = 3.6 }
+  local portrait = { id = "new", kind = "prop", ref = "portrait-bunny", zone = "wall", x = 5.31, y = 3.67 }
+  local landed = M.landing(COZY, { left, right }, portrait)
+  eq(landed.valid, true)
+  near(landed.placement.x, 5.4, 1e-9)
+  eq(landed.placement.y, 3.67)
+  eq(#L.blockersAt(COZY, { left, right }, landed.placement), 0)
+  eq(M.drop(COZY, { left, right }, portrait, "new").placement.x, landed.placement.x)
+  portrait.x = 5.41
+  eq(M.landing(COZY, { left, right }, portrait).placement.x, 5.41)
+end)
+
+test("a save queues only newly added or relocated props and puts supports before their riders", function()
+  local before = {
+    { id = "old", kind = "prop", ref = "armchair", zone = "floor", x = 8, d = 0.3 },
+    { id = "still", kind = "prop", ref = "portrait-bunny", zone = "wall", x = 4, y = 2 },
+  }
+  local after = {
+    { id = "rider", kind = "prop", ref = "mug", zone = "top", x = 2, on = "support", s = 0, o = 0.5 },
+    { id = "support", kind = "prop", ref = "wall-shelf", zone = "wall", x = 2, y = 1 },
+    { id = "old", kind = "prop", ref = "armchair", zone = "floor", x = 8, d = 0.7 },
+    { id = "still", kind = "prop", ref = "portrait-bunny", zone = "wall", x = 4, y = 2, flip = true },
+    { id = "finish", kind = "finish", ref = "wallpaper-plaster", zone = "wallpaper", x = 0 },
+  }
+  local queue = M.buildChanges(before, after, COZY)
+  eq(#queue, 3)
+  eq(queue[1].id, "support")
+  eq(queue[2].id, "old")
+  eq(queue[3].id, "rider")
+  eq(#M.buildChanges(after, after, COZY), 0)
 end)

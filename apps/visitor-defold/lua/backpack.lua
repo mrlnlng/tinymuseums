@@ -2,11 +2,11 @@
 -- Characters), laid out as draw ops in CSS px (y down) for main/gui/backpack.gui_script. The item lists
 -- come from the same wallet snapshot Decorate and the atelier read (Session.wallet), so the backpack is
 -- only a view. Nothing here touches the engine: test/backpack_test.lua runs it under LuaJIT.
-local Catalog = require "lua.catalog"
 local Owned = require "lua.owned"
 local Wardrobe = require "lua.wardrobe"
-local Decorate = require "lua.decorate"
-local Spec = require "lua.cozy_spec"
+local Pond = require "lua.pondpanels"
+local Photo = require "lua.pondphoto"
+local PondArt = require "lua.pondart"
 local Art = require "lua.dobo_art"
 local Tabs = require "lua.folder_tabs"
 
@@ -76,33 +76,25 @@ local function owned_set(w)
   return set
 end
 
-local function object_item(ref)
-  local art = Spec.aspect[ref]
-  if not art then return nil end
-  return { kind = "object", id = "prop:" .. ref, ref = ref, label = Decorate.propLabel(ref),
-    texture = "room", anim = "prop-" .. ref, aspect = art }
-end
-
-function M.objects(w)
+function M.objects(w, pond)
   if not w or w.is_member == false then return {} end
-  local owned, out, seen = owned_set(w), {}, {}
-  local function add(ref)
-    if seen[ref] then return end
-    local item = object_item(ref)
-    if item and owned[item.id] then seen[ref] = true; out[#out + 1] = item end
+  local out, kept = {}, {}
+  local function add(id, label, anim, count, gadget)
+    local aw, ah = PondArt.fit(anim, 1, 1)
+    out[#out + 1] = { kind = "object", id = id, label = label, texture = "fish", anim = anim,
+      aspect = aw / ah, count = count, gadget = gadget }
+    if gadget then kept[anim] = out[#out] end
   end
-  for _, id in ipairs(Catalog.ORDER) do
-    local ref = id:match("^prop:(.+)$")
-    if ref then add(ref) end
+  for _, row in ipairs(Photo.gadget_rows(w)) do
+    if row.id ~= "album" then add("keepsake:" .. row.id, row.name, row.icon, nil, row.id) end
   end
-  -- An owned prop the catalogue order does not name still belongs in the bag; keep the list stable.
-  local extra = {}
-  for id in pairs(owned) do
-    local ref = id:match("^prop:(.+)$")
-    if ref and not seen[ref] then extra[#extra + 1] = ref end
+  local bucket = pond and pond.bucket or {}
+  for _, row in ipairs(Pond.trade_rows(bucket, nil, pond and pond.fish)) do
+    if kept[row.art] then kept[row.art].count = row.count
+    else add("catch:" .. row.id .. ":" .. (row.variant or "normal"), row.label, row.art, row.count) end
   end
-  table.sort(extra)
-  for _, ref in ipairs(extra) do add(ref) end
+  local tires = tonumber(bucket["old-tire"]) or 0
+  if tires > 0 then add("catch:old-tire", "Old tire", "junk-old-tire", tires) end
   return out
 end
 
@@ -138,14 +130,15 @@ function M.characters(w)
 end
 
 -- The whole model for one open: lists, current tab and the character that is worn now.
-function M.model(w, tab, current)
+function M.model(w, tab, look, pond)
   local status = M.status(w)
+  look = type(look) == "table" and look or { kind = look or "bunny" }
   local lists = status == "guest" and { objects = {}, outfits = {}, characters = {} }
-    or { objects = M.objects(w), outfits = M.outfits(w), characters = M.characters(w) }
+    or { objects = M.objects(w, pond), outfits = M.outfits(w), characters = M.characters(w) }
   local ids = {}
   for _, t in ipairs(M.TABS) do ids[t.id] = #lists[t.id] end
   return { status = status, tab = tab or "objects", objects = lists.objects, outfits = lists.outfits,
-    characters = lists.characters, counts = ids, current = current or "bunny" }
+    characters = lists.characters, counts = ids, current = look.kind, look = look }
 end
 
 function M.tab_index(id)
@@ -336,6 +329,8 @@ local function item_cell(p, r, item, selected)
   slot_image(p, item, r)
   if item.kind == "outfit" then
     p:art(item.slot == "bow" and "eq_1" or "eq_6", r.x + r.w - 13, r.y + r.h - 13, 22)
+  elseif item.count then
+    p:text("×" .. item.count, r.x + r.w - 6, r.y + r.h - 11, 11, { pivot = "e" })
   end
   p:hit("item", r, item)
 end
@@ -378,7 +373,7 @@ end
 function M.layout(m, W, H, measure, safe, center)
   local count = M.count(m, m.tab)
   -- A guest/loading notice sits above the grid: give it room so three rows still fit on a tall card.
-  local c = card_rect(W, H, safe, count, m.status ~= "ready" and 80 or 0, center)
+  local c = card_rect(W, H, safe, count, m.status ~= "ready" and 80 or (m.note and 32 or 0), center)
   local p = M.painter(W, H, measure)
   p:box({ x = 0, y = 0, w = W, h = H }, C.scrim)
   p:hit("scrim", { x = 0, y = 0, w = W, h = H })
@@ -392,6 +387,10 @@ function M.layout(m, W, H, measure, safe, center)
   if m.status ~= "ready" then
     local h = guest_notice(p, clip.x, clip.y, clip.w, m.status, m.account_ask)
     clip = { x = clip.x, y = clip.y + h + 10, w = clip.w, h = math.max(60, clip.h - h - 10) }
+  elseif m.note then
+    p:text(m.note, clip.x, clip.y, 13, { pivot = "nw", wrap = clip.w })
+    local h = p:height(m.note, 13, "body", clip.w) + 8
+    clip = { x = clip.x, y = clip.y + h, w = clip.w, h = clip.h - h }
   end
 
   local items = m[m.tab] or {}
@@ -401,7 +400,9 @@ function M.layout(m, W, H, measure, safe, center)
     local col, row = (i - 1) % M.COLS, math.floor((i - 1) / M.COLS)
     local r = { x = clip.x + col * (c.slot_w + c.gap), y = clip.y + row * (c.slot_h + c.gap), w = c.slot_w, h = c.slot_h }
     local item = items[i]
-    local selected = item and item.kind == "character" and item.character == m.current
+    local selected = item and (item.kind == "character" and item.character == m.current
+      or item.kind == "outfit" and (item.slot == "bow" and m.look.bow == item.ref
+        or item.slot == "costume" and Wardrobe.is_worn(m.look, item.ref)))
     item_cell(p, r, item, selected)
   end
   p:fixed()

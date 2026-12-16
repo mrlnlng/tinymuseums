@@ -1,9 +1,10 @@
 -- The dust: draws the dust and cobwebs the server grows in a personal room while the owner is away, and
 -- the play-mode sweep (the owner taps a spot to sweep it; there is no broom to pick up). Visitors see
--- the dust but cannot sweep. Wear that needs the repair bench opens it on a tap too. The pure rules are
+-- the dust but cannot sweep. A tap on damage fixes it in place. The pure rules are
 -- lua/room_broom.lua; this file is the Defold half.
 local Broom = require "lua.room_broom"
 local Camera = require "lua.camera"
+local Decorate = require "lua.decorate"
 local Overlays = require "lua.overlays"
 local Layout = require "lua.room_layout"
 local Room = require "lua.room"
@@ -15,7 +16,7 @@ local AUDIO = "bootstrap:/audio#audio"
 local ECONOMY = "bootstrap:/economy#economy"
 local WHITE = vmath.vector4(1, 1, 1, 1)
 local INK = { 0x4a / 255, 0x2e / 255, 0x22 / 255 }
-local REPAIRS = { stain = true, ["peeling-paper"] = true, boards = true, ["wall-wear"] = true, ["floor-wear"] = true }
+local REPAIR_TARGET = 44
 
 -- The off-screen arrows: a 52 px cream disc at either edge, at knee height over the floor.
 -- Above the character (z 3.2) and the held broom: a screen-edge arrow, not a thing in the room.
@@ -28,8 +29,8 @@ local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
 
-local function css_of(self, x, y)
-  local S = Screen.live()
+local function css_of(self, x, y, screen)
+  local S = screen or Screen.live()
   local fh = Camera.frustum_height(S.w, S.h)
   local per = S.css_h / fh
   return S.css_w / 2 + (x - (self.cam and self.cam.cx or 0)) * per,
@@ -83,7 +84,8 @@ local function draw_spots(self)
   for _, spot in ipairs(M.spots(self)) do
     local layout = Broom.layout(spot, self.width or 12)
     if layout then
-      local z = spot.zone == "wall" and 0.032 or 0.081
+      local z = spot.zone == "wall" and 0.075 or 0.081
+      if spot.id == "legacy-starter-dust-floor" then z = 0.59 end
       local shadow = nil
       if spot.zone ~= "wall" then
         shadow = self.spawn("soft", layout.x, layout.y - layout.h / 2 + 0.02, z - 0.002,
@@ -333,6 +335,7 @@ function M.load(self, view)
   self.broom_walk_to = nil
   self.broom_arrow_art, self.broom_arrow_hits, self.broom_targets = {}, nil, nil
   self.broom_dust_probe, self.broom_box_probe, self.broom_arrow_probe = nil, nil, nil
+  self.repairs_pending, self.repair_error = {}, nil
 end
 
 function M.update(self, dt)
@@ -406,13 +409,94 @@ function M.update(self, dt)
   end
 end
 
--- A repair the owner can tap: a worn thing in the room (stain, peeling paper, boards).
-local function repair_hit(self, wx, wy)
+-- Mark whole-surface wear on the wall or floor itself. Other markers follow their damaged object.
+function M.repair_targets(self)
+  if not self.cam or not self.broom_can or self.decor or self.choose_paint_wall or Overlays.any() then return {} end
+  local S = Screen.live()
+  local per = S.css_h / Camera.frustum_height(S.w, S.h)
+  local targets = {}
   for _, it in ipairs(self.items or {}) do
     local p = it.placement
-    if p and p.kind == "mess" and REPAIRS[p.ref] and not it.cover and it.x and Broom.hit(it, wx, wy, 0.1) then return true end
+    if p and p.kind == "mess" and Decorate.isRepair(p.ref) then
+      local surface = Decorate.WEAR[p.ref]
+      local x, y = it.x, it.y
+      if surface then
+        local offset = (surface == "wall" and 0.18 or -0.16) * S.css_w / per
+        x = math.max(0.2, math.min(self.width - 0.2, self.cam.cx + offset))
+        y = surface == "wall" and 3.42 or -0.47
+      end
+      local sx, sy = css_of(self, x, y, S)
+      if sx >= 0 and sx <= S.css_w and sy >= 0 and sy < S.css_h - 72 then
+        local cx = math.max(REPAIR_TARGET / 2, math.min(S.css_w - REPAIR_TARGET / 2, sx))
+        local cy = math.max(REPAIR_TARGET / 2, sy)
+        targets[#targets + 1] = {
+          id = p.id, item = not surface and it or nil, x = x, y = y,
+          cx = cx, cy = cy, u = cx / S.css_w, v = cy / S.css_h,
+          pending = self.repairs_pending[p.id] == true,
+        }
+      end
+    end
   end
-  return false
+  return targets
+end
+
+function M.repair(self, target)
+  if not target or self.repairs_pending[target.id] then return end
+  local id = target.id
+  self.repairs_pending[id] = true
+  play("click")
+  self.net:request({
+    method = "POST",
+    path = "api/rooms/" .. self.view.slug .. "/repair",
+    retry = false,
+    headers = { ["Content-Type"] = "application/json" },
+    body = json.encode({ id = id }),
+    done = function(r)
+      self.repairs_pending[id] = nil
+      if r.outcome == "ok" then
+        local kept = {}
+        for _, p in ipairs(self.arrangement) do
+          if p.id ~= id or p.kind ~= "mess" or not Decorate.isRepair(p.ref) then kept[#kept + 1] = p end
+        end
+        self.arrangement = kept
+        self.redraw()
+        puff(self, target.x, target.y)
+        play("success")
+        probe("TM_BROOM repaired " .. id)
+        local remaining = false
+        for _, p in ipairs(kept) do
+          if p.kind == "mess" and Decorate.isRepair(p.ref) then remaining = true; break end
+        end
+        if not remaining then msg.post("controls#decor", "toast", { text = "All fixed!" })
+        elseif self.repair_error == id then msg.post("controls#decor", "toast", {}) end
+        if self.repair_error == id then self.repair_error = nil end
+        if Room.is_spotless(kept, M.spots(self)) then
+          msg.post("bootstrap:/quests#quests", "quest", { kind = "room-clean" })
+        end
+      else
+        self.repair_error = id
+        play("error")
+        msg.post("controls#decor", "toast", { text = "Couldn’t save that repair. Tap to try again.", error = true })
+        probe(("TM_BROOM repair failed %s %s"):format(id, tostring(r.status)))
+      end
+      if self.decorate_after_repairs and not next(self.repairs_pending) then
+        local request = self.decorate_after_repairs
+        self.decorate_after_repairs = nil
+        msg.post(".", request.mode, { tab = request.tab })
+      end
+    end,
+  })
+end
+
+local function repair_hit(self, wx, wy)
+  local x, y = css_of(self, wx, wy)
+  local targets = M.repair_targets(self)
+  for _, target in ipairs(targets) do
+    if Broom.disc_hit(target.cx, target.cy, REPAIR_TARGET / 2, x, y) then return target end
+  end
+  for _, target in ipairs(targets) do
+    if target.item and Broom.hit(target.item, wx, wy, TAP_PAD) then return target end
+  end
 end
 
 function M.on_input(self, action_id, action)
@@ -433,7 +517,7 @@ function M.on_input(self, action_id, action)
   for s, hit in pairs(self.broom_arrow_hits or {}) do
     if Broom.disc_hit(hit.x, hit.y, hit.r, wx, wy) then side = s end
   end
-  local repair = #M.spots(self) == 0 and repair_hit(self, wx, wy)
+  local repair = repair_hit(self, wx, wy)
   local what = Broom.pointer(kind, self.broom_can, dust ~= nil, side, repair)
   if what == "pass" then return false end
   if what == "dust" then
@@ -445,8 +529,7 @@ function M.on_input(self, action_id, action)
       end
     end
   elseif what == "repair" then
-    probe("TM_BROOM tidy")
-    msg.post(".", "tidy")
+    M.repair(self, repair)
   elseif what == "arrow" and side then
     local hit = self.broom_arrow_hits and self.broom_arrow_hits[side]
     local layout = hit and Broom.layout(hit.spot, self.width or 12)

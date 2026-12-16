@@ -6,11 +6,13 @@
 -- ("controls#decor", its own game object, so a press it takes never reaches the room).
 -- Messages from the GUI: decorate, tidy, place, carry, flip, size, pack, away, undo, redo, focus,
 -- finish, preview, bought, seen, done, edge, drawer. To the GUI: draft, toolbar, catch, toast, show,
--- boop, returned,
+-- returned,
 -- pack_applied.
 local Decorate = require "lua.decorate"
 local Letters = require "lua.letters"
 local Draft = require "lua.decor_draft"
+local Broom = require "main.room.broom"
+local BuildSite = require "main.room.build_site"
 local Room = require "lua.room"
 local Layout = require "lua.room_layout"
 local RoomPacks = require "lua.room_packs"
@@ -20,13 +22,14 @@ local Shared = require "main.room.shared"
 local Session = require "main.session"
 local Demo = require "lua.demo_room"
 local Catalog = require "lua.catalog"
+local Motion = require "lua.motion"
 local Screen = require "lua.screen"
 
 local M = {}
 local GUI = "controls#decor"
 local AUDIO = "bootstrap:/audio#audio"
-local FLOOR_FRONT_Y, GAP_ABOVE_DRAWER = -0.95, 0.05
-local DRAG_PX, MAX_TILT, LIFT = 6, 0.2, 0.16
+local DRAG_PX = 6
+local PREVIEW_Z = Room.CHARACTER_Z + 0.02
 -- The floor/landing cue is light, not a shadow: warm cream-gold where a thing may stand, a muted
 -- dusty rose where it may not (never red, never flashing).
 local ROSE = vmath.vector4(0xc9 / 255, 0x7f / 255, 0x88 / 255, 1)
@@ -238,6 +241,7 @@ end
 -- thing's feet line is the pointer (d), a resting thing looks for an edge, a wall thing keeps its y
 -- rule and the ceiling is a zone of its own. Size and flip stay as carried.
 local function carried_to(self, carry, wx, wy)
+  wx, wy = wx + (carry.grab_x or 0), wy + (carry.grab_y or 0)
   local th = theme(self)
   local layout = th.layout or Layout.LAYOUT
   local plain = copy(carry.placement)
@@ -326,22 +330,15 @@ local function show_spot(self, placement, it, valid)
     local floor = th.floorY or Layout.FLOOR_Y
     -- Centred on the drawn thing's feet; at the very back nudged forward so it stays on the floor.
     local y = math.min(it.y - it.h / 2, floor - half)
-    id = self.spawn("spot-oval", (f.x0 + f.x1) / 2, y, 1.48,
+    id = self.spawn("spot-oval", (f.x0 + f.x1) / 2, y, PREVIEW_Z - 0.002,
       math.max(0.12, f.x1 - f.x0) * 1.12, math.max(0.12, half * 2) * 1.3, false,
       vmath.vector4(tone.x, tone.y, tone.z, valid and FLOOR_GLOW or TAKEN_GLOW))
   elseif placement.zone == "wall" or placement.zone == "ceiling" then
-    id = self.spawn("soft", it.x, it.y, it.z + 0.006, it.w * 1.16, it.h * 1.16, false,
+    id = self.spawn("soft", it.x, it.y, PREVIEW_Z - 0.002, it.w * 1.16, it.h * 1.16, false,
       vmath.vector4(tone.x, tone.y, tone.z, WALL_GLOW))
   end
   if id then
     self.spot = { id }
-    if Session.hooks then
-      local sig = ("%s:%s:%.2f:%.2f"):format(valid and "free" or "taken", placement.zone, it.x, it.y)
-      if sig ~= self.spot_probe then
-        self.spot_probe = sig
-        probe(("TM_DECOR spot %s %s %.3f %.3f"):format(valid and "free" or "taken", placement.zone, it.x, it.y))
-      end
-    end
   end
 end
 
@@ -352,28 +349,31 @@ local function drop_ghost(self)
   show_band(self, nil)
 end
 
--- The carried thing, lifted and tilting (never red, never wobbling), the patch it will land on and
--- the surface edge it will slide along (cozy.ts ghost, highlight).
-local function show_ghost(self, placement, landing, tilt, surface, over)
+-- Use the exact landing pose, including the free gap shown when placing on a shelf.
+local function show_ghost(self, placement, landing, surface, over)
   drop_ghost(self)
+  placement = landing.placement or placement
   local all = { placement }
   for _, p in ipairs(self.decor.draft) do if p.id ~= placement.id then all[#all + 1] = p end end
   local items = Room.items(all, self.width)
   local it
   for _, i in ipairs(items) do if i.id == placement.id then it = i end end
   if not it then return end
-  local valid = landing ~= nil and landing.valid and not over
-  local a = (landing ~= nil and not over) and 0.96 or 0.42
+  local valid = landing.valid and not over
+  local a = valid and 0.80 or 0.36
   -- The sprite material premultiplies the tint itself: colours go in straight, opacity in w.
   local tint = vmath.vector4(1, 1, 1, a)
   -- A window's frame alone has transparent glass; its carried picture is the composed static art
   -- (and the arch window follows the room's clock in the preview too).
   local image = (self.night and it.night_image) or it.preview_image or it.image
-  local id = self.spawn(image, it.x, it.y + LIFT, 1.5, it.w * 1.06, it.h * 1.06, it.flip, tint)
-  go.set_rotation(vmath.quat_rotation_z(tilt), id)
+  local id = self.spawn(image, it.x, it.y, PREVIEW_Z, it.w, it.h, it.flip, tint)
   self.ghosts[#self.ghosts + 1] = id
   show_spot(self, placement, it, valid)
   if surface and placement.zone == "top" then show_band(self, "top", valid, surface) end
+  if Session.hooks then
+    local line = ("TM_DECOR spot %s %s %.3f %.3f"):format(valid and "free" or "taken", placement.zone, it.x, it.y)
+    if line ~= self.spot_probe then self.spot_probe = line; probe(line) end
+  end
 end
 
 local function set_hidden(self, ids)
@@ -393,7 +393,7 @@ end
 local FLOOR_COVER_TILES = 2
 local function cover_floor(self)
   for _, s in ipairs(self.strips or {}) do
-    if s.image == "floor" then
+    if s.floor then
       if not s.home_bottom then s.home_bottom, s.tile_h = s.bottom, (s.top - s.bottom) end
       local bottom = (self.rise or 0) < -0.001 and (s.home_bottom - FLOOR_COVER_TILES * s.tile_h) or s.home_bottom
       if s.bottom ~= bottom then s.bottom = bottom end
@@ -434,7 +434,14 @@ end
 local function start_job(self, id, kind, seconds, at, celebrate)
   local _, i = job_of(self, id)
   if i then table.remove(self.jobs, i) end
-  self.jobs[#self.jobs + 1] = { id = id, kind = kind, seconds = seconds, started = self.clock, at = at, celebrate = celebrate }
+  local job = { id = id, kind = kind, seconds = seconds, at = at, celebrate = celebrate }
+  if kind == "build" then
+    self.pending_builds = self.pending_builds or {}
+    self.pending_builds[id] = true
+  else
+    job.started = self.clock
+  end
+  self.jobs[#self.jobs + 1] = job
   probe(("TM_DECOR job %s %s %ss"):format(kind, id, tostring(seconds)))
 end
 
@@ -446,8 +453,8 @@ local function set_cover_alpha(self, id, a)
   end
 end
 
--- cozy.ts work(): built from the floor up, wobbling; or scrubbed at, shrinking and fading.
-local function show_work(self, job, t)
+-- Scrub a mess away without changing how its timer or placement is saved.
+local function show_cleanup(self, job, t)
   local it
   for _, i in ipairs(self.items or {}) do if i.id == job.id then it = i end end
   if not it then return end
@@ -456,20 +463,10 @@ local function show_work(self, job, t)
   local url = msg.url(nil, it.go, "sprite")
   local base = it.y - it.h / 2
   for k = 2, #(it.extras or {}) do self.enable_part(it.extras[k], false) end
-  if job.kind == "build" then
-    local rise = 0.12 + 0.88 * (1 - (1 - t) ^ 2)
-    go.set(url, "size", vmath.vector3(it.w, it.h * rise, 0))
-    go.set_position(vmath.vector3(it.x, base + it.h * rise / 2, it.z), it.go)
-    go.set_rotation(vmath.quat_rotation_z(math.sin(self.clock / 0.09) * 0.03 * (1 - t)), it.go)
-    local a = 0.45 + 0.55 * t
-    go.set(url, "tint", vmath.vector4(1, 1, 1, a))
-  else
-    local shrink = 1 - 0.18 * t
-    go.set(url, "size", vmath.vector3(it.w * shrink, it.h * shrink, 0))
-    go.set_position(vmath.vector3(it.x + math.sin(self.clock / 0.045) * 0.02 * (1 - t * 0.5), base + it.h * shrink / 2, it.z), it.go)
-    local a = 1 - 0.85 * t
-    go.set(url, "tint", vmath.vector4(1, 1, 1, a))
-  end
+  local shrink = 1 - 0.18 * t
+  go.set(url, "size", vmath.vector3(it.w * shrink, it.h * shrink, 0))
+  go.set_position(vmath.vector3(it.x + math.sin(self.clock / 0.045) * 0.02 * (1 - t * 0.5), base + it.h * shrink / 2, it.z), it.go)
+  go.set(url, "tint", vmath.vector4(1, 1, 1, 1 - 0.85 * t))
 end
 
 -- cozy.ts settle: a quick squash, a small overshoot, then rest; squashed from the base.
@@ -499,12 +496,12 @@ local finish_job
 local function tick_jobs(self)
   for i = #self.jobs, 1, -1 do
     local job = self.jobs[i]
-    if job then
+    if job and job.kind ~= "build" then
       -- Put away, or swapped out by another tab: nothing left to work on.
       if not find(self.decor.draft, job.id) then finish_job(self, job, false)
       else
         local t = (self.clock - job.started) / job.seconds
-        if t >= 1 then finish_job(self, job, true) else show_work(self, job, t) end
+        if t >= 1 then finish_job(self, job, true) else show_cleanup(self, job, t) end
       end
     end
   end
@@ -514,15 +511,8 @@ finish_job = function(self, job, completed)
   local _, i = job_of(self, job.id)
   if i then table.remove(self.jobs, i) end
   local s = self.decor
-  if job.kind == "build" or not completed then redraw(self) end
+  if not completed then redraw(self) end
   if not completed then return end
-  if job.kind == "build" then
-    self.bounces[job.id] = 0
-    M.puff_at(self, job.id)
-    play("jump")
-    probe("TM_DECOR built " .. job.id)
-    return
-  end
   local box = box_of(self, job.id)
   local next = {}
   for _, p in ipairs(s.draft) do if p.id ~= job.id then next[#next + 1] = p end end
@@ -551,47 +541,61 @@ finish_job = function(self, job, completed)
   if not last and self.mode == "tidy" then Draft.finish(s, true) end
 end
 
--- cleanNow: pays for a piece of junk (unless it already is) and starts clearing it. The very first
--- clean is free of the confirmation and takes two seconds.
-local function start_clean(self, c)
-  local p = self.decor and find(self.decor.draft, c.id)
-  if p then
-    self.glide = p.x
-    local work = Decorate.cleanupFor(c.ref)
-    start_job(self, c.id, "clean", c.celebrate and math.min(2, work.seconds) or work.seconds, c.at, c.celebrate)
-  end
+local function clear_build_site(self)
+  if self.active_build then self.draw_build_site({}) end
+  self.active_build, Shared.builder = nil, nil
 end
 
-local function clean_now(self, id, ref, at, celebrate)
-  if self.paying then return end
-  self.decor.notice = nil
-  local item = Decorate.cleanItemId(id)
-  local c = { id = id, ref = ref, at = at, celebrate = celebrate, item = item }
-  -- Letter 5's quest: the room is free to clean while it is the active letter (lua/letters.lua).
-  if Letters.room_cleaning_free(Session.letters) then
-    probe("TM_DECOR clean free " .. tostring(c.id))
-    return start_clean(self, c)
-  end
-  for _, owned in ipairs(owned_items()) do
-    if owned == item then return start_clean(self, c) end
-  end
-  self.paying = c
-  msg.post("bootstrap:/economy#economy", "buy", { item_id = item })
+local function remove_build(self, job, index)
+  table.remove(self.jobs, index)
+  self.pending_builds[job.id] = nil
+  if self.active_build == job then clear_build_site(self) end
 end
 
-local function paid(self, item, outcome)
-  local c = self.paying
-  if not c or c.item ~= item then return end
-  self.paying = nil
-  if not self.decor then return end
-  if outcome ~= "ok" then
-    self.decor.notice = outcome == "insufficient" and ("Not enough stamps to %s that yet."):format(Decorate.isRepair(c.ref) and "repair" or "clear")
-      or "That could not be paid for just now."
-    play("error")
+local function tick_builds(self)
+  local job = self.jobs[1]
+  if not job or job.kind ~= "build" then return end
+  local it = item_of(self, job.id)
+  if not it then
+    remove_build(self, job, 1)
     return
   end
-  play("purchase")
-  start_clean(self, c)
+  if not job.plan then
+    job.plan, job.started, job.beat = BuildSite.plan(it, self.width, job.seconds), self.clock, 0
+    self.active_build = job
+  end
+  local frame = BuildSite.frame(job.plan, self.clock - job.started, Motion.still(self.motion))
+  if not job.revealed and frame.revealed then
+    job.revealed = true
+    self.pending_builds[job.id] = nil
+    self.redraw()
+    cover_floor(self)
+    msg.post(AUDIO, "play", { name = "confirm-03", gain = 0.55 })
+    probe("TM_DECOR built " .. job.id)
+  elseif frame.phase == "work" then
+    local beat = math.floor(frame.progress * 5 + 0.6)
+    if beat > job.beat then
+      job.beat = beat
+      msg.post(AUDIO, "play", { name = "tick", gain = 0.40 })
+    end
+  end
+  if Session.hooks and (not job.frame or job.frame.phase ~= frame.phase) then
+    probe(("TM_BUILD_SITE %s %s %s %.3f %.3f"):format(it.placement.zone,
+      job.plan.lift and "lift" or "screen", frame.phase, frame.worker.x, frame.worker.floor_y))
+  end
+  job.frame = frame
+  if frame.done then
+    remove_build(self, job, 1)
+  else
+    Shared.builder = frame.worker
+    self.draw_build_site(BuildSite.parts(job.plan, frame))
+  end
+end
+
+-- The legacy tidy view still accepts a tap, using the same free, quick repair.
+local function clean_now(self, id, at, celebrate)
+  self.decor.notice = nil
+  start_job(self, id, "clean", 0.35, at, celebrate)
 end
 
 -- messAt: the mess under the finger, the smallest first; its glow and a little more, so a faint
@@ -620,7 +624,7 @@ local function offer_wear(self, wx, wy)
   local surface = wy >= 0 and "wall" or "floor"
   for _, p in ipairs(self.decor.draft) do
     if p.kind == "mess" and Decorate.WEAR[p.ref] == surface then
-      if not job_of(self, p.id) then clean_now(self, p.id, p.ref, { x = wx, y = wy }, not first_clean_done(self)) end
+      if not job_of(self, p.id) then clean_now(self, p.id, { x = wx, y = wy }, not first_clean_done(self)) end
       return
     end
   end
@@ -644,9 +648,14 @@ local function update_fx(self)
     if sig ~= self.mess_probe then self.mess_probe = sig; probe("TM_MESS " .. sig) end
   end
   if not self.decor then
-    for _, p in ipairs(placements) do
-      local b = p.kind == "mess" and box_of(self, p.id)
-      if b then fx.sparkles[#fx.sparkles + 1] = { x = b.left, y = (b.top + b.bottom) / 2 } end
+    fx.badges = Broom.repair_targets(self)
+    if Session.hooks then
+      local marks = {}
+      for _, target in ipairs(fx.badges) do
+        marks[#marks + 1] = ("%s@%.1f,%.1f"):format(target.id, target.cx, target.cy)
+      end
+      local line = "TM_REPAIR_TARGETS " .. table.concat(marks, " ")
+      if line ~= self.repair_probe then self.repair_probe = line; probe(line) end
     end
   else
     local view = view_range(self)
@@ -686,10 +695,19 @@ local function update_fx(self)
       if job.at then x, y = world_to_css(self, job.at.x, job.at.y)
       else
         local b = box_of(self, job.id)
-        if b then x, y = b.left, job.kind == "build" and b.bottom - 70 or b.top - 6 end
+        if b then x, y = b.left, b.top - 6 end
       end
       if x then fx.rings[#fx.rings + 1] = { x = x, y = y, kind = job.kind, p = math.min(1, t), left = math.ceil(job.seconds * (1 - t)) } end
     end
+  end
+  local job = self.active_build
+  local it = job and item_of(self, job.id)
+  local frame = job and job.frame
+  if it and frame then
+    local x, y = world_to_css(self, it.x, it.y + it.h / 2 + 0.10)
+    local label = frame.revealed and "All set!" or (frame.phase == "arrive" and "Juno is on her way" or "Juno is building")
+    fx.rings[#fx.rings + 1] = { x = x, y = math.max(54, y), kind = "build", label = label,
+      p = frame.progress, left = not frame.revealed and frame.remaining or nil }
   end
   Shared.fx = fx
   if self.mode == "tidy" then
@@ -775,6 +793,10 @@ end
 
 local function enter(self, mode, tab)
   if self.decor or self.entering then return end
+  if next(self.repairs_pending or {}) then
+    self.decorate_after_repairs = { mode = mode or "decorate", tab = tab }
+    return
+  end
   self.entering = true
   mode = mode or "decorate"
   local slug = self.view.slug
@@ -794,9 +816,11 @@ local function enter(self, mode, tab)
     for _, p in ipairs(draft) do if not Decorate.isRemovedProceduralFish(p.ref) then kept[#kept + 1] = p end end
     self.entering = false
     self.decor = Draft.new(kept, type(body.draftVersion) == "number" and body.draftVersion or nil)
+    self.decor.published = type(body.published) == "table" and body.published or self.arrangement
+    M.release(self)
     self.history = Draft.history(40)
     self.mode, self.jobs, self.close_after = mode, {}, nil
-    if mode == "tidy" then self.drawer_h = 0 end
+    if mode == "tidy" then self.drawer_top, self.drawer_view_top = nil, nil end
     self.best_hearts = Decorate.cozyLevel(kept).hearts
     self.peek, self.edit_x = 0, self.t.camera_x
     redraw(self)
@@ -808,17 +832,24 @@ local function enter(self, mode, tab)
   end })
 end
 
+function M.release(self)
+  clear_build_site(self)
+  self.pending_builds = nil
+end
+
 local function leave(self)
   self.flush_key = nil
   if html5 then html5.run("window.__tmRoomFlush=null") end
-  self.preview, self.jobs, self.mode, self.close_after, self.paying = nil, {}, nil, nil, nil
+  M.release(self)
+  self.preview, self.jobs, self.mode, self.close_after = nil, {}, nil, nil
+  self.armed, self.armed_press = nil, nil
   dim(self, 1)
   drop_ghost(self)
   set_hidden(self, nil)
   self.carry, self.pan = nil, nil
   self.decor, self.history = nil, nil
   select(self, nil)
-  self.drawer_top = nil
+  self.drawer_top, self.drawer_view_top = nil, nil
   -- The drawer and its lowered view go together. The camera keeps easing back to the floor
   -- (controller.ts tick returns the rise the same way), while cover_floor keeps the gap below the
   -- room's floor filled until it is home (R2-9): no cream, and no jump.
@@ -848,7 +879,6 @@ local function place_new(self, ref)
   apply(self, list)
   set_seen(self, ref, true)
   select(self, nil)
-  start_job(self, next.id, "build", Decorate.buildSecondsFor(ref))
   play("click")
   probe("TM_DECOR place " .. ref .. " " .. next.zone .. " " .. next.x)
 end
@@ -873,19 +903,33 @@ local function wallet_changed(self)
   if M.puff_world then M.puff_world(self, before, 1.5, true) end
 end
 
+local function frame_placement_zone(self, zone)
+  if zone == "floor" then self.peek = 0 end
+  if zone == "wall" or zone == "ceiling" then self.peek = -(self.lowered or 0) end
+end
+
 function M.on_message(self, message_id, message)
   if message_id == hash("decorate") then enter(self, nil, message.tab); return true end
   if message_id == hash("tidy") then enter(self, "tidy"); return true end
+  if message_id == hash("repair_spot") then
+    for _, target in ipairs(Broom.repair_targets(self)) do
+      if target.id == message.id then Broom.repair(self, target); break end
+    end
+    return true
+  end
   if message_id == hash("wallet") then
     if self.can_edit then wallet_changed(self) end
     if self.decor then send_view(self) end
     return true
   end
-  if message_id == hash("drawer") then self.drawer_top, self.drawer_h = message.top, message.height - message.top; return true end
+  if message_id == hash("drawer") then
+    self.drawer_top, self.drawer_view_top = message.top, message.view_top or message.top
+    return true
+  end
   local s = self.decor
   if not s then return false end
-  if message_id == hash("buy_result") then paid(self, message.item_id, message.outcome)
-  elseif message_id == hash("undo") then
+  if s.publishing and not s.stay then return true end
+  if message_id == hash("undo") then
     if Draft.undo(s, self.history) then
       if self.selected and not find(s.draft, self.selected) then select(self, nil) end
       play("click")
@@ -906,12 +950,21 @@ function M.on_message(self, message_id, message)
     end
     return true
   elseif message_id == hash("edge") then pan_toward(self, message.side)
+  elseif message_id == hash("arm") then
+    if self.armed_press then drop_ghost(self) end
+    self.armed, self.armed_press = message.ref, nil
+    if self.armed then frame_placement_zone(self, Decorate.zoneFor(theme(self), self.armed)) end
+    if self.armed and self.selected then select(self, nil) end
+    return true
   elseif message_id == hash("place") then place_new(self, message.ref)
   elseif message_id == hash("carry") then
+    self.armed, self.armed_press = nil, nil
     local zone = Decorate.zoneFor(theme(self), message.ref)
-    if zone and Decorate.canPlaceNew(message.ref, s.draft) then
+    if zone and RoomUI.counts(owned_items())["prop:" .. message.ref] and Decorate.canPlaceNew(message.ref, s.draft) then
+      frame_placement_zone(self, zone)
+      self.glide = nil
       self.carry = { kind = "new", placement = { id = Decorate.newPlacementId(), kind = "prop", ref = message.ref, zone = zone, x = self.t.camera_x },
-        sx = message.x, sy = message.y, lx = message.x, moved = true, tilt = 0 }
+        moved = true }
       play("click")
     end
   elseif message_id == hash("flip") then
@@ -936,11 +989,18 @@ function M.on_message(self, message_id, message)
     end
   elseif message_id == hash("pack") then
     local next, skipped = RoomPacks.apply(s.draft, message.id, owned_items(), theme(self))
-    apply(self, next)
-    select(self, nil)
-    play("success")
+    local changed = not Decorate.samePlacements(next, s.draft)
+    local previewing = self.preview ~= nil
+    self.preview = nil
+    if changed then
+      apply(self, next)
+      select(self, nil)
+      play("success")
+    elseif previewing then
+      redraw(self)
+    end
     probe(("TM_DECOR pack %s things=%d skipped=%d"):format(tostring(message.id), Decorate.thingsIn(next), #skipped))
-    msg.post(GUI, "pack_applied", { id = message.id, skipped = #skipped })
+    msg.post(GUI, "pack_applied", { id = message.id, skipped = #skipped, changed = changed })
   elseif message_id == hash("away") and self.selected then
     probe("TM_DECOR away " .. self.selected)
     apply(self, Decorate.putAwayWithRiders(s.draft, self.selected, theme(self)))
@@ -964,12 +1024,13 @@ function M.on_message(self, message_id, message)
     for _, ref in ipairs(message.refs or {}) do set_seen(self, ref, true) end
     return true
   elseif message_id == hash("done") then
-    if self.paying then
-      s.notice = "Hold on, still paying for that."
-    elseif #self.jobs > 0 then
-      local left = 0
-      for _, j in ipairs(self.jobs) do left = math.max(left, j.started + j.seconds - self.clock) end
-      s.notice = ("Hold on, still working: about %ds to go."):format(math.max(1, math.ceil(left)))
+    if #self.jobs > 0 then
+      local cleanup = 0
+      for _, job in ipairs(self.jobs) do
+        cleanup = math.max(cleanup, job.started + job.seconds - self.clock)
+      end
+      s.notice = ("Hold on, still working: about %ds to go."):format(math.max(1, math.ceil(cleanup)))
+      self.work_notice = s.notice
       probe("TM_DECOR hold " .. s.notice)
     else
       s.notice = nil
@@ -987,10 +1048,9 @@ end
 
 -- How far the view lowers so the floor's front clears the drawer (controller.ts targetRise).
 local function target_rise(self, fh, center_y)
-  if not self.decor or not self.drawer_h then return 0 end
+  if not self.decor or not self.drawer_view_top then return 0 end
   local _, H = css_size()
-  local share = 1 - math.min(0.6, self.drawer_h / H) - GAP_ABOVE_DRAWER
-  return math.min(0, FLOOR_FRONT_Y + share * fh - fh / 2 - center_y)
+  return Camera.editor_rise(fh, center_y, H, self.drawer_view_top, Layout.FLOOR_Y - Layout.LAYOUT.depthMax)
 end
 
 -- Returns the camera's rise; while decorating the camera is the owner's to pan.
@@ -1021,9 +1081,17 @@ function M.update(self, dt, fh, center_y)
   if self.band then
     go.set(self.band.url, "tint.w", self.band.pulse and Room.band_opacity(self.band.surface, self.clock * 1000) or 0.42)
   end
-  if self.can_edit and self.camera_y then update_fx(self) end
-  if not s then return self.rise end
+  if not s then
+    tick_builds(self)
+    if self.can_edit and self.camera_y then update_fx(self) end
+    return self.rise
+  end
   tick_jobs(self)
+  if #self.jobs == 0 and self.work_notice then
+    if s.notice == self.work_notice then s.notice = nil; send_view(self) end
+    self.work_notice = nil
+  end
+  if self.can_edit and self.camera_y then update_fx(self) end
   if self.close_after then
     self.close_after = self.close_after - dt
     if self.close_after <= 0 and not s.publishing then
@@ -1067,8 +1135,12 @@ function M.update(self, dt, fh, center_y)
     if f.ok and not f.stay then
       local placements = s.draft
       local quiet = self.quiet
+      local builds = not quiet and Decorate.buildChanges(s.published, placements, theme(self)) or {}
       leave(self)
       self.arrangement = placements
+      for _, p in ipairs(builds) do
+        start_job(self, p.id, "build", Decorate.buildSecondsFor(p.ref))
+      end
       self.redraw()
       cover_floor(self)
       if not quiet then
@@ -1131,10 +1203,8 @@ local function world_at(self, sx, sy)
 end
 
 local function carry_move(self, c, sx, sy)
-  local dt = 1 / 60
-  local velocity = (sx - c.lx) / Screen.display_scale() / (dt * 1000)
-  c.tilt = c.tilt + (math.max(-MAX_TILT, math.min(MAX_TILT, -velocity * 0.12)) - c.tilt) * 0.35
-  c.lx = sx
+  c.pointer_x, c.pointer_y = sx, sy
+  c.camera_x, c.camera_y, c.drawer_top = self.t.camera_x, self.camera_y, self.drawer_top
   local over = over_drawer(self, sy)
   local wx, wy = world_at(self, sx, sy)
   local th = theme(self)
@@ -1143,10 +1213,19 @@ local function carry_move(self, c, sx, sy)
   local landing = Decorate.landing(th, self.decor.draft, placement)
   if c.kind == "move" and c.over ~= over then msg.post(GUI, "catch", { state = over and "over" or "on" }) end
   c.over = over
-  show_ghost(self, placement, landing, c.tilt, surface, over)
+  show_ghost(self, placement, landing, surface, over)
 end
 
-local function carry_end(self, c, sy)
+-- A held pointer still needs a fresh preview when the viewport moves underneath it.
+function M.refresh_placement(self)
+  local c = self.carry or self.armed_press
+  if not c or not c.pointer_x or (self.pan and self.pan.moved) then return end
+  if c.camera_x ~= self.t.camera_x or c.camera_y ~= self.camera_y or c.drawer_top ~= self.drawer_top then
+    carry_move(self, c, c.pointer_x, c.pointer_y)
+  end
+end
+
+local function carry_end(self, c, sx, sy)
   self.carry = nil
   if c.kind == "move" and c.moved then msg.post(GUI, "catch", {}) end
   drop_ghost(self)
@@ -1166,16 +1245,18 @@ local function carry_end(self, c, sy)
     end
     return
   end
+  -- The release can arrive without a final motion event, or after the camera has eased.
+  placement = carried_to(self, c, world_at(self, sx, sy))
   local th = theme(self)
   local outcome = Decorate.drop(th, s.draft, placement, c.kind)
   local spot = outcome.placement
   local blocked = outcome.blocked or {}
   if outcome.action ~= "place" then
-    -- The spot under the pointer is taken: no red, no wobble, no slide. A thing already in the room
-    -- goes back to where it was; a thing from the drawer goes back to the drawer.
+    -- Keep a new item selected for another try. Existing things return to their original spot.
     if outcome.action == "drawer" then
+      self.armed = placement.ref
       probe("TM_DECOR returned " .. placement.ref)
-      msg.post(GUI, "returned", { ref = placement.ref })
+      msg.post(GUI, "returned", { ref = placement.ref, retry = true })
       play("close")
     else
       probe("TM_DECOR stay " .. placement.id)
@@ -1187,15 +1268,12 @@ local function carry_end(self, c, sy)
   local size = ("%.2f"):format(spot.size or 1)
   local d = ("%.2f"):format(spot.d or 0)
   if #blocked > 0 then probe(("TM_DECOR blocked %s %s"):format(spot.id, table.concat(blocked, " "))) end
-  -- Only a surface thing still slides along its edge to a free gap (F9); floor/wall/ceiling drops
-  -- land exactly where they are let go.
-  local slid = placement.zone == "top" and spot.zone == "top"
+  local slid = (placement.zone == "top" or placement.zone == "wall") and spot.zone == placement.zone
     and (math.abs((spot.x or 0) - (placement.x or 0)) > 1e-6
       or math.abs((spot.y or 0) - (placement.y or 0)) > 1e-6)
   local function slide_probe()
     probe(("TM_DECOR slid %s %.3f %.2f"):format(spot.id, spot.x, spot.d or 0))
     play("blip")
-    msg.post(GUI, "boop", { id = spot.id })
   end
   if c.kind == "new" then
     if not Decorate.canPlaceNew(placement.ref, s.draft) then
@@ -1207,10 +1285,11 @@ local function carry_end(self, c, sy)
     local list = {}
     for i, p in ipairs(s.draft) do list[i] = p end
     list[#list + 1] = spot
+    self.armed = nil
+    msg.post(GUI, "prop_placed")
     apply(self, list)
     set_seen(self, placement.ref, true)
     select(self, nil)
-    start_job(self, spot.id, "build", Decorate.buildSecondsFor(placement.ref))
     if slid then slide_probe() else play("click") end
     probe(("TM_DECOR drop %s %s %.3f d=%s size=%s"):format(spot.ref, spot.zone, spot.x, d, size))
     return
@@ -1260,16 +1339,22 @@ end
 -- Returns true when decorating takes the input.
 function M.on_input(self, action_id, action)
   if not self.decor then return false end
+  if self.decor.publishing and not self.decor.stay then return true end
   local PRESS = hash("press")
   if action_id ~= nil and action_id ~= PRESS then
     on_key(self, action_id, action)
     return true
   end
+  local sx, sy = action.screen_x, action.screen_y
+  if action_id == PRESS or self.carry or (self.armed_press and not self.armed_press.panned) then
+    sx, sy = Screen.placement_point(action)
+  end
   local c = self.carry
   if c then
     if action_id == nil or (action_id == PRESS and not action.released) then
-      if not c.moved and math.abs(action.screen_x - c.sx) + math.abs(action.screen_y - c.sy) >= DRAG_PX * Screen.display_scale() then
+      if not c.moved and math.abs(sx - c.sx) + math.abs(sy - c.sy) >= DRAG_PX * Screen.display_scale() then
         c.moved = true
+        self.glide = nil
         local hide = { [c.placement.id] = true }
         for _, r in ipairs(Decorate.ridersOf(c.placement.id, self.decor.draft)) do hide[r.id] = true end
         set_hidden(self, hide)
@@ -1277,40 +1362,79 @@ function M.on_input(self, action_id, action)
         msg.post(GUI, "toolbar", { hide = true })
         play("click")
       end
-      if c.moved then carry_move(self, c, action.screen_x, action.screen_y) end
+      if c.moved then carry_move(self, c, sx, sy) end
     elseif action_id == PRESS and action.released then
-      carry_end(self, c, action.screen_y)
+      carry_end(self, c, sx, sy)
+    end
+    return true
+  end
+  if self.armed and action_id == PRESS and action.released and self.armed_press then
+    local gesture = self.armed_press
+    self.armed_press, self.pan = nil, nil
+    if not gesture.panned and not over_drawer(self, sy) then
+      local item = "prop:" .. self.armed
+      if RoomUI.counts(owned_items())[item] and Decorate.canPlaceNew(self.armed, self.decor.draft) then
+        carry_end(self, gesture, sx, sy)
+      else
+        drop_ghost(self)
+      end
+    else
+      drop_ghost(self)
     end
     return true
   end
   if action_id == PRESS and action.pressed then
+    if self.armed then
+      local zone = Decorate.zoneFor(theme(self), self.armed)
+      if not zone then return true end
+      local c = { kind = "new", moved = true, sx = sx, sy = sy,
+        placement = { id = Decorate.newPlacementId(), kind = "prop", ref = self.armed, zone = zone, x = self.t.camera_x } }
+      self.armed_press = c
+      self.pan = { lx = c.sx, ly = c.sy, moved = false }
+      carry_move(self, c, c.sx, c.sy)
+      return true
+    end
     if self.decor.notice then self.decor.notice = nil; send_view(self) end
-    local wx, wy = world_at(self, action.screen_x, action.screen_y)
+    local wx, wy = world_at(self, sx, sy)
     -- Tidying only cleans; decorating never touches messes. Anything else under the finger pans.
     if self.mode == "tidy" then
-      local cx, cy = to_css(action.screen_x, action.screen_y)
+      local cx, cy = to_css(sx, sy)
       local mess = mess_at(self, cx, cy)
       if mess then
         select(self, nil)
-        if not job_of(self, mess.id) then clean_now(self, mess.id, mess.ref, nil, not first_clean_done(self)) end
+        if not job_of(self, mess.id) then clean_now(self, mess.id, nil, not first_clean_done(self)) end
         send_view(self)
         return true
       end
-      self.pan = { lx = action.screen_x, ly = action.screen_y, moved = false, dismissing = self.selected ~= nil }
+      self.pan = { lx = sx, ly = sy, moved = false, dismissing = self.selected ~= nil }
       return true
     end
     local hit = pick(self, wx, wy)
     if hit then
-      self.carry = { kind = "move", placement = hit.placement, sx = action.screen_x, sy = action.screen_y, lx = action.screen_x, moved = false, tilt = 0 }
+      local zone, anchor_y = hit.placement.zone, hit.y
+      if zone == "floor" then anchor_y = hit.y - hit.h / 2 end
+      if zone == "ceiling" then anchor_y = Layout.CEILING_Y end
+      self.carry = { kind = "move", placement = hit.placement, sx = sx, sy = sy,
+        grab_x = hit.x - wx, grab_y = anchor_y - wy, moved = false }
     else
-      self.pan = { lx = action.screen_x, ly = action.screen_y, moved = false }
+      self.pan = { lx = sx, ly = sy, moved = false }
     end
     return true
   end
   local p = self.pan
   if p and action_id == nil then
-    local dx, dy = action.screen_x - p.lx, action.screen_y - p.ly
-    p.lx, p.ly = action.screen_x, action.screen_y
+    local gesture = self.armed_press
+    if gesture and not p.moved then
+      local travel = math.abs(sx - gesture.sx) + math.abs(sy - gesture.sy)
+      if travel < DRAG_PX * Screen.display_scale() then
+        carry_move(self, gesture, sx, sy)
+        return true
+      end
+      gesture.panned = true
+      drop_ghost(self)
+    end
+    local dx, dy = sx - p.lx, sy - p.ly
+    p.lx, p.ly = sx, sy
     if math.abs(dx) > 1 or math.abs(dy) > 1 then p.moved = true end
     local ww, wh = window.get_size()
     local per = Camera.frustum_height(ww, wh) / wh
@@ -1326,7 +1450,7 @@ function M.on_input(self, action_id, action)
     if not p.moved then
       select(self, nil)
       if not p.dismissing and self.mode == "tidy" then
-        offer_wear(self, world_at(self, action.screen_x, action.screen_y))
+        offer_wear(self, world_at(self, sx, sy))
         send_view(self)
       end
     end

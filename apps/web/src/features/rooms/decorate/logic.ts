@@ -168,6 +168,7 @@ const MESS_NAMES: Record<string, string> = {
   stain: 'Damp stain',
   'peeling-paper': 'Peeling paper',
   dust: 'Dust',
+  'dust-shelf': 'Dust',
   'old-canvases': 'Old canvases',
   'old-paint': 'Old paint tin',
   'wall-wear': 'Worn wall',
@@ -225,6 +226,36 @@ const PROP_NAMES: Record<string, string> = {
   mug: 'Mug',
   'tulip-vase': 'Tulip vase',
   'reading-lamp': 'Reading lamp',
+  'reading-table': 'Carved reading table',
+  'reading-armchair': 'Reading armchair',
+  'reading-wall-books': 'Books on the wall',
+  'reading-book-stack': 'Stack of books',
+  'reading-cabinet': 'Reading cabinet',
+  'reading-nook-lamp': 'Brass table lamp',
+  'cottage-tulips': 'Yellow tulips',
+  'cottage-stump': 'Tall stump stool',
+  'cottage-stump-low': 'Short stump stool',
+  'cottage-mushroom-table': 'Mushroom table',
+  'cottage-vine-shelf': 'Ivy shelf',
+  'space-moon': 'Glowing moon',
+  'space-window': 'Moonrise window',
+  'space-beanbag': 'Stargazer beanbag',
+  'space-constellation': 'Constellation decal',
+  'space-lamp': 'Moon and stars lamp',
+  'space-books': 'Stargazing books',
+  'space-mat': 'Midnight star mat',
+  'coastal-armchair': 'Coastal armchair',
+  'coastal-hanging-plant': 'Hanging ivy',
+  'coastal-window': 'Porthole window',
+  'coastal-tiered-table': 'Three-tier display table',
+  'coastal-wicker-table': 'Wicker side table',
+  'coastal-sand-mat': 'Seashell doormat',
+  'coastal-lamp': 'Sea-glass lamp',
+  'coastal-potted-plant': 'Terracotta succulent',
+  'starter-window': 'Sunburst window',
+  'starter-cupboard': 'Wooden cupboard',
+  'starter-succulent': 'Potted succulent',
+  'coastal-shell': 'Spiral seashell',
   sketchbooks: 'Sketchbooks',
   'ammonite-display': 'Ammonite display',
   'pressed-fern': 'Pressed fern',
@@ -259,10 +290,20 @@ export function propLabel(ref: string): string {
 
 const FINISH_NAMES: Record<string, string> = {
   'wallpaper-cream': 'Cream',
+  'wallpaper-starter-cream': 'Warm cream',
   'wallpaper-peach-stripes': 'Peach stripes',
   'wallpaper-pink-stripes': 'Pink stripes',
   'wallpaper-blue-floral': 'Blue floral',
   'wallpaper-ornate': 'Ornate',
+  'wallpaper-reading-floral': 'Reading nook floral',
+  'wallpaper-cottage': 'Mint floral',
+  'wallpaper-space': 'Purple starfield',
+  'baseboard-cottage': 'Golden wood trim',
+  'floor-cottage': 'Moss floor',
+  'floor-space': 'Plum tufted floor',
+  'wallpaper-coastal': 'Coastal blue floral',
+  'baseboard-coastal': 'Natural pine trim',
+  'floor-coastal': 'Pale plank floor',
   'baseboard-tall': 'Panelled',
   'baseboard-short': 'Skirting only',
 }
@@ -495,8 +536,8 @@ export function clampY(ref: string, y: number): number {
   const wall = COZY.zones.wall
   const height = propHeight(ref)
   const min = wall.minY ?? 0
-  const max = (wall.maxY ?? min + height) - height
-  return tidy(Math.min(Math.max(min, max), Math.max(min, y)))
+  const max = Math.max(min, (wall.maxY ?? min + height) - height)
+  return Math.min(max, Math.max(min, tidy(y)))
 }
 
 export function ridersOf(id: string, placements: readonly Placement[]): Placement[] {

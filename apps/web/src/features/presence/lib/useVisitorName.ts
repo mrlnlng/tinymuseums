@@ -14,7 +14,22 @@ export interface VisitorName {
   chosen: boolean
   /** Members only: null on success. */
   choose(name: string): Promise<NameError | null>
-  reroll(): Promise<NameError | null>
+  suggest(): Promise<string[] | null>
+}
+
+async function requestName(memberId: string, body: object) {
+  const res = await fetch('/api/me/name', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'X-TM-Member': memberId },
+    body: JSON.stringify(body),
+  })
+  const data = (await res.json()) as {
+    name?: string | null
+    chosen?: boolean
+    error?: NameError
+    suggestions?: string[]
+  }
+  return { ok: res.ok, data }
 }
 
 /** The name other visitors see: a member's own, else this device's generated one. */
@@ -31,13 +46,8 @@ export function useVisitorName(): VisitorName {
   const send = useCallback(
     async (memberId: string, body: object): Promise<NameError | null> => {
       try {
-        const res = await fetch('/api/me/name', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json', 'X-TM-Member': memberId },
-          body: JSON.stringify(body),
-        })
-        const data = (await res.json()) as { name?: string | null; chosen?: boolean; error?: string }
-        if (!res.ok || data.name === undefined) return (data.error as NameError | undefined) ?? 'failed'
+        const { ok, data } = await requestName(memberId, body)
+        if (!ok || data.name === undefined) return data.error ?? 'failed'
         setMemberName({ id: memberId, name: data.name, chosen: data.chosen === true })
         return null
       } catch {
@@ -57,7 +67,7 @@ export function useVisitorName(): VisitorName {
       name: seed === null ? null : nameFromSeed(seed),
       chosen: false,
       choose: async () => 'failed',
-      reroll: async () => 'failed',
+      suggest: async () => null,
     }
   }
   const current = memberName?.id === memberId ? memberName : null
@@ -69,10 +79,13 @@ export function useVisitorName(): VisitorName {
       if (!failed) announceNameChange()
       return failed
     },
-    reroll: async () => {
-      const failed = await send(memberId, { seed: randomSeed() })
-      if (!failed) announceNameChange()
-      return failed
+    suggest: async () => {
+      try {
+        const { ok, data } = await requestName(memberId, { suggest: true })
+        return ok && Array.isArray(data.suggestions) ? data.suggestions : null
+      } catch {
+        return null
+      }
     },
   }
 }

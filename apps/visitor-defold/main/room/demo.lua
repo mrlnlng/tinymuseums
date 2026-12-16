@@ -108,8 +108,14 @@ carry_room = function(net, done)
         local ok3, put = pcall(json.decode, p.body or "")
         if p.outcome ~= "ok" or not ok3 or type(put) ~= "table" then return done(false) end
         net:request({ method = "POST", path = "api/rooms/" .. slug .. "/publish", body = json.encode({ version = put.version }), done = function(q)
-          if q.outcome == "ok" then M.clear() end
-          done(q.outcome == "ok", slug)
+          if q.outcome ~= "ok" then return done(false, slug) end
+          local swept = Demo.swept_starter_dust(state)
+          if #swept == 0 then M.clear(); return done(true, slug) end
+          net:request({ method = "POST", path = "api/rooms/" .. slug .. "/sweep",
+            body = json.encode({ ids = swept }), done = function(result)
+              if result.outcome == "ok" then M.clear() end
+              done(result.outcome == "ok", slug)
+            end })
         end })
       end })
     end })

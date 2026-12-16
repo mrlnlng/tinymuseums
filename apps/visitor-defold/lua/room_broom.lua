@@ -9,8 +9,7 @@ local M = {}
 
 M.MAX_SPOTS = 6
 -- Where the server's spot is drawn: center x, center y, width, height, picture, flip.
--- The server sends floor x and (for wall junk) the bottom edge; the room's own rules pin cobwebs to
--- a corner and sink floor dust, exactly as they do for saved messes.
+-- Authored wall dust uses its bottom edge. Cobwebs without a height grow in the ceiling corners.
 function M.layout(spot, room_width)
   local spec = COZY.messes[spot.ref]
   local aspect = COZY.aspect[spot.ref]
@@ -19,15 +18,15 @@ function M.layout(spot, room_width)
   local h = w / aspect
   local x, base, flip = spot.x or room_width / 2, COZY.floorY, spot.flip == true
   if spot.zone == "wall" then
-    base = spot.y or (Room.CEILING - h)
-    if spot.ref == "cobweb" then
+    base = math.min(spot.y or Room.CEILING - h, Room.CEILING - h)
+    if spot.ref == "cobweb" and spot.y == nil then
       local left = x < room_width / 2
       x = left and w / 2 or room_width - w / 2
       base = Room.CEILING - h
       if spot.flip == nil then flip = not left end
     end
   elseif spot.ref == "dust" then
-    base = COZY.floorY - 0.35 * h
+    base = COZY.floorY - 0.22 * h
   end
   x = math.max(w / 2, math.min(room_width - w / 2, x))
   return { image = "prop-" .. spot.ref, x = x, y = base + h / 2, w = w, h = h, flip = flip }

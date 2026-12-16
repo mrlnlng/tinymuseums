@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     }
   }
   const [member, wallet, home] = session
-    ? await Promise.all([memberName(session.member.id, seed), exportWallet(session.member.id), homeSlugOf(session.member.id)])
+    ? await Promise.all([memberName(session.member.id), exportWallet(session.member.id), homeSlugOf(session.member.id)])
     : [null, null, null]
   const name = member?.name ?? nameFromSeed(seed)
   const own = wallet
@@ -60,5 +60,5 @@ export async function POST(request: Request) {
     { pid: randomBytes(12).toString('base64url'), name, room, exp, ...(session ? { member: true as const } : {}), ...(own.length > 0 ? { own } : {}), ...(home ? { home } : {}), ...(native ? { kind: 'native' as const } : {}) },
     env.presenceSecret,
   )
-  return json({ ticket, exp, url: presenceUrl(request) })
+  return json({ ticket, exp, url: presenceUrl(request), name })
 }

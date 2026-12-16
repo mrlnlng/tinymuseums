@@ -779,6 +779,12 @@ end
 function on_message(self, message_id, message)
   if message_id == hash("sound_state") then self.sound_off = message.enabled == false end
   if message_id == hash("room_busy") then self.room_busy = message.busy end
+  if message_id == hash("backpack_ipod") and P.owns(Session.wallet, "mp3-player") then
+    self.menu_open, self.music = false, true
+    set_song(self, true)
+    msg.post(AUDIO, "get_state")
+    probe("TM_CAM ipod")
+  end
   -- A snapshot from the toolbar camera hides the pond's gadget button and viewfinder for its frame.
   if message_id == hash("cover") then self.covered = message.on == true end
 end

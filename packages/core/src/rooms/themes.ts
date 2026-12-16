@@ -76,6 +76,59 @@ function prop(zones: string[], width: number, height: number, extra: Partial<Pro
 }
 
 const COZY_PROPS: Record<string, PropSpec> = {
+  // Grandma’s Reading Nook.
+  'reading-table': prop(['floor'], 2.05, 0.99, { footDepth: 0.42, surfaces: [{ y: 0.94, from: 0.09, to: 0.93 }] }),
+  'reading-armchair': prop(['floor'], 1.55, 1.46, { footDepth: 0.52 }),
+  'reading-wall-books': prop(['wall'], 1.2, 0.65),
+  'reading-book-stack': prop(['floor', 'top'], 0.43, 0.34, { rests: true }),
+  'reading-cabinet': prop(['floor'], 1.12, 1.17, { footDepth: 0.35, surfaces: [{ y: 0.98, from: 0.08, to: 0.92 }] }),
+  'reading-nook-lamp': prop(['floor', 'top'], 0.53, 0.77, { rests: true }),
+
+  // Coastal Beach House. Shelf heights follow the contact points on the painted rattan and wood.
+  'coastal-armchair': prop(['floor'], 1.8, 1.7, { footDepth: 0.52 }),
+  'coastal-hanging-plant': prop(['wall'], 0.6, 1.54),
+  'coastal-window': prop(['wall'], 1.56, 1.56),
+  'coastal-tiered-table': prop(['floor'], 1.24, 1.55, {
+    footDepth: 0.38,
+    surfaces: [
+      { y: 0.95, from: 0.46, to: 0.94 },
+      { y: 0.73, from: 0.04, to: 0.66, clearance: 0.55 },
+      { y: 0.33, from: 0.17, to: 0.93, clearance: 0.49 },
+    ],
+  }),
+  'coastal-wicker-table': prop(['floor'], 1.44, 1.04, {
+    footDepth: 0.46, surfaces: [{ y: 0.92, from: 0.04, to: 0.96 }],
+  }),
+  'coastal-sand-mat': prop(['floor'], 1.85, 0.447, { floorCovering: true }),
+  'coastal-lamp': prop(['floor', 'top'], 0.69, 0.9, { rests: true }),
+  'coastal-potted-plant': prop(['floor', 'top'], 0.54, 0.62, { rests: true }),
+  'coastal-shell': prop(['floor', 'top'], 0.59, 0.51, { rests: true }),
+
+  'starter-cupboard': prop(['floor'], 0.96, 1.225, {
+    footDepth: 0.32,
+    surfaces: [
+      { y: 0.99, from: 0.05, to: 0.95 },
+      { y: 0.70, from: 0.12, to: 0.88, clearance: 0.29 },
+      { y: 0.41, from: 0.12, to: 0.88, clearance: 0.29 },
+      { y: 0.12, from: 0.12, to: 0.88, clearance: 0.29 },
+    ],
+  }),
+  'starter-window': prop(['wall'], 1.46, 1.46 * 310 / 235),
+  'starter-succulent': prop(['floor', 'top'], 0.54, 0.62, { rests: true }),
+
+  'cottage-tulips': prop(['floor', 'top'], 0.47, 0.9167, { rests: true }),
+  'cottage-stump': prop(['floor'], 1.02, 0.7426, { footDepth: 0.32, surfaces: [{ y: 0.88, from: 0.20, to: 0.80 }] }),
+  'cottage-stump-low': prop(['floor'], 0.94, 0.6843, { footDepth: 0.31, surfaces: [{ y: 0.88, from: 0.20, to: 0.80 }] }),
+  'cottage-mushroom-table': prop(['floor'], 1.68, 1.12, { footDepth: 0.40, surfaces: [{ y: 0.94, from: 0.05, to: 0.95 }] }),
+  'cottage-vine-shelf': prop(['wall'], 1.29, 0.4383, { surfaces: [{ y: 0.86, from: 0.04, to: 0.96 }] }),
+  'space-moon': prop(['floor', 'top'], 0.55, 0.55, { rests: true }),
+  'space-window': prop(['wall'], 2.02, 2.1085),
+  'space-beanbag': prop(['floor'], 2.37, 1.5432, { footDepth: 0.58 }),
+  'space-constellation': prop(['wall'], 1.2, 1.0281),
+  'space-lamp': prop(['floor', 'top'], 0.64, 0.9117, { rests: true }),
+  'space-books': prop(['floor', 'top'], 0.69, 0.6838, { rests: true }),
+  'space-mat': prop(['floor'], 1.92, 0.7359, { floorCovering: true }),
+
   // Wall things.
   mirror: prop(['wall'], 0.9, 2.25),
   painting: prop(['wall'], 1.1, 1.53),
@@ -85,6 +138,7 @@ const COZY_PROPS: Record<string, PropSpec> = {
   'portrait-wink': prop(['wall'], 0.8, 0.67),
   shelf: prop(['wall'], 1.4, 0.2, { surfaces: [{ y: 0.95, from: 0.03, to: 0.97 }] }),
   window: prop(['wall'], 1.45, 1.84),
+  'arch-window': prop(['wall'], 1.35, 1.411119936457506),
   'wall-hooks': prop(['wall'], 0.86, 0.4),
   'wall-shelf': prop(['wall'], 1.43, 0.19, { surfaces: [{ y: 0.95, from: 0.02, to: 0.98 }] }),
   'gold-frame': prop(['wall'], 0.95, 1.12),
@@ -177,7 +231,7 @@ export const THEMES: Record<ThemeId, ThemeSpec> = {
     id: 'cozy',
     kind: 'personal',
     zones: {
-      wall: { minX: 0.3, maxX: 19.7, minY: 0.25, maxY: 3.8, accepts: ['prop', 'mess'] },
+      wall: { minX: 0.3, maxX: 19.7, minY: 0.18, maxY: 4.55, accepts: ['prop', 'mess'] },
       floor: { minX: 0.3, maxX: 19.7, accepts: ['prop', 'mess'] },
       top: { minX: 0.3, maxX: 19.7, accepts: ['prop'] },
       ceiling: { minX: 0.3, maxX: 19.7, accepts: ['prop'] },
@@ -206,29 +260,34 @@ export const THEMES: Record<ThemeId, ThemeSpec> = {
       wallpaper: {
         ids: [
           'wallpaper-cream',
+          'wallpaper-starter-cream',
           'wallpaper-plaster',
           'wallpaper-peach-stripes',
           'wallpaper-pink-stripes',
           'wallpaper-blue-floral',
           'wallpaper-ornate',
+          'wallpaper-reading-floral',
+          'wallpaper-coastal',
+          'wallpaper-cottage',
+          'wallpaper-space',
         ],
         default: 'wallpaper-cream',
       },
       baseboard: {
-        ids: ['baseboard-tall', 'baseboard-short'],
+        ids: ['baseboard-tall', 'baseboard-short', 'baseboard-coastal', 'baseboard-cottage'],
         default: 'baseboard-tall',
       },
-      // Placeholder tints of the floor picture until real floor and carpet art exists.
       flooring: {
-        ids: ['floor-oak', 'floor-honey', 'floor-walnut', 'floor-slate', 'carpet-rose', 'carpet-sage'],
+        ids: ['floor-oak', 'floor-honey', 'floor-walnut', 'floor-slate', 'carpet-rose', 'carpet-sage', 'floor-coastal', 'floor-cottage', 'floor-space'],
         default: 'floor-oak',
       },
     },
     messes: {
-      cobweb: prop(['wall'], 1.1, 0.95),
+      cobweb: prop(['wall'], 1.25, 1.25 * 397 / 398),
       stain: prop(['wall'], 0.95, 0.75),
       'peeling-paper': prop(['wall'], 0.8, 1.0),
-      dust: prop(['floor'], 0.75, 0.28),
+      dust: prop(['floor', 'wall'], 0.9, 0.9 * 200 / 254),
+      'dust-shelf': prop(['wall'], 0.94, 0.94 * 168 / 272),
       'old-canvases': prop(['floor'], 1.5, 1.25),
       'old-paint': prop(['floor'], 0.6, 0.6),
       // Wear across the whole wall or floor, fixed as one; drawn over the room, not as a thing in it.

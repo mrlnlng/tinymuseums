@@ -437,10 +437,15 @@ local function measure_account(self, items, w)
       it.h = 28 + it.label_h + 4 + it.value_h + (it.status and (4 + it.status_h) or 0)
     elseif it.kind == "pass" then
       local name_w = math.max(80, w - 32 - 72 - 14 - 24)
-      it.name_lines = wrap_text(self, "ui", it.name, 21, name_w)
+      it.name_font = it.name:find("_", 1, true) and "body" or "ui"
+      it.name_px = 21
+      if it.name_font == "body" then
+        it.name_px = 21 * math.min(1, name_w / math.max(1, text_width(self, it.name_font, it.name, 21)))
+      end
+      it.name_lines = wrap_text(self, it.name_font, it.name, it.name_px, name_w)
       it.line_lines = it.line and wrap_text(self, "body", it.line, 13, name_w) or {}
       it.confirmed_h = it.confirmed and 18 or 0
-      local text_h = #it.name_lines * 21 * 1.1 + (#it.line_lines > 0 and (4 + #it.line_lines * 13 * 1.4) or 0) + (it.confirmed and (4 + 17) or 0)
+      local text_h = #it.name_lines * it.name_px * 1.1 + (#it.line_lines > 0 and (4 + #it.line_lines * 13 * 1.4) or 0) + (it.confirmed and (4 + 17) or 0)
       it.h = 32 + 16 + math.max(72, text_h) + 16
     elseif it.kind == "nudge" then
       it.title_h = 15 * 1.2
@@ -679,8 +684,9 @@ local function draw_pass(self, it)
   picture(self, { x = cx - 30, y = cy - 30, w = 60, h = 67 }, "sheets", "peek-bunny")
   local tx = r.x + 16 + 72 + 14
   local y = r.y + 48
-  draw_text_lines(self, it.name_lines, "ui", 21, INK, { x = tx, y = y, w = r.w - 102 - 24 }, 21 * 1.1, "left")
-  local name_h = #it.name_lines * 21 * 1.1
+  local name_line = it.name_px * 1.1
+  draw_text_lines(self, it.name_lines, it.name_font, it.name_px, INK, { x = tx, y = y, w = r.w - 102 - 24 }, name_line, "left")
+  local name_h = #it.name_lines * name_line
   picture(self, { x = r.x + r.w - 38, y = y - 1, w = 22, h = 22 }, "sheets", "edit-pencil")
   hit(self, { x = r.x + r.w - 48, y = y - 12, w = 44, h = 44 }, it.action)
   local ly = y + name_h + 4
@@ -1988,7 +1994,7 @@ end
 local function account_act(self, action)
   local s = self.account
   Flow.set_pending(s, Net.pending_writes(self.net))
-  local out = Flow.act(s, action, math.random(0, 2147483646))
+  local out = Flow.act(s, action)
   if not out then
     if self.sideways_phone then focus_error_field(self) end
     return
@@ -2041,6 +2047,10 @@ local function account_act(self, action)
       end
     end
     local result = Flow.answer(s, out.kind, r.status, answer)
+    if out.kind == "name" and result == "confirm" then
+      Here.own_name, Here.name_account = s.name, Account.version
+      Here.name_revision = (Here.name_revision or 0) + 1
+    end
     if result == "confirm" or result == "error" then play(result) end
     if result == "refresh" then s.loading = true; return load_member(self) end
     if result == "member_changed" then

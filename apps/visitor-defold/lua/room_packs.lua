@@ -1,4 +1,4 @@
--- Starter theme packs for the personal room (MODEL-V2 §10): four arrangements authored for the
+-- Starter theme packs for the personal room (MODEL-V2 §10): arrangements authored for the
 -- 12-unit closet from props and finishes that exist in the generated spec. apply() keeps messes and
 -- finishes, puts every current prop back in the drawer, and places only what the member owns,
 -- sliding each entry to its nearest free spot; entries that are unowned or do not fit are skipped.
@@ -7,51 +7,68 @@ local Layout = require "lua.room_layout"
 
 local M = {}
 
--- A pack is a list of { ref, zone, x, d?, y?, size?, flip?, on = <parent index>, o? } plus its label
--- and the finishes it would like ({ wallpaper, baseboard, flooring }; unowned ones are not applied).
+-- A pack is a list of placements with a label and optional finishes.
+-- Riders can specify a parent (on), tier (s), and offset (o).
 M.PACKS = {
   cozy = {
-    label = "Cozy",
-    finishes = { wallpaper = "wallpaper-cream", baseboard = "baseboard-tall", flooring = "floor-oak" },
-    { ref = "rug", zone = "floor", x = 6, d = 0.85 },
-    { ref = "armchair", zone = "floor", x = 4.2, d = 0.25, size = 1.25 },
-    { ref = "side-table", zone = "floor", x = 7.2, d = 0.3 },
-    { ref = "reading-lamp", zone = "top", x = 7.2, on = 3, o = 0.5 },
-    { ref = "mug", zone = "top", x = 4.2, on = 2, o = 0.5 },
-    { ref = "pillow-red", zone = "floor", x = 9.2, d = 0.2 },
-    { ref = "gold-frame", zone = "wall", x = 8.5, y = 2.3 },
-    { ref = "shelf", zone = "wall", x = 3, y = 2.5 },
-    { ref = "plant", zone = "floor", x = 1.2, d = 0.3 },
-    { ref = "cubby", zone = "floor", x = 1.9, d = 0.2 },
+    label = "Grandma’s Reading Nook",
+    finishes = { wallpaper = "wallpaper-reading-floral", baseboard = "baseboard-short", flooring = "floor-oak" },
+    { ref = "reading-cabinet", zone = "floor", x = 3.05, d = 0.18 },
+    { ref = "reading-nook-lamp", zone = "top", x = 3.05, on = 1, o = 0.5 },
+    { ref = "reading-wall-books", zone = "wall", x = 5.1, y = 1.79 },
+    { ref = "arch-window", zone = "wall", x = 8.3, y = 0.95 },
+    { ref = "reading-table", zone = "floor", x = 6.15, d = 0.30 },
+    { ref = "tulip-vase", zone = "top", x = 6.15, on = 5, o = 0.22 },
+    { ref = "reading-book-stack", zone = "top", x = 6.15, on = 5, o = 0.80 },
+    { ref = "reading-armchair", zone = "floor", x = 8.85, d = 0.46 },
   },
   ocean = {
-    label = "Ocean",
-    finishes = { wallpaper = "wallpaper-blue-floral", baseboard = "baseboard-short", flooring = "floor-slate" },
-    { ref = "moonwake-rug", zone = "floor", x = 6, d = 0.85 },
-    { ref = "cabinet", zone = "floor", x = 2.2, d = 0.3, size = 1.25 },
-    { ref = "plant", zone = "floor", x = 9.7, d = 0.3 },
-    { ref = "shelf", zone = "wall", x = 6, y = 2.4 },
-    { ref = "fish-star-snapper", zone = "wall", x = 4, y = 2.5 },
-    { ref = "fish-crab", zone = "wall", x = 8, y = 2.3 },
-    { ref = "fish-puffer", zone = "wall", x = 5.5, y = 1.7 },
-    { ref = "fish-blobfish", zone = "wall", x = 7, y = 1.3 },
-    { ref = "column", zone = "floor", x = 10.7, d = 0.2 },
-    { ref = "mug", zone = "top", x = 2.2, on = 2, o = 0.5 },
+    label = "Coastal Beach House",
+    finishes = { wallpaper = "wallpaper-coastal", baseboard = "baseboard-coastal", flooring = "floor-coastal" },
+    { ref = "coastal-sand-mat", zone = "floor", x = 1.30, d = 0.43 },
+    { ref = "wall-shelf", zone = "wall", x = 3.75, y = 1.88 },
+    { ref = "reading-wall-books", zone = "wall", x = 3.75, y = 2.07 },
+    { ref = "coastal-tiered-table", zone = "floor", x = 3.28, d = 0.28 },
+    { ref = "coastal-potted-plant", zone = "top", x = 3.28, on = 4, s = 0, o = 0.5 },
+    { ref = "coastal-shell", zone = "top", x = 3.28, on = 4, s = 1, o = 0.60 },
+    { ref = "reading-book-stack", zone = "top", x = 3.28, on = 4, s = 2, o = 0.40 },
+    { ref = "coastal-window", zone = "wall", x = 5.64, y = 1.16 },
+    { ref = "coastal-wicker-table", zone = "floor", x = 5.75, d = 0.36 },
+    { ref = "coastal-lamp", zone = "top", x = 5.75, on = 9, o = 0.5 },
+    { ref = "coastal-hanging-plant", zone = "wall", x = 7.10, y = 1.18 },
+    { ref = "coastal-armchair", zone = "floor", x = 7.65, d = 0.33 },
   },
   garden = {
-    label = "Garden",
-    finishes = { wallpaper = "wallpaper-peach-stripes", baseboard = "baseboard-short", flooring = "floor-honey" },
-    { ref = "lily-stitch-rug", zone = "floor", x = 6, d = 0.85 },
-    { ref = "round-table", zone = "floor", x = 6, d = 0.35, size = 1.25 },
-    { ref = "tulip-vase", zone = "top", x = 6, on = 2, o = 0.5 },
-    { ref = "chair", zone = "floor", x = 8.2, d = 0.35, size = 1.25 },
-    { ref = "plant", zone = "floor", x = 2.8, d = 0.3, size = 1.25 },
-    { ref = "pressed-fern", zone = "wall", x = 9.4, y = 2.4 },
-    { ref = "window", zone = "wall", x = 2.2, y = 2.0 },
-    { ref = "wall-shelf", zone = "wall", x = 4.5, y = 2.65 },
+    label = "Cottagecore Garden",
+    finishes = { wallpaper = "wallpaper-cottage", baseboard = "baseboard-cottage", flooring = "floor-cottage" },
+    { ref = "cottage-tulips", zone = "floor", x = 0.61, d = 0.63 },
+    { ref = "reading-cabinet", zone = "floor", x = 2.53, d = 0.24 },
+    { ref = "starter-succulent", zone = "top", x = 2.53, on = 2, o = 0.5 },
+    { ref = "cottage-vine-shelf", zone = "wall", x = 3.33, y = 1.45 },
+    { ref = "reading-wall-books", zone = "wall", x = 3.33, y = 1.89 },
+    { ref = "arch-window", zone = "wall", x = 5.40, y = 1.00, size = 1.25 },
+    { ref = "coastal-hanging-plant", zone = "wall", x = 6.83, y = 1.02 },
+    { ref = "cottage-mushroom-table", zone = "floor", x = 5.42, d = 0.29 },
+    { ref = "cottage-stump", zone = "floor", x = 4.25, d = 0.66 },
+    { ref = "cottage-stump-low", zone = "floor", x = 6.57, d = 0.61 },
+  },
+  space = {
+    label = "Space Room",
+    finishes = { wallpaper = "wallpaper-space", baseboard = "baseboard-short", flooring = "floor-space" },
+    { ref = "space-mat", zone = "floor", x = 1.34, d = 0.45 },
+    { ref = "reading-cabinet", zone = "floor", x = 2.99, d = 0.30 },
+    { ref = "starter-succulent", zone = "top", x = 2.99, on = 2, o = 0.55 },
+    { ref = "wall-shelf", zone = "wall", x = 3.00, y = 1.90 },
+    { ref = "space-books", zone = "top", x = 3.00, on = 4, o = 0.03 },
+    { ref = "space-moon", zone = "top", x = 3.00, on = 4, o = 0.97 },
+    { ref = "space-window", zone = "wall", x = 5.13, y = 1.00 },
+    { ref = "reading-table", zone = "floor", x = 5.13, d = 0.42 },
+    { ref = "space-lamp", zone = "top", x = 5.13, on = 8, o = 0.5 },
+    { ref = "space-constellation", zone = "wall", x = 7.25, y = 1.26 },
+    { ref = "space-beanbag", zone = "floor", x = 7.57, d = 0.43 },
   },
   museum = {
-    label = "Museum",
+    label = "Gallery of Olympus",
     finishes = { wallpaper = "wallpaper-ornate", baseboard = "baseboard-tall", flooring = "floor-walnut" },
     { ref = "gallery-runner", zone = "floor", x = 6, d = 0.85 },
     { ref = "cabinet", zone = "floor", x = 6, d = 0.3, size = 1.25 },
@@ -69,8 +86,9 @@ M.PACKS = {
 -- Short names of the art a fuller pack would want (shown as lines, not used by apply()).
 M.MISSING_ART = {
   cozy = { "fireplace", "rocking chair", "wall clock", "a framed photo" },
-  ocean = { "shells", "boat", "waves wallpaper" },
-  garden = { "watering can", "trellis", "flower boxes", "garden arch" },
+  ocean = {},
+  garden = {},
+  space = {},
   museum = { "marble bust", "velvet rope", "spotlights", "a bench" },
 }
 
@@ -102,7 +120,7 @@ function M.apply(placements, packId, ownedItems, theme)
   if not pack then return copy(placements), skipped end
   local layout = theme.layout or Layout.LAYOUT
 
-  -- Messes and finishes stay; every prop goes back to the drawer.
+  -- Messes and finishes stay while the new furniture layout is worked out.
   for _, placement in ipairs(placements) do
     if placement.kind ~= "prop" then new[#new + 1] = placement end
   end
@@ -125,11 +143,11 @@ function M.apply(placements, packId, ownedItems, theme)
         local parentId = placedByIndex[entry.on]
         if parentId then
           local k = entry.size or 1
-          local half = spec.width * k / 2
-          local height = spec.height * k
           local surfaces = {}
           for _, surface in ipairs(Layout.surfaces(theme, new)) do
-            if surface.parentId == parentId then surfaces[#surfaces + 1] = surface end
+            if surface.parentId == parentId and (entry.s == nil or surface.s == entry.s) then
+              surfaces[#surfaces + 1] = surface
+            end
           end
           for _, surface in ipairs(surfaces) do
             local halfScaled = spec.width * k * surface.ds / 2
@@ -174,18 +192,26 @@ function M.apply(placements, packId, ownedItems, theme)
     end
   end
 
-  -- The finishes the pack asks for, but only the ones the member owns (the oak floor is free).
+  -- A theme with no placeable furniture can still change finishes without clearing the room.
+  if next(placedRefs) == nil then new = copy(placements) end
+
+  -- Only owned finishes apply. The default is already visible when its slot has no placement.
   local finishes = pack.finishes or {}
   for _, slot in ipairs(SLOTS) do
     local ref = finishes[slot]
     if ref then
       if packFinishAllowed(ref, owned) then
-        local kept = {}
-        for _, placement in ipairs(new) do
-          if not (placement.kind == "finish" and placement.zone == slot) then kept[#kept + 1] = placement end
+        local current = theme.finishes[slot].default
+        local at
+        for index, placement in ipairs(new) do
+          if placement.kind == "finish" and placement.zone == slot then
+            current, at = placement.ref, index
+            break
+          end
         end
-        kept[#kept + 1] = { id = "finish-" .. slot, kind = "finish", ref = ref, zone = slot, x = 0 }
-        new = kept
+        if ref ~= current then
+          new[at or (#new + 1)] = { id = "finish-" .. slot, kind = "finish", ref = ref, zone = slot, x = 0 }
+        end
       else
         skipped[#skipped + 1] = ref
       end

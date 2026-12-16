@@ -23,6 +23,7 @@ path_settings { path: "/assets/masks/**" profile: "Lossless" }
 path_settings { path: "/main/gui/**" profile: "UI" }
 path_settings { path: "/main/presence/**" profile: "UI" }
 path_settings { path: "/main/room/decor.atlas" profile: "UI" }
+path_settings { path: "/main/room/editor.atlas" profile: "UI" }
 path_settings { path: "/main/room/arranger.atlas" profile: "UI" }
 path_settings { path: "/assets/hall-fx/**" profile: "UI" }
 path_settings { path: "/assets/npc-talk/**" profile: "UI" }

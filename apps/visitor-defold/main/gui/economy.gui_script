@@ -43,8 +43,8 @@ local function text_width(n, s)
   return resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), s).width * PX / BODY_PX
 end
 
-local function snapshot_message(s)
-  return { is_member = s.is_member, balance = s.balance, items = s.items, bait = s.bait, today = s.today }
+local function snapshot_message(s, member)
+  return { is_member = s.is_member, member = member, balance = s.balance, items = s.items, bait = s.bait, today = s.today }
 end
 
 -- What a "wallet" message carries: a Defold message holds at most 2 KB, and a member who owns most of the shop
@@ -264,7 +264,7 @@ end
 
 -- Session.wallet is what every room reads; nil until it is known who is signed in.
 local function announce(self, s)
-  Session.wallet = snapshot_message(s)
+  Session.wallet = snapshot_message(s, self.economy.member)
   probe("TM_WALLET balance " .. tostring(s.balance))
   for i = #self.watchers, 1, -1 do
     -- a room's proxy can unload before its unsubscribe arrives
@@ -460,12 +460,16 @@ function on_message(self, message_id, message, sender)
       probe("TM_WALLET buy " .. tostring(item) .. " " .. outcome)
       pcall(msg.post, sender, "buy_result", { item_id = item, outcome = outcome })
     end)
+  elseif message_id == hash("buy_theme_pieces") then
+    self.economy:buy_request({ itemIds = message.items, maxPrice = message.total }, function(outcome)
+      pcall(msg.post, sender, "theme_purchase_result", { outcome = outcome, request = message.request })
+    end)
   elseif message_id == hash("subscribe") or message_id == hash("unsubscribe") then
     for i = #self.watchers, 1, -1 do if self.watchers[i] == sender then table.remove(self.watchers, i) end end
     if message_id == hash("subscribe") then
       self.watchers[#self.watchers + 1] = sender
       local s = self.economy:snapshot()
-      Session.wallet = snapshot_message(s)
+      Session.wallet = snapshot_message(s, self.economy.member)
       msg.post(sender, "wallet", wallet_note(s))
     end
   elseif message_id == hash("coin_found") then

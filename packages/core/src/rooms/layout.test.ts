@@ -191,7 +191,7 @@ test('canGrow checks the next size step against the ceiling, wall and surface', 
 
   const shelf = prop({ id: 'pl-shelf', ref: 'shelf', zone: 'wall', x: 8, y: 3.5 })
   assert.equal(canGrow(cozy, [shelf], shelf), true)
-  const highShelf = prop({ id: 'pl-high', ref: 'shelf', zone: 'wall', x: 8, y: 3.7 })
+  const highShelf = prop({ id: 'pl-high', ref: 'shelf', zone: 'wall', x: 8, y: 4.35 })
   assert.equal(canGrow(cozy, [highShelf], highShelf), false)
   const shortWall: ThemeSpec = {
     ...cozy,

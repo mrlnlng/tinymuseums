@@ -33,6 +33,7 @@ test("gloom counts dirt but not wear, and light finds windows and bulbs", functi
   near(Room.gloom({ { kind = "mess", ref = "dust" }, { kind = "mess", ref = "stain" } }), 0.54)
   near(Room.gloom({}) + Room.gloom({ { kind = "mess", ref = "dust" } }), 0.47)
   local l = Room.light({ { kind = "prop", ref = "attic-window", x = 8, y = 2.25 }, { kind = "prop", ref = "bare-bulb", x = 6.2 } })
+  eq(Room.light({ { kind = "mess", ref = "stain" } }).gloom, 0)
   eq(#l.suns, 1); eq(l.suns[1].y, 2.25); eq(l.lamps[1].y, 2.5)
   -- The owner's new windows light their own art, as the attic window does.
   local w = Room.light({ { kind = "prop", ref = "window", x = 4 }, { kind = "prop", ref = "arch-window", x = 8, y = 1.6 } })
@@ -96,13 +97,15 @@ test("cobwebs keep to the corners, wear covers its surface", function()
     { id = "e", kind = "prop", ref = "fish-koi", zone = "wall", x = 6, y = 1 },
   }, 12)
   eq(#items, 3, "a removed procedural fish has no picture")
-  near(items[1].x, 0.55); eq(items[1].flip, false); near(items[1].y + items[1].h / 2, Room.CEILING)
-  near(items[2].x, 12 - 0.55); eq(items[2].flip, true)
+  near(items[1].x, 0.625); eq(items[1].flip, false); near(items[1].y + items[1].h / 2, Room.CEILING)
+  near(items[2].x, 12 - 0.625); eq(items[2].flip, true)
   eq(items[3].cover, true); eq(items[3].x1, 12)
   eq(#Room.kept({ { ref = "fish-koi" }, { ref = "mug" } }), 1)
 end)
 
 test("finishes fall back to the theme's default and the panelling strip comes and goes", function()
+  local door = Room.SPEC.sizes["reading-door"]
+  eq(door[1], 423); eq(door[2], 672)
   eq(Room.finish_in({}, "wallpaper"), "wallpaper-cream")
   eq(Room.finish_in({ { kind = "finish", zone = "wallpaper", ref = "wallpaper-ornate" } }, "wallpaper"), "wallpaper-ornate")
   eq(Room.finish_in({ { kind = "finish", zone = "wallpaper", ref = "nope" } }, "wallpaper"), "wallpaper-cream")
@@ -207,8 +210,8 @@ test("legacy placements still draw exactly as before", function()
     ["rug-1"] = { x = 5, y = -0.710066, z = 0.082, w = 2.3, h = 0.750328 },
     ["table-1"] = { x = 7, y = 0.412771, z = 0.3083, w = 1.38, h = 0.925542 },
     ["mug-1"] = { x = 7.1, y = 0.84678, z = 0.3488, w = 0.24, h = 0.193959 },
-    ["mess-1"] = { x = 0.55, y = 4.075, z = 0.0335, w = 1.1, h = 0.95 },
-    ["mess-2"] = { x = 9, y = -0.491870, z = 0.084, w = 0.75, h = 0.454198 },
+    ["mess-1"] = { x = 0.625, y = 4.55 - 1.25 * 397 / 398 / 2, z = 0.0335, w = 1.25, h = 1.25 * 397 / 398 },
+    ["mess-2"] = { x = 9, y = Room.base_y({ zone = "floor", ref = "dust" }, 0.9 * 200 / 254) + 0.9 * 200 / 254 / 2, z = 0.084, w = 0.9, h = 0.9 * 200 / 254 },
   }
   for _, item in ipairs(items) do
     if item.cover then

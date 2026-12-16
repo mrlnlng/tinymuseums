@@ -98,7 +98,9 @@ function M.update(k, dt, visitor, left, right, H, clock)
   if k.net then k.net:update(dt) end
   if not k.pid then return end
   if not visitor then return M.hide(k) end
-  local label = k.label:upper()
+  local handle = k.label:find("_", 1, true)
+  local label = handle and k.label or k.label:upper()
+  gui.set_font(k.name, handle and "body" or "ui")
   local nw, nh, lines, one = name_size(k, label, Card.NAME_PX)
   local door = k.door_state
   local L = Card.layout(nw, nh, door, visitor.x - left, visitor.head, right - left)

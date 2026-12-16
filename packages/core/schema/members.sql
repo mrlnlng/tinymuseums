@@ -14,9 +14,11 @@ create table if not exists members (
 -- Passwordless accounts have no password. Existing databases still carry the old not-null rule.
 alter table members alter column password_hash drop not null;
 
--- The name other visitors see: chosen, else generated from the seed (presence/names.ts).
+-- New names are stored directly. Older device-seeded names still resolve from name_seed.
 alter table members add column if not exists display_name text;
 alter table members add column if not exists name_seed integer;
+alter table members add column if not exists name_is_generated boolean not null default false;
+create index if not exists members_display_name_lower on members (lower(display_name));
 
 create table if not exists member_sessions (
   token_hash  text primary key,                    -- sha256(token); raw never stored

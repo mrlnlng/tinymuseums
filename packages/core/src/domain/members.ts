@@ -25,6 +25,7 @@ import {
 } from './member-codes.ts'
 import { isWeakPassword } from './passwords.ts'
 import { checkDisplayName, nameFromSeed, type NameCheck } from '../presence/names.ts'
+import { suggestUsernames } from './usernames.ts'
 import { SLOTS, docBytes, slotDef, upgrade, type SlotDef } from '../slots/index.ts'
 import { listPondPhotos, removePondPhotoFiles } from './pond-photos.ts'
 import { exportWallet } from './wallet.ts'
@@ -698,26 +699,43 @@ export async function deleteMemberByCode(memberId: string, code: string): Promis
 }
 
 export interface MemberName {
-  /** Null only until a device has given the member a seed. */
+  /** Null when the member has no assigned name. */
   name: string | null
   chosen: boolean
 }
 
-export type NameRow = { display_name: string | null; name_seed: number | null }
+export type NameRow = { display_name: string | null; name_seed: number | null; name_is_generated?: boolean }
 
 export const nameOf = (row: NameRow): MemberName => ({
   name: row.display_name ?? (row.name_seed === null ? null : nameFromSeed(row.name_seed)),
-  chosen: row.display_name !== null,
+  chosen: row.display_name !== null && row.name_is_generated !== true,
 })
 
-/** The member's name; a member with no seed yet takes the device's, so their name carries over. */
-export async function memberName(memberId: string, deviceSeed: number | null): Promise<MemberName | null> {
-  const row = await queryOne<NameRow>(
-    `update members set name_seed = coalesce(name_seed, $2) where id = $1
-     returning display_name, name_seed`,
-    [memberId, deviceSeed],
+const NAME_COLUMNS = 'display_name, name_seed, name_is_generated'
+const TAKEN_NAMES = 'select lower(display_name) as name from members where lower(display_name) = any($1::text[])'
+const LOCK_NAMES = "select pg_advisory_xact_lock(hashtext('member-public-names'))"
+
+async function takenNames(candidates: string[]): Promise<Set<string>> {
+  const rows = await query<{ name: string }>(
+    TAKEN_NAMES,
+    [candidates],
   )
-  return row ? nameOf(row) : null
+  return new Set(rows.map((row) => row.name))
+}
+
+export async function memberNameSuggestions(): Promise<string[]> {
+  return suggestUsernames(takenNames, 3)
+}
+
+/** Assigns a public name on first use. Device-seeded names remain stable for existing members. */
+export async function memberName(memberId: string): Promise<MemberName | null> {
+  const row = await queryOne<NameRow>(
+    `select ${NAME_COLUMNS} from members where id = $1`,
+    [memberId],
+  )
+  if (!row) return null
+  const name = nameOf(row)
+  return name.name ? name : assignGeneratedName(memberId, true)
 }
 
 export async function chooseName(
@@ -726,21 +744,47 @@ export async function chooseName(
 ): Promise<MemberName | Extract<NameCheck, { ok: false }> | null> {
   const check = checkDisplayName(raw)
   if (!check.ok) return check
-  const row = await queryOne<NameRow>(
-    `update members set display_name = $2 where id = $1 returning display_name, name_seed`,
-    [memberId, check.name],
-  )
-  return row ? nameOf(row) : null
+  return transaction(async (client) => {
+    await client.query(LOCK_NAMES)
+    const taken = await client.query('select 1 from members where lower(display_name) = lower($2) and id <> $1 limit 1',
+      [memberId, check.name])
+    if (taken.rowCount) return { ok: false, reason: 'taken' }
+    const { rows: [row] } = await client.query<NameRow>(
+      `update members set display_name = $2, name_is_generated = false where id = $1 returning ${NAME_COLUMNS}`,
+      [memberId, check.name],
+    )
+    return row ? nameOf(row) : null
+  })
 }
 
-/** A new generated name, replacing any chosen one. */
-export async function rerollName(memberId: string, seed: number): Promise<MemberName | null> {
-  const row = await queryOne<NameRow>(
-    `update members set display_name = null, name_seed = $2 where id = $1
-     returning display_name, name_seed`,
-    [memberId, seed],
-  )
-  return row ? nameOf(row) : null
+function assignGeneratedName(memberId: string, firstNameOnly: boolean): Promise<MemberName | null> {
+  return transaction(async (client) => {
+    // Keep availability and assignment atomic with other generated and chosen names.
+    await client.query(LOCK_NAMES)
+    const { rows: [current] } = await client.query<NameRow>(
+      `select ${NAME_COLUMNS} from members where id = $1`,
+      [memberId],
+    )
+    if (!current) return null
+    const existing = nameOf(current)
+    if (firstNameOnly && existing.name) return existing
+    const [generated] = await suggestUsernames(async (candidates) => {
+      const { rows } = await client.query<{ name: string }>(
+        TAKEN_NAMES,
+        [candidates],
+      )
+      return new Set(rows.map((row) => row.name))
+    }, 1)
+    const { rows: [row] } = await client.query<NameRow>(
+      `update members set display_name = $2, name_is_generated = true where id = $1 returning ${NAME_COLUMNS}`,
+      [memberId, generated],
+    )
+    return row ? nameOf(row) : null
+  })
+}
+
+export function rerollName(memberId: string): Promise<MemberName | null> {
+  return assignGeneratedName(memberId, false)
 }
 
 export async function readSlots(

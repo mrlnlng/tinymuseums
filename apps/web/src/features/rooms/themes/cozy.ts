@@ -12,7 +12,7 @@ export type { RoomLight } from './room-light'
 type AtelierImage = keyof typeof manifest.atelier
 
 export interface CozyArt {
-  /** Wallpaper and baseboard textures by finish id; plain cream has none. */
+  /** Textures by wallpaper, baseboard, and flooring finish id. */
   finishes: Record<string, THREE.Texture>
   floor: THREE.Texture
   /** Wear drawn over the whole wall or floor, by mess ref. */
@@ -72,7 +72,13 @@ const ATELIER_PROPS: Record<string, AtelierImage> = {
 
 const HOME_PROPS = [
   'old-paint',
+  'cobweb',
+  'dust',
+  'dust-shelf',
+  'starter-cupboard',
+  'starter-window',
   'window',
+  'arch-window',
   'wall-hooks',
   'wall-shelf',
   'gold-frame',
@@ -87,6 +93,33 @@ const HOME_PROPS = [
   'mug',
   'tulip-vase',
   'reading-lamp',
+  'reading-table',
+  'reading-armchair',
+  'reading-wall-books',
+  'reading-book-stack',
+  'reading-cabinet',
+  'reading-nook-lamp',
+  'cottage-tulips',
+  'cottage-stump',
+  'cottage-stump-low',
+  'cottage-mushroom-table',
+  'cottage-vine-shelf',
+  'space-moon',
+  'space-window',
+  'space-beanbag',
+  'space-constellation',
+  'space-lamp',
+  'space-books',
+  'space-mat',
+  'coastal-armchair',
+  'coastal-hanging-plant',
+  'coastal-window',
+  'coastal-tiered-table',
+  'coastal-wicker-table',
+  'coastal-sand-mat',
+  'coastal-lamp',
+  'coastal-potted-plant',
+  'coastal-shell',
   'sketchbooks',
   'ammonite-display',
   'pressed-fern',
@@ -108,11 +141,21 @@ const HOME_PROPS = [
 
 /** Art finishes: the tile, and how wide one tile is on the wall in world units. */
 const FINISH_TILES: Record<string, { image: AssetName; width: number; mirrored?: boolean }> = {
+  'wallpaper-starter-cream': { image: 'home/wallpaper-starter-cream', width: 1 },
+  'wallpaper-reading-floral': { image: 'home/wallpaper-reading-floral', width: 3.7 },
+  'wallpaper-cottage': { image: 'home/wallpaper-cottage', width: 4.85 },
+  'wallpaper-space': { image: 'home/wallpaper-space', width: 16.2 },
+  'baseboard-cottage': { image: 'home/baseboard-cottage', width: 11.8 },
+  'floor-cottage': { image: 'home/floor-cottage', width: 15.6 },
+  'floor-space': { image: 'home/floor-space', width: 15.6 },
+  'wallpaper-coastal': { image: 'home/wallpaper-coastal', width: 4.85 },
   'wallpaper-pink-stripes': { image: 'home/wallpaper-pink-stripes', width: 1.2 },
   'wallpaper-blue-floral': { image: 'home/wallpaper-blue-floral', width: 5.4 },
   'wallpaper-ornate': { image: 'home/wallpaper-ornate', width: 2.1 },
   'baseboard-tall': { image: 'home/baseboard-tall', width: (PANELLING.top - PANELLING.bottom) * (627 / 180) },
   'baseboard-short': { image: 'home/baseboard-short', width: SKIRTING.tile, mirrored: true },
+  'baseboard-coastal': { image: 'home/baseboard-coastal', width: 9.8 },
+  'floor-coastal': { image: 'home/floor-coastal', width: 13 },
 }
 
 // The standing cat is in public/immutable but predates the atelier manifest group.
@@ -148,6 +191,7 @@ type PropSource =
   | { home: AssetName }
 
 function sourceFor(ref: string): PropSource | null {
+  if (ref === 'starter-succulent') return { home: 'home/coastal-potted-plant' }
   const image = ATELIER_PROPS[ref]
   if (image) return { image }
   if ((HOME_PROPS as readonly string[]).includes(ref)) return { home: `home/${ref}` as AssetName }
@@ -597,43 +641,6 @@ function repeating(texture: THREE.Texture, mirrored = false): THREE.Texture {
 
 const INK = '#5b3a2a'
 
-/** A corner web: threads fanning from the top left, joined by sagging rings. */
-function cobwebCanvas(): HTMLCanvasElement {
-  const [canvas, ctx] = drawingOn(264, 228)
-  ctx.lineCap = 'round'
-  const spokes = Array.from({ length: 7 }, (_, i) => (i / 6) * (Math.PI / 2))
-  ctx.strokeStyle = 'rgba(246, 240, 230, 0.85)'
-  ctx.lineWidth = 2.4
-  for (const angle of spokes) {
-    ctx.beginPath()
-    ctx.moveTo(4, 4)
-    ctx.lineTo(4 + Math.cos(angle) * 250, 4 + Math.sin(angle) * 214)
-    ctx.stroke()
-  }
-  ctx.lineWidth = 1.8
-  for (let ring = 1; ring <= 5; ring++) {
-    const r = ring * 44
-    ctx.beginPath()
-    spokes.forEach((angle, i) => {
-      const x = 4 + Math.cos(angle) * r
-      const y = 4 + Math.sin(angle) * r * 0.86
-      if (i === 0) ctx.moveTo(x, y)
-      else {
-        const mid = (angle + spokes[i - 1]) / 2
-        // Each strand sags toward the corner between spokes.
-        ctx.quadraticCurveTo(4 + Math.cos(mid) * r * 0.82, 4 + Math.sin(mid) * r * 0.7, x, y)
-      }
-    })
-    ctx.stroke()
-  }
-  ctx.fillStyle = 'rgba(246, 240, 230, 0.5)'
-  ctx.beginPath()
-  ctx.ellipse(150, 150, 30, 14, 0.7, 0, Math.PI * 2)
-  ctx.fill()
-  return canvas
-}
-
-/** An old water stain: a pale bloom with darker tide-lines where it dried, ring inside ring. */
 function stainCanvas(): HTMLCanvasElement {
   const [canvas, ctx] = drawingOn(260, 220)
   const blob = (scale: number) => {
@@ -687,34 +694,6 @@ function peelingCanvas(): HTMLCanvasElement {
   hole.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)))
   ctx.closePath()
   ctx.stroke()
-  return canvas
-}
-
-/** A drift of dust on the boards, with a dust bunny or two. */
-function dustCanvas(): HTMLCanvasElement {
-  const [canvas, ctx] = drawingOn(240, 90)
-  ctx.fillStyle = 'rgba(150, 130, 120, 0.75)'
-  ctx.beginPath()
-  ctx.moveTo(6, 86)
-  ctx.quadraticCurveTo(60, 40, 120, 50)
-  ctx.quadraticCurveTo(190, 38, 234, 86)
-  ctx.closePath()
-  ctx.fill()
-  ctx.fillStyle = 'rgba(190, 172, 160, 0.9)'
-  for (const [x, y, r] of [[70, 54, 15], [168, 50, 12], [118, 42, 10]] as const) {
-    ctx.beginPath()
-    ctx.arc(x, y, r, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.strokeStyle = 'rgba(120, 100, 92, 0.6)'
-    ctx.lineWidth = 1.5
-    for (let i = 0; i < 6; i++) {
-      const angle = (i / 6) * Math.PI * 2
-      ctx.beginPath()
-      ctx.moveTo(x + Math.cos(angle) * r * 0.6, y + Math.sin(angle) * r * 0.6)
-      ctx.lineTo(x + Math.cos(angle) * (r + 5), y + Math.sin(angle) * (r + 5))
-      ctx.stroke()
-    }
-  }
   return canvas
 }
 
@@ -934,10 +913,8 @@ function bareBulbCanvas(): HTMLCanvasElement {
 }
 
 const DRAWN: Record<string, () => HTMLCanvasElement> = {
-  cobweb: cobwebCanvas,
   stain: stainCanvas,
   'peeling-paper': peelingCanvas,
-  dust: dustCanvas,
   'old-canvases': oldCanvasesCanvas,
   'attic-window': atticWindowCanvas,
   'bare-bulb': bareBulbCanvas,
@@ -1066,7 +1043,7 @@ export const cozyTheme: PlacementTheme<CozyArt> = {
 }
 
 /** The finish a slot shows: its placement, or the theme's default. */
-export function finishIn(placements: readonly Placement[], zone: 'wallpaper' | 'baseboard'): string {
+export function finishIn(placements: readonly Placement[], zone: 'wallpaper' | 'baseboard' | 'flooring'): string {
   const chosen = placements.find((placement) => placement.kind === 'finish' && placement.zone === zone)?.ref
   const slot = THEMES.cozy.finishes?.[zone]
   return chosen && slot?.ids.includes(chosen) ? chosen : slot?.default ?? ''
@@ -1212,10 +1189,10 @@ export function createCozyBackdrop(scene: THREE.Scene, art: CozyArt, width = ROO
   // Each tile keeps its own aspect and lines up with the room's left end and the wall's foot.
   for (const [id, texture] of Object.entries(art.finishes)) {
     const tile = tileSize(id, texture)
-    const isSkirting = id === 'baseboard-short'
+    const isSkirting = id.startsWith('baseboard-') && id !== 'baseboard-tall'
     const isPanelling = id === 'baseboard-tall'
-    const height = isSkirting ? SKIRTING.top - SKIRTING.bottom : isPanelling ? PANELLING.top - PANELLING.bottom : WALL_HEIGHT
-    texture.repeat.set(span / tile.width, isSkirting || isPanelling ? 1 : height / tile.height)
+    const isPlankFloor = id.startsWith('floor-')
+    texture.repeat.set(span / tile.width, isSkirting || isPanelling || isPlankFloor ? 1 : WALL_HEIGHT / tile.height)
     texture.offset.set((left - ROOM_LEFT) / tile.width, 0)
   }
   art.floor.repeat.set(span / FLOOR_TILE, 1)
@@ -1240,13 +1217,15 @@ export function createCozyBackdrop(scene: THREE.Scene, art: CozyArt, width = ROO
     (PANELLING.top + PANELLING.bottom) / 2,
     -0.48,
   )
+  const skirting = new THREE.MeshBasicMaterial({ map: art.finishes['baseboard-short'], transparent: true })
   add(
     SKIRTING.top - SKIRTING.bottom,
-    new THREE.MeshBasicMaterial({ map: art.finishes['baseboard-short'], transparent: true }),
+    skirting,
     (SKIRTING.top + SKIRTING.bottom) / 2,
     -0.47,
   )
-  add(FLOOR_HEIGHT, new THREE.MeshBasicMaterial({ map: art.floor }), -FLOOR_HEIGHT / 2, -0.4)
+  const floor = new THREE.MeshBasicMaterial({ map: art.floor })
+  add(FLOOR_HEIGHT, floor, -FLOOR_HEIGHT / 2, -0.4)
 
 
   // The room's ends are walls too, receding toward the viewer, papered and skirted like the back wall.
@@ -1412,11 +1391,12 @@ export function createCozyBackdrop(scene: THREE.Scene, art: CozyArt, width = ROO
     const maxX = right + SHADE.margin
     if (shadeContext && shadePixels) {
       const data = shadePixels.data
+      const brightLight = { ...lit, gloom: 0 }
       for (let row = 0; row < SHADE.rows; row++) {
         const y = SHADE.top - ((row + 0.5) / SHADE.rows) * (SHADE.top - SHADE.bottom)
         for (let column = 0; column < SHADE.columns; column++) {
           const x = minX + ((column + 0.5) / SHADE.columns) * (maxX - minX)
-          const value = Math.round(darknessAt(lit, right, x, y) * 255)
+          const value = Math.round(darknessAt(brightLight, right, x, y) * 255)
           const at = (row * SHADE.columns + column) * 4
           data[at] = value
           data[at + 1] = value
@@ -1489,7 +1469,15 @@ export function createCozyBackdrop(scene: THREE.Scene, art: CozyArt, width = ROO
         sidePaper.map = sideMap(paper, art.finishes[paperId] ? paperId : 'wallpaper-cream')
         sidePaper.needsUpdate = true
       }
-      panelling.visible = finishIn(placements, 'baseboard') === 'baseboard-tall'
+      const baseboard = finishIn(placements, 'baseboard')
+      const skirtingId = baseboard === 'baseboard-tall' ? 'baseboard-short' : baseboard
+      const trim = art.finishes[skirtingId]
+      if (skirting.map !== trim) {
+        skirting.map = trim
+        sideSkirting.map = sideMap(trim, skirtingId, SKIRTING)
+      }
+      floor.map = art.finishes[finishIn(placements, 'flooring')] ?? art.floor
+      panelling.visible = baseboard === 'baseboard-tall'
       for (const mesh of sides) if (mesh.material === sidePanelling) mesh.visible = panelling.visible
     },
 

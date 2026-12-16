@@ -172,6 +172,7 @@ local function adopt(self, member, doc)
   local mine = Session.outfit
   if mine and mine.member == member then doc = Outfit.merge(doc, mine.doc) end
   Session.outfit = { member = member, doc = doc }
+  self.outfit_doc = doc
   self.look = Wardrobe.look_of(doc)
   self.visitor:wear(self.look)
   self.reflection:wear(self.look)
@@ -221,6 +222,7 @@ end
 -- The member's slot after a change; a guest's is kept on the device (main/outfit_store.lua).
 local function save(self, doc)
   Session.outfit = { member = self.member, doc = doc }
+  self.outfit_doc = doc
   if not (self.member and self.net) then OutfitStore.save(doc); return probe("TM_ATELIER kept guest") end
   self.net:request({ method = "PUT", path = "api/me/slots/outfit", body = Wardrobe.body(doc), done = function(r)
     local answer = r.outcome == "ok" and decode(r.body) or nil
@@ -523,6 +525,10 @@ end
 
 function update(self, dt)
   if self.net then self.net:update(dt) end
+  local saved = Session.outfit
+  if saved and saved.member == self.member and saved.doc ~= self.outfit_doc then
+    adopt(self, saved.member, saved.doc)
+  end
   update_scenery(self, dt)
   local ww, wh = window.get_size()
   local fh = Camera.frustum_height(ww, wh)

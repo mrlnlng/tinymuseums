@@ -1,4 +1,4 @@
-import { buy, hit } from '@tiny/core'
+import { buyItems, hit } from '@tiny/core'
 import { json, limited, memberMutation, readMemberBody } from '@/shared/lib/member-route'
 import { MAX_WALLET_BODY_BYTES, itemIdOf } from '../body.ts'
 
@@ -14,12 +14,18 @@ export async function POST(request: Request) {
   const body = await readMemberBody(request, MAX_WALLET_BODY_BYTES)
   if (!body.ok) return body.response
 
-  const itemId = itemIdOf(body.body)
-  if (itemId === null) return json({ error: 'unknown_item' }, 400)
-
-  const result = await buy(guard.member.id, itemId)
+  const input = body.body as { itemIds?: unknown; maxPrice?: unknown } | null
+  const single = itemIdOf(input)
+  const itemIds = input?.itemIds
+  const maxPrice = input?.maxPrice
+  const order = single !== null ? { ids: [single] }
+    : Array.isArray(itemIds) && itemIds.every((id) => typeof id === 'string')
+      && typeof maxPrice === 'number' && Number.isSafeInteger(maxPrice) && maxPrice >= 0
+      ? { ids: itemIds, maxPrice } : null
+  if (!order) return json({ error: 'unknown_item' }, 400)
+  const result = await buyItems(guard.member.id, order.ids, order.maxPrice)
   if ('error' in result) {
-    return json({ error: result.error }, result.error === 'insufficient' ? 402 : 400)
+    return json({ error: result.error }, result.error === 'insufficient' ? 402 : result.error === 'price_changed' ? 409 : 400)
   }
   return json(result)
 }

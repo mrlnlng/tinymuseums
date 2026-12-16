@@ -44,7 +44,7 @@ export interface WalletExport {
   bait: { bait_id: string; count: number }[]
 }
 
-export type BuyResult = Wallet | { error: 'unknown_item' | 'insufficient' }
+export type BuyResult = Wallet | { error: 'unknown_item' | 'insufficient' | 'price_changed' }
 
 const MAX_BATCH = 64
 
@@ -276,21 +276,32 @@ export async function undoAdminUnlock(memberId: string): Promise<Wallet> {
   })
 }
 
-export async function buy(memberId: string, itemId: string): Promise<BuyResult> {
-  if (!isBuyable(itemId)) return { error: 'unknown_item' }
-  const price = priceOf(itemId) ?? 0
+export function buy(memberId: string, itemId: string): Promise<BuyResult> {
+  return buyItems(memberId, [itemId])
+}
+
+export async function buyItems(memberId: string, itemIds: readonly string[], maxPrice = Infinity): Promise<BuyResult> {
+  if (itemIds.length === 0 || itemIds.length > 32 || itemIds.some((id) => !isBuyable(id))) {
+    return { error: 'unknown_item' }
+  }
   return transaction(async (client) => {
     const balance = await lockWallet(client, memberId)
-    const owned = await client.query(
-      `select 1 from wallet_items where member_id = $1 and item_id = $2`,
-      [memberId, itemId],
+    const owned = await client.query<{ item_id: string }>(
+      `select item_id from wallet_items where member_id = $1 and item_id = any($2::text[])`,
+      [memberId, itemIds],
     )
-    if (owned.rows.length > 0) return walletOf(client, memberId, balance)
+    const ownedIds = new Set(owned.rows.map((row) => row.item_id))
+    const missing = [...new Set(itemIds)].filter((id) => !ownedIds.has(id))
+    if (missing.length === 0) return walletOf(client, memberId, balance)
+    const prices = missing.map((id) => priceOf(id) ?? 0)
+    const price = prices.reduce((sum, cost) => sum + cost, 0)
+    if (price > maxPrice) return { error: 'price_changed' }
     if (balance < price) return { error: 'insufficient' }
 
     await client.query(
-      `insert into wallet_items (member_id, item_id, price) values ($1, $2, $3)`,
-      [memberId, itemId, price],
+      `insert into wallet_items (member_id, item_id, price)
+       select $1, item_id, price from unnest($2::text[], $3::integer[]) as pieces(item_id, price)`,
+      [memberId, missing, prices],
     )
     const updated = await client.query<{ balance: number }>(
       `update wallets set balance = balance - $2 where member_id = $1 returning balance`,

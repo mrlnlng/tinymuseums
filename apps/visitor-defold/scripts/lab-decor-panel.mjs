@@ -1,27 +1,14 @@
-// The personal room's decorations drawer, in the owner's mock-A organisation with mock-B's two rows:
-// folder-tabs on the tab line, undo/redo/Done at its right, two rows of big tiles scrolling sideways,
-// and the put-away basket at the drawer's right end.
-//
-//   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-decor-panel.mjs \
-//     dist/html5-hooks/TinyMuseums
-//
-// It runs the panel at every requested size (owner phone 844x280 @3 insets 47,47,0,21, 828x309,
-// 757x283, 844x390, 667x375, 1180x820, 1024x768, 1366x768, 1920x1080), once on the furniture tab and
-// once on Wall things, and then exercises place-from-tile, undo/redo and Done, and puts a placed thing
-// away by dragging it to the basket. Screenshots, a contact sheet and the 1366-next-to-mock-A
-// comparison go to /home/shan/tiny-museum/.omc/handoffs/art-batch/decor.
+// Room editor browser lab. Build with bench/defold/test-hooks.settings, then pass the bundle path.
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import sharp from 'sharp'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
 const out = process.env.DECOR_OUT ?? join(app, 'out/decor-panel')
-const MOCK = '/home/shan/tiny-museum/.omc/handoffs/art-batch/decor-panel-layout-mock.png'
 mkdirSync(out, { recursive: true })
 
 const OWNER = '11111111-1111-4111-8111-111111111111'
@@ -38,15 +25,14 @@ const BASE_ITEMS = [
   'prop:rug', 'prop:carpet', 'prop:lily-stitch-rug', 'prop:patchwork-mat',
   'prop:fish-crab', 'prop:fish-koi', 'prop:fish-star-snapper',
   'finish:wallpaper-cream', 'finish:wallpaper-blue-floral', 'finish:baseboard-short',
-  'finish:floor-oak', 'finish:floor-honey',
+  'finish:floor-oak', 'finish:floor-honey', 'finish:wallpaper-reading-floral',
+  'prop:reading-table', 'prop:reading-armchair', 'prop:reading-wall-books', 'prop:reading-book-stack',
+  'prop:reading-cabinet', 'prop:reading-nook-lamp', 'prop:arch-window',
 ]
-// Seen after the first drawer visit, so the first screenshots show the "new" sparkle on this one.
-const NEW_ITEM = 'prop:side-table'
-
-// Two placements that show the in-room badges in the furniture tab: a chair every copy of which is
-// out (all out), and one of two armchairs out (teal ring + house + x2).
 function roomView() {
   const view = structuredClone(fixture.closet)
+  view.placements = view.placements.filter((p) => p.kind !== "mess")
+  view.placements.find((p) => p.zone === "wallpaper").ref = "wallpaper-cream"
   view.placements.push(
     { id: 'show-chair', kind: 'prop', ref: 'chair', zone: 'floor', x: 2.0 },
     { id: 'show-armchair', kind: 'prop', ref: 'armchair', zone: 'floor', x: 10.2 },
@@ -54,7 +40,7 @@ function roomView() {
   return view
 }
 
-const state = { member: OWNER, items: BASE_ITEMS.slice(), balance: 5000, room: null, writes: [] }
+const state = { member: OWNER, items: BASE_ITEMS.slice(), balance: 5000, room: null, writes: [], repairFails: false, buys: 0 }
 function resetRoom() {
   const view = roomView()
   state.room = { view, owner: OWNER, draft: structuredClone(view.placements), version: 1 }
@@ -79,12 +65,15 @@ const server = createServer(async (req, res) => {
   if (path === '/api/me') return json(res, 200, { member: me ? { id: me, email: 'owner@example.test' } : null })
   if (path === '/api/me/slots') return json(res, 200, { slots: {} })
   if (path === '/api/wallet') return json(res, 200, { balance: state.balance, items: state.items, bait: {}, today: { coin: 0, games: 0, note: 0 } })
-  if (path === '/api/wallet/buy' && req.method === 'POST') return json(res, 200, { balance: state.balance, items: state.items, bait: {} })
+  if (path === '/api/wallet/buy' && req.method === 'POST') {
+    state.buys += 1
+    return json(res, 200, { balance: state.balance, items: state.items, bait: {} })
+  }
   if (path === '/api/rooms/home' && req.method === 'POST') return json(res, 200, { slug: SLUG })
   if (path === '/api/events' || path === '/api/visit') return res.writeHead(204).end()
   if (path === '/api/guestboard') return json(res, 200, { notes: [], nextCursor: null })
   if (path === '/api/presence/ticket') return json(res, 404, { error: 'off' })
-  const m = path.match(/^\/api\/rooms\/([^/]+)(?:\/(draft|publish|open))?$/)
+  const m = path.match(/^\/api\/rooms\/([^/]+)(?:\/(draft|publish|open|repair))?$/)
   if (m) {
     const action = m[2]
     if (!action && req.method === 'GET') {
@@ -94,6 +83,13 @@ const server = createServer(async (req, res) => {
     if (!editor) return json(res, 403, { error: 'forbidden' })
     const body = JSON.parse((await readBody(req)) || '{}')
     state.writes.push({ action, body })
+    if (action === 'repair') {
+      if (state.repairFails) return json(res, 503, { error: 'unavailable' })
+      const keep = (p) => p.kind !== 'mess' || p.id !== body.id
+      room.draft = room.draft.filter(keep)
+      room.view.placements = room.view.placements.filter(keep)
+      return json(res, 200, { ok: true, version: ++room.version })
+    }
     if (action === 'open') return json(res, 200, { open: true })
     if (action === 'draft') {
       if (body.version !== room.version) return json(res, 409, { error: 'conflict', version: room.version, draft: room.draft })
@@ -140,33 +136,9 @@ async function press(P, x, y) {
   await P.page.mouse.move(p.x, p.y); await P.page.mouse.down(); await P.page.waitForTimeout(80); await frames(P.page, 2)
   await P.page.mouse.up(); await frames(P.page, 2); await P.page.waitForTimeout(250)
 }
-async function drag(P, x0, y0, x1, y1, steps = 14) {
-  const a = pagePoint(P, x0, y0), b = pagePoint(P, x1, y1)
-  await P.page.mouse.move(a.x, a.y); await P.page.mouse.down(); await frames(P.page, 2)
-  for (let i = 1; i <= steps; i++) { await P.page.mouse.move(a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps); await frames(P.page, 1) }
-  await P.page.mouse.up(); await frames(P.page, 2); await P.page.waitForTimeout(300)
-}
-
-let failures = 0
-function check(okay, message) {
-  console.log(`${okay ? 'ok  ' : 'FAIL'} ${message}`)
-  if (!okay) failures++
-  return okay
-}
-
-const SIZES = [
-  { label: 'owner-phone-844x280', w: 844, h: 280, dpr: 3, touch: true, insets: '47,47,0,21' },
-  { label: '828x309', w: 828, h: 309, dpr: 3, touch: true, insets: '47,47,0,21' },
-  { label: '757x283', w: 757, h: 283, dpr: 3, touch: true, insets: '47,47,0,21' },
-  { label: '844x390', w: 844, h: 390, dpr: 3, touch: true, insets: '47,47,0,21' },
-  { label: '667x375', w: 667, h: 375, dpr: 2, touch: true, insets: '0,0,0,0' },
-  { label: '1366x768', w: 1366, h: 768, dpr: 1, touch: false, insets: '0,0,0,0' },
-  { label: '1180x820', w: 1180, h: 820, dpr: 1, touch: false, insets: '0,0,0,0' },
-  { label: '2200x1000', w: 2200, h: 1000, dpr: 1, touch: false, insets: '0,0,0,0' },
-  { label: '1266x420', w: 1266, h: 420, dpr: 1, touch: false, insets: '0,0,0,0' },
-  { label: '1024x768', w: 1024, h: 768, dpr: 1, touch: false, insets: '0,0,0,0' },
-  { label: '1920x1080', w: 1920, h: 1080, dpr: 1, touch: false, insets: '0,0,0,0' },
-]
+const desktop = { label: 'desktop', w: 1366, h: 768, dpr: 1, touch: false, insets: '0,0,0,0' }
+const phone = { label: 'phone', w: 390, h: 844, dpr: 2, touch: true, insets: '0,0,24,21' }
+const sideways = { label: 'landscape', w: 844, h: 280, dpr: 2, touch: true, insets: '47,47,0,21' }
 
 async function makeContext(browser, size) {
   return browser.newContext({
@@ -178,11 +150,14 @@ async function newPage(browser, size, context) {
   context = context || await makeContext(browser, size)
   const page = await context.newPage()
   const lines = []
-  page.on('console', (m) => { const t = m.text().trim(); if (t.startsWith('TM_')) lines.push(t) })
+  page.on('console', (m) => { const t = m.text().trim(); if (t.startsWith('TM_') || t.includes('ERROR:SCRIPT')) lines.push(t) })
   page.on('pageerror', (e) => { if (process.env.LAB_DEBUG) console.log('PAGEERROR', String(e)) })
   await page.goto(`${base}/?room=${SLUG}&tm=1&nodebug=1&insets=${size.insets}`, { waitUntil: 'domcontentloaded', timeout: 120000 })
   const P = { page, context, lines, size }
   await waitFor(P, /^TM_ROOM enter hall/, 90000)
+  if (size.touch && size.w > size.h) {
+    await page.getByRole('button', { name: 'Keep playing sideways' }).click()
+  }
   let start
   for (let i = 0; i < 50; i++) {
     start = await page.evaluate(() => {
@@ -197,8 +172,8 @@ async function newPage(browser, size, context) {
   P.layoutW = start.w || start.width
   P.layoutH = start.h || start.height
   // The house is the toolbar's home button now (page DOM, web/engine_template.html #tm-toolbar-home).
-  await page.waitForSelector('#tm-toolbar.tm-on #tm-toolbar-home', { state: 'visible', timeout: 30000 })
-  await page.click('#tm-toolbar-home')
+  await page.waitForFunction(() => document.getElementById('tm-toolbar-home')?.tabIndex === 0, null, { timeout: 30000 })
+  await page.locator('#tm-toolbar-home').evaluate((button) => button.click())
   const personal = await waitFor(P, new RegExp(`^TM_PERSONAL ${SLUG} `), 30000)
   if (!personal) throw new Error(`${size.label}: the owner's room did not open (${lines.slice(-20).join(' | ')})`)
   const idle = await waitFor(P, /^TM_DECOR idle decorate=([\d.]+),([\d.]+) ([\d.]+),([\d.]+)/, 30000)
@@ -215,7 +190,7 @@ async function newPage(browser, size, context) {
 async function openDecorate(P) {
   const idle = last(P.lines, /^TM_DECOR idle decorate=([\d.]+),([\d.]+) ([\d.]+),([\d.]+)/)
   // The chat disc overlaps the button's right/bottom on a short screen; the left half is clear.
-  const x = +idle[1] + 8, y = +idle[2] + 8
+  const x = +idle[1] + +idle[3] / 2, y = +idle[2] + +idle[4] / 2
   await press(P, x, y)
   const edit = await waitFor(P, /^TM_DECOR edit /, 12000)
   if (!edit) {
@@ -267,14 +242,6 @@ function tiles(P) {
   }
   return out
 }
-function props(P) {
-  const line = lastLine(P.lines, /^TM_PROPS /) ?? ''
-  return line.split(' ').slice(1).map((part) => {
-    const m = part.match(/^([^:]+):(.*)@([\d.]+),([\d.]+)$/)
-    return m && { id: m[1], ref: m[2], x: +m[3], y: +m[4] }
-  }).filter(Boolean)
-}
-
 async function shot(P, name) {
   const path = join(out, `${name}.png`)
   await P.page.screenshot({ path })
@@ -282,162 +249,130 @@ async function shot(P, name) {
   return path
 }
 
-// Mark the base wallet seen in one context, then add a new thing and reuse that context for the first
-// screenshot: the tile shows its sparkle until the first placement, as the owner's mock does.
-async function baseline(browser, size) {
-  state.items = BASE_ITEMS.slice()
-  resetRoom()
-  const context = await makeContext(browser, size)
-  const P = await newPage(browser, size, context)
-  await openDecorate(P)
-  await waitFor(P, /^TM_TILES /, 8000)
-  await P.page.waitForTimeout(800)
-  await P.page.close()
-  state.items = BASE_ITEMS.concat([NEW_ITEM, NEW_ITEM, NEW_ITEM])
-  return context
-}
-
 const browser = await chromium.launch({ args: process.env.TM_GPU
   ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit']
   : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 
-const shots = []
+
+function requireCheck(ok, reason, P) {
+  if (!ok) throw new Error(`${reason} (${P.lines.slice(-18).join(' | ')})`)
+  console.log(`ok ${reason}`)
+}
+
+async function pressRect(P, r) {
+  await press(P, r.x + r.w / 2, r.y + r.h / 2)
+}
+
+async function openThemes(P) {
+  const line = lastLine(P.lines, /^TM_DRAWER /)
+  const [x, y, w, h] = line.match(/themes=([\d.,]+)/)[1].split(',').map(Number)
+  await pressRect(P, { x, y, w, h })
+  requireCheck(await waitFor(P, /^TM_THEME_CONTROLS themes /, 4000), 'Themes opens the room picker', P)
+}
+
+async function themeAction(P, screen, id) {
+  const line = lastLine(P.lines, new RegExp(`^TM_THEME_CONTROLS ${screen} `))
+  const control = line?.match(new RegExp(` ${id}@(-?[\\d.]+),(-?[\\d.]+)`))
+  requireCheck(control, `${id} is available`, P)
+  await press(P, Number(control[1]), Number(control[2]))
+}
+
 try {
-  // The seen baseline is per browser context. Seed one desktop and one phone context; the new
-  // side-table then sparkles on that context's first screenshot.
-  const runGroup = async (group, baselineLabel) => {
-  const firstContext = await baseline(browser, SIZES.find((s) => s.label === baselineLabel))
-  for (let gi = 0; gi < group.length; gi++) {
-    const size = group[gi]
-    const P = await newPage(browser, size, gi === 0 ? firstContext : null)
-    await openDecorate(P)
-    const t = tabs(P)
-    await press(P, t.furniture.x, t.furniture.y)
-    await waitFor(P, /^TM_SWITCH furniture$/, 4000)
-    await P.page.waitForTimeout(600)
-    shots.push({ size, tab: 'furniture', path: await shot(P, `furniture-${size.label}`), rect: P.rect, dpr: size.dpr })
-    await switchTo(P, 'all')
-    await P.page.waitForTimeout(600)
-    shots.push({ size, tab: 'all', path: await shot(P, `all-${size.label}`), rect: P.rect, dpr: size.dpr })
-    // A middle category (Plants): the open tab moves along the page, so the fillets must be shown
-    // away from the first/last slots too.
-    if (size.label === '1366x768' || size.label === '2200x1000') {
-      await switchTo(P, 'plants')
-      await P.page.waitForTimeout(600)
-      shots.push({ size, tab: 'plants', path: await shot(P, `plants-${size.label}`), rect: P.rect, dpr: size.dpr })
-    }
-    if (size.label === '1366x768') {
-      // Exercise the real pointer path without changing the screenshots: place from a tile.
-      await switchTo(P, 'furniture')
-      await P.page.waitForTimeout(500)
-      const list = tiles(P)
-      const card = list.find((c) => c.kind === 'prop' && c.ref === 'round-table') ?? list.find((c) => c.kind === 'prop' && c.ref === 'reading-lamp')
-      const before = state.room.draft.length
-      if (card) {
-        await press(P, card.x, card.y)
-        check(Boolean(await waitFor(P, /^TM_DECOR place /, 5000)), 'place-from-tile: tapping an item places it in the room')
-        await waitFor(P, /^TM_DECOR built /, 20000)
-      }
-      const line = tabline(P)
-      if (line.undo) {
-        await press(P, line.undo.x + line.undo.w / 2, line.undo.y + line.undo.h / 2)
-        check(Boolean(await waitFor(P, /^TM_DECOR undo /, 4000)), 'undo: the tab-line Undo button steps back')
-        await P.page.waitForTimeout(500)
-        const afterUndo = state.room.draft.length
-        check(afterUndo === before, `undo removes the placed thing (${before} -> ${afterUndo})`)
-      }
-      const line2 = tabline(P)
-      if (line2.redo) {
-        await press(P, line2.redo.x + line2.redo.w / 2, line2.redo.y + line2.redo.h / 2)
-        check(Boolean(await waitFor(P, /^TM_DECOR redo /, 4000)), 'redo: the tab-line Redo button brings it back')
-        await P.page.waitForTimeout(500)
-        check(state.room.draft.length === before + 1, `redo restores the placed thing (${state.room.draft.length})`)
-      }
-      // Put the placed thing away by dragging it to the basket, then undo that.
-      let placed
-      for (let i = 0; i < 20 && !placed; i++) {
-        placed = props(P).find((p) => p.ref === card?.ref && p.id.includes('new'))
-          ?? props(P).find((p) => p.ref === card?.ref)
-        if (!placed) await P.page.waitForTimeout(300)
-      }
-      if (placed && line2.done) {
-        const basketTop = /basket=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(lastLine(P.lines, /^TM_DRAWER /))
-        const bx = +basketTop[1] + +basketTop[3] / 2, by = +basketTop[2] + +basketTop[4] / 2
-        await drag(P, placed.x, placed.y, bx, by)
-        check(Boolean(await waitFor(P, /^TM_DECOR away .* drawer/, 5000)), 'put away: dragging a placed thing to the basket returns it')
-        for (let i = 0; i < 25 && state.room.draft.length !== before; i++) await P.page.waitForTimeout(200)
-        check(state.room.draft.length === before, `the basket removes it from the room (${state.room.draft.length})`)
-        const line3 = tabline(P)
-        await press(P, line3.undo.x + line3.undo.w / 2, line3.undo.y + line3.undo.h / 2)
-        check(Boolean(await waitFor(P, /^TM_DECOR undo /, 4000)), 'undo also brings a put-away thing back')
-      }
-      // Done: the tab-line pink button publishes the draft.
-      await P.page.waitForTimeout(500)
-      const line3 = tabline(P)
-      await press(P, line3.done.x + line3.done.w / 2, line3.done.y + line3.done.h / 2)
-      check(Boolean(await waitFor(P, /^TM_DECOR publish 200/, 12000)), 'Done: the pink tab-line button publishes the room')
-      check(state.room.view.placements.length === state.room.draft.length, 'the published room matches the draft')
-      await P.page.waitForTimeout(900)
-      shots.push({ size, tab: 'done', path: await shot(P, 'done-1366x768'), rect: P.rect, dpr: size.dpr })
-    }
-    await P.context.close()
+  const P = await newPage(browser, desktop)
+  await P.page.waitForTimeout(700)
+  await shot(P, 'room-desktop')
+  await openDecorate(P)
+  requireCheck(Object.keys(tabs(P)).join(',') === 'furniture,wall,surfaces,lights,plants', 'five ordered category tabs', P)
+  requireCheck(!tiles(P).some((c) => c.ref === 'armchair'), 'already-placed furniture is hidden', P)
+  requireCheck(new Set(tiles(P).map((c) => c.y)).size === 2, 'the drawer shows two rows', P)
+  await shot(P, 'decor-desktop')
+  await switchTo(P, 'surfaces')
+  requireCheck(tiles(P).some((c) => c.kind === 'floor') && tiles(P).some((c) => c.kind === 'finish'), 'walls and floors share a tab', P)
+  await shot(P, 'surfaces-desktop')
+
+  await switchTo(P, 'wall')
+  const book = tiles(P).find((c) => c.ref === 'reading-wall-books')
+  requireCheck(book, 'the supplied wall books are available to place', P)
+  await press(P, book.x, book.y)
+  await shot(P, 'place-desktop')
+  await press(P, P.layoutW * 0.48, P.layoutH * 0.16)
+  requireCheck(await waitFor(P, /^TM_DECOR drop reading-wall-books /, 4000), 'select a tile and tap the room to place it', P)
+  const books = await waitFor(P, /^TM_PROPS .*:reading-wall-books@/, 4000)
+  const [, booksX, booksY] = books?.input.match(/:reading-wall-books@(\d+),(\d+)/) ?? []
+  requireCheck(booksX && booksY, 'the placed books have a visible position', P)
+  await press(P, Number(booksX) + 18, Number(booksY))
+  const toolbar = await waitFor(P, /^TM_TOOLBAR_RECT /, 4000)
+  requireCheck(toolbar, 'placement shows the object controls', P)
+  const controlX = (id) => Number(toolbar.input.match(new RegExp(` ${id}=(-?[\\d.]+),`))?.[1])
+  const [plus, minus, flip, away] = ['plus', 'minus', 'flip', 'away'].map(controlX)
+  requireCheck(plus < minus && minus < flip && flip < away, 'placement controls are grow, shrink, mirror, and put away', P)
+  await shot(P, 'placement-controls-desktop')
+  requireCheck(!tiles(P).some((c) => c.ref === 'reading-wall-books'), 'a newly placed item disappears', P)
+  await pressRect(P, tabline(P).undo)
+  requireCheck(await waitFor(P, /^TM_DECOR undo /, 4000), 'Undo brings the item back', P)
+  requireCheck(tiles(P).some((c) => c.ref === 'reading-wall-books'), 'Undo restores the storage tile', P)
+  await pressRect(P, tabline(P).redo)
+  requireCheck(await waitFor(P, /^TM_DECOR redo /, 4000), 'Redo reapplies the placement', P)
+
+  await openThemes(P)
+  await themeAction(P, 'themes', 'theme:1')
+  await shot(P, 'themes-desktop')
+  await themeAction(P, 'themes', 'theme-choose')
+  await shot(P, 'theme-pieces-desktop')
+  await themeAction(P, 'pieces', 'theme-confirm')
+  requireCheck(await waitFor(P, /^TM_DECOR pack cozy things=8 skipped=0/, 4000), 'Reading Nook lays out all eight owned pieces', P)
+  await P.page.waitForTimeout(900)
+  await shot(P, 'reading-desktop')
+  await pressRect(P, tabline(P).done)
+  requireCheck(await waitFor(P, /^TM_DECOR publish 200/, 12000), 'Save publishes the room and closes the editor', P)
+  requireCheck(state.room.view.placements.some((p) => p.ref === 'wallpaper-reading-floral'), 'the published room keeps the Reading Nook wallpaper', P)
+  await P.context.close()
+
+  for (const size of [phone, sideways]) {
+    resetRoom()
+    const device = await newPage(browser, size)
+    await openDecorate(device)
+    requireCheck(new Set(tiles(device).map((c) => c.y)).size === 2, `two rows on ${size.label}`, device)
+    await shot(device, `decor-${size.label}`)
+    await openThemes(device)
+    await shot(device, `themes-${size.label}`)
+    await device.context.close()
   }
+
+  resetRoom()
+  state.writes = []
+  state.buys = 0
+  state.repairFails = true
+  const repairs = [
+    { id: 'mess-stain', kind: 'mess', ref: 'stain', zone: 'wall', x: 2.25, y: 2.25 },
+    { id: 'mess-floor-wear', kind: 'mess', ref: 'floor-wear', zone: 'floor', x: 6 },
+  ]
+  state.room.draft.push(...repairs)
+  state.room.view.placements.push(...repairs)
+  state.room.view.dust = [{ id: 'dust-1', ref: 'dust', zone: 'floor', x: 1.25 }]
+  const repair = await newPage(browser, phone)
+  const targetFor = async (id) => {
+    const targets = lastLine(repair.lines, /^TM_REPAIR_TARGETS /)
+    const point = targets?.split(' ').find((p) => p.startsWith(id + '@'))?.split('@')[1]
+    requireCheck(point, `repair marker visible for ${id}`, repair)
+    return point.split(',').map(Number)
   }
-  await runGroup(SIZES.filter((s) => !s.touch), '1366x768')
-  await runGroup(SIZES.filter((s) => s.touch), 'owner-phone-844x280')
+  await repair.page.waitForTimeout(400)
+  await press(repair, ...await targetFor('mess-stain'))
+  requireCheck(await waitFor(repair, /^TM_BROOM repair failed mess-stain 503/, 5000), 'a failed repair leaves the spot available to retry', repair)
+  requireCheck(state.room.draft.some((p) => p.id === 'mess-stain'), 'failed repair does not remove the stain', repair)
+  await shot(repair, 'repair-retry-phone')
+  state.repairFails = false
+  await press(repair, ...await targetFor('mess-stain'))
+  requireCheck(await waitFor(repair, /^TM_BROOM repaired mess-stain/, 5000), 'one tap repairs the stain while dust is still there', repair)
+  await press(repair, ...await targetFor('mess-floor-wear'))
+  requireCheck(await waitFor(repair, /^TM_BROOM repaired mess-floor-wear/, 5000), 'the floor marker repairs the full floor in one tap', repair)
+  requireCheck(state.writes.length === 3 && state.writes.every((w) => w.action === 'repair') && state.buys === 0,
+    'repairs use their own saves, with no purchase, room draft, or publish step', repair)
+  requireCheck(state.room.view.placements.every((p) => p.kind !== 'mess'), 'both repairs are saved in the visible room', repair)
+  await shot(repair, 'repairs-finished-phone')
+  await repair.context.close()
 } finally {
   await browser.close()
   server.close()
 }
-
-// Contact sheet: a uniform cell per size (the phone stage is letterboxed in the same 16:9 cell as a
-// desktop shot) and the 1366-next-to-mock-A comparison.
-const cellW = 500, cellH = 300, capH = 22, gap = 12
-async function fitted(item) {
-  const d = item.dpr
-  const crop = { left: Math.round(item.rect.x * d), top: Math.round(item.rect.y * d),
-    width: Math.round(item.rect.width * d), height: Math.round(item.rect.height * d) }
-  return sharp(item.path).extract(crop).resize({ width: cellW, height: cellH, fit: 'inside' }).png().toBuffer()
-}
-const rows = ['furniture', 'all'].map((tab) => ({ tab, imgs: shots.filter((s) => s.tab === tab) }))
-const sheetW = gap + Math.max(...rows.map((r) => r.imgs.length)) * (cellW + gap)
-const sheetH = gap + rows.length * (cellH + capH + gap)
-const composites = []
-for (let r = 0; r < rows.length; r++) {
-  const row = rows[r]
-  const top = gap + r * (cellH + capH + gap)
-  const label = row.tab === 'furniture' ? 'Furniture tab active' : 'All tab active (two rows scroll sideways)'
-  composites.push({ input: Buffer.from(`<svg width="${sheetW}" height="24"><text x="${gap}" y="18" font-family="sans-serif" font-size="15" font-weight="700" fill="#4a2e22">${label}</text></svg>`), left: 0, top: Math.round(top - 24) })
-  for (let c = 0; c < row.imgs.length; c++) {
-    const item = row.imgs[c]
-    const img = await fitted(item)
-    const meta = await sharp(img).metadata()
-    const left = Math.round(gap + c * (cellW + gap))
-    const y = Math.round(top + (cellH - meta.height) / 2)
-    composites.push({ input: img, left: Math.round(left + (cellW - meta.width) / 2), top: y })
-    composites.push({ input: Buffer.from(`<svg width="${cellW}" height="${capH}"><text x="2" y="16" font-family="sans-serif" font-size="12" fill="#6d402e">${item.size.label}</text></svg>`), left, top: Math.round(top + cellH) })
-  }
-}
-await sharp({ create: { width: sheetW, height: sheetH, channels: 4, background: '#f4e8d2' } }).composite(composites).png().toFile(join(out, 'sheet.png'))
-console.log(`SHOT ${join(out, 'sheet.png')}`)
-
-const ours = shots.find((s) => s.tab === 'all' && s.size.label === '1366x768').path
-const our = await sharp(ours).resize({ width: 1280 }).png().toBuffer()
-const ourMeta = await sharp(our).metadata()
-const mock = await sharp(MOCK).resize({ width: 1280 }).png().toBuffer()
-const mockMeta = await sharp(mock).metadata()
-const cmpW = 1280 + 2 * gap
-const cmp = await sharp({ create: { width: cmpW, height: mockMeta.height + ourMeta.height + 92, channels: 4, background: '#f4e8d2' } })
-  .composite([
-    { input: Buffer.from(`<svg width="${cmpW}" height="26"><text x="${gap}" y="20" font-family="sans-serif" font-size="16" font-weight="700" fill="#4a2e22">Mock A (organisation reference)</text></svg>`), left: 0, top: 4 },
-    { input: mock, left: gap, top: 32 },
-    { input: Buffer.from(`<svg width="${cmpW}" height="26"><text x="${gap}" y="20" font-family="sans-serif" font-size="16" font-weight="700" fill="#4a2e22">Ours 1366x768: All tab, two rows, basket at the right</text></svg>`), left: 0, top: mockMeta.height + 42 },
-    { input: our, left: gap, top: mockMeta.height + 70 },
-  ]).png().toFile(join(out, 'compare-1366-vs-mock.png'))
-console.log(`SHOT ${join(out, 'compare-1366-vs-mock.png')}`)
-
-if (failures > 0) {
-  console.error(`${failures} check(s) failed`)
-  process.exit(1)
-}
-console.log('all checks ok')

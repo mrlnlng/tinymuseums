@@ -13,7 +13,7 @@
 -- fit/to_gui/edges scale with them, css_scale and gui_to_css use dpr. On html5 live() takes the CSS
 -- size from the canvas element, so during a quality-governor ratio step (announced ratio new, backing
 -- still old) css_w/css_h stay the frame's real CSS size and dpr is the ratio the canvas actually has.
--- No Defold calls except live() and press(), both guarded, so the pure functions run under test/run.lua.
+-- The viewport and event helpers guard their Defold calls so the geometry runs under test/run.lua.
 local ScreenScale = require "lua.screen_scale"
 local M = {}
 
@@ -437,7 +437,7 @@ end
 -- A pointer event's canvas and its point in GUI design units, recorded by the HTML5 shell
 -- (web/engine_template.html, noteInput) from the canvas that event was converted with. down=true is
 -- the press point, which can differ from the latest move when the engine coalesces them in one frame.
-local cache = { [true] = {}, [false] = {} }
+local cache = { [true] = {}, [false] = {}, release = {} }
 local function event_point(down)
   if not html5 then return nil end
   -- The HUD asks for the same action two or three times (hit test, release, volume); one JS call.
@@ -449,10 +449,12 @@ local function event_point(down)
   -- canvas it was converted with, so it only needs the engine-size disagreement check below.
   local js
   if down then
-    js = "(function(){if(typeof window.__tmDownCx!=='number')return '';var c=document.getElementById('canvas');"
+    local prefix = down == "release" and "__tmUp" or "__tmDown"
+    local x, y = "window." .. prefix .. "Cx", "window." .. prefix .. "Cy"
+    js = "(function(){if(typeof " .. x .. "!=='number')return '';var c=document.getElementById('canvas');"
       .. "if(!c)return '';var r=c.getBoundingClientRect();if(!r.width||!r.height)return '';"
-      .. "var w=c.width,h=c.height;var sx=(window.__tmDownCx-r.left)*w/r.width;"
-      .. "var sy=h-(window.__tmDownCy-r.top)*h/r.height;var k=Math.min(w/390,h/844);"
+      .. "var w=c.width,h=c.height;var sx=(" .. x .. "-r.left)*w/r.width;"
+      .. "var sy=h-(" .. y .. "-r.top)*h/r.height;var k=Math.min(w/390,h/844);"
       .. "var ox=(w-390*k)/2,oy=(h-844*k)/2;return w+' '+h+' '+((sx-ox)/k)+' '+((sy-oy)/k)})()"
   else
     js = "(typeof window.__tmInputGx==='number'?((window.__tmInputW||0)+' '+(window.__tmInputH||0)+' '+window.__tmInputGx+' '+window.__tmInputGy):'')"
@@ -463,6 +465,20 @@ local function event_point(down)
   if not ew then return nil end
   c.t, c.w, c.h, c.x, c.y = now, tonumber(ew), tonumber(eh), tonumber(x), tonumber(y)
   return c.w, c.h, c.x, c.y
+end
+
+-- Use the same canvas coordinates for preview and placement, and preserve the release point
+-- even when the next browser move arrives before Defold processes the button event.
+function M.placement_point(action)
+  if html5 then
+    local ew, _, x, y = event_point(action.released and "release" or action.pressed == true)
+    if ew then
+      local w, h = window.get_size()
+      local k, ox, oy = M.fit(w, h)
+      return ox + x * k, oy + y * k
+    end
+  end
+  return action.screen_x, action.screen_y
 end
 
 -- The page toolbar's top in a scene's layout px (y down from the canvas top), or 0 while it is

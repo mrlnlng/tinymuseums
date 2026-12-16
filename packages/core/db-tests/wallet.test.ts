@@ -4,6 +4,7 @@ import { after, test } from 'node:test'
 import { deleteMember, signUp } from '../src/domain/members.ts'
 import {
   buy,
+  buyItems,
   buyBait,
   claim,
   claimBatch,
@@ -278,6 +279,25 @@ test('buying an owned item again does not charge twice', async () => {
   assert.deepEqual(first, { balance: 0, items: ['bow:kiki'], bait: {} })
   assert.deepEqual(await buy(id, 'bow:kiki'), { balance: 0, items: ['bow:kiki'], bait: {} })
   await assertInvariant(id)
+})
+
+test('theme pieces debit and transfer together, with an agreed price and safe retries', async () => {
+  const id = await member()
+  const pieces = ['prop:coastal-lamp', 'prop:coastal-armchair'] as const
+  const price = pieces.reduce((total, item) => total + ITEMS[item].price, 0)
+  await grantPearls(id, price - 1)
+  assert.deepEqual(await buyItems(id, pieces, price), { error: 'insufficient' })
+  let wallet = await getWallet(id, today)
+  assert.equal(wallet.balance, price - 1)
+  assert.ok(pieces.every((item) => !wallet.items.includes(item)))
+
+  await grantPearls(id, 1)
+  assert.deepEqual(await buyItems(id, pieces, price - 1), { error: 'price_changed' })
+  const results = await Promise.all([buyItems(id, pieces, price), buyItems(id, [...pieces, pieces[0]], price)])
+  assert.ok(results.every((result) => 'balance' in result && result.balance === 0))
+  wallet = await getWallet(id, today)
+  assert.equal(wallet.balance, 0)
+  assert.ok(pieces.every((item) => wallet.items.includes(item)))
 })
 
 test('admin unlock grants the whole catalog free, once, and adds stamps', async () => {

@@ -288,6 +288,23 @@ test("account email: the unsaved-changes warning guards sign-out and delete by c
   eq(r.kind, "delete"); eq(r.request.body, '{"code":"123456"}')
 end)
 
+test("account name: suggestions preview a name and Save applies the choice", function()
+  local s = member()
+  Flow.answer(s, "name_read", 200, { name = "lil_doodle" })
+  Flow.act(s, "view_name")
+  local request = Flow.act(s, "suggest_names").request
+  eq(request.path, "api/me/name")
+  eq(request.body, '{"suggest":true}')
+  Flow.answer(s, "name_suggestions", 200, { suggestions = { "smol_easel", "its_quill", "mini_ink" } })
+  ok(action(Flow.items(s), "suggestion_2"))
+  Flow.act(s, "suggestion_2")
+  eq(s.fields.name.text, "its_quill")
+  eq(s.name, "lil_doodle")
+  eq(Flow.act(s, "submit").request.body, '{"name":"its_quill"}')
+  eq(Flow.answer(s, "name", 409, { error = "taken" }), "error")
+  eq(s.errors.name, Flow.NAME_ERRORS.taken)
+end)
+
 test("account email: sign out, export and the name keep their requests", function()
   local s = member()
   eq(Flow.act(s, "sign_out").request.path, "api/me/sign-out")

@@ -58,8 +58,7 @@ function M.zoneAt(theme, ref, worldY)
   local prop = theme.props[ref]
   local zones = prop and prop.zones or {}
   if #zones <= 1 then return zones[1] end
-  local wall = theme.zones.wall or {}
-  local nearCeiling = worldY >= (wall.maxY or Layout.CEILING_Y)
+  local nearCeiling = worldY >= ((theme.layout or Layout.LAYOUT).ceilingY - 0.75)
   if nearCeiling and contains(zones, "ceiling") then return "ceiling" end
   local wanted = worldY >= WALL_FROM_Y and "wall" or "floor"
   if contains(zones, wanted) then return wanted end
@@ -76,7 +75,9 @@ function M.clampX(theme, ref, zone, x, size, d)
   local min = band.minX + half
   local max = band.maxX - half
   if min > max then return tidy((band.minX + band.maxX) / 2) end
-  return tidy(math.min(max, math.max(min, x)))
+  local rounded = tidy(math.min(max, math.max(min, x)))
+  if zone == "wall" then return math.min(max, math.max(min, rounded)) end
+  return rounded
 end
 
 function M.withoutRejected(draft, saved, rejectedId)
@@ -142,7 +143,7 @@ local RETIRED = {
 function M.isRetired(ref)
   if RETIRED[ref] then return true end
   local spec = M.COZY.props[ref]
-  return spec ~= nil and spec.floorCovering == true
+  return spec ~= nil and spec.floorCovering == true and ref ~= "coastal-sand-mat" and ref ~= "space-mat"
 end
 
 local function propIds(items)
@@ -225,6 +226,7 @@ local MESS_NAMES = {
   stain = "Damp stain",
   ["peeling-paper"] = "Peeling paper",
   dust = "Dust",
+  ["dust-shelf"] = "Dust",
   ["old-canvases"] = "Old canvases",
   ["old-paint"] = "Old paint tin",
   ["wall-wear"] = "Worn wall",
@@ -283,6 +285,36 @@ local PROP_NAMES = {
   mug = "Mug",
   ["tulip-vase"] = "Tulip vase",
   ["reading-lamp"] = "Reading lamp",
+  ["reading-table"] = "Carved reading table",
+  ["reading-armchair"] = "Reading armchair",
+  ["reading-wall-books"] = "Books on the wall",
+  ["reading-book-stack"] = "Stack of books",
+  ["reading-cabinet"] = "Reading cabinet",
+  ["reading-nook-lamp"] = "Brass table lamp",
+  ["cottage-tulips"] = "Yellow tulips",
+  ["cottage-stump"] = "Tall stump stool",
+  ["cottage-stump-low"] = "Short stump stool",
+  ["cottage-mushroom-table"] = "Mushroom table",
+  ["cottage-vine-shelf"] = "Ivy shelf",
+  ["space-moon"] = "Glowing moon",
+  ["space-window"] = "Moonrise window",
+  ["space-beanbag"] = "Stargazer beanbag",
+  ["space-constellation"] = "Constellation decal",
+  ["space-lamp"] = "Moon and stars lamp",
+  ["space-books"] = "Stargazing books",
+  ["space-mat"] = "Midnight star mat",
+  ["coastal-armchair"] = "Coastal armchair",
+  ["coastal-hanging-plant"] = "Hanging ivy",
+  ["coastal-window"] = "Porthole window",
+  ["coastal-tiered-table"] = "Three-tier display table",
+  ["coastal-wicker-table"] = "Wicker side table",
+  ["coastal-sand-mat"] = "Seashell doormat",
+  ["coastal-lamp"] = "Sea-glass lamp",
+  ["coastal-potted-plant"] = "Terracotta succulent",
+  ["starter-window"] = "Sunburst window",
+  ["starter-cupboard"] = "Wooden cupboard",
+  ["starter-succulent"] = "Potted succulent",
+  ["coastal-shell"] = "Spiral seashell",
   sketchbooks = "Sketchbooks",
   ["ammonite-display"] = "Ammonite display",
   ["pressed-fern"] = "Pressed fern",
@@ -317,10 +349,20 @@ end
 
 local FINISH_NAMES = {
   ["wallpaper-cream"] = "Cream",
+  ["wallpaper-starter-cream"] = "Warm cream",
   ["wallpaper-peach-stripes"] = "Peach stripes",
   ["wallpaper-pink-stripes"] = "Pink stripes",
   ["wallpaper-blue-floral"] = "Blue floral",
   ["wallpaper-ornate"] = "Ornate",
+  ["wallpaper-reading-floral"] = "Reading nook floral",
+  ["wallpaper-cottage"] = "Mint floral",
+  ["wallpaper-space"] = "Purple starfield",
+  ["baseboard-cottage"] = "Golden wood trim",
+  ["floor-cottage"] = "Moss floor",
+  ["floor-space"] = "Plum tufted floor",
+  ["wallpaper-coastal"] = "Coastal blue floral",
+  ["baseboard-coastal"] = "Natural pine trim",
+  ["floor-coastal"] = "Pale plank floor",
   ["baseboard-tall"] = "Panelled",
   ["baseboard-short"] = "Skirting only",
   ["floor-oak"] = "Oak",
@@ -346,8 +388,8 @@ function M.categoryOf(ref)
   return "furniture"
 end
 
-local PLANTS = { plant = true, ["tulip-vase"] = true, ["pressed-fern"] = true }
-local LIGHTS = { ["reading-lamp"] = true, ["bare-bulb"] = true }
+local PLANTS = { plant = true, ["cottage-tulips"] = true, ["starter-succulent"] = true, ["coastal-hanging-plant"] = true, ["coastal-potted-plant"] = true, ["tulip-vase"] = true, ["pressed-fern"] = true }
+local LIGHTS = { ["space-lamp"] = true, ["space-moon"] = true, ["coastal-lamp"] = true, ["reading-nook-lamp"] = true, ["reading-lamp"] = true, ["bare-bulb"] = true }
 
 -- The picture-tab drawer's tab for a prop (plants, lights and trophies win over their zone).
 function M.tabOf(ref)
@@ -487,11 +529,15 @@ function M.restAt(ref, x, y, placements, exclude, theme, size)
   theme = theme or COZY
   local prop = theme.props[ref]
   if not prop or not prop.rests then return nil end
+  local onFloor = y <= (theme.floorY or Layout.FLOOR_Y)
   local best
   for _, surface in ipairs(M.surfacesIn(placements, exclude, theme)) do
     local half, height = riderSpan(surface, ref, size)
+    -- Deep furniture can project a shelf over the floor. Aim at the actual edge there.
+    local overEdge = onFloor and math.abs(y - surface.y) <= 0.05
+    local overHeight = not onFloor and y >= surface.y - REST_BELOW and y <= surface.y + height + REST_ABOVE
     if x >= surface.minX and x <= surface.maxX
-      and y >= surface.y - REST_BELOW and y <= surface.y + height + REST_ABOVE
+      and (overEdge or overHeight)
       and not (surface.clearance ~= nil and height > surface.clearance + 1e-9) then
       local distance = math.abs(y - (surface.y + height / 2))
       if not best or distance < best.distance then best = { surface = surface, distance = distance, half = half } end
@@ -575,8 +621,8 @@ function M.clampY(ref, y, size, theme)
   local wall = (theme or COZY).zones.wall
   local height = M.propHeight(ref) * (size or 1)
   local min = wall.minY or 0
-  local max = (wall.maxY or (min + height)) - height
-  return tidy(math.min(math.max(min, max), math.max(min, y)))
+  local max = math.max(min, (wall.maxY or (min + height)) - height)
+  return math.min(max, math.max(min, tidy(y)))
 end
 
 function M.ridersOf(id, placements)
@@ -735,6 +781,37 @@ function M.shopFinishIds(items)
   return out
 end
 
+-- Compare the final room with the published one, so saved drafts, undo, and presets all behave
+-- like manual placement. Surface decorations are installed after their supports.
+function M.buildChanges(before, after, theme)
+  local previous, queue, riders = {}, {}, {}
+  for _, p in ipairs(before) do
+    if p.kind == "prop" then previous[p.ref] = p end
+  end
+  for _, p in ipairs(after) do
+    if p.kind == "prop" then
+      local old = previous[p.ref]
+      local moved = not old or p.zone ~= old.zone
+      if not moved then
+        local from = Layout.footprint(theme, old, before)
+        local to = Layout.footprint(theme, p, after)
+        if from and to then
+          local dx = math.abs((from.x0 + from.x1) - (to.x0 + to.x1)) / 2
+          local fromY = from.y0 or Layout.baseOf(theme, old, before)
+          local toY = to.y0 or Layout.baseOf(theme, p, after)
+          moved = dx > 0.005 or math.abs(fromY - toY) > 0.005
+        end
+      end
+      if moved then
+        local list = p.zone == "top" and riders or queue
+        list[#list + 1] = p
+      end
+    end
+  end
+  for _, p in ipairs(riders) do queue[#queue + 1] = p end
+  return queue
+end
+
 function M.thingsIn(placements)
   local count = 0
   for _, placement in ipairs(placements) do
@@ -824,12 +901,15 @@ function M.withSize(placements, id, dir, theme)
 end
 
 -- What a carried placement would do where it is now: the spot it would land on, the ids it blocks,
--- and whether letting go would place it. A floor, wall or ceiling thing lands exactly where it is
--- dropped and is never slid aside (the owner's new rule); a surface thing still slides along its
--- edge to the nearest free gap on that edge (F9, "surfaces as today").
+-- and whether letting go would place it. Wall drops can snap to the edge of a nearby picture.
+-- A surface thing still slides along its edge to the nearest gap.
 function M.landing(theme, placements, p)
   theme = theme or COZY
   local blocked = Layout.blockersAt(theme, placements, p)
+  if p.zone == "wall" then
+    local placement = Layout.wallLanding(theme, placements, p, 0.18)
+    return { placement = placement or p, blocked = blocked, valid = placement ~= nil }
+  end
   if p.zone == "top" then
     local placement = Layout.nearestFree(theme, placements, p)
     return { placement = placement, blocked = blocked, valid = placement ~= nil }

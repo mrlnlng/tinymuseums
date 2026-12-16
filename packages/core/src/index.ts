@@ -89,6 +89,7 @@ export {
   memberForSession,
   memberJson,
   memberName,
+  memberNameSuggestions,
   mergeSlot,
   readSlots,
   requestDeleteCode,
@@ -158,6 +159,7 @@ export {
 export { APP_RETURN, nativeReturn, nativeSignInMode } from './domain/native-return.ts'
 export {
   buy,
+  buyItems,
   buyBait,
   claim as claimCoins,
   claimBatch,
@@ -342,6 +344,7 @@ export {
   saveDraft,
   setOpen,
   sweepRoom,
+  repairRoom,
   homeSlugOf,
   type RoomAccess,
   type RoomKind,

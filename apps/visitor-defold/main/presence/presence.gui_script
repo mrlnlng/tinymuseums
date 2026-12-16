@@ -1,5 +1,4 @@
--- Names over other visitors' heads and their speech bubbles (remote-visitors.ts, museum.css .visitor-tag,
--- .visitor-bubble), in CSS pixels on the room's camera, and the chat button (ChatButton.tsx). Reads what
+-- Player names below their feet, speech bubbles overhead, and the chat button. Reads what
 -- presence.script and the room keep in main/presence/here.lua.
 local Here = require "main.presence.here"
 local Chat = require "main.presence.chat"
@@ -11,7 +10,9 @@ local Session = require "main.session"
 
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)
 local FONT_PX = 32 -- ui.font and body.font sizes; text nodes scale down from them
-local TAG_PX, BUBBLE_PX = 11, 13
+local TAG_PX, BUBBLE_PX = 12, 13
+local TAG_HEIGHT, TAG_GAP = 20, 4
+local TAG_CREAM = vmath.vector4(1, 0.923, 0.793, 1)
 local BUBBLE_MAX = 200
 
 local function probe(line)
@@ -56,8 +57,9 @@ local function text_width(font, text)
 end
 
 local function new_entry(self)
-  local e = { tag = art("tag", 30), bubble = art("bubble", 45), tail = art("tail") }
-  e.name = label("ui", TAG_PX, e.tag)
+  local e = { tag = art("tag", 15), bubble = art("bubble", 45), tail = art("tail") }
+  e.name = label("body", TAG_PX, e.tag)
+  gui.set_color(e.name, TAG_CREAM)
   e.text = label("body", BUBBLE_PX, e.bubble)
   gui.set_size(e.tail, vmath.vector3(54, 54, 0))
   gui.set_parent(e.tail, e.bubble)
@@ -78,6 +80,25 @@ local function inside(x, width, left, right)
   local margin = 8 + width / 2
   if right - left < 2 * margin then return (left + right) / 2 end
   return math.min(right - margin, math.max(left + margin, x))
+end
+
+local function show_tag(self, e, name, x, feet, visible, who)
+  gui.set_enabled(e.tag, visible)
+  if not visible then e.tag_logged = nil; return end
+  if e.label ~= name then
+    e.label = name
+    gui.set_text(e.name, name)
+    e.tag_w = text_width(gui.get_font(e.name), name) * TAG_PX / FONT_PX + 16 + 3
+    gui.set_size(e.tag, vmath.vector3(e.tag_w * 3, TAG_HEIGHT * 3, 0))
+    gui.set_position(e.name, vmath.vector3(0, -0.5 * 3, 0))
+    e.tag_logged = nil
+  end
+  local top = feet + TAG_GAP
+  gui.set_position(e.tag, vmath.vector3(inside(x, e.tag_w, self.left, self.right), self.H - top - TAG_HEIGHT / 2, 0))
+  if Session.hooks and not e.tag_logged then
+    e.tag_logged = true
+    probe(("TM_PRESENCE tag %s feet=%.1f top=%.1f %s"):format(who, feet, top, name))
+  end
 end
 
 -- Lays out a bubble saying `text`, its bottom `bottom` px (CSS, down) from the top, pointing at x.
@@ -203,6 +224,8 @@ function init(self)
   Here.strip_chat = self.chat
   self.card = Card.new()
   gui.move_below(self.card.root, self.chat.button)
+  gui.move_below(self.own.tag, self.card.root)
+  gui.move_below(self.own.bubble, self.card.root)
   self.hits, self.clock = {}, 0
 end
 
@@ -258,22 +281,13 @@ function update(self, dt)
       if not e then
         e = new_entry(self)
         self.entries[v.pid] = e
-        -- Under the chat button and panel, which draw over the room as the web's chrome does.
-        gui.move_below(e.tag, self.card.root)
+        -- Keep the local name readable when two visitors stand close together.
+        gui.move_below(e.tag, self.own.tag)
         gui.move_below(e.bubble, self.card.root)
       end
       local x, head = sx(v.x), sy_css(v.head)
-      if e.label ~= v.label then
-        e.label = v.label
-        gui.set_text(e.name, v.label)
-        e.tag_w = text_width(gui.get_font(e.name), v.label) * TAG_PX / FONT_PX + 16 + 3
-      end
-      local tag_h = 19.3 -- .visitor-tag as measured at 390x844
       local on_screen = x + 40 > self.left and x - 40 < self.right
-      gui.set_enabled(e.tag, on_screen and not v.behind)
-      gui.set_size(e.tag, vmath.vector3(e.tag_w * 3, tag_h * 3, 0))
-      gui.set_position(e.tag, vmath.vector3(x, self.H - (head - 6) + tag_h / 2, 0))
-      gui.set_position(e.name, vmath.vector3(0, -0.5 * 3, 0))
+      show_tag(self, e, v.label, x, sy_css(v.center - v.height / 2), on_screen and not v.behind, "peer")
       -- .visitor-hit: 62 % of their height wide, over a visitor whose tag shows and who has a room.
       if on_screen and not v.behind and v.home then
         local stand = v.height * per
@@ -284,13 +298,17 @@ function update(self, dt)
       else gui.set_enabled(e.bubble, false) end
     end
     local me, b = Here.self, Here.figure
+    if me and b and Here.joined and Here.own_name then
+      show_tag(self, self.own, Here.own_name, sx(me.x), sy_css(b.centerY - b.height / 2), true, "own")
+    else
+      gui.set_enabled(self.own.tag, false)
+    end
     if Here.own and me and b then
       local per = self.H / cam.height
       local head_top = sy_css(b.centerY + b.height / 2)
       -- remote-visitors.ts placeOwn: the local bubble's bottom is the figure's drawn top plus 8 % of
       -- the drawn height (its rig canvas has ~9 % padding over the head, and is 1.157x tall), so it
-      -- sits just over the bunny's head, beside a neighbour's name tag — not 34 px above like a
-      -- visitor bubble with a tail (H2-38).
+      -- sits just over the bunny's head. The peer bubble leaves room for a tail.
       local own_bottom = head_top - 0.012 * b.height * per
       if Session.hooks and Here.own.at ~= self.own_probe_at then
         self.own_probe_at = Here.own.at
@@ -298,6 +316,9 @@ function update(self, dt)
       end
       show_bubble(self, self.own, Here.own.text, Here.own.at, sx(me.x), own_bottom, "own")
     else gui.set_enabled(self.own.bubble, false) end
+  else
+    gui.set_enabled(self.own.tag, false)
+    gui.set_enabled(self.own.bubble, false)
   end
   for pid, e in pairs(self.entries) do
     if not keep[pid] then delete_entry(e); self.entries[pid] = nil end

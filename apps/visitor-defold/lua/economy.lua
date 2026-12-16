@@ -342,10 +342,15 @@ end
 
 -- store.ts buy: done("ok" | "insufficient" | "error"). An owned item comes back uncharged (server rule).
 function M:buy(item_id, done)
+  self:buy_request({ itemId = item_id }, done)
+end
+
+function M:buy_request(order, done)
   local id = self.member
   if not id then return done("error") end
-  self.deps.request("POST", "api/wallet/buy", { itemId = item_id }, function(status, body)
+  self.deps.request("POST", "api/wallet/buy", order, function(status, body)
     if status == 402 then return done("insufficient") end
+    if status == 409 and type(body) == "table" and body.error == "price_changed" then return done("price_changed") end
     if status < 200 or status >= 300 or self.member ~= id or not is_wallet(body) then return done("error") end
     self.wallet = { balance = body.balance, items = body.items, bait = body.bait,
       today = self.wallet and self.wallet.today or { coin = 0, games = 0, note = 0 } }

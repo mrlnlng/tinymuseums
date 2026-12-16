@@ -7,7 +7,7 @@
 --   figure = { height, centerY, z } -- a character's size and footing in this room
 --   covered = true while a full-screen close-up hides the room (optional)
 -- presence.script adds visitors = { { pid, label, x, head (world y over their head), said, said_at } }
--- for the interface (presence.gui_script), and say(text) for its chat box.
+-- and the local visitor's own_name from their ticket for presence.gui_script, plus say(text) for chat.
 -- A full-screen close-up disables the presence GUI, so its last strip frame would stay on the page;
 -- publish the cover flag directly for the page's strip (html5 only, one call per change).
 local data = { self = nil, camera = nil, figure = nil, visitors = {} }

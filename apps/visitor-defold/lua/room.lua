@@ -232,18 +232,32 @@ function M.finish_in(placements, zone)
   return slot.default
 end
 
+local DOORS = {
+  ["wallpaper-coastal"] = "coastal-door",
+  ["wallpaper-reading-floral"] = "reading-door",
+  ["wallpaper-starter-cream"] = "reading-door",
+  ["wallpaper-cottage"] = "cottage-door",
+  ["wallpaper-space"] = "space-door",
+}
+
+function M.door_for(paper) return DOORS[paper] or "door" end
+
 -- cozy.ts FINISH_TILES and tileSize: one tile's width in world units.
 local TILE_W = {
+  ["wallpaper-reading-floral"] = 3.7,
+  ["wallpaper-cottage"] = 4.85, ["wallpaper-space"] = 16.2, ["baseboard-cottage"] = 11.8,
+  ["floor-cottage"] = 15.6, ["floor-space"] = 15.6,
+  ["wallpaper-coastal"] = 4.85, ["baseboard-coastal"] = 9.8, ["floor-coastal"] = 13,
   ["wallpaper-pink-stripes"] = 1.2, ["wallpaper-blue-floral"] = 5.4, ["wallpaper-ornate"] = 2.1,
   ["baseboard-tall"] = (PANELLING.top - PANELLING.bottom) * (627 / 180), ["baseboard-short"] = SKIRTING.tile,
-  ["wallpaper-peach-stripes"] = 0.62, ["wallpaper-plaster"] = 1.7, ["wallpaper-cream"] = 1,
+  ["wallpaper-peach-stripes"] = 0.62, ["wallpaper-plaster"] = 1.7, ["wallpaper-cream"] = 1, ["wallpaper-starter-cream"] = 1,
 }
 
 -- These papers are the same at every height (stripes, or a flat colour), so one tall tile per column
 -- is the same picture as a stack of squares: 30 sprites instead of 450 across the camera at the
 -- report's peach stripes (0.62-unit columns, 9-unit wall).
 local VERTICAL_WALLPAPER = {
-  ["wallpaper-peach-stripes"] = true, ["wallpaper-pink-stripes"] = true, ["wallpaper-cream"] = true,
+  ["wallpaper-peach-stripes"] = true, ["wallpaper-pink-stripes"] = true, ["wallpaper-cream"] = true, ["wallpaper-starter-cream"] = true,
 }
 
 -- createCozyBackdrop: strips of repeating tiles, anchored at the room's left end. tile_h nil: one
@@ -255,14 +269,16 @@ function M.backdrop(placements, room_width, size)
   local paper_h = VERTICAL_WALLPAPER[paper] and WALL_HEIGHT or TILE_W[paper] * ph / pw
   local flooring = M.finish_in(placements, "flooring")
   local floor_image = (flooring == "floor-oak" or flooring == "") and "floor" or flooring
+  local baseboard = M.finish_in(placements, "baseboard")
+  local skirting = baseboard == "baseboard-tall" and "baseboard-short" or baseboard
   local strips = {
     { image = paper, bottom = 0, top = WALL_HEIGHT, tile_w = TILE_W[paper], tile_h = paper_h, z = -0.5 },
-    { image = "baseboard-short", bottom = SKIRTING.bottom, top = SKIRTING.top, tile_w = SKIRTING.tile, z = -0.47 },
-    { image = floor_image, bottom = -FLOOR_HEIGHT, top = 0, tile_w = FLOOR_TILE, z = -0.4 },
+    { image = skirting, bottom = SKIRTING.bottom, top = SKIRTING.top, tile_w = TILE_W[skirting], z = -0.47 },
+    { image = floor_image, bottom = -FLOOR_HEIGHT, top = 0, tile_w = TILE_W[floor_image] or FLOOR_TILE, z = -0.4, floor = true },
     -- In front of anything hung on the wall, so a bulb's cord vanishes into it.
     { image = "ceiling", bottom = M.CEILING, top = WALL_HEIGHT, tile_w = 2.2, z = 0.12 },
   }
-  if M.finish_in(placements, "baseboard") == "baseboard-tall" then
+  if baseboard == "baseboard-tall" then
     table.insert(strips, 2, { image = "baseboard-tall", bottom = PANELLING.bottom, top = PANELLING.top, tile_w = TILE_W["baseboard-tall"], z = -0.48 })
   end
   for _, s in ipairs(strips) do s.x0, s.x1 = left, right end
@@ -305,7 +321,7 @@ end
 -- personal/room.ts lightOf: the attic windows' sun and the bare bulbs.
 -- Every window lets the room's light in. The owner's cloud window and arched window join the attic
 -- window here, so the shade plane does not leave their new art in the dark.
-local SUNS = { ["attic-window"] = true, window = true, ["arch-window"] = true }
+local SUNS = { ["attic-window"] = true, window = true, ["arch-window"] = true, ["coastal-window"] = true, ["starter-window"] = true, ["space-window"] = true }
 function M.light(placements)
   local suns, lamps = {}, {}
   for _, p in ipairs(placements) do
@@ -316,7 +332,7 @@ function M.light(placements)
       lamps[#lamps + 1] = { x = p.x, y = (p.y or 2.3) + 0.2 }
     end
   end
-  return { gloom = M.gloom(placements), suns = suns, lamps = lamps }
+  return { gloom = 0, suns = suns, lamps = lamps }
 end
 
 local function smooth(from, to, v)

@@ -18,6 +18,12 @@ function M.center_y(frustum_height)
   return frustum_height * (C.world.floorTopRatio - 0.5)
 end
 
+-- Keep the front of the usable floor above the expanded drawer and its tabs.
+function M.editor_rise(frustum_height, center_y, viewport_height, drawer_top, floor_front_y)
+  local target = math.max(0, drawer_top / viewport_height - 0.05)
+  return math.min(0, floor_front_y + (target - 0.5) * frustum_height - center_y)
+end
+
 -- Screen pixels per world unit, for an orthographic camera's zoom.
 function M.zoom(height, frustum_height)
   return height / frustum_height

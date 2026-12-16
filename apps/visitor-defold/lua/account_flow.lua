@@ -29,6 +29,7 @@ M.NAME_ERRORS = {
   contact = "Names can't hold web addresses or phone numbers.",
   reserved = "That name is kept for the museum \226\128\148 try another.",
   blocked = "That name isn't allowed \226\128\148 try another.",
+  taken = "That name is taken. Try another.",
   failed = M.FAILED,
 }
 
@@ -465,12 +466,15 @@ local function name_items(s)
     title("Your name", 28, true),
     field_item(s.fields.name, "name", "Your name", { error = s.errors.name }),
     small(s.name_failed and "We couldn't check your saved name. You can type one." or "The name other visitors will see, 2 to 20 characters."),
-    link("Pick a name for me", "reroll", { disabled = s.busy }),
-    { kind = "actions", gap = 10, buttons = {
-      button("Cancel", "menu", "quiet", s.busy),
-      button(action_label(s, "submit", "Save"), "submit", "pink", s.busy),
-    } },
   }
+  for i, name in ipairs(s.name_suggestions or {}) do
+    items[#items + 1] = link(name, "suggestion_" .. i, { disabled = s.busy })
+  end
+  items[#items + 1] = link(s.name_suggestions and "Reroll suggestions" or "Suggest names", "suggest_names", { disabled = s.busy })
+  items[#items + 1] = { kind = "actions", gap = 10, buttons = {
+    button("Cancel", "menu", "quiet", s.busy),
+    button(action_label(s, "submit", "Save"), "submit", "pink", s.busy),
+  } }
   if s.notice then items[#items + 1] = note(s.notice, 13) end
   return items
 end
@@ -609,12 +613,18 @@ end
 -- A button's action. Returns what the sheet must do: nil (redrawn), { close = true }, { link = "/privacy" },
 -- { sign_out = true } for a native member
 -- (main/account/account.script), or { request = { method, path, body }, kind } to send and hand back to M.answer.
-function M.act(s, action, random_seed)
+function M.act(s, action)
   local F = s.fields
   if action == "close" then return { close = true } end
   if action == "privacy" then return { link = "/privacy" } end
   if action == "terms" then return { link = "/terms" } end
   if s.busy then return nil end
+
+  local suggestion = tonumber(action:match("^suggestion_(%d+)$"))
+  if s.view == "name" and suggestion and s.name_suggestions and s.name_suggestions[suggestion] then
+    F.name.text, s.name_dirty, s.errors.name = s.name_suggestions[suggestion], true, nil
+    return nil
+  end
 
   local picked_month = tonumber(action:match("^month_(%d+)$"))
   if picked_month and picked_month >= 1 and picked_month <= 12 then
@@ -675,7 +685,7 @@ function M.act(s, action, random_seed)
     s.busy, s.busy_kind = true, "delete_code"
     return { kind = "delete_code", request = code_request({ purpose = "delete" }) }
   elseif action == "view_name" then
-    s.form = nil; s.name_dirty = false
+    s.form, s.name_dirty, s.name_suggestions = nil, false, nil
     if not s.name_loading then F.name.text = s.name or "" end
     set_view(s, "name")
   elseif action == "toggle_news_opt_in" then
@@ -714,9 +724,9 @@ function M.act(s, action, random_seed)
     clear_errors(s)
     s.busy = true
     return { kind = "export", request = { method = "GET", path = "api/me/export" } }
-  elseif action == "reroll" then
-    s.busy, s.busy_kind = true, "name"; clear_errors(s)
-    return { kind = "name", request = { method = "PUT", path = "api/me/name", body = ('{"seed":%d}'):format(random_seed) } }
+  elseif action == "suggest_names" then
+    s.busy, s.busy_kind = true, "name_suggestions"; clear_errors(s)
+    return { kind = "name_suggestions", request = { method = "PUT", path = "api/me/name", body = '{"suggest":true}' } }
   elseif action == "submit" then
     clear_errors(s)
     if not s.member then
@@ -895,6 +905,13 @@ function M.answer(s, kind, status, body)
   elseif kind == "news" then
     if status == 200 and type(body) == "table" then s.member.news = body.news == true; return "confirm" end
     s.errors.news = status == 409 and M.NEWS_UNVERIFIED or M.FAILED
+    return "error"
+  elseif kind == "name_suggestions" then
+    if status == 200 and type(body) == "table" and type(body.suggestions) == "table" and #body.suggestions == 3 then
+      s.name_suggestions = body.suggestions
+      return "confirm"
+    end
+    s.errors.name = M.FAILED
     return "error"
   elseif kind == "name" then
     if status == 200 and type(body) == "table" and type(body.name) == "string" then

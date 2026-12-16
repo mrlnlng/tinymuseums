@@ -292,7 +292,7 @@ local function depthCandidates(start, lo, hi, step)
   start = clamp(start, lo, hi)
   local out, seen = {}, {}
   local function add(v)
-    v = tidy(clamp(v, lo, hi))
+    v = clamp(tidy(v), lo, hi)
     local key = string.format("%.6f", v)
     if not seen[key] then seen[key] = true; out[#out + 1] = v end
   end
@@ -314,7 +314,7 @@ local function xCandidates(start, minX, maxX, step)
   start = clamp(start, minX, maxX)
   local out, seen = {}, {}
   local function add(v)
-    v = tidy(clamp(v, minX, maxX))
+    v = clamp(tidy(v), minX, maxX)
     local key = string.format("%.6f", v)
     if not seen[key] then seen[key] = true; out[#out + 1] = v end
   end
@@ -336,6 +336,66 @@ local function xRange(theme, p, zone, d, placements)
   if zone == "floor" then ds = (d ~= nil) and M.depthScale(d) or ds end
   local hw = spec.width * k * ds / 2
   return band.minX + hw, band.maxX - hw
+end
+
+-- Wall gaps can be narrower than the placement grid. Test the actual edges of the frames and
+-- the wall, keeping the intended position when it already fits.
+function M.wallLanding(theme, placements, p, maxNudge)
+  local spec = specOf(theme, p)
+  if not spec then return nil end
+  local wall = zonesOf(theme).wall or M.WALL
+  local k = p.size or 1
+  local h, half = spec.height * k, spec.width * k / 2
+  local minX, maxX = wall.minX + half, wall.maxX - half
+  local minY, maxY = wall.minY, wall.maxY - h
+  if minX > maxX + EPS or minY > maxY + EPS then return nil end
+
+  local trial = copy(p)
+  trial.x = clamp(p.x, minX, maxX)
+  trial.y = clamp(p.y or (M.WALL_CENTER - h / 2), minY, maxY)
+  trial.d, trial.on, trial.s, trial.o = nil, nil, nil, nil
+  if #M.blockersAt(theme, placements, trial) == 0 then return trial end
+
+  local x, y = trial.x, trial.y
+  local xs, ys, obstacles = { x }, { y }, {}
+  local function add(list, value, at, lo, hi)
+    if value >= lo - EPS and value <= hi + EPS and math.abs(value - at) <= maxNudge + EPS then
+      list[#list + 1] = clamp(value, lo, hi)
+    end
+  end
+  for _, entry in ipairs(placements) do
+    if entry.id ~= p.id and M.classOf(theme, entry, placements) == "wall" then
+      local f = M.footprint(theme, entry, placements)
+      if f then
+        obstacles[#obstacles + 1] = f
+        add(xs, f.x0 - half, x, minX, maxX)
+        add(xs, f.x1 + half, x, minX, maxX)
+        add(ys, f.y0 - h, y, minY, maxY)
+        add(ys, f.y1, y, minY, maxY)
+      end
+    end
+  end
+
+  local best, distance = nil, maxNudge ^ 2 + EPS ^ 2
+  for _, tx in ipairs(xs) do
+    for _, ty in ipairs(ys) do
+      local d = (tx - x) ^ 2 + (ty - y) ^ 2
+      if d < distance then
+        local free = true
+        for _, f in ipairs(obstacles) do
+          if overlapSpan(tx - half, tx + half, f.x0, f.x1) and overlapSpan(ty, ty + h, f.y0, f.y1) then
+            free = false
+            break
+          end
+        end
+        if free then
+          best, distance = copy(trial), d
+          best.x, best.y = tx, ty
+        end
+      end
+    end
+  end
+  return best
 end
 
 -- The closest free spot to p: x first at its drop depth, then the next depth (nearest first) and x

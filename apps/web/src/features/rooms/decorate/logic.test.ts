@@ -6,6 +6,7 @@ import {
   categoryOf,
   clampX,
   clampY,
+  propHeight,
   finishLabel,
   finishOf,
   moveWithRiders,
@@ -311,8 +312,8 @@ test('putting furniture away drops what rested on it to the floor', () => {
 })
 
 test('wall things stay on the wall', () => {
-  assert.equal(clampY('window', -3), 0.25)
-  assert.equal(clampY('window', 9), Math.round((3.8 - 1.84) * 1000) / 1000)
+  assert.equal(clampY('window', -3), 0.18)
+  assert.equal(clampY('window', 9), 4.55 - propHeight('window'))
   assert.equal(clampY('window', 1.5), 1.5)
 })
 

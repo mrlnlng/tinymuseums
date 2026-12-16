@@ -185,6 +185,13 @@
   gap: 10px;
 }
 
+.nameSuggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+}
+
 .stack {
   display: flex;
   flex-direction: column;
@@ -537,6 +544,10 @@
   line-height: 1.15;
   color: #6d402e;
   overflow-wrap: anywhere;
+}
+
+.passHandle {
+  font-family: var(--font-body);
 }
 
 .pencil {

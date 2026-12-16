@@ -8,7 +8,7 @@
 --
 -- Laid out from the visible window's CSS edges (lua/screen.lua), with the safe-area insets kept clear
 -- (the iPhone home bar). The bar, chips, buttons and fields are the UI kit (main/ui_kit/dobo.lua); the glyphs inside
--- them are the pack's outline set, plus the toolbar@3x backpack/camera/stamp art drawn at a third. The picture is rebuilt from the state on every layout.
+-- them use the pack or the toolbar atlas. The picture is rebuilt from the state on every layout.
 local Toolbar = require "lua.toolbar"
 local Screen = require "lua.screen"
 local Chat = require "main.presence.chat"
@@ -27,7 +27,7 @@ local WHITE = vmath.vector4(1, 1, 1, 1)
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
--- A glyph from the toolbar atlas (the pack has none for backpack, camera, stamp):
+-- A glyph from the toolbar atlas:
 -- its centre at (cx, cy) css px, w x h css px, drawn at a third of its 3x size.
 local function glyph(self, S, anim, cx, cy, w, h)
   local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
@@ -370,22 +370,26 @@ local function layout(self)
   local function round_button(id, anim, w, k, pack)
     local _, face = Dobo.disc(S, root, "round", "cream", x + w / 2, cy, w)
     local g = U.glyph * (k or 1)
-    if pack then Dobo.glyph(S, root, pack, x + w / 2, face.y + face.h / 2, g * 1.1)
-    else gui.set_color(glyph(self, S, anim, x + w / 2, face.y + face.h / 2, g, g), INK) end -- the art is cream: ink it for the cream button
+    if pack then
+      Dobo.glyph(S, root, pack, x + w / 2, face.y + face.h / 2, g * 1.1)
+    else
+      local icon = glyph(self, S, anim, x + w / 2, face.y + face.h / 2, g, g)
+      if anim == "camera" then gui.set_color(icon, INK) end
+    end
     local hw = math.max(w, math.min(44 * sc, w + gap))
     local hh = math.min(bar_h, math.max(row_h, 44 * sc))
     hit(self, id, "button", x + w / 2, cy, hw, hh)
     x = x + w + gap
   end
 
-  if show.map then round_button("map", nil, U.button, 1, "pin_red") end
+  if show.map then round_button("map", "map", U.button, 1.15) end
   if show.home then round_button("home", nil, U.art, 1.1, "home") end
   if show.chat and have_chat then
     layout_chat(self, S, st, U, x, cy, chat_w, sc, border, bar_h, row_h)
     x = x + chat_w + gap
   end
   if show.chat and not have_chat then x = x + spacer end
-  if show.backpack then round_button("backpack", "backpack", U.button) end
+  if show.backpack then round_button("backpack", "backpack", U.button, 1.15) end
   if show.camera then round_button("camera", "camera", U.button) end
   if show.settings then round_button("settings", nil, U.art, 1.1, "gear") end
 

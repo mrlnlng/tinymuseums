@@ -12,6 +12,7 @@ import {
   hashToken,
   memberForSession,
   memberName,
+  memberNameSuggestions,
   mergeSlot,
   readSlots,
   rerollName,
@@ -196,19 +197,36 @@ test('export returns the email and every stored slot, including unregistered one
   assert.ok(!JSON.stringify(exported).includes('password'))
 })
 
-test('a member keeps the first device seed, then can choose or reroll a name', async () => {
-  const { member } = await started()
-  assert.deepEqual(await memberName(member.id, null), { name: null, chosen: false })
-  assert.deepEqual(await memberName(member.id, 7), { name: nameFromSeed(7), chosen: false })
-  assert.deepEqual(await memberName(member.id, 99), { name: nameFromSeed(7), chosen: false })
+test('existing device-seeded names stay the same and new accounts get stable, available usernames', async () => {
+  const { member: old } = await started()
+  await query('update members set name_seed = $2 where id = $1', [old.id, 7])
+  assert.deepEqual(await memberName(old.id), { name: nameFromSeed(7), chosen: false })
+
+  const [{ member }, { member: other }] = await Promise.all([started(), started()])
+  const [first, duplicateRequest, otherName] = await Promise.all([
+    memberName(member.id), memberName(member.id), memberName(other.id),
+  ])
+  assert.match(first?.name ?? '', /^[a-z]+_[a-z]+$/)
+  assert.equal(first?.chosen, false)
+  assert.deepEqual(duplicateRequest, first)
+  assert.notEqual(first?.name, otherName?.name)
 
   assert.deepEqual(await chooseName(member.id, '  Moss   Painter '), { name: 'Moss Painter', chosen: true })
   assert.deepEqual(await chooseName(member.id, 'Curator'), { ok: false, reason: 'reserved' })
-  assert.deepEqual(await memberName(member.id, 99), { name: 'Moss Painter', chosen: true })
+  assert.deepEqual(await chooseName(other.id, 'MOSS PAINTER'), { ok: false, reason: 'taken' })
+  assert.deepEqual(await memberName(member.id), { name: 'Moss Painter', chosen: true })
   assert.equal((await exportMember(member.id)).displayName, 'Moss Painter')
 
-  assert.deepEqual(await rerollName(member.id, 300), { name: nameFromSeed(300), chosen: false })
-  assert.deepEqual(await memberName(member.id, 7), { name: nameFromSeed(300), chosen: false })
+  const suggestions = await memberNameSuggestions()
+  assert.equal(new Set(suggestions).size, 3)
+  assert.deepEqual(await memberName(member.id), { name: 'Moss Painter', chosen: true })
+  const [pick, rival] = await Promise.all([chooseName(member.id, suggestions[0]), chooseName(other.id, suggestions[0].toUpperCase())])
+  assert.equal([pick, rival].filter((result) => result && 'reason' in result && result.reason === 'taken').length, 1)
+
+  const rerolled = await rerollName(member.id)
+  assert.match(rerolled?.name ?? '', /^[a-z]+_[a-z]+$/)
+  assert.equal(rerolled?.chosen, false)
+  assert.deepEqual(await memberName(member.id), rerolled)
 })
 
 test('delete refuses a wrong password, then removes the member with its sessions and slots', async () => {

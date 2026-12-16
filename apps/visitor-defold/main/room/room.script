@@ -341,7 +341,7 @@ local function show_arrangement(self)
   if self.door_sprite then
     local paper = Room.finish_in(self.arrangement, "wallpaper")
     local art = paper == "wallpaper-coastal" and "coastal-door"
-      or paper == "wallpaper-reading-floral" and "reading-door" or "door"
+      or (paper == "wallpaper-reading-floral" or paper == "wallpaper-starter-cream") and "reading-door" or "door"
     if self.door_art ~= art then
       self.door_art = art
       local w, h = image_size(art)
@@ -406,7 +406,7 @@ end
 -- rebuilt in place, like the things: the light and the motes do not blink out for a frame on a redraw.
 build_atmosphere = function(self)
   local light = self.light or Room.light({})
-  local dirty = math.max(0, math.min(1, light.gloom))
+  local dirty = Room.gloom(self.arrangement)
   local color = Room.BULB.color
   local glows = {}
   local function want(image, x, y, z, w, h, tint, extra, flip)

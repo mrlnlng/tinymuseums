@@ -3,7 +3,7 @@ import type { Placement } from './placements.ts'
 import { THEMES } from './themes.ts'
 
 /**
- * The junk a new closet starts with. Big damage is repaired once, for stamps, as its own catalog item
+ * The original closet’s damage and junk, still present in older rooms. Big damage keeps its catalog item
  * (`clean:<placement id>`); everyday junk is swept up free with the broom (see `isFreeMess`).
  */
 export const CLOSET_MESSES: readonly Placement[] = [
@@ -13,6 +13,15 @@ export const CLOSET_MESSES: readonly Placement[] = [
   { id: 'mess-paint', kind: 'mess', ref: 'old-paint', zone: 'floor', x: 7.8 },
   { id: 'mess-wall-wear', kind: 'mess', ref: 'wall-wear', zone: 'wall', x: 6, y: 1 },
   { id: 'mess-floor-wear', kind: 'mess', ref: 'floor-wear', zone: 'floor', x: 6 },
+]
+
+/** The new room's free-to-sweep spots, arranged around the cupboard and window. */
+export const STARTER_DUST: readonly Placement[] = [
+  { id: 'starter-dust-left-web', kind: 'mess', ref: 'cobweb', zone: 'wall', x: 2.94, y: 1.87 },
+  { id: 'starter-dust-shelf', kind: 'mess', ref: 'dust-shelf', zone: 'wall', x: 4.29, y: 1.58 },
+  { id: 'starter-dust-window', kind: 'mess', ref: 'dust', zone: 'wall', x: 6.27, y: 0.79 },
+  { id: 'starter-dust-right-web', kind: 'mess', ref: 'cobweb', zone: 'wall', x: 7.36, y: 1.24 },
+  { id: 'starter-dust-floor', kind: 'mess', ref: 'dust', zone: 'floor', x: 2.43 },
 ]
 
 /** Wear spread over a whole surface: tapping anywhere on it offers to fix all of it at once. */
@@ -151,7 +160,6 @@ export function dustSpotsFor(
         ref: 'cobweb',
         zone: 'wall',
         x: left ? 0.55 : width - 0.55,
-        y: 3.55,
         flip: !left,
       })
     } else {

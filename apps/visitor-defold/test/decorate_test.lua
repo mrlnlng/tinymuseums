@@ -458,8 +458,8 @@ test("work: repair prices match the catalogue's clean items, and build times run
   for _, m in ipairs(closet) do eq(M.cleanupFor(m[2]).price, Catalog.price_of(M.cleanItemId(m[1])), m[2]) end
   ok(Catalog.price_of(M.cleanItemId("mess-dust")) == nil)
   ok(Catalog.price_of(M.cleanItemId("mess-cobweb-door")) == nil)
-  eq(M.cleanupFor("cobweb").seconds, 9)
-  eq(M.cleanupFor("dust").seconds, 5) -- the taller pile covers more area
+  eq(M.cleanupFor("cobweb").seconds, 12)
+  eq(M.cleanupFor("dust").seconds, 7)
   eq(M.buildSecondsFor("mug"), 2)
   eq(M.buildSecondsFor("armchair"), 5)
   eq(M.buildSecondsFor("carpet"), 4)

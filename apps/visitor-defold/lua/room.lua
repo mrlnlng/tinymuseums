@@ -238,14 +238,14 @@ local TILE_W = {
   ["wallpaper-coastal"] = 4.85, ["baseboard-coastal"] = 9.8, ["floor-coastal"] = 13,
   ["wallpaper-pink-stripes"] = 1.2, ["wallpaper-blue-floral"] = 5.4, ["wallpaper-ornate"] = 2.1,
   ["baseboard-tall"] = (PANELLING.top - PANELLING.bottom) * (627 / 180), ["baseboard-short"] = SKIRTING.tile,
-  ["wallpaper-peach-stripes"] = 0.62, ["wallpaper-plaster"] = 1.7, ["wallpaper-cream"] = 1,
+  ["wallpaper-peach-stripes"] = 0.62, ["wallpaper-plaster"] = 1.7, ["wallpaper-cream"] = 1, ["wallpaper-starter-cream"] = 1,
 }
 
 -- These papers are the same at every height (stripes, or a flat colour), so one tall tile per column
 -- is the same picture as a stack of squares: 30 sprites instead of 450 across the camera at the
 -- report's peach stripes (0.62-unit columns, 9-unit wall).
 local VERTICAL_WALLPAPER = {
-  ["wallpaper-peach-stripes"] = true, ["wallpaper-pink-stripes"] = true, ["wallpaper-cream"] = true,
+  ["wallpaper-peach-stripes"] = true, ["wallpaper-pink-stripes"] = true, ["wallpaper-cream"] = true, ["wallpaper-starter-cream"] = true,
 }
 
 -- createCozyBackdrop: strips of repeating tiles, anchored at the room's left end. tile_h nil: one
@@ -309,7 +309,7 @@ end
 -- personal/room.ts lightOf: the attic windows' sun and the bare bulbs.
 -- Every window lets the room's light in. The owner's cloud window and arched window join the attic
 -- window here, so the shade plane does not leave their new art in the dark.
-local SUNS = { ["attic-window"] = true, window = true, ["arch-window"] = true, ["coastal-window"] = true }
+local SUNS = { ["attic-window"] = true, window = true, ["arch-window"] = true, ["coastal-window"] = true, ["starter-window"] = true }
 function M.light(placements)
   local suns, lamps = {}, {}
   for _, p in ipairs(placements) do
@@ -320,7 +320,7 @@ function M.light(placements)
       lamps[#lamps + 1] = { x = p.x, y = (p.y or 2.3) + 0.2 }
     end
   end
-  return { gloom = M.gloom(placements), suns = suns, lamps = lamps }
+  return { gloom = 0, suns = suns, lamps = lamps }
 end
 
 local function smooth(from, to, v)

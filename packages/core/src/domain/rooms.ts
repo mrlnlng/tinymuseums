@@ -13,7 +13,7 @@ import {
 } from '../rooms/placements.ts'
 import { FULL_ROOM_WIDTH, roomSizeFor, sizedTheme } from '../rooms/sizes.ts'
 import { THEMES, type ThemeId } from '../rooms/themes.ts'
-import { CLOSET_MESSES, dustSpotsFor, isRepair, isSweepId, sweptPlacements, withoutFreeMesses, type DustSpot } from '../rooms/work.ts'
+import { STARTER_DUST, dustSpotsFor, isRepair, isSweepId, sweptPlacements, withoutFreeMesses, type DustSpot } from '../rooms/work.ts'
 import { getPaintState, PORTFOLIO_CAP } from './paint.ts'
 import { countEaselUse, hungPaintings } from './paint-wall.ts'
 import { nameOf } from './members.ts'
@@ -93,16 +93,18 @@ function roomSlug(): string {
   return slug
 }
 
-/** A new room is the storeroom closet: bare plaster, a grimy window, a few starter things, and dirt. */
+const starterDustIds = new Set(STARTER_DUST.map((p) => p.id))
+
+/** The furnished but dusty closet a new player starts with. */
 function starterPlacements(): Placement[] {
   return [
-    { id: 'finish-wallpaper', kind: 'finish', ref: 'wallpaper-plaster', zone: 'wallpaper', x: 0 },
+    { id: 'finish-wallpaper', kind: 'finish', ref: 'wallpaper-starter-cream', zone: 'wallpaper', x: 0 },
     { id: 'finish-baseboard', kind: 'finish', ref: 'baseboard-short', zone: 'baseboard', x: 0 },
-    { id: 'starter-hooks', kind: 'prop', ref: 'wall-hooks', zone: 'wall', x: 3.6, y: 1.55 },
-    { id: 'starter-cubby', kind: 'prop', ref: 'cubby', zone: 'floor', x: 4.6 },
-    { id: 'starter-bulb', kind: 'prop', ref: 'bare-bulb', zone: 'wall', x: 6.2, y: 2.3 },
-    { id: 'starter-window', kind: 'prop', ref: 'attic-window', zone: 'wall', x: 8, y: 2.25 },
-    ...CLOSET_MESSES,
+    { id: 'starter-cupboard', kind: 'prop', ref: 'starter-cupboard', zone: 'floor', x: 2.94, d: 0.15 },
+    { id: 'starter-succulent', kind: 'prop', ref: 'starter-succulent', zone: 'top', x: 2.94, on: 'starter-cupboard', s: 0, o: 0.5 },
+    { id: 'starter-shelf', kind: 'prop', ref: 'wall-shelf', zone: 'wall', x: 4.27, y: 1.4 },
+    { id: 'starter-window', kind: 'prop', ref: 'starter-window', zone: 'wall', x: 5.93, y: 0.73 },
+    ...STARTER_DUST,
   ]
 }
 
@@ -336,8 +338,12 @@ export async function saveDraft(
     if (!submitted) return { ok: false, reason: 'invalid' }
     const formerDamage = new Map(room.draft.filter((p) => p.kind === 'mess' && isRepair(p.ref)).map((p) => [p.id, p.ref]))
     const parsed = room.kind === 'personal'
-      ? submitted.filter((p) => p.kind !== 'mess' || !isRepair(p.ref) || formerDamage.get(p.id) === p.ref)
+      ? submitted.filter((p) => !starterDustIds.has(p.id) && (p.kind !== 'mess' || !isRepair(p.ref) || formerDamage.get(p.id) === p.ref))
       : submitted
+    // These spots are swept through their own endpoint. The editor never receives them in its draft.
+    if (room.kind === 'personal') {
+      parsed.push(...room.draft.filter((p) => p.kind === 'mess' && starterDustIds.has(p.id)))
+    }
     const theme = THEMES[room.theme]
     if (!theme) return { ok: false, reason: 'unknown_theme' }
 

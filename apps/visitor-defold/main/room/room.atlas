@@ -370,6 +370,24 @@ images {
 images {
   image: "/assets/room/wallpaper-coastal.png"
 }
+images {
+  image: "/assets/room/prop-dust-shelf.png"
+}
+images {
+  image: "/assets/room/prop-starter-cupboard.png"
+}
+images {
+  image: "/assets/room/prop-starter-succulent.png"
+}
+images {
+  image: "/assets/room/wallpaper-starter-cream.png"
+}
+images {
+  image: "/assets/room/halo-prop-dust-shelf.png"
+}
+images {
+  image: "/assets/room/prop-starter-window.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

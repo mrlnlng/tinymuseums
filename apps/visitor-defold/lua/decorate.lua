@@ -226,6 +226,7 @@ local MESS_NAMES = {
   stain = "Damp stain",
   ["peeling-paper"] = "Peeling paper",
   dust = "Dust",
+  ["dust-shelf"] = "Dust",
   ["old-canvases"] = "Old canvases",
   ["old-paint"] = "Old paint tin",
   ["wall-wear"] = "Worn wall",
@@ -298,6 +299,9 @@ local PROP_NAMES = {
   ["coastal-sand-mat"] = "Seashell doormat",
   ["coastal-lamp"] = "Sea-glass lamp",
   ["coastal-potted-plant"] = "Terracotta succulent",
+  ["starter-window"] = "Sunburst window",
+  ["starter-cupboard"] = "Wooden cupboard",
+  ["starter-succulent"] = "Potted succulent",
   ["coastal-shell"] = "Spiral seashell",
   sketchbooks = "Sketchbooks",
   ["ammonite-display"] = "Ammonite display",
@@ -333,6 +337,7 @@ end
 
 local FINISH_NAMES = {
   ["wallpaper-cream"] = "Cream",
+  ["wallpaper-starter-cream"] = "Warm cream",
   ["wallpaper-peach-stripes"] = "Peach stripes",
   ["wallpaper-pink-stripes"] = "Pink stripes",
   ["wallpaper-blue-floral"] = "Blue floral",
@@ -366,7 +371,7 @@ function M.categoryOf(ref)
   return "furniture"
 end
 
-local PLANTS = { plant = true, ["coastal-hanging-plant"] = true, ["coastal-potted-plant"] = true, ["tulip-vase"] = true, ["pressed-fern"] = true }
+local PLANTS = { plant = true, ["starter-succulent"] = true, ["coastal-hanging-plant"] = true, ["coastal-potted-plant"] = true, ["tulip-vase"] = true, ["pressed-fern"] = true }
 local LIGHTS = { ["coastal-lamp"] = true, ["reading-nook-lamp"] = true, ["reading-lamp"] = true, ["bare-bulb"] = true }
 
 -- The picture-tab drawer's tab for a prop (plants, lights and trophies win over their zone).

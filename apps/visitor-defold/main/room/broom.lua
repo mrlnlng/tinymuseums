@@ -84,7 +84,8 @@ local function draw_spots(self)
   for _, spot in ipairs(M.spots(self)) do
     local layout = Broom.layout(spot, self.width or 12)
     if layout then
-      local z = spot.zone == "wall" and 0.032 or 0.081
+      local z = spot.zone == "wall" and 0.075 or 0.081
+      if spot.id == "legacy-starter-dust-floor" then z = 0.59 end
       local shadow = nil
       if spot.zone ~= "wall" then
         shadow = self.spawn("soft", layout.x, layout.y - layout.h / 2 + 0.02, z - 0.002,

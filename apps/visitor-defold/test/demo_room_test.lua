@@ -1,17 +1,18 @@
 -- lua/demo_room.lua: the guest's on-device starter room answers the routes the room already speaks.
 local Demo = require "lua.demo_room"
 
-test("the demo bootstrap is a cozy, editable closet with starter damage and a little dust", function()
+test("the demo bootstrap is a cozy, editable closet with the new furniture and five sweepable spots", function()
   local state = Demo.new()
   local status, r = Demo.handle(state, "GET", "api/bootstrap?room=demo-room")
   eq(status, 200)
   eq(r.room.slug, "demo-room")
   eq(r.room.canEdit, true)
   eq(r.room.width, 12)
-  ok(#r.room.dust > 0)
+  eq(#r.room.dust, 5)
   local refs = {}
   for _, p in ipairs(r.room.placements) do refs[p.ref] = true end
-  ok(refs["wall-hooks"] and refs["cubby"] and refs["stain"])
+  ok(refs["starter-cupboard"] and refs["starter-succulent"] and refs["starter-window"] and refs["wallpaper-starter-cream"])
+  ok(not refs["stain"])
   ok(not refs["old-canvases"], "free junk is dust, not a placement")
 end)
 
@@ -35,13 +36,19 @@ test("publishing makes the draft the room; open and sweep answer", function()
   Demo.handle(state, "POST", "api/rooms/demo-room/open", { open = true })
   eq(state.open, true)
   local n = #state.dust
-  local _, r = Demo.handle(state, "POST", "api/rooms/demo-room/sweep", { ids = { "dust-1" }, done = true })
+  local swept = state.dust[1].id
+  local _, r = Demo.handle(state, "POST", "api/rooms/demo-room/sweep", { ids = { swept }, done = true })
+  eq(Demo.swept_starter_dust(Demo.restore(Demo.dump(state)))[1], swept)
   eq(#state.dust, n - 1)
   eq(r.reward.granted, 0)
 end)
 
-test("a free demo repair saves one spot immediately and tolerates retry", function()
+test("a free repair still saves one spot in older demo rooms and tolerates retry", function()
   local state = Demo.new()
+  for _, placements in ipairs({ state.draft, state.published }) do
+    placements[#placements + 1] = { id = "mess-stain", kind = "mess", ref = "stain" }
+    placements[#placements + 1] = { id = "mess-peeling", kind = "mess", ref = "peeling-paper" }
+  end
   local path = "api/rooms/demo-room/repair"
   local status, first = Demo.handle(state, "POST", path, { id = "mess-stain" })
   eq(status, 200)
@@ -124,7 +131,7 @@ end
 test("a demo room saved just before a reload survives the engine's delayed web flush", function()
   with_demo_module(function(room, session, files, web, json)
     local state = room.load()
-    eq(#state.published, 10)
+    eq(#state.published, 6)
     local transport = room.transport(function() error("the demo's routes must not reach the wire") end,
       "https://api.example/")
     transport("PUT", "https://api.example/api/rooms/demo-room/draft", nil,
@@ -144,13 +151,13 @@ test("a demo room saved just before a reload survives the engine's delayed web f
   end)
 end)
 
-test("owns() claims only the demo's routes; the guest owns the starter items and repairs", function()
+test("owns() claims only the demo's routes; the guest owns the starter items", function()
   ok(Demo.owns("api/rooms/demo-room/draft"))
   ok(Demo.owns("api/rooms/demo-room"))
   ok(not Demo.owns("api/rooms/other/draft"))
   ok(not Demo.owns("api/me"))
   local owned = {}
   for _, id in ipairs(Demo.owned({ "prop:cubby" })) do owned[id] = true end
-  ok(owned["prop:cubby"] and owned["clean:mess-stain"])
+  ok(owned["prop:cubby"])
   eq(select(1, Demo.handle(Demo.new(), "GET", "api/nope")), nil)
 end)

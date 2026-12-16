@@ -104,6 +104,18 @@ const COZY_PROPS: Record<string, PropSpec> = {
   'coastal-potted-plant': prop(['floor', 'top'], 0.54, 0.62, { rests: true }),
   'coastal-shell': prop(['floor', 'top'], 0.59, 0.51, { rests: true }),
 
+  'starter-cupboard': prop(['floor'], 0.96, 1.225, {
+    footDepth: 0.32,
+    surfaces: [
+      { y: 0.99, from: 0.05, to: 0.95 },
+      { y: 0.70, from: 0.12, to: 0.88, clearance: 0.29 },
+      { y: 0.41, from: 0.12, to: 0.88, clearance: 0.29 },
+      { y: 0.12, from: 0.12, to: 0.88, clearance: 0.29 },
+    ],
+  }),
+  'starter-window': prop(['wall'], 1.46, 1.46 * 310 / 235),
+  'starter-succulent': prop(['floor', 'top'], 0.54, 0.62, { rests: true }),
+
   // Wall things.
   mirror: prop(['wall'], 0.9, 2.25),
   painting: prop(['wall'], 1.1, 1.53),
@@ -235,6 +247,7 @@ export const THEMES: Record<ThemeId, ThemeSpec> = {
       wallpaper: {
         ids: [
           'wallpaper-cream',
+          'wallpaper-starter-cream',
           'wallpaper-plaster',
           'wallpaper-peach-stripes',
           'wallpaper-pink-stripes',
@@ -255,10 +268,11 @@ export const THEMES: Record<ThemeId, ThemeSpec> = {
       },
     },
     messes: {
-      cobweb: prop(['wall'], 1.1, 0.95),
+      cobweb: prop(['wall'], 1.25, 1.25 * 397 / 398),
       stain: prop(['wall'], 0.95, 0.75),
       'peeling-paper': prop(['wall'], 0.8, 1.0),
-      dust: prop(['floor'], 0.75, 0.28),
+      dust: prop(['floor', 'wall'], 0.9, 0.9 * 200 / 254),
+      'dust-shelf': prop(['wall'], 0.94, 0.94 * 168 / 272),
       'old-canvases': prop(['floor'], 1.5, 1.25),
       'old-paint': prop(['floor'], 0.6, 0.6),
       // Wear across the whole wall or floor, fixed as one; drawn over the room, not as a thing in it.

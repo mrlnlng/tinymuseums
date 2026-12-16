@@ -72,6 +72,11 @@ const ATELIER_PROPS: Record<string, AtelierImage> = {
 
 const HOME_PROPS = [
   'old-paint',
+  'cobweb',
+  'dust',
+  'dust-shelf',
+  'starter-cupboard',
+  'starter-window',
   'window',
   'arch-window',
   'wall-hooks',
@@ -124,6 +129,7 @@ const HOME_PROPS = [
 
 /** Art finishes: the tile, and how wide one tile is on the wall in world units. */
 const FINISH_TILES: Record<string, { image: AssetName; width: number; mirrored?: boolean }> = {
+  'wallpaper-starter-cream': { image: 'home/wallpaper-starter-cream', width: 1 },
   'wallpaper-reading-floral': { image: 'home/wallpaper-reading-floral', width: 3.7 },
   'wallpaper-coastal': { image: 'home/wallpaper-coastal', width: 4.85 },
   'wallpaper-pink-stripes': { image: 'home/wallpaper-pink-stripes', width: 1.2 },
@@ -168,6 +174,7 @@ type PropSource =
   | { home: AssetName }
 
 function sourceFor(ref: string): PropSource | null {
+  if (ref === 'starter-succulent') return { home: 'home/coastal-potted-plant' }
   const image = ATELIER_PROPS[ref]
   if (image) return { image }
   if ((HOME_PROPS as readonly string[]).includes(ref)) return { home: `home/${ref}` as AssetName }
@@ -617,43 +624,6 @@ function repeating(texture: THREE.Texture, mirrored = false): THREE.Texture {
 
 const INK = '#5b3a2a'
 
-/** A corner web: threads fanning from the top left, joined by sagging rings. */
-function cobwebCanvas(): HTMLCanvasElement {
-  const [canvas, ctx] = drawingOn(264, 228)
-  ctx.lineCap = 'round'
-  const spokes = Array.from({ length: 7 }, (_, i) => (i / 6) * (Math.PI / 2))
-  ctx.strokeStyle = 'rgba(246, 240, 230, 0.85)'
-  ctx.lineWidth = 2.4
-  for (const angle of spokes) {
-    ctx.beginPath()
-    ctx.moveTo(4, 4)
-    ctx.lineTo(4 + Math.cos(angle) * 250, 4 + Math.sin(angle) * 214)
-    ctx.stroke()
-  }
-  ctx.lineWidth = 1.8
-  for (let ring = 1; ring <= 5; ring++) {
-    const r = ring * 44
-    ctx.beginPath()
-    spokes.forEach((angle, i) => {
-      const x = 4 + Math.cos(angle) * r
-      const y = 4 + Math.sin(angle) * r * 0.86
-      if (i === 0) ctx.moveTo(x, y)
-      else {
-        const mid = (angle + spokes[i - 1]) / 2
-        // Each strand sags toward the corner between spokes.
-        ctx.quadraticCurveTo(4 + Math.cos(mid) * r * 0.82, 4 + Math.sin(mid) * r * 0.7, x, y)
-      }
-    })
-    ctx.stroke()
-  }
-  ctx.fillStyle = 'rgba(246, 240, 230, 0.5)'
-  ctx.beginPath()
-  ctx.ellipse(150, 150, 30, 14, 0.7, 0, Math.PI * 2)
-  ctx.fill()
-  return canvas
-}
-
-/** An old water stain: a pale bloom with darker tide-lines where it dried, ring inside ring. */
 function stainCanvas(): HTMLCanvasElement {
   const [canvas, ctx] = drawingOn(260, 220)
   const blob = (scale: number) => {
@@ -707,34 +677,6 @@ function peelingCanvas(): HTMLCanvasElement {
   hole.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)))
   ctx.closePath()
   ctx.stroke()
-  return canvas
-}
-
-/** A drift of dust on the boards, with a dust bunny or two. */
-function dustCanvas(): HTMLCanvasElement {
-  const [canvas, ctx] = drawingOn(240, 90)
-  ctx.fillStyle = 'rgba(150, 130, 120, 0.75)'
-  ctx.beginPath()
-  ctx.moveTo(6, 86)
-  ctx.quadraticCurveTo(60, 40, 120, 50)
-  ctx.quadraticCurveTo(190, 38, 234, 86)
-  ctx.closePath()
-  ctx.fill()
-  ctx.fillStyle = 'rgba(190, 172, 160, 0.9)'
-  for (const [x, y, r] of [[70, 54, 15], [168, 50, 12], [118, 42, 10]] as const) {
-    ctx.beginPath()
-    ctx.arc(x, y, r, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.strokeStyle = 'rgba(120, 100, 92, 0.6)'
-    ctx.lineWidth = 1.5
-    for (let i = 0; i < 6; i++) {
-      const angle = (i / 6) * Math.PI * 2
-      ctx.beginPath()
-      ctx.moveTo(x + Math.cos(angle) * r * 0.6, y + Math.sin(angle) * r * 0.6)
-      ctx.lineTo(x + Math.cos(angle) * (r + 5), y + Math.sin(angle) * (r + 5))
-      ctx.stroke()
-    }
-  }
   return canvas
 }
 
@@ -954,10 +896,8 @@ function bareBulbCanvas(): HTMLCanvasElement {
 }
 
 const DRAWN: Record<string, () => HTMLCanvasElement> = {
-  cobweb: cobwebCanvas,
   stain: stainCanvas,
   'peeling-paper': peelingCanvas,
-  dust: dustCanvas,
   'old-canvases': oldCanvasesCanvas,
   'attic-window': atticWindowCanvas,
   'bare-bulb': bareBulbCanvas,
@@ -1434,11 +1374,12 @@ export function createCozyBackdrop(scene: THREE.Scene, art: CozyArt, width = ROO
     const maxX = right + SHADE.margin
     if (shadeContext && shadePixels) {
       const data = shadePixels.data
+      const brightLight = { ...lit, gloom: 0 }
       for (let row = 0; row < SHADE.rows; row++) {
         const y = SHADE.top - ((row + 0.5) / SHADE.rows) * (SHADE.top - SHADE.bottom)
         for (let column = 0; column < SHADE.columns; column++) {
           const x = minX + ((column + 0.5) / SHADE.columns) * (maxX - minX)
-          const value = Math.round(darknessAt(lit, right, x, y) * 255)
+          const value = Math.round(darknessAt(brightLight, right, x, y) * 255)
           const at = (row * SHADE.columns + column) * 4
           data[at] = value
           data[at + 1] = value

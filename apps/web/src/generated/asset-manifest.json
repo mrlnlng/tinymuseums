@@ -1820,6 +1820,60 @@
         "h": 736,
         "src": "home-arch-window@2x.9a106cb870.webp"
       }
+    },
+    "home/cobweb": {
+      "w": 398,
+      "h": 397,
+      "x2": {
+        "w": 398,
+        "h": 397,
+        "src": "home-cobweb@2x.09ef0ecbf4.webp"
+      }
+    },
+    "home/dust": {
+      "w": 254,
+      "h": 200,
+      "x2": {
+        "w": 254,
+        "h": 200,
+        "src": "home-dust@2x.c510b8456e.webp"
+      }
+    },
+    "home/dust-shelf": {
+      "w": 272,
+      "h": 168,
+      "x2": {
+        "w": 272,
+        "h": 168,
+        "src": "home-dust-shelf@2x.3dd4832033.webp"
+      }
+    },
+    "home/starter-cupboard": {
+      "w": 286,
+      "h": 365,
+      "x2": {
+        "w": 286,
+        "h": 365,
+        "src": "home-starter-cupboard@2x.5338bc5f00.webp"
+      }
+    },
+    "home/wallpaper-starter-cream": {
+      "w": 64,
+      "h": 64,
+      "x2": {
+        "w": 64,
+        "h": 64,
+        "src": "home-wallpaper-starter-cream@2x.e7bad335f0.webp"
+      }
+    },
+    "home/starter-window": {
+      "w": 235,
+      "h": 310,
+      "x2": {
+        "w": 235,
+        "h": 310,
+        "src": "home-starter-window@2x.410d8dc505.webp"
+      }
     }
   },
   "atlases": {

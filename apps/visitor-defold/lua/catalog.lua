@@ -52,6 +52,7 @@ M.ITEMS = {
   ["finish:wallpaper-pink-stripes"] = { price = 90, kind = "finish", collection = "wallpaper" },
   ["finish:wallpaper-plaster"] = { price = 0, kind = "finish", collection = "wallpaper", starter = true },
   ["finish:wallpaper-reading-floral"] = { price = 90, kind = "finish", collection = "wallpaper" },
+  ["finish:wallpaper-starter-cream"] = { price = 0, kind = "finish", collection = "wallpaper", starter = true },
   ["keepsake:camera"] = { price = 0, kind = "keepsake", collection = "keepsake", earnedBy = "pond" },
   ["keepsake:mp3-player"] = { price = 0, kind = "keepsake", collection = "keepsake", earnedBy = "pond" },
   ["prop:ammonite-display"] = { price = 45, kind = "prop", collection = "decor" },
@@ -123,6 +124,9 @@ M.ITEMS = {
   ["prop:shelf"] = { price = 0, kind = "prop", collection = "wall", starter = true },
   ["prop:side-table"] = { price = 70, kind = "prop", collection = "furniture" },
   ["prop:sketchbooks"] = { price = 25, kind = "prop", collection = "decor" },
+  ["prop:starter-cupboard"] = { price = 0, kind = "prop", collection = "furniture", starter = true },
+  ["prop:starter-succulent"] = { price = 0, kind = "prop", collection = "decor", starter = true },
+  ["prop:starter-window"] = { price = 0, kind = "prop", collection = "wall", starter = true },
   ["prop:storeroom-letter"] = { price = 15, kind = "prop", collection = "decor" },
   ["prop:studio-stripe-carpet"] = { price = 45, kind = "prop", collection = "furniture" },
   ["prop:tire-swing"] = { price = 0, kind = "prop", collection = "decor", earnedBy = "pond" },
@@ -178,6 +182,7 @@ M.ORDER = {
   "prop:hanger",
   "prop:bare-bulb",
   "prop:arch-window",
+  "prop:starter-window",
   "prop:attic-window",
   "prop:cabinet",
   "prop:carpet",
@@ -187,6 +192,8 @@ M.ORDER = {
   "prop:jewelry-box",
   "prop:perfume",
   "prop:broom",
+  "prop:starter-cupboard",
+  "prop:starter-succulent",
   "prop:cubby",
   "prop:round-table",
   "prop:side-table",
@@ -240,6 +247,7 @@ M.ORDER = {
   "prop:fish-blobfish",
   "keepsake:mp3-player",
   "keepsake:camera",
+  "finish:wallpaper-starter-cream",
   "finish:wallpaper-cream",
   "finish:wallpaper-plaster",
   "finish:wallpaper-peach-stripes",
@@ -272,7 +280,7 @@ M.ORDER = {
   "clean:mess-floor-wear",
 }
 
-M.STARTER_PROPS = { "prop:carpet", "prop:pillow-red", "prop:shelf", "prop:window", "prop:wall-hooks", "prop:wall-shelf", "prop:cubby", "prop:round-table", "prop:tulip-vase", "prop:bare-bulb", "prop:attic-window", "finish:wallpaper-cream", "finish:wallpaper-plaster", "finish:wallpaper-peach-stripes", "finish:baseboard-tall", "finish:baseboard-short", "finish:floor-oak" }
+M.STARTER_PROPS = { "prop:carpet", "prop:pillow-red", "prop:shelf", "prop:window", "prop:wall-hooks", "prop:wall-shelf", "prop:cubby", "prop:round-table", "prop:tulip-vase", "prop:bare-bulb", "prop:attic-window", "prop:starter-window", "prop:starter-cupboard", "prop:starter-succulent", "finish:wallpaper-starter-cream", "finish:wallpaper-cream", "finish:wallpaper-plaster", "finish:wallpaper-peach-stripes", "finish:baseboard-tall", "finish:baseboard-short", "finish:floor-oak" }
 
 function M.price_of(id) local item = M.ITEMS[id] return item and item.price or nil end
 

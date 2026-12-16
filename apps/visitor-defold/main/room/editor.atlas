@@ -142,6 +142,9 @@ images {
 images {
   image: "/assets/decor/editor/surface-wallpaper-coastal.png"
 }
+images {
+  image: "/assets/decor/editor/surface-wallpaper-starter-cream.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

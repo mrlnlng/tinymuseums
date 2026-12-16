@@ -168,6 +168,7 @@ const MESS_NAMES: Record<string, string> = {
   stain: 'Damp stain',
   'peeling-paper': 'Peeling paper',
   dust: 'Dust',
+  'dust-shelf': 'Dust',
   'old-canvases': 'Old canvases',
   'old-paint': 'Old paint tin',
   'wall-wear': 'Worn wall',
@@ -239,6 +240,9 @@ const PROP_NAMES: Record<string, string> = {
   'coastal-sand-mat': 'Seashell doormat',
   'coastal-lamp': 'Sea-glass lamp',
   'coastal-potted-plant': 'Terracotta succulent',
+  'starter-window': 'Sunburst window',
+  'starter-cupboard': 'Wooden cupboard',
+  'starter-succulent': 'Potted succulent',
   'coastal-shell': 'Spiral seashell',
   sketchbooks: 'Sketchbooks',
   'ammonite-display': 'Ammonite display',
@@ -274,6 +278,7 @@ export function propLabel(ref: string): string {
 
 const FINISH_NAMES: Record<string, string> = {
   'wallpaper-cream': 'Cream',
+  'wallpaper-starter-cream': 'Warm cream',
   'wallpaper-peach-stripes': 'Peach stripes',
   'wallpaper-pink-stripes': 'Pink stripes',
   'wallpaper-blue-floral': 'Blue floral',

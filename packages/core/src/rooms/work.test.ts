@@ -78,7 +78,7 @@ test('the same room and sweep make the same spots, in bounds and never a placeme
   for (const spot of first) {
     assert.ok(['dust', 'cobweb'].includes(spot.ref))
     assert.ok(spot.x > 0 && spot.x < 12, spot.id)
-    assert.ok(spot.zone === 'floor' || (spot.y !== undefined && spot.y > 0))
+    assert.equal(spot.y, undefined)
     assert.match(spot.id, /^dust-\d+$/)
   }
   const later = dustSpotsFor('r-broom01', [], last, new Date(now.getTime() + HOUR), 12)

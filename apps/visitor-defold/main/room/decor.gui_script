@@ -11,6 +11,7 @@ local Dobo = require "main.ui_kit.dobo"
 local UI = require "lua.decor_ui"
 local ART = require "lua.decor_art"
 local Drawer = require "lua.room_drawer"
+local RoomPacks = require "lua.room_packs"
 local Overlays = require "lua.overlays"
 local RoomUI = require "lua.room_ui"
 local Decorate = require "lua.decorate"
@@ -277,15 +278,14 @@ end
 
 local layout_action, show_keep, show_themes, layout_drawer
 
--- The page toolbar stays up while decorating: the band from the frame's bottom to 6 px above its top,
--- in layout px (0 when the bar is not up).
+-- The live toolbar can reappear after Done without resizing the canvas. Read its top in layout units.
 local function toolbar_band(self)
   if not html5 then return 0 end
   -- The bar's top as a share of the frame's height, so no unit conversion can drift.
   local f = tonumber(html5.run("(function(){var a=document.getElementById('app-container');var r=a&&a.getBoundingClientRect();"
-    .. "var t=window.__tmToolbarStageTop||0;return (r&&r.height>0&&t>0)?String(t/r.height):'0'})()")) or 0
+    .. "var t=window.__tmToolbarStageTop||0;return (window.__tmToolbarOn&&r&&r.height>0&&t>0)?String(t/r.height):'0'})()")) or 0
   if f <= 0 or f >= 1 then return 0 end
-  return self.H * (1 - f) + 6
+  return math.ceil(self.H * (1 - f))
 end
 
 
@@ -296,8 +296,6 @@ local function layout_idle(self)
     if n then gui.set_enabled(n, false) end
   end
   layout_action(self)
-  self.enter_rect = self.action_rect
-  self.enter_x = self.action_rect.x
   if Session.hooks then probe(("TM_DECOR idle decorate=%.1f,%.1f %.1f,%.1f"):format(self.action_rect.x, self.action_rect.y, self.action_rect.w, self.action_rect.h)) end
 end
 
@@ -402,14 +400,14 @@ local function round_button(self, r, icon, size, group, pink)
   return hit_area(self, r, group), n, bg
 end
 
-layout_action = function(self)
+layout_action = function(self, band)
   clear_group(self, "action")
   self.action_rect, self.action_hit = nil, nil
   if self.mode ~= "idle" and self.mode ~= "tidy" then return end
   local tidy = self.mode == "tidy"
-  local r = Drawer.action(self.W, self.H, self.safe, tidy)
-  local band = toolbar_band(self)
-  if band > 0 then r.y = math.min(r.y, self.H - band - 4 - r.h) end
+  band = band or toolbar_band(self)
+  self.action_toolbar_band = band
+  local r = Drawer.action(self.W, self.H, self.safe, tidy, band)
   if tidy then
     self.action_hit = round_button(self, r, "check", r.w / 2, "action", true)
   else
@@ -419,6 +417,7 @@ layout_action = function(self)
     self.action_hit = hit_area(self, r, "action")
   end
   self.action_rect = r
+  if not tidy then self.enter_rect = r end
   if Session.hooks then
     probe(("TM_ACTION %s %.1f,%.1f,%.1f,%.1f"):format(tidy and "done" or "decorate", r.x, r.y, r.w, r.h))
   end
@@ -745,20 +744,24 @@ show_themes = function(self)
   local W, H = self.W, self.H
   local scrim = plain(self, rgb("2a1c16", 0.55), "themes")
   place_box(self, scrim, { x = 0, y = 0, w = W, h = H })
-  local cols = W < 660 and 2 or 4
-  local rows = 4 / cols
-  local k = math.min(math.max(0.8, math.min(W / 1366, H / 768)), (W - 28) / (cols == 2 and 454 or 940), (H - 42) / (rows == 2 and 730 or 516))
-  local pw, ph = (cols == 2 and 454 or 940) * k, (220 + rows * 250 + (rows - 1) * 16) * k
+  local count = #Drawer.THEMES
+  local cols = math.min(count, W < 660 and 2 or 5)
+  local rows = math.ceil(count / cols)
+  local base_w = cols * 216 + 22
+  local base_h = 220 + rows * 250 + (rows - 1) * 16
+  local k = math.min(math.max(0.8, math.min(W / 1366, H / 768)), (W - 28) / base_w, (H - 42) / base_h)
+  local pw, ph = base_w * k, base_h * k
   local px, py = (W - pw) / 2, (H - ph) / 2
   self.theme_panel = { x = px, y = py, w = pw, h = ph }
   editor_art(self, "panel_stitched", self.theme_panel, "themes", nil, nil, 48, 28 * k)
-  local ribbon = { x = W / 2 - math.min(240 * k, pw * 0.4), y = py - (cols == 2 and 24 or 52) * k, w = math.min(480 * k, pw * 0.8), h = 89 * k }
+  local ribbon = { x = W / 2 - math.min(240 * k, pw * 0.4), y = py - (rows > 1 and 24 or 52) * k, w = math.min(480 * k, pw * 0.8), h = 89 * k }
   editor_art(self, "ribbon_cream", ribbon, "themes")
   local title = text(self, "sniglet", PLUM, "themes")
   set_text(self, title, "Start from a theme", 28 * k, W / 2, ribbon.y + 31 * k, gui.PIVOT_CENTER)
   for i, theme in ipairs(Drawer.THEMES) do
     local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
-    local r = { x = W / 2 - (cols * 216 - 20) * k / 2 + col * 216 * k, y = py + (62 + row * 266) * k,
+    local in_row = math.min(cols, count - row * cols)
+    local r = { x = W / 2 - (in_row * 216 - 20) * k / 2 + col * 216 * k, y = py + (62 + row * 266) * k,
       w = 196 * k, h = 250 * k }
     local hit = theme_picture(self, theme, r, "themes", self.theme_choice == theme.id, k)
     self.theme_rects[i] = { node = hit, id = theme.id, r = r }
@@ -768,8 +771,25 @@ show_themes = function(self)
   self.theme_close_rect = close
   local apply = { x = W / 2 - 42 * k, y = py + ph - 114 * k, w = 84 * k, h = 94 * k }
   local yes, icon = round_button(self, apply, "check", 47 * k, "themes", true)
-  if not self.theme_choice then gui.set_color(icon, rgb("ffffff", 0.4)) end
-  self.theme_yes_hit, self.theme_yes = yes, apply
+  self.theme_can_apply = false
+  local help = "Choose a room to start."
+  if self.theme_choice and self.view then
+    local view = self.view
+    local layout = Decorate.sizedTheme(Spec, view.width)
+    local next, skipped = RoomPacks.apply(view.placements, self.theme_choice, view.items, layout)
+    self.theme_can_apply = not Decorate.samePlacements(next, view.placements)
+    if #skipped > 0 then
+      help = self.theme_can_apply
+        and ("%d pieces or finishes unavailable. Apply what you own?"):format(#skipped)
+        or "This theme needs more items. Check the shop for its pieces."
+    else
+      help = self.theme_can_apply and "Apply the theme, then tap Done to save." or "This theme is already in place."
+    end
+  end
+  local note = text(self, "sniglet", EDIT_INK, "themes")
+  set_text(self, note, help, math.max(12, 16 * k), W / 2, apply.y - 22 * k, gui.PIVOT_CENTER, nil, pw - 36 * k)
+  if not self.theme_can_apply then gui.set_color(icon, rgb("ffffff", 0.4)) end
+  self.theme_yes_hit, self.theme_yes = self.theme_can_apply and yes or nil, apply
   if Session.hooks then
     local ats = {}
     for i, e in ipairs(self.theme_rects) do ats[i] = ("%s@%.0f,%.0f"):format(e.id, e.r.x + e.r.w / 2, e.r.y + e.r.h / 2) end
@@ -1522,6 +1542,7 @@ local function buy_keep(self)
 end
 
 local function open_themes(self, keyboard)
+  stop_keep(self)
   self.theme_open, self.theme_choice = true, nil
   self.armed, self.hint = nil, nil
   msg.post(ROOM, "arm")
@@ -1555,7 +1576,7 @@ end
 
 local function confirm_theme(self)
   local id = self.theme_choice
-  if not id then return end
+  if not id or not self.theme_can_apply then return end
   msg.post(ROOM, "pack", { id = id })
   play("click")
   close_themes(self)
@@ -1572,7 +1593,7 @@ function focus_stops(self)
     add("fail-back", self.fail_back, "link")
   elseif self.theme_open and self.mode == "edit" then
     for _, e in ipairs(self.theme_rects or {}) do add("theme:" .. e.id, e.r) end
-    if self.theme_choice then add("theme-yes", self.theme_yes) end
+    if self.theme_can_apply then add("theme-yes", self.theme_yes) end
     add("theme-close", self.theme_close_rect)
   elseif self.mode == "idle" then
     add("decorate", self.enter_rect)
@@ -1727,6 +1748,14 @@ function update(self, dt)
     msg.post(".", "acquire_input_focus")
   end
   if set_screen(self) then relayout(self) end
+  if html5 and (self.mode == "idle" or self.mode == "tidy") then
+    self.action_toolbar_poll = (self.action_toolbar_poll or 0) + dt
+    if self.action_toolbar_poll >= 0.1 then
+      self.action_toolbar_poll = 0
+      local band = toolbar_band(self)
+      if band ~= self.action_toolbar_band then layout_action(self, band) end
+    end
+  end
   if self.just_left then
     self.just_left = self.just_left - dt
     if self.just_left <= 0 then
@@ -1838,9 +1867,13 @@ function on_message(self, message_id, message)
     if self.progress then probe("TM_LETTERS waiting=" .. #self.waiting) end
     open_pending_mail(self)
   elseif message_id == hash("pack_applied") then
-    local text = "A fresh room, and all your things are safe."
-    if (message.skipped or 0) > 0 then text = text .. " Some things are still in the drawer." end
-    show_toast(self, text)
+    if not message.changed then
+      show_toast(self, "There are no theme changes to apply.")
+    elseif (message.skipped or 0) > 0 then
+      show_toast(self, "Applied the available pieces and finishes. Tap Done to save.")
+    else
+      show_toast(self, "Theme applied. Tap Done to save.")
+    end
   elseif message_id == hash("prop_placed") then
     self.armed, self.hint = nil, nil
   elseif message_id == hash("returned") then

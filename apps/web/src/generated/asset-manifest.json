@@ -1874,6 +1874,159 @@
         "h": 310,
         "src": "home-starter-window@2x.410d8dc505.webp"
       }
+    },
+    "home/cottage-tulips": {
+      "w": 121,
+      "h": 236,
+      "x2": {
+        "w": 121,
+        "h": 236,
+        "src": "home-cottage-tulips@2x.b75f02b253.webp"
+      }
+    },
+    "home/cottage-stump": {
+      "w": 250,
+      "h": 182,
+      "x2": {
+        "w": 250,
+        "h": 182,
+        "src": "home-cottage-stump@2x.563cc5bfe5.webp"
+      }
+    },
+    "home/cottage-stump-low": {
+      "w": 250,
+      "h": 182,
+      "x2": {
+        "w": 250,
+        "h": 182,
+        "src": "home-cottage-stump-low@2x.9408ebd49a.webp"
+      }
+    },
+    "home/cottage-mushroom-table": {
+      "w": 420,
+      "h": 280,
+      "x2": {
+        "w": 420,
+        "h": 280,
+        "src": "home-cottage-mushroom-table@2x.19a87e5087.webp"
+      }
+    },
+    "home/cottage-vine-shelf": {
+      "w": 312,
+      "h": 106,
+      "x2": {
+        "w": 312,
+        "h": 106,
+        "src": "home-cottage-vine-shelf@2x.087af9e85c.webp"
+      }
+    },
+    "home/space-moon": {
+      "w": 271,
+      "h": 271,
+      "x2": {
+        "w": 271,
+        "h": 271,
+        "src": "home-space-moon@2x.f5bd8a9f29.webp"
+      }
+    },
+    "home/space-window": {
+      "w": 639,
+      "h": 667,
+      "x2": {
+        "w": 639,
+        "h": 667,
+        "src": "home-space-window@2x.9a36e29b4b.webp"
+      }
+    },
+    "home/space-beanbag": {
+      "w": 751,
+      "h": 489,
+      "x2": {
+        "w": 751,
+        "h": 489,
+        "src": "home-space-beanbag@2x.2c51f3e598.webp"
+      }
+    },
+    "home/space-constellation": {
+      "w": 377,
+      "h": 323,
+      "x2": {
+        "w": 377,
+        "h": 323,
+        "src": "home-space-constellation@2x.f396b4ce0f.webp"
+      }
+    },
+    "home/space-lamp": {
+      "w": 212,
+      "h": 302,
+      "x2": {
+        "w": 212,
+        "h": 302,
+        "src": "home-space-lamp@2x.1bf358dbd6.webp"
+      }
+    },
+    "home/space-books": {
+      "w": 111,
+      "h": 110,
+      "x2": {
+        "w": 111,
+        "h": 110,
+        "src": "home-space-books@2x.7018dc1260.webp"
+      }
+    },
+    "home/space-mat": {
+      "w": 287,
+      "h": 110,
+      "x2": {
+        "w": 287,
+        "h": 110,
+        "src": "home-space-mat@2x.5dfcf66641.webp"
+      }
+    },
+    "home/wallpaper-cottage": {
+      "w": 706,
+      "h": 514,
+      "x2": {
+        "w": 706,
+        "h": 514,
+        "src": "home-wallpaper-cottage@2x.b977621539.webp"
+      }
+    },
+    "home/wallpaper-space": {
+      "w": 1536,
+      "h": 432,
+      "x2": {
+        "w": 1536,
+        "h": 432,
+        "src": "home-wallpaper-space@2x.c163af6cb3.webp"
+      }
+    },
+    "home/baseboard-cottage": {
+      "w": 1500,
+      "h": 37,
+      "x2": {
+        "w": 1500,
+        "h": 37,
+        "src": "home-baseboard-cottage@2x.314a34df2c.webp"
+      }
+    },
+    "home/floor-cottage": {
+      "w": 1520,
+      "h": 194,
+      "x2": {
+        "w": 1520,
+        "h": 194,
+        "src": "home-floor-cottage@2x.9d48058342.webp"
+      }
+    },
+    "home/floor-space": {
+      "w": 1520,
+      "h": 194,
+      "x2": {
+        "w": 1520,
+        "h": 194,
+        "src": "home-floor-space@2x.c2bddb8856.webp"
+      }
     }
   },
   "atlases": {

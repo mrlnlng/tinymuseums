@@ -125,7 +125,7 @@ const atlasPath = join(app, 'main/room/room.atlas')
 const kept = existsSync(atlasPath)
   ? [...readFileSync(atlasPath, 'utf8').matchAll(/image: "\/assets\/room\/([^"]+)\.png"/g)].map((m) => m[1])
   : []
-for (const door of ['reading-door', 'coastal-door']) {
+for (const door of ['reading-door', 'coastal-door', 'cottage-door', 'space-door']) {
   if (kept.includes(door)) {
     const { width, height } = await sharp(join(out, `${door}.png`)).metadata()
     sizes[door] = [width, height]

@@ -145,6 +145,24 @@ images {
 images {
   image: "/assets/decor/editor/surface-wallpaper-starter-cream.png"
 }
+images {
+  image: "/assets/decor/editor/space_preview.png"
+}
+images {
+  image: "/assets/decor/editor/surface-wallpaper-cottage.png"
+}
+images {
+  image: "/assets/decor/editor/surface-wallpaper-space.png"
+}
+images {
+  image: "/assets/decor/editor/surface-baseboard-cottage.png"
+}
+images {
+  image: "/assets/decor/editor/surface-floor-cottage.png"
+}
+images {
+  image: "/assets/decor/editor/surface-floor-space.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

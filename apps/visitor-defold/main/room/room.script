@@ -340,8 +340,7 @@ local function show_arrangement(self)
   end
   if self.door_sprite then
     local paper = Room.finish_in(self.arrangement, "wallpaper")
-    local art = paper == "wallpaper-coastal" and "coastal-door"
-      or (paper == "wallpaper-reading-floral" or paper == "wallpaper-starter-cream") and "reading-door" or "door"
+    local art = Room.door_for(paper)
     if self.door_art ~= art then
       self.door_art = art
       local w, h = image_size(art)

@@ -38,8 +38,8 @@ local function propRefs(list)
   return refs
 end
 
-test("four packs exist, use only real props and finishes, and name missing art", function()
-  for _, packId in ipairs({ "cozy", "ocean", "garden", "museum" }) do
+test("five packs exist, use only real props and finishes, and name missing art", function()
+  for _, packId in ipairs({ "cozy", "ocean", "garden", "space", "museum" }) do
     local pack = P.PACKS[packId]
     ok(pack, packId)
     ok(pack.label and #pack.label > 0)
@@ -61,7 +61,7 @@ test("four packs exist, use only real props and finishes, and name missing art",
   end
   local count = 0
   for _ in pairs(P.PACKS) do count = count + 1 end
-  eq(count, 4)
+  eq(count, 5)
   eq(#P.MISSING_ART.ocean, 0)
 end)
 
@@ -163,7 +163,9 @@ test("finishes are applied only when owned; the oak floor is always free", funct
   ok(has(skipped, "baseboard-coastal"))
   ok(has(skipped, "floor-coastal"))
 
-  local oak = P.apply({}, "cozy", {}, SPEC)
+  local oak = P.apply({
+    { id = "floor", kind = "finish", ref = "floor-coastal", zone = "flooring", x = 0 },
+  }, "cozy", {}, SPEC)
   local oakFloor
   for _, entry in ipairs(oak) do if entry.kind == "finish" and entry.zone == "flooring" then oakFloor = entry.ref end end
   eq(oakFloor, "floor-oak")
@@ -174,7 +176,7 @@ test("every pack applies with no overlaps and leaves the messes", function()
     { id = "dust-1", kind = "mess", ref = "dust", zone = "floor", x = 4 },
     { id = "cobweb-1", kind = "mess", ref = "cobweb", zone = "wall", x = 1 },
   }
-  for _, packId in ipairs({ "cozy", "ocean", "garden", "museum" }) do
+  for _, packId in ipairs({ "cozy", "ocean", "garden", "space", "museum" }) do
     local new, skipped = P.apply(current, packId, allOwned(), SPEC)
     eq(#skipped, 0, packId)
     ok(find(new, "dust-1"), packId .. " keeps dust")
@@ -193,4 +195,37 @@ test("apply leaves the arrangement alone for an unknown pack", function()
   eq(#skipped, 0)
   eq(#new, 1)
   eq(new[1], current[1])
+end)
+
+test("the Cottagecore and Space presets fit the starting closet with every piece", function()
+  local theme = Decorate.sizedTheme(SPEC, 12)
+  for _, id in ipairs({ "garden", "space" }) do
+    local placements, skipped = P.apply({}, id, allOwned(), theme)
+    eq(#skipped, 0, id)
+    eq(#placements, #P.PACKS[id] + 3)
+    for _, placement in ipairs(placements) do
+      eq(#L.blockersAt(theme, placements, placement), 0, placement.ref)
+    end
+    if id == "space" then
+      eq(find(placements, "pack-space-5").on, "pack-space-4")
+      eq(find(placements, "pack-space-6").on, "pack-space-4")
+      eq(find(placements, "pack-space-9").on, "pack-space-8")
+    end
+  end
+end)
+
+test("an unavailable theme preserves furniture and a finish-only theme can still apply", function()
+  local current = {
+    { id = "chair", kind = "prop", ref = "chair", zone = "floor", x = 4 },
+    { id = "trim", kind = "finish", ref = "baseboard-short", zone = "baseboard", x = 0 },
+  }
+  local unavailable, skipped = P.apply(current, "space", { "finish:baseboard-short" }, SPEC)
+  eq(#unavailable, #current)
+  eq(unavailable[1], current[1])
+  eq(unavailable[2], current[2])
+  ok(has(skipped, "space-beanbag"))
+  local wallpaper = P.apply(current, "space", { "finish:wallpaper-space" }, SPEC)
+  eq(#wallpaper, 3)
+  eq(wallpaper[1], current[1])
+  eq(wallpaper[3].ref, "wallpaper-space")
 end)

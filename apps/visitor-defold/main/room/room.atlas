@@ -388,6 +388,63 @@ images {
 images {
   image: "/assets/room/prop-starter-window.png"
 }
+images {
+  image: "/assets/room/prop-cottage-tulips.png"
+}
+images {
+  image: "/assets/room/prop-cottage-stump.png"
+}
+images {
+  image: "/assets/room/prop-cottage-stump-low.png"
+}
+images {
+  image: "/assets/room/prop-cottage-mushroom-table.png"
+}
+images {
+  image: "/assets/room/prop-cottage-vine-shelf.png"
+}
+images {
+  image: "/assets/room/prop-space-moon.png"
+}
+images {
+  image: "/assets/room/prop-space-window.png"
+}
+images {
+  image: "/assets/room/prop-space-beanbag.png"
+}
+images {
+  image: "/assets/room/prop-space-constellation.png"
+}
+images {
+  image: "/assets/room/prop-space-lamp.png"
+}
+images {
+  image: "/assets/room/prop-space-books.png"
+}
+images {
+  image: "/assets/room/prop-space-mat.png"
+}
+images {
+  image: "/assets/room/wallpaper-cottage.png"
+}
+images {
+  image: "/assets/room/wallpaper-space.png"
+}
+images {
+  image: "/assets/room/baseboard-cottage.png"
+}
+images {
+  image: "/assets/room/floor-cottage.png"
+}
+images {
+  image: "/assets/room/floor-space.png"
+}
+images {
+  image: "/assets/room/cottage-door.png"
+}
+images {
+  image: "/assets/room/space-door.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

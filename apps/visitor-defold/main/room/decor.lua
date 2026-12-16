@@ -989,11 +989,18 @@ function M.on_message(self, message_id, message)
     end
   elseif message_id == hash("pack") then
     local next, skipped = RoomPacks.apply(s.draft, message.id, owned_items(), theme(self))
-    apply(self, next)
-    select(self, nil)
-    play("success")
+    local changed = not Decorate.samePlacements(next, s.draft)
+    local previewing = self.preview ~= nil
+    self.preview = nil
+    if changed then
+      apply(self, next)
+      select(self, nil)
+      play("success")
+    elseif previewing then
+      redraw(self)
+    end
     probe(("TM_DECOR pack %s things=%d skipped=%d"):format(tostring(message.id), Decorate.thingsIn(next), #skipped))
-    msg.post(GUI, "pack_applied", { id = message.id, skipped = #skipped })
+    msg.post(GUI, "pack_applied", { id = message.id, skipped = #skipped, changed = changed })
   elseif message_id == hash("away") and self.selected then
     probe("TM_DECOR away " .. self.selected)
     apply(self, Decorate.putAwayWithRiders(s.draft, self.selected, theme(self)))

@@ -15,12 +15,13 @@ M.TABS = {
 M.TAB_BY_ID = {}
 for i, tab in ipairs(M.TABS) do M.TAB_BY_ID[tab.id] = tab; tab.index = i end
 
--- The four starter themes (F10-B): a picture card each, drawn from real art. The model lane applies
+-- The starter themes (F10-B): a picture card each, drawn from real art. The model lane applies
 -- them (the GUI only chooses and confirms).
 M.THEMES = {
   { id = "cozy", label = "Grandma’s\nReading Nook", preview = "reading_preview" },
   { id = "ocean", label = "Coastal Beach\nHouse", preview = "coastal_preview", preview_aspect = 683 / 384 },
-  { id = "garden", label = "Cottagecore\nGarden", preview = "garden_preview" },
+  { id = "garden", label = "Cottagecore\nGarden", preview = "garden_preview", preview_aspect = 683 / 384 },
+  { id = "space", label = "Space Room", preview = "space_preview", preview_aspect = 683 / 384 },
   { id = "museum", label = "Gallery of\nOlympus", preview = "olympus_preview" },
 }
 
@@ -271,11 +272,12 @@ function M.visible(L)
 end
 
 -- Idle roller stays above the live toolbar when it is present.
-function M.action(W, H, safe, tidy)
+function M.action(W, H, safe, tidy, toolbar_band)
   local k = math.max(0.65, math.min(W / 1366, H / 768))
   local size = (tidy and 84 or 104) * k
+  local bottom = H - math.max((safe.bottom or 0) + 20 * k, (toolbar_band or 0) + 12)
   return { x = W - (safe.right or 0) - 26 * k - size,
-    y = H - (safe.bottom or 0) - 20 * k - size, w = size, h = size }
+    y = bottom - size, w = size, h = size }
 end
 
 return M

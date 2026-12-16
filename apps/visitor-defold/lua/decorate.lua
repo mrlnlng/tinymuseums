@@ -143,7 +143,7 @@ local RETIRED = {
 function M.isRetired(ref)
   if RETIRED[ref] then return true end
   local spec = M.COZY.props[ref]
-  return spec ~= nil and spec.floorCovering == true and ref ~= "coastal-sand-mat"
+  return spec ~= nil and spec.floorCovering == true and ref ~= "coastal-sand-mat" and ref ~= "space-mat"
 end
 
 local function propIds(items)
@@ -291,6 +291,18 @@ local PROP_NAMES = {
   ["reading-book-stack"] = "Stack of books",
   ["reading-cabinet"] = "Reading cabinet",
   ["reading-nook-lamp"] = "Brass table lamp",
+  ["cottage-tulips"] = "Yellow tulips",
+  ["cottage-stump"] = "Tall stump stool",
+  ["cottage-stump-low"] = "Short stump stool",
+  ["cottage-mushroom-table"] = "Mushroom table",
+  ["cottage-vine-shelf"] = "Ivy shelf",
+  ["space-moon"] = "Glowing moon",
+  ["space-window"] = "Moonrise window",
+  ["space-beanbag"] = "Stargazer beanbag",
+  ["space-constellation"] = "Constellation decal",
+  ["space-lamp"] = "Moon and stars lamp",
+  ["space-books"] = "Stargazing books",
+  ["space-mat"] = "Midnight star mat",
   ["coastal-armchair"] = "Coastal armchair",
   ["coastal-hanging-plant"] = "Hanging ivy",
   ["coastal-window"] = "Porthole window",
@@ -343,6 +355,11 @@ local FINISH_NAMES = {
   ["wallpaper-blue-floral"] = "Blue floral",
   ["wallpaper-ornate"] = "Ornate",
   ["wallpaper-reading-floral"] = "Reading nook floral",
+  ["wallpaper-cottage"] = "Mint floral",
+  ["wallpaper-space"] = "Purple starfield",
+  ["baseboard-cottage"] = "Golden wood trim",
+  ["floor-cottage"] = "Moss floor",
+  ["floor-space"] = "Plum tufted floor",
   ["wallpaper-coastal"] = "Coastal blue floral",
   ["baseboard-coastal"] = "Natural pine trim",
   ["floor-coastal"] = "Pale plank floor",
@@ -371,8 +388,8 @@ function M.categoryOf(ref)
   return "furniture"
 end
 
-local PLANTS = { plant = true, ["starter-succulent"] = true, ["coastal-hanging-plant"] = true, ["coastal-potted-plant"] = true, ["tulip-vase"] = true, ["pressed-fern"] = true }
-local LIGHTS = { ["coastal-lamp"] = true, ["reading-nook-lamp"] = true, ["reading-lamp"] = true, ["bare-bulb"] = true }
+local PLANTS = { plant = true, ["cottage-tulips"] = true, ["starter-succulent"] = true, ["coastal-hanging-plant"] = true, ["coastal-potted-plant"] = true, ["tulip-vase"] = true, ["pressed-fern"] = true }
+local LIGHTS = { ["space-lamp"] = true, ["space-moon"] = true, ["coastal-lamp"] = true, ["reading-nook-lamp"] = true, ["reading-lamp"] = true, ["bare-bulb"] = true }
 
 -- The picture-tab drawer's tab for a prop (plants, lights and trophies win over their zone).
 function M.tabOf(ref)

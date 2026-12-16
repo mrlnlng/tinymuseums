@@ -232,9 +232,21 @@ function M.finish_in(placements, zone)
   return slot.default
 end
 
+local DOORS = {
+  ["wallpaper-coastal"] = "coastal-door",
+  ["wallpaper-reading-floral"] = "reading-door",
+  ["wallpaper-starter-cream"] = "reading-door",
+  ["wallpaper-cottage"] = "cottage-door",
+  ["wallpaper-space"] = "space-door",
+}
+
+function M.door_for(paper) return DOORS[paper] or "door" end
+
 -- cozy.ts FINISH_TILES and tileSize: one tile's width in world units.
 local TILE_W = {
   ["wallpaper-reading-floral"] = 3.7,
+  ["wallpaper-cottage"] = 4.85, ["wallpaper-space"] = 16.2, ["baseboard-cottage"] = 11.8,
+  ["floor-cottage"] = 15.6, ["floor-space"] = 15.6,
   ["wallpaper-coastal"] = 4.85, ["baseboard-coastal"] = 9.8, ["floor-coastal"] = 13,
   ["wallpaper-pink-stripes"] = 1.2, ["wallpaper-blue-floral"] = 5.4, ["wallpaper-ornate"] = 2.1,
   ["baseboard-tall"] = (PANELLING.top - PANELLING.bottom) * (627 / 180), ["baseboard-short"] = SKIRTING.tile,
@@ -258,7 +270,7 @@ function M.backdrop(placements, room_width, size)
   local flooring = M.finish_in(placements, "flooring")
   local floor_image = (flooring == "floor-oak" or flooring == "") and "floor" or flooring
   local baseboard = M.finish_in(placements, "baseboard")
-  local skirting = baseboard == "baseboard-coastal" and baseboard or "baseboard-short"
+  local skirting = baseboard == "baseboard-tall" and "baseboard-short" or baseboard
   local strips = {
     { image = paper, bottom = 0, top = WALL_HEIGHT, tile_w = TILE_W[paper], tile_h = paper_h, z = -0.5 },
     { image = skirting, bottom = SKIRTING.bottom, top = SKIRTING.top, tile_w = TILE_W[skirting], z = -0.47 },
@@ -309,7 +321,7 @@ end
 -- personal/room.ts lightOf: the attic windows' sun and the bare bulbs.
 -- Every window lets the room's light in. The owner's cloud window and arched window join the attic
 -- window here, so the shade plane does not leave their new art in the dark.
-local SUNS = { ["attic-window"] = true, window = true, ["arch-window"] = true, ["coastal-window"] = true, ["starter-window"] = true }
+local SUNS = { ["attic-window"] = true, window = true, ["arch-window"] = true, ["coastal-window"] = true, ["starter-window"] = true, ["space-window"] = true }
 function M.light(placements)
   local suns, lamps = {}, {}
   for _, p in ipairs(placements) do

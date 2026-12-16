@@ -99,6 +99,18 @@ const HOME_PROPS = [
   'reading-book-stack',
   'reading-cabinet',
   'reading-nook-lamp',
+  'cottage-tulips',
+  'cottage-stump',
+  'cottage-stump-low',
+  'cottage-mushroom-table',
+  'cottage-vine-shelf',
+  'space-moon',
+  'space-window',
+  'space-beanbag',
+  'space-constellation',
+  'space-lamp',
+  'space-books',
+  'space-mat',
   'coastal-armchair',
   'coastal-hanging-plant',
   'coastal-window',
@@ -131,6 +143,11 @@ const HOME_PROPS = [
 const FINISH_TILES: Record<string, { image: AssetName; width: number; mirrored?: boolean }> = {
   'wallpaper-starter-cream': { image: 'home/wallpaper-starter-cream', width: 1 },
   'wallpaper-reading-floral': { image: 'home/wallpaper-reading-floral', width: 3.7 },
+  'wallpaper-cottage': { image: 'home/wallpaper-cottage', width: 4.85 },
+  'wallpaper-space': { image: 'home/wallpaper-space', width: 16.2 },
+  'baseboard-cottage': { image: 'home/baseboard-cottage', width: 11.8 },
+  'floor-cottage': { image: 'home/floor-cottage', width: 15.6 },
+  'floor-space': { image: 'home/floor-space', width: 15.6 },
   'wallpaper-coastal': { image: 'home/wallpaper-coastal', width: 4.85 },
   'wallpaper-pink-stripes': { image: 'home/wallpaper-pink-stripes', width: 1.2 },
   'wallpaper-blue-floral': { image: 'home/wallpaper-blue-floral', width: 5.4 },
@@ -1172,9 +1189,9 @@ export function createCozyBackdrop(scene: THREE.Scene, art: CozyArt, width = ROO
   // Each tile keeps its own aspect and lines up with the room's left end and the wall's foot.
   for (const [id, texture] of Object.entries(art.finishes)) {
     const tile = tileSize(id, texture)
-    const isSkirting = id === 'baseboard-short' || id === 'baseboard-coastal'
+    const isSkirting = id.startsWith('baseboard-') && id !== 'baseboard-tall'
     const isPanelling = id === 'baseboard-tall'
-    const isPlankFloor = id === 'floor-coastal'
+    const isPlankFloor = id.startsWith('floor-')
     texture.repeat.set(span / tile.width, isSkirting || isPanelling || isPlankFloor ? 1 : WALL_HEIGHT / tile.height)
     texture.offset.set((left - ROOM_LEFT) / tile.width, 0)
   }
@@ -1453,7 +1470,7 @@ export function createCozyBackdrop(scene: THREE.Scene, art: CozyArt, width = ROO
         sidePaper.needsUpdate = true
       }
       const baseboard = finishIn(placements, 'baseboard')
-      const skirtingId = baseboard === 'baseboard-coastal' ? baseboard : 'baseboard-short'
+      const skirtingId = baseboard === 'baseboard-tall' ? 'baseboard-short' : baseboard
       const trim = art.finishes[skirtingId]
       if (skirting.map !== trim) {
         skirting.map = trim

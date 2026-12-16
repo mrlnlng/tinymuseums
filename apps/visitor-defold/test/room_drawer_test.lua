@@ -117,3 +117,13 @@ test("room editor: props with visible writing keep their orientation", function(
   eq(Decorate.canFlip("opening-night-invite"), false)
   eq(Decorate.canFlip("reading-armchair"), true)
 end)
+
+
+test("the room action leaves clearance above the live toolbar and safe edge", function()
+  local safe = { right = 8, bottom = 22 }
+  local normal = D.action(390, 680, safe, false)
+  local above_toolbar = D.action(390, 680, safe, false, 72)
+  near(above_toolbar.y + above_toolbar.h, 680 - 72 - 12)
+  eq(above_toolbar.x, normal.x)
+  ok(above_toolbar.y < normal.y)
+end)

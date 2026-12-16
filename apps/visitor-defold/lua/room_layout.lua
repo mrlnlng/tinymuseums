@@ -292,7 +292,7 @@ local function depthCandidates(start, lo, hi, step)
   start = clamp(start, lo, hi)
   local out, seen = {}, {}
   local function add(v)
-    v = tidy(clamp(v, lo, hi))
+    v = clamp(tidy(v), lo, hi)
     local key = string.format("%.6f", v)
     if not seen[key] then seen[key] = true; out[#out + 1] = v end
   end
@@ -314,7 +314,7 @@ local function xCandidates(start, minX, maxX, step)
   start = clamp(start, minX, maxX)
   local out, seen = {}, {}
   local function add(v)
-    v = tidy(clamp(v, minX, maxX))
+    v = clamp(tidy(v), minX, maxX)
     local key = string.format("%.6f", v)
     if not seen[key] then seen[key] = true; out[#out + 1] = v end
   end

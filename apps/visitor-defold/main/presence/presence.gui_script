@@ -10,8 +10,8 @@ local Session = require "main.session"
 
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)
 local FONT_PX = 32 -- ui.font and body.font sizes; text nodes scale down from them
-local TAG_PX, BUBBLE_PX = 12, 13
-local TAG_HEIGHT, TAG_GAP = 20, 4
+local TAG_PX, BUBBLE_PX = 11, 13
+local TAG_HEIGHT, TAG_GAP = 19.3, 6
 local TAG_CREAM = vmath.vector4(1, 0.923, 0.793, 1)
 local BUBBLE_MAX = 200
 

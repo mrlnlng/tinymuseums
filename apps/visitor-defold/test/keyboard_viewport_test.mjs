@@ -165,7 +165,7 @@ function page({ w = 390, h = 750, ios26 = true, coarse = true } = {}) {
 for (const ios26 of [true, false]) {
   const tag = ios26 ? 'iOS 26' : 'older iOS'
   const p = page({ ios26 })
-  const gap = 9 * Math.min(1, 390 / 640) // the bar's 9 px gap, scaled with a phone-sized frame
+  const gap = 4 * (390 / 460) // the 4 px bottom gutter at the upright phone toolbar scale
   check(`${tag}: phone stage fills the window`, near(p.stageH(), 750) && near(p.stageW(), 390), `${p.stageW()}x${p.stageH()}`)
   check(`${tag}: toolbar on the game's bottom edge`, near(p.barBottomOnScreen(), 750 - 34 - gap, 1), p.barBottomOnScreen())
 

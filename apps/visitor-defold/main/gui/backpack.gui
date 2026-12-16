@@ -24,10 +24,6 @@ textures {
   texture: "/main/gui/folder_tabs.atlas"
 }
 textures {
-  name: "fish"
-  texture: "/assets/pond/pond_fish.atlas"
-}
-textures {
   name: "room"
   texture: "/main/room/room.atlas"
 }

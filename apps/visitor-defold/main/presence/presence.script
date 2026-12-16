@@ -157,6 +157,9 @@ function update(self, dt)
     p:reconnect()
     probe("TM_PRESENCE reconnect account")
   end
+  if Here.name_account ~= Account.version then
+    Here.own_name, Here.name_account = nil, Account.version
+  end
   Page.poll()
   p:tick()
   if p.status ~= self.status then
@@ -164,6 +167,18 @@ function update(self, dt)
     probe("TM_PRESENCE " .. p.status .. (p.pid and (" " .. p.pid) or ""))
   end
   Here.status = p.status
+  local name = p.grant and p.grant.name
+  if type(name) == "string" and name ~= "" then Here.own_name = name end
+  -- A visitor who starts in solo mode can still read their public name. This never opens a room socket.
+  if Here.alone and not Here.own_name and self.solo_name_account ~= Account.version then
+    local version = Account.version
+    self.solo_name_account = version
+    fetch_ticket(Here.room, p.o.seed, function(grant)
+      if Account.version == version and not Here.own_name and grant and type(grant.name) == "string" and grant.name ~= "" then
+        Here.own_name = grant.name
+      end
+    end)
+  end
   local me, b = Here.self, Here.figure
   local all = p:visitors()
   Here.here = #all + 1
@@ -184,6 +199,7 @@ function update(self, dt)
   table.sort(nearest, function(a, c) return a.pid < c.pid end)
 
   local names, visitors = {}, {}
+  if Here.own_name then names[Here.own_name] = 1 end
   for i, v in ipairs(nearest) do
     local shown = self.shown[v.pid]
     if not shown then

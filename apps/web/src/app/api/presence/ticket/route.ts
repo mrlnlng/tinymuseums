@@ -60,5 +60,5 @@ export async function POST(request: Request) {
     { pid: randomBytes(12).toString('base64url'), name, room, exp, ...(session ? { member: true as const } : {}), ...(own.length > 0 ? { own } : {}), ...(home ? { home } : {}), ...(native ? { kind: 'native' as const } : {}) },
     env.presenceSecret,
   )
-  return json({ ticket, exp, url: presenceUrl(request) })
+  return json({ ticket, exp, url: presenceUrl(request), name })
 }

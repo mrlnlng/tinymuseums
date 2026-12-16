@@ -37,8 +37,9 @@ const OPEN_HOME = 'r-labroom1', SHUT_HOME = 'r-shutroom'
 const ROOMS = new Set([ROOM, 'atelier', OPEN_HOME])
 const ticketFor = async (seed, native = false, home = SHUT_HOME, room = ROOM) => {
   const exp = Date.now() + (native ? 60_000 : 600_000)
-  const ticket = await signTicket({ pid: randomPid(), name: nameFromSeed(seed), room, exp, home, ...(native ? { kind: 'native' } : {}) }, SECRET)
-  return { ticket, exp, url: `http://127.0.0.1:${ROOM_PORT}` }
+  const name = nameFromSeed(seed)
+  const ticket = await signTicket({ pid: randomPid(), name, room, exp, home, ...(native ? { kind: 'native' } : {}) }, SECRET)
+  return { ticket, exp, url: `http://127.0.0.1:${ROOM_PORT}`, name }
 }
 
 const server = createServer(async (req, res) => {

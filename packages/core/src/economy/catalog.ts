@@ -1,5 +1,6 @@
 export type ItemSlot = 'bow' | 'costume' | 'character'
 import { CLEANABLE_MESSES, cleanItemId, cleanupFor } from '../rooms/work.ts'
+import { FRAMED_ORIGINALS } from './originals.ts'
 
 export type CatalogKind = 'piece' | 'character' | 'prop' | 'finish' | 'room' | 'clean' | 'keepsake' | 'easel'
 
@@ -9,6 +10,7 @@ export interface CatalogItem {
   collection: string
   starter?: boolean
   earnedBy?: 'pond'
+  exclusiveGroup?: string
 }
 
 export const ITEMS: Record<string, CatalogItem> = {
@@ -53,6 +55,8 @@ export const ITEMS: Record<string, CatalogItem> = {
   'prop:gold-frame': { price: 50, kind: 'prop', collection: 'wall' },
   'prop:pressed-fern': { price: 40, kind: 'prop', collection: 'wall' },
   'prop:midnight-study': { price: 50, kind: 'prop', collection: 'wall' },
+  ...Object.fromEntries(FRAMED_ORIGINALS.map(({ ref, price, exclusiveGroup }) =>
+    [`prop:${ref}`, { price, kind: 'prop', collection: 'originals', exclusiveGroup }])),
   'prop:hanger': { price: 25, kind: 'prop', collection: 'wall' },
   'prop:bare-bulb': { price: 0, kind: 'prop', collection: 'wall', starter: true },
   'prop:arch-window': { price: 0, kind: 'prop', collection: 'wall' },

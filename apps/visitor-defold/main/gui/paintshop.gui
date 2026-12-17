@@ -39,6 +39,14 @@ textures {
   name: "faces"
   texture: "/main/npcs/faces.atlas"
 }
+textures {
+  name: "handoff"
+  texture: "/assets/painting-handoff/painting-handoff.atlas"
+}
+textures {
+  name: "room"
+  texture: "/main/room/room.atlas"
+}
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 4096

@@ -1,4 +1,5 @@
 import { ATELIER_SPOTS } from './spots.ts'
+import { FRAMED_ORIGINALS } from '../economy/originals.ts'
 
 export type PlacementKind = 'prop' | 'painting' | 'game' | 'finish' | 'mess'
 
@@ -144,6 +145,7 @@ const COZY_PROPS: Record<string, PropSpec> = {
   'gold-frame': prop(['wall'], 0.95, 1.12),
   'pressed-fern': prop(['wall'], 0.425, 0.59),
   'midnight-study': prop(['wall'], 0.7, 0.403),
+  ...Object.fromEntries(FRAMED_ORIGINALS.map(({ ref, width, height }) => [ref, prop(['wall'], width, height)])),
   hanger: prop(['wall'], 0.6, 0.34),
   // Hangs from the top of the wall on a long cord.
   'bare-bulb': prop(['wall', 'ceiling'], 0.42, 1.5, { hang: 0.4 }),

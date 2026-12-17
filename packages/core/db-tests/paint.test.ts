@@ -49,14 +49,20 @@ const balanceOf = async (id: string) =>
   (await queryOne<{ balance: number }>(`select balance from wallets where member_id = $1`, [id]))!.balance
 
 test('buying tubes and canvases debits the price and adds stock', async () => {
-  const id = await member(100)
+  const id = await member(172)
   const r = await buyPaint(id, 'tube:0', 3)
   assert.ok('state' in r)
   assert.equal(r.state.tubes[0], 15) // 5 paintings per tube
-  assert.equal(await balanceOf(id), 70)
-  const c = await buyPaint(id, 'canvas:study', 2)
-  assert.ok('state' in c)
-  assert.equal(c.state.canvases.study, 2)
+  let expectedBalance = 142
+  assert.equal(await balanceOf(id), expectedBalance)
+  const canvases = [['postcard2', 1, 12], ['study2', 2, 30], ['gallery2', 1, 60]] as const
+  for (const [canvas, count, price] of canvases) {
+    const c = await buyPaint(id, 'canvas:' + canvas, count)
+    assert.ok('state' in c)
+    assert.equal(c.state.canvases[canvas], count)
+    expectedBalance -= price * count
+    assert.equal(await balanceOf(id), expectedBalance)
+  }
   assert.equal(await balanceOf(id), 10)
   const h = await buyPaint(id, 'tube:13', 1) // heritage tube: 60 stamps
   assert.deepEqual(h, { error: 'insufficient' })

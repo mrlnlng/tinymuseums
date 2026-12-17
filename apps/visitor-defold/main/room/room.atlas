@@ -1,4 +1,40 @@
 images {
+  image: "/assets/room/prop-original-meadow-wood.png"
+}
+images {
+  image: "/assets/room/prop-original-meadow-swirl.png"
+}
+images {
+  image: "/assets/room/prop-original-meadow-gold.png"
+}
+images {
+  image: "/assets/room/prop-original-pond-wood.png"
+}
+images {
+  image: "/assets/room/prop-original-pond-swirl.png"
+}
+images {
+  image: "/assets/room/prop-original-pond-gold.png"
+}
+images {
+  image: "/assets/room/prop-original-house-wood.png"
+}
+images {
+  image: "/assets/room/prop-original-house-swirl.png"
+}
+images {
+  image: "/assets/room/prop-original-house-gold.png"
+}
+images {
+  image: "/assets/room/prop-original-sparkler-wood.png"
+}
+images {
+  image: "/assets/room/prop-original-sparkler-swirl.png"
+}
+images {
+  image: "/assets/room/prop-original-sparkler-gold.png"
+}
+images {
   image: "/assets/room/baseboard-short.png"
 }
 images {

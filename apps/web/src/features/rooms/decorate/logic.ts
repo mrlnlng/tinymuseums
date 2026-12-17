@@ -1,4 +1,4 @@
-import { ITEMS, isBuyable } from '@tiny/core/economy'
+import { ITEMS, isBuyable, ORIGINAL_TITLES } from '@tiny/core/economy'
 import { THEMES, type Placement, type ThemeSpec } from '@tiny/core/rooms'
 
 const ID_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
@@ -100,7 +100,7 @@ export function trayPropIds(items: readonly string[], placements: readonly Place
 export function shopPropIds(items: readonly string[]): string[] {
   const owned = new Set(items)
   return Object.keys(ITEMS)
-    .filter((itemId) => itemId.startsWith('prop:') && isBuyable(itemId) && !owned.has(itemId))
+    .filter((itemId) => itemId.startsWith('prop:') && isBuyable(itemId) && ITEMS[itemId].collection !== 'originals' && !owned.has(itemId))
     .map((itemId) => itemId.slice('prop:'.length))
 }
 
@@ -285,7 +285,7 @@ const PROP_NAMES: Record<string, string> = {
 }
 
 export function propLabel(ref: string): string {
-  return PROP_NAMES[ref] ?? ref.replace(/-/g, ' ')
+  return PROP_NAMES[ref] ?? ORIGINAL_TITLES.get(ref) ?? ref.replace(/-/g, ' ')
 }
 
 const FINISH_NAMES: Record<string, string> = {

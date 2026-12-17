@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { after, test } from 'node:test'
 import { deleteMember, signUp } from '../src/domain/members.ts'
+import { personalRoomFor, publish, saveDraft } from '../src/domain/rooms.ts'
 import {
   buy,
   buyItems,
@@ -300,11 +301,44 @@ test('theme pieces debit and transfer together, with an agreed price and safe re
   assert.ok(pieces.every((item) => wallet.items.includes(item)))
 })
 
-test('admin unlock grants the whole catalog free, once, and adds stamps', async () => {
+test('a player can buy only one frame of an original, and another player can buy their own', async () => {
+  const [first, second] = await Promise.all([member(), member()])
+  const wood = 'prop:original-meadow-wood'
+  const gold = 'prop:original-meadow-gold'
+  await Promise.all([grantPearls(first, 1000), grantPearls(second, 1000)])
+
+  assert.deepEqual(await buyItems(first, [wood, gold]), { error: 'already_owned' })
+  assert.equal((await getWallet(first, today)).balance, 1000)
+
+  const results = await Promise.all([buy(first, wood), buy(first, gold), buy(second, gold)])
+  assert.equal(results.slice(0, 2).filter((result) => 'balance' in result).length, 1)
+  assert.ok(results.some((result) => 'error' in result && result.error === 'already_owned'))
+  assert.ok('items' in results[2] && results[2].items.includes(gold))
+  const wallet = await getWallet(first, today)
+  const owned = wallet.items.filter((item) => item === wood || item === gold)
+  assert.equal(owned.length, 1)
+  assert.equal(wallet.balance, 1000 - ITEMS[owned[0]].price)
+  assert.deepEqual(await buy(first, owned[0]), { balance: wallet.balance, items: wallet.items, bait: wallet.bait })
+
+  const room = await personalRoomFor(first)
+  const placement = { id: 'my-original', kind: 'prop', ref: owned[0].slice(5), zone: 'wall', x: 9.5, y: 2.1 } as const
+  const wrongFrame = { ...placement, ref: (owned[0] === wood ? gold : wood).slice(5) }
+  const actor = { memberId: first }
+  assert.deepEqual(await saveDraft(room.slug, [...room.draft, wrongFrame], actor), {
+    ok: false, reason: 'not_owned', id: placement.id,
+  })
+  const saved = await saveDraft(room.slug, [...room.draft, placement], actor)
+  assert.ok(saved.ok)
+  assert.ok(await publish(room.slug, saved.version))
+  assert.ok((await personalRoomFor(first)).published.some((item) => item.ref === placement.ref))
+})
+
+test('admin unlock grants the general catalog free, once, and adds stamps', async () => {
   const id = await member()
   const first = await unlockEverything(id, 1000)
   assert.equal(first.balance, 1000)
-  assert.deepEqual(first.items, Object.keys(ITEMS).filter((itemId) => !itemId.startsWith('room:') && !itemId.startsWith('clean:')).sort())
+  assert.deepEqual(first.items, Object.keys(ITEMS)
+    .filter((itemId) => !itemId.startsWith('room:') && !itemId.startsWith('clean:') && !ITEMS[itemId].exclusiveGroup).sort())
   const second = await unlockEverything(id, 1000)
   assert.equal(second.balance, 2000)
   assert.equal(second.items.length, first.items.length)

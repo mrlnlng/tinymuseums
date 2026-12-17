@@ -17,7 +17,9 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 const pieceDirs = [join(app, 'out/fixture-media/pieces'), join(app, 'assets/pieces')]
 const pieceMap = Object.fromEntries(pieceDirs.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
 
-let seq = 0, writes = 0, mixes = 0, kit = false, signedWall = null
+let seq = 0, writes = 0, mixes = 0, kit = false, signedWall = null, signedTitle = null
+let roomBatches = []
+let originalOrders = []
 const roomArt = await sharp({
   create: { width: 160, height: 120, channels: 3, background: "#87a8ad" },
 }).png().toBuffer()
@@ -54,23 +56,25 @@ const server = createServer(async (req, res) => {
   })
   if (path === "/api/paint/pots/mix") {
     const body = await read()
-    if (body.well !== 1 || body.recipe.length !== 2 || body.units !== 20) return json(400, { error: "bad_recipe" })
+    if (body.well !== 1 || body.recipe.length !== 2) return json(400, { error: "bad_recipe" })
     mixes++
     return json(200, { tubes: { 0: 4, 2: 5 }, pots: { ...pots, 1: { recipe: body.recipe } } })
   }
   if (path === "/api/paint/paintings/canvas") return json(200, {
     painting: { id: "canvas", canvasId: "postcard", status: "active", bytes: 0, undoFloor: 0 },
-    batches: [],
+    batches: roomBatches,
   })
   if (path === "/api/paint/paintings/canvas/sign") {
     const body = await read()
     if (!body.wall) return json(409, { error: "choose_wall_spot" })
     signedWall = body.wall
+    signedTitle = body.title
     return json(200, { ok: true, status: "appraising" })
   }
   if (path === "/api/paint/paintings/canvas/strokes") {
     const body = await read()
     if (body.truncateTo !== undefined) return json(200, { seq: --seq, pots, strokeCount: 0 })
+    if (process.env.ROOMCAP) roomBatches.push({ seq, data: body.data, recipes: { 0: pots[0].recipe } })
     writes++
     return json(200, { seq: ++seq, pots, strokeCount: writes })
   }
@@ -78,8 +82,19 @@ const server = createServer(async (req, res) => {
     kit = true
     return json(200, { tubes: { 0: 5, 1: 5, 2: 5, 3: 5, 4: 5 }, pots, canvases: { postcard: 1 }, starterKitClaimed: true, easelSlots: 2 })
   }
-  if (path === "/api/wallet") return json(200, { balance: 1000, items: [], bait: {}, today: {} })
-  if (path === '/api/me') return json(200, { member: (process.env.SHOP || process.env.ROOMPAINT) ? { id: "fixture-painter" } : null })
+  if (path === "/api/wallet") return json(200, {
+    balance: 1000 - originalOrders.reduce((sum, item) => sum + item.maxPrice, 0),
+    items: originalOrders.flatMap((item) => item.itemIds), bait: {}, today: {},
+  })
+  if (path === "/api/wallet/buy" && process.env.ORIGINALS) {
+    const order = await read()
+    if (order.itemIds?.[0] !== "prop:original-meadow-gold" || order.maxPrice !== 340) return json(400, { error: "unknown_item" })
+    originalOrders.push(order)
+    return json(200, { balance: 660, items: order.itemIds, bait: {} })
+  }
+  if (path === '/api/me') return json(200, {
+    member: (process.env.SHOP || process.env.ORIGINALS || process.env.ROOMPAINT) ? { id: "fixture-painter" } : null,
+  })
   if (path === '/api/guestboard') return json(200, guestNotes())
   if (path === '/api/visit') { visits.push(await read()); return res.writeHead(204).end() }
   if (path === '/api/events') { events.push(await read()); return res.writeHead(204).end() }
@@ -121,7 +136,11 @@ for (const [width, height] of SIZES) {
   try {
     const insets = touch && width > height ? "&insets=47,47,0,21" : ""
     kit = false
-    await page.goto(`http://127.0.0.1:${server.address().port}/?tm=1&nodebug=1${insets}${process.env.SHOP ? "&talk=bun" : ""}${process.env.ROOMPAINT ? "&room=r-paintlab&paint_room=1" : ""}`)
+    signedWall = signedTitle = null
+    roomBatches = []
+    originalOrders = []
+    const shop = process.env.SHOP || process.env.ORIGINALS
+    await page.goto(`http://127.0.0.1:${server.address().port}/?tm=1&nodebug=1${insets}${shop ? "&talk=bun" : ""}${process.env.ROOMPAINT ? "&room=r-paintlab&paint_room=1" : ""}`)
     await page.waitForFunction(() => window.__tmLayout?.w > 0, undefined, { timeout: 25000 })
     const touchInput = touch ? await page.context().newCDPSession(page) : null
     const tap = async (x, y) => {
@@ -177,7 +196,7 @@ for (const [width, height] of SIZES) {
       await page.waitForTimeout(400)
       await page.screenshot({ path: join(out, label + "-room.png") })
       await tap(easel.x, easel.y)
-      await page.waitForFunction(() => window.__tmPaintEaselShown === true, undefined, { timeout: 8000 })
+      await page.waitForFunction(() => window.__tmPaintView === "easels" && window.__tmPaintResume, undefined, { timeout: 8000 })
       await page.screenshot({ path: join(out, label + "-room-easel.png") })
       if (process.env.ROOMCAP) {
         const probe = (name) => page.evaluate((name) => {
@@ -186,33 +205,70 @@ for (const [width, height] of SIZES) {
           const l = window.__tmLayout
           return { x: r.x + p.x * r.width / l.w, y: r.y + p.y * r.height / l.h }
         }, name)
-        let p = await probe("__tmPaintResume")
-        await tap(p.x, p.y)
-        await page.waitForFunction(() => !!window.__tmPaintOverflow, undefined, { timeout: 8000 })
-        p = await probe("__tmPaintOverflow")
-        await tap(p.x, p.y)
-        await page.waitForFunction(() => !!window.__tmPaintSign, undefined, { timeout: 8000 })
-        await page.waitForTimeout(300)
-        await page.screenshot({ path: join(out, label + "-overflow.png") })
-        p = await probe("__tmPaintSign")
-        await tap(p.x, p.y)
-        await page.waitForFunction(() => window.__tmPaintConfirm?.wall === false, undefined, { timeout: 8000 })
-        p = await probe("__tmPaintConfirm")
-        await tap(p.x, p.y)
+        const tapProbe = async (name) => {
+          const p = await probe(name)
+          await tap(p.x, p.y)
+        }
+        const view = (name) => page.waitForFunction((expected) => window.__tmPaintView === expected, name, { timeout: 8000 })
+        await tapProbe("__tmPaintResume")
+        await view("canvas")
+        const canvas = await page.evaluate(() => {
+          const r = document.querySelector("canvas").getBoundingClientRect()
+          const p = window.__tmPaintCanvas
+          return { x: r.x + (p.x + p.w / 2) * r.width / window.__tmLayout.w,
+            y: r.y + (p.y + p.h / 2) * r.height / window.__tmLayout.h }
+        })
+        await tap(canvas.x, canvas.y)
+        await tapProbe("__tmPaintDone")
+        await view("finish")
+        await page.waitForTimeout(150)
+        const preview = await page.screenshot({ path: join(out, label + "-finish.png") })
+        if (height >= 540) {
+          const { data, info } = await sharp(preview).raw().toBuffer({ resolveWithObject: true })
+          let painted = false
+          for (let y = Math.floor(info.height * 0.19); y < info.height * 0.35 && !painted; y++) {
+            for (let x = Math.floor(info.width * 0.47); x < info.width * 0.53; x++) {
+              const i = (y * info.width + x) * info.channels
+              if (data[i + 1] - data[i] > 35 && data[i + 1] - data[i + 2] > 35) {
+                painted = true
+                break
+              }
+            }
+          }
+          if (!painted) throw new Error("The framed preview did not show the brush stroke")
+        }
+        await tapProbe("__tmPaintKeep")
+        await view("canvas")
+        if (signedWall) throw new Error("Keep painting committed the painting")
+        await tapProbe("__tmPaintBack")
+        await view("easels")
+        if (roomBatches.length !== 1) throw new Error("Going back did not save the new brush stroke")
+        await tapProbe("__tmPaintResume")
+        await view("canvas")
+        await tapProbe("__tmPaintDone")
+        await view("finish")
+        if (!touch) {
+          await tapProbe("__tmPaintTitle")
+          await page.keyboard.type("1234567890123456789012345", { delay: 35 })
+          await page.keyboard.press("Enter")
+        }
+        await tapProbe("__tmPaintConfirm")
         await page.waitForTimeout(500)
         await page.screenshot({ path: join(out, label + "-choose-wall.png") })
         await tap(easel.x, easel.y - 80)
         await page.waitForFunction(() => window.__tmPaintConfirm?.wall === true, undefined, { timeout: 8000 })
-        p = await probe("__tmPaintConfirm")
-        await tap(p.x, p.y)
-        await page.waitForTimeout(650)
+        await tapProbe("__tmPaintConfirm")
+        await view("easels")
         if (!signedWall || signedWall.x < 0.9 || signedWall.y < 0.25) throw new Error("wall spot was not sent when signing")
+        if (!touch && signedTitle !== "123456789012345678901234") {
+          throw new Error("the painting title did not retain exactly 24 characters: " + JSON.stringify(signedTitle))
+        }
       }
       if (errors.length) throw new Error(errors.join(" | "))
       console.log("PASS", label)
       continue
     }
-    if (process.env.SHOP) {
+    if (shop) {
       await page.waitForFunction(() => window.__tmOchreShop?.x > 0, undefined, { timeout: 10000 })
       const ochre = await page.evaluate(() => {
         const r = document.querySelector("canvas").getBoundingClientRect()
@@ -220,6 +276,41 @@ for (const [width, height] of SIZES) {
           y: r.y + window.__tmOchreShop.y * r.height / window.__tmLayout.h }
       })
       await tap(ochre.x, ochre.y)
+      await page.waitForFunction(() => window.__tmArtStore?.page === "start", undefined, { timeout: 8000 })
+      const tapStore = async (key, index) => {
+        const point = await page.evaluate(({ key, index }) => {
+          const store = window.__tmArtStore
+          const p = index === undefined ? store[key] : store[key][index]
+          const r = document.querySelector("canvas").getBoundingClientRect()
+          return { x: r.x + p.x * r.width / store.w, y: r.y + p.y * r.height / store.h }
+        }, { key, index })
+        if (process.env.LAB_DEBUG) console.log("Art store tap", key, index, point, await page.evaluate(() => window.__tmArtStore))
+        await tap(point.x, point.y)
+      }
+      if (process.env.ORIGINALS) {
+        await page.screenshot({ path: join(out, label + "-store.png") })
+        await tapStore("originals")
+        await page.waitForFunction(() => window.__tmArtStore?.page === "originals")
+        await tapStore("frames", 2)
+        await page.waitForFunction(() => window.__tmArtStore?.item === "prop:original-meadow-gold")
+        await tapStore("paintings", 3)
+        await page.waitForFunction(() => window.__tmArtStore?.item === "prop:original-sparkler-wood" && !window.__tmArtStore.owned)
+        await tapStore("paintings", 0)
+        await page.waitForFunction(() => window.__tmArtStore?.item === "prop:original-meadow-wood")
+        await tapStore("frames", 2)
+        await page.waitForFunction(() => window.__tmArtStore?.item === "prop:original-meadow-gold")
+        await page.screenshot({ path: join(out, label + "-originals.png") })
+        await tapStore("buy")
+        await page.waitForFunction(() => window.__tmArtStore?.owned)
+        await tapStore("buy")
+        await page.waitForTimeout(250)
+        if (originalOrders.length !== 1) throw new Error("The original should only be bought once")
+        await page.screenshot({ path: join(out, label + "-owned.png") })
+        if (errors.length) throw new Error(errors.join(" | "))
+        console.log("PASS", label)
+        continue
+      }
+      await tapStore("supplies")
       await page.waitForFunction(() => window.__tmShop?.w > 0, undefined, { timeout: 10000 })
       const shopPoint = (kind) => page.evaluate((kind) => {
         const r = document.querySelector("canvas").getBoundingClientRect()

@@ -16,8 +16,12 @@ textures {
   texture: "/assets/paint-art/paintart.atlas"
 }
 textures {
-  name: "easel"
-  texture: "/main/paint/easel.atlas"
+  name: "economy"
+  texture: "/main/gui/economy.atlas"
+}
+textures {
+  name: "handoff"
+  texture: "/assets/painting-handoff/painting-handoff.atlas"
 }
 textures {
   name: "dobo"

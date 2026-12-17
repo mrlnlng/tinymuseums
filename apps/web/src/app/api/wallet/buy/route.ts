@@ -25,7 +25,8 @@ export async function POST(request: Request) {
   if (!order) return json({ error: 'unknown_item' }, 400)
   const result = await buyItems(guard.member.id, order.ids, order.maxPrice)
   if ('error' in result) {
-    return json({ error: result.error }, result.error === 'insufficient' ? 402 : result.error === 'price_changed' ? 409 : 400)
+    return json({ error: result.error }, result.error === 'insufficient' ? 402
+      : result.error === 'price_changed' || result.error === 'already_owned' ? 409 : 400)
   }
   return json(result)
 }

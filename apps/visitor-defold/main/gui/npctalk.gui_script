@@ -504,7 +504,7 @@ end
 
 local function open_paint_shop(self)
   close(self, true)
-  msg.post("bootstrap:/paintshop#paintshop", "open", { page = "paints" })
+  msg.post("bootstrap:/paintshop#paintshop", "open", {})
 end
 
 local function open_auction_desk(self)

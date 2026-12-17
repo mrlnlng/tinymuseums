@@ -44,7 +44,7 @@ export interface WalletExport {
   bait: { bait_id: string; count: number }[]
 }
 
-export type BuyResult = Wallet | { error: 'unknown_item' | 'insufficient' | 'price_changed' }
+export type BuyResult = Wallet | { error: 'unknown_item' | 'insufficient' | 'price_changed' | 'already_owned' }
 
 const MAX_BATCH = 64
 
@@ -216,7 +216,7 @@ export async function unlockEverything(memberId: string, stamps: number): Promis
        select $1, item_id, 0 from unnest($2::text[]) as item_id
        on conflict do nothing`,
       // Room sizes and cleaning are left out, so the stamps can try knocking through and paying to clean.
-      [memberId, Object.keys(ITEMS).filter((itemId) => !itemId.startsWith('room:') && !itemId.startsWith('clean:'))],
+      [memberId, Object.keys(ITEMS).filter((itemId) => !itemId.startsWith('room:') && !itemId.startsWith('clean:') && !ITEMS[itemId].exclusiveGroup)],
     )
     const amount = Math.max(0, Math.floor(stamps))
     if (amount > 0) {
@@ -286,13 +286,22 @@ export async function buyItems(memberId: string, itemIds: readonly string[], max
   }
   return transaction(async (client) => {
     const balance = await lockWallet(client, memberId)
+    const groups = new Set(itemIds.map((id) => ITEMS[id].exclusiveGroup).filter(Boolean))
+    const candidates = groups.size ? Object.keys(ITEMS).filter((id) => groups.has(ITEMS[id].exclusiveGroup)) : []
     const owned = await client.query<{ item_id: string }>(
       `select item_id from wallet_items where member_id = $1 and item_id = any($2::text[])`,
-      [memberId, itemIds],
+      [memberId, [...itemIds, ...candidates]],
     )
     const ownedIds = new Set(owned.rows.map((row) => row.item_id))
     const missing = [...new Set(itemIds)].filter((id) => !ownedIds.has(id))
     if (missing.length === 0) return walletOf(client, memberId, balance)
+    const usedGroups = new Set([...ownedIds].map((id) => ITEMS[id].exclusiveGroup).filter(Boolean))
+    for (const id of missing) {
+      const group = ITEMS[id].exclusiveGroup
+      if (!group) continue
+      if (usedGroups.has(group)) return { error: 'already_owned' }
+      usedGroups.add(group)
+    }
     const prices = missing.map((id) => priceOf(id) ?? 0)
     const price = prices.reduce((sum, cost) => sum + cost, 0)
     if (price > maxPrice) return { error: 'price_changed' }

@@ -87,7 +87,10 @@ local function open_canvas(self, id)
   self.loading = true
   local function done(ok)
     self.loading = false
-    if ok then reset_canvas(self) end
+    if ok then
+      reset_canvas(self)
+      self.easels = false
+    end
     self.dirty = true
   end
   if id then self.state:resume(id, done) end
@@ -98,9 +101,26 @@ local function create(self, size)
   self.loading = true
   self.state:create(size, function(ok)
     self.loading = false
-    if ok then reset_canvas(self) end
+    if ok then
+      reset_canvas(self)
+      self.easels = false
+    end
     self.dirty = true
   end)
+end
+
+local function show_easels(self)
+  if self.busy then return end
+  end_stroke(self, false)
+  self.overflow = nil
+  self.busy = true
+  local function ready()
+    self.busy, self.dirty = false, true
+  end
+  self.state:flush(function()
+    self.easels = true
+    self.state:load(ready)
+  end, ready)
 end
 
 local function art_transform(self)
@@ -191,7 +211,8 @@ end
 
 local function finish(self, action)
   if self.busy or not self.state.id then return end
-  if action == "sign" and not self.wall and #(self.state.view.portfolio or {}) >= 24 then
+  if action == "sign" and not self.practice and not self.wall and self.source then
+    self.edit_title = nil
     choose_wall(self, "sign", self.state.id)
     return
   end
@@ -203,11 +224,14 @@ local function finish(self, action)
       choose_wall(self, "sign", self.state.id)
       return
     end
+    if not ok and (result.error == "wall_busy" or result.error == "bad_wall_spot") then self.wall = nil end
     if not ok and action == "sign" and result.error == "no_paint" then self.confirm = nil end -- chips show in the notice
     if ok then
       if self.wall and self.source then msg.post(self.source, "paint_refresh") end
       self.confirm, self.wall = nil, nil
-      self.status = action == "sign" and "The appraiser is looking over your painting." or "Canvas scraped."
+      self.state.notice = nil
+      self.status = self.practice and "Painting saved on this device." or "The appraiser is looking over your painting."
+      self.easels = true
       if action == "sign" then msg.post("bootstrap:/quests#quests", "quest", { kind = "paint-signed" }) end
       self.state:load(function() self.dirty = true end)
     end
@@ -237,6 +261,27 @@ local function notice_chips(self, root, x, y, w)
 end
 
 local CRIMSON, PILL_BORDER, SHEET = 0xc22252, 0xecd7b2, 0xfffaf0
+local STUDIO_WINE, STUDIO_CREAM, STUDIO_TITLE = 0x2c0e19, 0xfcf1d1, 0x7a1f3d
+
+local function handoff(s, root, sprite, x, y, w, h)
+  local node = UI.box(s, root, x, y, w, h, 0xffffff)
+  gui.set_texture(node, "handoff")
+  gui.play_flipbook(node, sprite)
+  return node
+end
+
+local function ribbon(s, root, title, x, y, w, h)
+  handoff(s, root, "ribbon", x, y, w, h)
+  UI.label(s, root, title, x, y + h * 0.10, w, h * 0.40, { center = true, color = STUDIO_TITLE })
+end
+
+local function artwork(s, root, x, y, w, h)
+  local node = UI.box(s, root, x, y, w, h, 0xffffff)
+  gui.set_texture(node, "art")
+  gui.play_flipbook(node, "canvas")
+  gui.set_scale(node, vmath.vector3(1, -1, 1))
+  return node
+end
 -- A pack picture frame (frame_cream / frame_wood) drawn with its painted border scaled by `k`; returns the node and the
 -- width of the border in css px, so the picture can sit in the white window.
 local function picture_frame(s, root, name, x, y, w, h, k)
@@ -278,7 +323,7 @@ end
 
 -- A kit pill button (kind = the pack colour: cream | red | green | gray | white | pink) with a `ui` label; taps register
 -- when `action` is given. `icon(s, root, cx, cy, size)` is drawn left of the label.
-local function pill(self, root, label, x, y, w, h, action, kind, size, icon)
+local function pill(self, root, label, x, y, w, h, action, kind, size, icon, studio_font)
   local s = self.screen
   local color = kind or "cream"
   local n, face = Dobo.button(s, root, "pill", color, x, y, w, h)
@@ -287,13 +332,14 @@ local function pill(self, root, label, x, y, w, h, action, kind, size, icon)
   if label then
     local lx, lw = face.x, face.w
     if icon then
-      local tw = UI.text_width(label, size, true)
+      local tw = UI.text_width(label, size, not studio_font)
       local ia = 18
       local x0 = x + (w - tw - ia - 8) / 2
       icon(s, root, x0 + ia / 2, face.y + face.h / 2, ia)
       lx, lw = x0 + ia + 8 - (w - tw) / 2, w
     end
-    UI.label(s, root, label, lx, face.y + (face.h - size) / 2 - 3, lw, size, { center = true, heading = true, color = ink })
+    UI.label(s, root, label, lx, face.y + (face.h - size) / 2 - 3, lw, size,
+      { center = true, heading = not studio_font, color = ink })
   end
   if action then self.buttons[#self.buttons + 1] = { node = n, action = action, label = label, x = x, y = y, w = w, h = h } end
   return n
@@ -318,8 +364,12 @@ local function sign_up(self)
 end
 
 local function sign_button(self, root, x, y, w, h, label)
-  return pill(self, root, label, x, y, w, h, function() self.confirm = "sign"; self.overflow = nil; self.title = ""; self.dirty = true end,
-    "red", h > 48 and 19 or 17, function(s, r, cx, cy, d) Dobo.check(s, r, "on", cx - d * .47, cy - d / 2, d) end)
+  return pill(self, root, label, x, y, w, h, function()
+    if self.busy then return end
+    if self.title_canvas ~= self.state.id then self.title_canvas, self.title = self.state.id, "" end
+    self.confirm, self.overflow, self.dirty = "sign", nil, true
+  end, "pink", h > 48 and 19 or 17,
+    function(s, r, cx, cy, d) handoff(s, r, "check", cx - d / 2, cy - d / 2, d, d) end, true)
 end
 
 local function toast(self, root, r)
@@ -342,24 +392,9 @@ local function toggle_portfolio(self)
   if self.portfolio then self.state:load(function() self.dirty = true end) end
 end
 
--- Top bar (canvas menu): crimson close disc, canvas-name pill, and the "Easels n/m" pill (opens the portfolio).
-local function topbar(self, root, x, y, w, h)
-  local s = self.screen
-  local view = self.state.view or {}
-  local slots = view.slots
-  local name = self.practice and "Practice easel" or (self.state.canvas and self.state.canvas.label) or "Easel"
-  local tag = self.practice and "This device" or (self.portfolio and "Easel" or (slots and ("Easels " .. slots.used .. "/" .. slots.total) or "Easels"))
-  close_button(self, root, x, y, h, function() close(self) end)
-  local tw = math.min(150, math.max(96, (w - h) * 0.4))
-  local nw = w - h - tw - 16
-  pill(self, root, name, x + h + 8, y, nw, h, nil, "white", 15)
-  pill(self, root, tag, x + h + 16 + nw, y, tw, h, not self.practice and function() toggle_portfolio(self) end or nil,
-    self.practice and "white" or "cream", 15)
-end
-
 local FRAME_K, GAP, GROUP_GAP, PAD = 0.55, 4, 4, 12
 local FRAME_BORDER = DArt.art.frame_wood.slice[1] / DArt.SCALE * FRAME_K
-local LANDSCAPE_GROUPS, PORTRAIT_GROUPS = { 2, 4, 2, 12 }, { 6, 12 }
+local LANDSCAPE_GROUPS, PORTRAIT_GROUPS = { 1, 4, 2, 12 }, { 6, 12 }
 
 local function grid_rows(sizes, cols)
   local rows = 0
@@ -387,7 +422,9 @@ local function plan(width, height, landscape)
   local f = FRAME_BORDER
   if landscape then
     local m = 12
-    local inner_h = height - 2 * m - 2 * PAD
+    local top = 62
+    local available_h = height - top
+    local inner_h = available_h - 2 * m - 2 * PAD
     local cols, c = 2, 0
     for n = 2, 4 do
       cols = n
@@ -397,17 +434,17 @@ local function plan(width, height, landscape)
     end
     local sw = 2 * PAD + cols * c + (cols - 1) * GAP
     local sh = 2 * PAD + grid_h(LANDSCAPE_GROUPS, cols, c)
-    local w = math.max(60, math.min(width - 2 * m - 12 - sw - 2 * f, (height - 2 * m - 2 * f) * 4 / 3))
+    local w = math.max(60, math.min(width - 2 * m - 12 - sw - 2 * f, (available_h - 2 * m - 2 * f) * 4 / 3))
     local gx = (width - (w + 2 * f + 12 + sw)) / 2
-    return { x = gx + f, y = (height - w * 0.75) / 2, w = w, h = w * 0.75 }, f,
-      { x = gx + w + 2 * f + 12, y = math.max(m, (height - sh) / 2), w = sw, h = sh, cols = cols, c = c }
+    return { x = gx + f, y = top + (available_h - w * 0.75) / 2, w = w, h = w * 0.75 }, f,
+      { x = gx + w + 2 * f + 12, y = top + math.max(m, (available_h - sh) / 2), w = sw, h = sh, cols = cols, c = c }
   end
   local c = math.min(44, (width - 16 - 2 * PAD - 5 * GAP) / 6)
   local sw, sh = 2 * PAD + 6 * c + 5 * GAP, 2 * PAD + grid_h(PORTRAIT_GROUPS, 6, c)
   local top = 56
   local w = math.max(60, math.min(width - 16 - 2 * f, (height - top - sh - 16 - 2 * f) * 4 / 3))
   local block = w * 0.75 + 2 * f + 8 + sh
-  local r = { x = (width - w) / 2, y = top + f + math.max(0, (height - top - 8 - block) / 2), w = w, h = w * 0.75 }
+  local r = { x = (width - w) / 2, y = top + f + math.max(0, (height - top - 8 - block) * 0.16), w = w, h = w * 0.75 }
   return r, f, { x = (width - sw) / 2, y = r.y + r.h + f + 8, w = sw, h = sh, cols = 6, c = c }
 end
 
@@ -452,10 +489,6 @@ local function overflow_cell(self, root)
   end
 end
 
-local function close_cell(self, root)
-  return function(x, y, c) close_button(self, root, x, y, c, function() close(self) end) end
-end
-
 local function well_cell(self, root, well)
   return function(x, y, c)
     local a = DArt.art.slot_wood
@@ -470,7 +503,7 @@ local function tool_groups(self, root, landscape)
   for i = 1, #Stroke.BRUSH_WIDTHS do brushes[i] = brush_cell(self, root, i) end
   for well = 0, 11 do wells[#wells + 1] = well_cell(self, root, well) end
   if landscape then
-    return { { close_cell(self, root), overflow_cell(self, root) }, brushes, { undo_cell(self, root), palette_cell(self, root) }, wells }
+    return { { overflow_cell(self, root) }, brushes, { undo_cell(self, root), palette_cell(self, root) }, wells }
   end
   brushes[#brushes + 1] = undo_cell(self, root)
   brushes[#brushes + 1] = palette_cell(self, root)
@@ -480,7 +513,7 @@ end
 -- The overflow panel: the canvas name and the actions that used to fill the card (Sign, Sign up, the easels sheet).
 local function overflow_menu(self, root, width, height, landscape)
   local s, guest, o = self.screen, self.practice, self.overflow_at
-  local name = guest and "Practice easel" or (self.state.canvas and self.state.canvas.label) or "Easel"
+  local name = (self.state.canvas and self.state.canvas.label) or "Canvas"
   local slots = (self.state.view or {}).slots
   local bw, bh, pad = 176, 40, 14
   local head = guest and 40 or 24
@@ -489,13 +522,13 @@ local function overflow_menu(self, root, width, height, landscape)
   if landscape then
     x, y = math.max(4, self.strip.x - 6 - w), math.max(4, math.min(o.y, height - 4 - h))
   else
-    x, y = width - 8 - w, o.y + o.c + 4
+    x, y = 8, o.y + o.c + 4
   end
   Dobo.panel(s, root, "box_cream", x, y, w, h)
   UI.label(s, root, name, x + pad, y + pad, bw, 15, { center = true, heading = true })
   if guest then UI.label(s, root, "This device", x + pad, y + pad + 20, bw, 12, { center = true, color = 0x8a5a3c }) end
   local by = y + pad + head
-  sign_button(self, root, x + pad, by, bw, bh, "Sign")
+  sign_button(self, root, x + pad, by, bw, bh, "Done")
   by = by + bh + 8
   if guest then
     pill(self, root, "Sign up", x + pad, by, bw, bh, function() self.overflow = nil; sign_up(self) end, "green", 17)
@@ -513,98 +546,98 @@ local function controls(self, width, height)
   Dobo.panel(s, root, "box_wood", st.x, st.y, st.w, st.h)
   local groups = tool_groups(self, root, landscape)
   draw_grid(groups, st.x + PAD, st.y + PAD, st.cols, st.c)
-  if not landscape then
-    close_cell(self, root)(8, 10, 40)
-    overflow_cell(self, root)(width - 48, 10, 40)
-  end
+  disc(self, root, 8, 8, 44, function() show_easels(self) end, "cream")
+  handoff(s, root, "back", 23, 19, 13, 21)
+  if not landscape then overflow_cell(self, root)(56, 8, 44) end
+  local title = self.title_canvas == self.state.id and self.title ~= "" and self.title or "My painting"
+  local title_x = landscape and 60 or 105
+  UI.label(s, root, title, title_x, 19, width - title_x - 105, 15,
+    { center = true, wrap = true, color = STUDIO_CREAM })
+  sign_button(self, root, width - 94, 8, 86, 44, "Done")
   local sign_x, sign_y
   if self.overflow then sign_x, sign_y = overflow_menu(self, root, width, height, landscape) end
   if Session.hooks and html5 then
+    html5.run(("window.__tmPaintDone={x:%f,y:30};window.__tmPaintBack={x:30,y:30}"):format(width - 51))
     html5.run(("window.__tmPaintPaletteButton={x:%f,y:%f};window.__tmPaintOverflow={x:%f,y:%f};window.__tmPaintSign=%s"):format(
       self.palette_at.x, self.palette_at.y, self.overflow_at.x + self.overflow_at.c / 2, self.overflow_at.y + self.overflow_at.c / 2,
       sign_x and ("{x:%f,y:%f}"):format(sign_x, sign_y) or "null"))
   end
 end
 
-local function modal(self, width, height)
-  local s, root, action = self.screen, self.controls, self.confirm
+-- The framed preview covers the painting controls while the player names or hangs their work.
+local function finish_screen(self, width, height)
+  local s, root, guest = self.screen, self.controls, self.practice
   self.buttons = {}
-  local overlay = UI.box(s, root, 0, 0, width, height, 0x1c0610)
-  gui.set_alpha(overlay, 0.62)
-  local compact = height < 560
-  local sheet = width <= 600 and not compact
-  local w = sheet and width or math.min(width - 24, compact and 620 or 460)
-  local h = compact and math.min(height - 16, 262) or math.min(height, action == "sign" and 415 or 250)
+  UI.box(s, root, 0, 0, width, height, STUDIO_WINE)
+  local w = math.min(380, width - 32)
   local x = (width - w) / 2
-  local y = sheet and height - h or (height - h) / 2
-  Dobo.panel(s, root, "box_cream", x, y, w, h + (sheet and 40 or 0))
-  if sheet then Art.sprite(s, root, "handle", (width - 64) / 2, y + 9) end
-  local signing = action == "sign"
-  local title = signing and "SIGN THIS PAINTING?" or "SCRAPE THIS CANVAS?"
-  local ty = compact and y + 10 or y + 34
-  local rh = compact and 30 or 38
-  Dobo.strip(s, root, "header_red", x + 16, ty - (compact and 4 or 6), w - 32, rh)
-  local tsize = compact and 17 or 21
-  UI.label(s, root, title, x, ty - (compact and 4 or 6) + (rh - tsize) / 2 - 2, w, tsize, { center = true, heading = true, color = 0xffffff })
-  local by = y + h - (compact and 50 or 126)
-  local bw = compact and (w - 44) / 2 or w - 32
-  local bx = x + 16
-  local keep = function()
-    self.confirm, self.edit_title, self.wall = nil, nil, nil
-    gui.hide_keyboard()
-    self.dirty = true
+  local compact = height < 540
+  local side_by_side = compact and width >= 590
+  if side_by_side then
+    w = math.min(340, (width - 56) / 2)
+    x = width / 2 + 12
   end
-  local sign_label = not self.wall and #(self.state.view.portfolio or {}) >= 24 and "Choose wall spot" or "Sign it"
-  local go = function()
+  local banner_h = compact and 40 or 56
+  local banner_w = math.min(w, banner_h * 5.4)
+  ribbon(s, root, "You finished it!", (width - banner_w) / 2, 10, banner_w, banner_h)
+
+  local action_y = height - (compact and 110 or 144)
+  local picture_top = banner_h + 18
+  local picture_limit = side_by_side and height - 16 or guest and action_y - 20 or action_y - 92
+  local picture_w = math.min(w - 8, math.max(44, picture_limit - picture_top) * 1.27)
+  local picture_h = picture_w / 1.27
+  local px = side_by_side and width / 2 - 12 - picture_w or (width - picture_w) / 2
+  -- The handoff's portrait frame is rotated clockwise. Its inset rotates with it.
+  artwork(s, root, px + picture_w * 0.076, picture_top + picture_h * 0.107, picture_w * 0.851, picture_h * 0.786)
+  local frame = handoff(s, root, "wood-frame", px + (picture_w - picture_h) / 2,
+    picture_top + (picture_h - picture_w) / 2, picture_h, picture_w)
+  UI.spin(frame, -90)
+
+  if not guest then
+    local fy = side_by_side and action_y - 78 or picture_top + picture_h + (compact and 3 or 14)
+    UI.label(s, root, "Name your painting", x, fy, w, 14, { color = STUDIO_CREAM })
+    local field = UI.round(s, root, x, fy + 22, w, 44, 10, 0xfefaf1, 0xead6b8, 2)
+    self.buttons[#self.buttons + 1] = { node = field, x = x, y = fy + 22, w = w, h = 44,
+      action = function()
+        self.edit_title = true
+        gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false)
+        self.dirty = true
+      end }
+    local title_size = math.min(16, 16 * (w - 20) / math.max(1, UI.text_width(self.title, 16, false)))
+    UI.label(s, root, self.title, x + 10, fy + 30 + (16 - title_size) / 2, w - 20, title_size)
+    if self.edit_title then
+      UI.box(s, root, x + 12 + UI.text_width(self.title, title_size, false), fy + 32, 1, 20, STUDIO_TITLE)
+    end
+    if Session.hooks and html5 then
+      html5.run(("window.__tmPaintTitle={x:%f,y:%f}"):format(x + w / 2, fy + 44))
+    end
+  end
+  local function keep()
+    if self.busy then return end
+    self.confirm, self.edit_title, self.wall, self.dirty = nil, nil, nil, true
+    gui.hide_keyboard()
+  end
+  local label = guest and "Save on this device" or self.wall and "Hang it here" or self.source and "Hang it in my room" or "Save painting"
+  local function submit()
     self.edit_title = nil
     gui.hide_keyboard()
-    finish(self, action)
+    finish(self, "sign")
   end
-  if signing then
-    local ry = ty + (compact and 30 or 50)
-    local tw, th = compact and 84 or 124, compact and 63 or 93
-    local _, bw0 = picture_frame(s, root, "frame_cream", x + 16, ry, tw, th, 0.5)
-    local thumb = UI.box(s, root, x + 16 + bw0, ry + bw0, tw - 2 * bw0, th - 2 * bw0, 0xffffff)
-    gui.set_texture(thumb, "art")
-    gui.play_flipbook(thumb, "canvas")
-    gui.set_scale(thumb, vmath.vector3(1, -1, 1))
-    local fx = x + 16 + tw + 12
-    local fw = x + w - 16 - fx
-    UI.label(s, root, "Give it a name (optional)", fx, ry - 2, fw, 13, { color = 0x8a5a3c })
-    local fh = compact and 38 or 46
-    local fy = ry + 20
-    local field = function() self.edit_title = true; gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false) end
-    local inner = Dobo.panel(s, root, "box_gray", fx, fy, fw, fh)
-    self.buttons[#self.buttons + 1] = { node = inner, action = field, x = fx, y = fy, w = fw, h = fh }
-    UI.label(s, root, self.title ~= "" and self.title or "", fx + 14, fy + (fh - 15) / 2 - 3, fw - 70, 15, { heading = true })
-    local cnt = utf8 and utf8.len(self.title) or #self.title
-    UI.label(s, root, (cnt or #self.title) .. "/40", fx + fw - 54, fy + (fh - 13) / 2 - 2, 44, 13, { center = true, color = 0x8a5a3c })
-    if not compact then
-      local ny = ry + th + 14
-      Dobo.panel(s, root, "box_gray", x + 16, ny, w - 32, 76)
-      UI.label(s, root, "Once signed, the paint is dry. You can't add, change or undo anything. After that, the appraiser takes a gentle look.",
-        x + 36, ny + 10, w - 72, 14, { wrap = true })
-    else
-      UI.label(s, root, "Once signed, the paint is dry. After that, the appraiser takes a gentle look.",
-        x + 16, ry + th + 10, w - 32, 12, { wrap = true })
-    end
-    if self.wall then UI.label(s, root, "Wall spot selected", x + 16, by - 18, w - 32, 12, { center = true }) end
-  else
-    UI.label(s, root, "This uses up the canvas. You can keep painting if you change your mind.",
-      x + 24, ty + 40, w - 48, 15, { wrap = true })
+  local h = compact and 44 or 50
+  pill(self, root, self.busy and "Saving…" or label, x, action_y, w, h, not self.busy and submit or nil, "pink", 17,
+    function(screen, parent, cx, cy, d) handoff(screen, parent, "check", cx - d / 2, cy - d / 2, d, d) end, true)
+  pill(self, root, "Keep painting", x, action_y + h + 6, w, 44, keep, "cream", 16, nil, true)
+  local hint = NOTICE[self.state.notice]
+  if not hint and not compact then
+    hint = guest and "Make an account to share your art." or "It comes in a wooden frame."
   end
-  local bh = compact and 42 or 52
-  local gy = compact and by or by
-  if compact then
-    pill(self, root, "Not yet, keep painting", bx, gy, bw, bh, keep, "cream", 15)
-    pill(self, root, signing and sign_label or "Scrape", bx + bw + 12, gy, bw, bh, go, "red", 16)
-  else
-    pill(self, root, signing and sign_label or "Scrape", bx, gy, bw, bh, go, "red", 18)
-    pill(self, root, "Not yet, keep painting", bx, gy + 66, bw, 50, keep, "cream", 16)
+  if hint then
+    UI.label(s, root, hint, x, compact and math.max(52, action_y - 18) or action_y + 108, w, 13,
+      { center = true, color = STUDIO_CREAM })
   end
-  if signing and Session.hooks and html5 then
-    html5.run(("window.__tmPaintConfirm={x:%f,y:%f,wall:%s}"):format(
-      compact and bx + bw + 12 + bw / 2 or bx + bw / 2, gy + bh / 2, tostring(self.wall ~= nil)))
+  if Session.hooks and html5 then
+    html5.run(("window.__tmPaintConfirm={x:%f,y:%f,wall:%s};window.__tmPaintKeep={x:%f,y:%f}"):format(
+      x + w / 2, action_y + h / 2, tostring(self.wall ~= nil), x + w / 2, action_y + h + 28))
   end
 end
 
@@ -819,6 +852,152 @@ local function draw_portfolio(self, width, height)
   end
 end
 
+local function shop(self)
+  if State.shop_ready then msg.post("bootstrap:/paintshop#paintshop", "open", {}) end
+end
+
+local function my_easels(self, width, height)
+  local s, root, view = self.screen, self.controls, self.state.view
+  local w = math.min(560, width - 24)
+  local x = (width - w) / 2
+  local compact = height < 530
+  local columns = compact and width >= 590 and 2 or 1
+  local banner_w = math.min(w - 108, 284)
+  local banner_h = math.min(54, banner_w / 4.2)
+  ribbon(s, root, "My Easels", (width - banner_w) / 2, 10, banner_w, banner_h)
+  local close_x = x + w - 44
+  local close_node = handoff(s, root, "close", close_x + 2, 12, 40, 42)
+  self.buttons[#self.buttons + 1] = { node = close_node, x = close_x, y = 10, w = 44, h = 46,
+    action = function() close(self) end }
+  UI.label(s, root, "Each easel holds one canvas.", x, 69, w, 15,
+    { center = true, color = STUDIO_CREAM })
+
+  local stock, blank_count = {}, 0
+  for _, id in ipairs(canvas_ids()) do
+    local n = (view.canvases or {})[id] or 0
+    if n > 0 then
+      stock[#stock + 1] = { id = id, count = n }
+      blank_count = blank_count + n
+    end
+  end
+  local slots = view.slots or {}
+  local active = view.active or {}
+  local hung = view.hung or {}
+  local footer = height - (compact and 62 or 115)
+  local first_y, row_h = 98, compact and 95 or 150
+  local per_page = columns * math.max(1, math.floor((footer - first_y - (compact and 0 or 48)) / (row_h + 8)))
+  local total = math.max(slots.total or 0, #active + #hung)
+  local page_count = math.max(1, math.ceil(total / per_page))
+  self.easel_page = math.min(self.easel_page or 1, page_count)
+
+  local function button_for_stock(id)
+    return function()
+      if self.loading or self.busy then return end
+      self.canvas_picker = false
+      create(self, id)
+      self.dirty = true
+    end
+  end
+  local start = (self.easel_page - 1) * per_page + 1
+  local last = math.min(total, start + per_page - 1)
+  for i = start, last do
+    local w = (w - 8 * (columns - 1)) / columns
+    local x = x + (i - start) % columns * (w + 8)
+    local y = first_y + math.floor((i - start) / columns) * (row_h + 8)
+    local p = active[i]
+    local on_wall = i > #active and i <= #active + #hung
+    local blank = not p and not on_wall
+    local action, label
+    if p then
+      action, label = function() open_canvas(self, p.id) end, "Keep painting"
+    elseif on_wall then
+      action, label = function() toggle_portfolio(self) end, "View painting"
+    elseif #stock == 1 then
+      action, label = button_for_stock(stock[1].id), "Start painting"
+    elseif #stock > 1 then
+      label = "Start painting"
+      action = function() self.canvas_picker, self.dirty = true, true end
+    end
+    UI.round(s, root, x, y, w, row_h, 14, 0xfefaf1, 0xead6b8, 2)
+    local ih = row_h - 12
+    local iw = ih * 337 / 470
+    local ix, iy = x + 12, y + 6
+    handoff(s, root, "easel", ix, iy, iw, ih)
+    local paper_w = iw * 0.63
+    local paper_x, paper_y = ix + (iw - paper_w) / 2, iy + ih * 0.26
+    UI.box(s, root, paper_x - 1, paper_y - 1, paper_w + 2, paper_w * 0.75 + 2, 0x70243a)
+    if p and p.id == self.state.id and self.canvas then
+      artwork(s, root, paper_x, paper_y, paper_w, paper_w * 0.75)
+    else
+      UI.box(s, root, paper_x, paper_y, paper_w, paper_w * 0.75, STUDIO_CREAM)
+    end
+    local tx = ix + iw + 14
+    local title = p and (p.title or "My painting") or on_wall and "Painting on your wall" or "Blank canvas"
+    UI.label(s, root, "Easel " .. i, tx, y + 5, x + w - tx - 12, 12)
+    UI.label(s, root, title, tx, y + (compact and 18 or 24), x + w - tx - 12, 15, { color = STUDIO_TITLE })
+    if action then
+      local by = y + row_h - 48
+      pill(self, root, label, tx, by, math.min(176, x + w - tx - 10), 44, action, blank and "cream" or "pink", 14, nil, true)
+      if Session.hooks and html5 and (p or blank) then
+        html5.run(("window.%s={x:%f,y:%f}"):format(p and "__tmPaintResume" or "__tmPaintCreate",
+          tx + math.min(176, x + w - tx - 10) / 2, by + 22))
+      end
+    else
+      UI.label(s, root, "Get a canvas at Ochre’s.", tx, y + row_h - 25, x + w - tx - 12, 13)
+    end
+  end
+  local y = first_y + math.ceil(math.max(0, last - start + 1) / columns) * (row_h + 8)
+  if page_count > 1 then
+    local function go(offset)
+      return function() self.easel_page, self.dirty = self.easel_page + offset, true end
+    end
+    local nav_y = columns == 2 and 55 or y
+    local nav_w = columns == 2 and 84 or 100
+    pill(self, root, "Previous", x, nav_y, nav_w, 44, self.easel_page > 1 and go(-1) or nil, "cream", 14)
+    pill(self, root, "Next", x + w - nav_w, nav_y, nav_w, 44, self.easel_page < page_count and go(1) or nil, "cream", 14)
+    if columns == 1 then
+      UI.label(s, root, self.easel_page .. " / " .. page_count, x + 102, y + 11, w - 204, 14,
+        { center = true, color = STUDIO_CREAM })
+      y = y + 44
+    end
+  end
+
+  local status = self.loading and "Loading…" or NOTICE[self.state.notice] or self.status
+  if status then UI.label(s, root, status, x, y + 3, w, 13, { center = true, color = STUDIO_CREAM }) end
+
+  footer = math.min(footer, y + (status and 24 or 8))
+  UI.round(s, root, x, footer, w, 56, 12, 0x4a2a32)
+  UI.label(s, root, tostring(blank_count) .. (blank_count == 1 and " blank canvas" or " blank canvases"),
+    x + 12, footer + 17, w - 70, 15, { color = STUDIO_CREAM })
+  if not self.practice and (#(view.portfolio or {}) > 0 or #hung > 0) then
+    pill(self, root, "Portfolio", x + w - 162, footer + 6, 100, 44,
+      function() toggle_portfolio(self) end, "cream", 14)
+  end
+  local shop_node = handoff(s, root, "shop", x + w - 49, footer + 8, 38, 36)
+  self.buttons[#self.buttons + 1] = { node = shop_node, x = x + w - 52, y = footer + 6, w = 44, h = 44,
+    action = function() shop(self) end }
+  if self.practice and not compact then
+    UI.label(s, root, "Your paintings are saved on this device.", x, height - 42, w, 13,
+      { center = true, color = STUDIO_CREAM })
+  end
+
+  if self.canvas_picker and #stock > 0 then
+    self.buttons = {}
+    gui.set_alpha(UI.box(s, root, 0, 0, width, height, 0x13090c), 0.68)
+    local ph = 72 + 50 * math.ceil(#stock / 2)
+    local py = height - ph - 12
+    UI.round(s, root, x, py, w, ph, 14, 0xfefaf1, 0xead6b8, 2)
+    UI.label(s, root, "Choose a blank canvas", x + 14, py + 14, w - 64, 17, { color = STUDIO_TITLE })
+    close_button(self, root, x + w - 51, py + 6, 44, function() self.canvas_picker, self.dirty = false, true end)
+    local bw = (w - 32) / 2
+    for i, canvas in ipairs(stock) do
+      local name = State.CANVASES[canvas.id].label .. (State.CANVASES[canvas.id].legacy and " classic" or "")
+      pill(self, root, name .. " · " .. canvas.count, x + 12 + (i - 1) % 2 * (bw + 8),
+        py + 62 + math.floor((i - 1) / 2) * 50, bw, 44, button_for_stock(canvas.id), "cream", 14)
+    end
+  end
+end
+
 draw = function(self)
   if not self.open then return end
   self.dirty = false
@@ -834,14 +1013,19 @@ draw = function(self)
   gui.set_parent(root, self.root)
   self.controls, self.buttons = root, {}
   UI.place(self.background, s, 0, 0, width, height)
-  gui.set_color(self.background, UI.rgb(self.practice and 0x3d2a30 or 0x4a0f22))
+  gui.set_color(self.background, UI.rgb(STUDIO_WINE))
   self.art = nil
-  gui.set_enabled(self.clip, self.state.canvas ~= nil and not self.portfolio)
-  local canvas_view = self.state.canvas ~= nil and not self.portfolio
-  if not canvas_view and not self.portfolio then topbar(self, root, 13, 13, width - 26, 46) end
+  local canvas_view = self.state.canvas ~= nil and not self.portfolio and not self.easels and not self.confirm
+  if Session.hooks and html5 then
+    local view = self.portfolio and "portfolio" or self.confirm and "finish" or canvas_view and "canvas" or "easels"
+    html5.run(("window.__tmPaintView='%s'"):format(view))
+  end
+  gui.set_enabled(self.clip, canvas_view)
   if self.portfolio then
     draw_portfolio(self, width, height)
-  elseif self.state.canvas then
+  elseif self.confirm then
+    finish_screen(self, width, height)
+  elseif canvas_view then
     self.landscape = width >= height
     local r, f, strip = plan(width, height, self.landscape)
     self.strip = strip
@@ -862,46 +1046,16 @@ draw = function(self)
     gui.play_flipbook(self.paper, "canvas")
     -- Keep the paint and its mask above the background and below the sign confirmation.
     gui.move_below(self.clip, root)
-    -- The wooden frame sits under the paint (the paint node is drawn under the controls root), so it is a sibling of the clip.
-    self.frame_nodes = { (picture_frame(s, self.root, "frame_wood", r.x - f, r.y - f, r.w + 2 * f, r.h + 2 * f, FRAME_K)) }
-    gui.move_below(self.frame_nodes[1], self.clip)
+    local stand_h = r.h + 42
+    local stand_w = math.min(r.w * 0.70, stand_h * 337 / 470)
+    local stand = handoff(s, self.root, "easel", r.x + (r.w - stand_w) / 2, r.y - 19, stand_w, stand_h)
+    local frame = picture_frame(s, self.root, "frame_wood", r.x - f, r.y - f, r.w + 2 * f, r.h + 2 * f, FRAME_K)
+    self.frame_nodes = { stand, frame }
+    gui.move_below(stand, self.clip)
+    gui.move_below(frame, self.clip)
     if not self.palette_visible then controls(self, width, height) end
-    if self.confirm then modal(self, width, height) end
   else
-    local w = math.min(480, width - 28)
-    local x, y = (width - w) / 2, 69
-    local visible = self.state.view
-    Dobo.panel(s, root, "box_cream", x, y, w, math.max(235, math.min(height - y - 15, 460)))
-    local slots = visible.slots
-    local title = self.practice and "Practice easel" or slots and ("Easels " .. slots.used .. "/" .. slots.total) or "Your canvases"
-    UI.label(s, root, title, x, y + 14, w, 24, { heading = true, center = true })
-    y = y + 58
-    for _, item in ipairs(visible.active or {}) do
-      if y + 45 > height - 75 then break end
-      local id = item.id
-      if Session.hooks and html5 then
-        html5.run(("window.__tmPaintResume={x:%f,y:%f}"):format(x + w / 2, y + 19))
-      end
-      Dobo.text_button(self, root, "Resume " .. (item.title or State.CANVASES[item.canvasId].label),
-        x + 12, y, w - 24, 39, function() open_canvas(self, id) end, { primary = true })
-      y = y + 45
-    end
-    for _, id in ipairs(canvas_ids()) do
-      local n = (visible.canvases or {})[id] or 0
-      local legacy = State.CANVASES[id].legacy
-      if n > 0 or not legacy then
-      local label = State.CANVASES[id].label .. (legacy and " (classic)" or "") .. " · " .. n
-      if n > 0 and Session.hooks and html5 then
-        html5.run(("window.__tmPaintCreate={x:%f,y:%f}"):format(x + w / 2, y + 19))
-      end
-      Dobo.text_button(self, root, label, x + 12, y, w - 24, 38,
-        n > 0 and function() create(self, id) end or nil, { color = n > 0 and "cream" or "gray" })
-      y = y + 44
-      end
-    end
-    local status = self.loading and "Loading…" or NOTICE[self.state.notice] or self.status
-      or (self.practice and "Saved on this device. Make an account to keep your painting.")
-    if status then UI.label(s, root, status, x + 12, y + 5, w - 24, 15, { center = true, wrap = true }) end
+    my_easels(self, width, height)
   end
   self.focus = math.min(self.focus or 0, #self.buttons)
   if self.focus > 0 then
@@ -915,7 +1069,8 @@ local function load(self, message, sender)
   if self.open then return end
   self.open, self.loading, self.status = true, true, nil
   self.source, self.portfolio, self.portfolio_offset = message.memberId and sender or nil, message.portfolio == true, 0
-  self.wall = nil
+  self.wall, self.title_canvas = nil, nil
+  self.easels, self.easel_page, self.canvas_picker = true, 1, false
   self.brush, self.well = 1, 0
   self.practice = message.practice == true
   self.member = message.memberId or Account.member
@@ -951,9 +1106,6 @@ function init(self)
   gui.set_color(self.wall_label, UI.rgb(UI.INK))
   show_wall_hint(self, false)
   gui.set_parent(self.background, self.root)
-  gui.set_texture(self.background, "easel")
-  gui.play_flipbook(self.background, "hall-wallpaper")
-  gui.set_color(self.background, UI.rgb(0x6f4650))
   gui.set_parent(self.clip, self.root)
   gui.set_clipping_mode(self.clip, gui.CLIPPING_MODE_STENCIL)
   gui.set_clipping_visible(self.clip, false)
@@ -1117,24 +1269,36 @@ end
 
 local function key(self, id, action)
   if id == BACK and action.pressed then
+    if self.busy then return end
     if self.confirm then
-      self.confirm, self.edit_title, self.dirty = nil, nil, true
+      self.confirm, self.edit_title, self.wall, self.dirty = nil, nil, nil, true
       gui.hide_keyboard()
+    elseif self.canvas_picker then self.canvas_picker, self.dirty = false, true
+    elseif self.portfolio then toggle_portfolio(self)
+    elseif self.art then show_easels(self)
     else close(self) end
   elseif id == hash("ctrl") then
     if action.pressed then self.ctrl = true elseif action.released then self.ctrl = false end
   elseif id == hash("text") and self.edit_title then
-    if #self.title + #(action.text or "") <= 40 then self.title = self.title .. (action.text or ""); self.dirty = true end
+    local title = (self.title .. (action.text or "")):gsub("%c", "")
+    local characters, units = {}, 0
+    for character in title:gmatch("[\032-\127\194-\244][\128-\191]*") do
+      -- A non-BMP character takes two UTF-16 units in the signing API.
+      units = units + (#character == 4 and 2 or 1)
+      if #characters == 24 or units > 40 then break end
+      characters[#characters + 1] = character
+    end
+    self.title, self.dirty = table.concat(characters), true
   elseif id == hash("backspace") and self.edit_title and (action.pressed or action.repeated) then
-    self.title = self.title:gsub("[\000-\127\194-\244][\128-\191]*$", "")
+    self.title = self.title:gsub("[\032-\127\194-\244][\128-\191]*$", "")
     self.dirty = true
   elseif id == hash("tab") and action.pressed and #self.buttons > 0 then
     self.focus = (self.focus or 0) % #self.buttons + 1
     self.dirty = true
   elseif id == hash("submit") and action.pressed then
-    if self.edit_title then self.edit_title = nil; gui.hide_keyboard()
+    if self.edit_title then self.edit_title, self.dirty = nil, true; gui.hide_keyboard()
     elseif self.focus and self.buttons[self.focus] then self.buttons[self.focus].action() end
-  elseif not self.edit_title and action.pressed then
+  elseif self.art and not self.edit_title and action.pressed then
     if id == hash("undo_key") and self.ctrl then undo(self)
     elseif id == hash("paint_smaller") then self.brush = math.max(0, self.brush - 1); self.dirty = true
     elseif id == hash("paint_larger") then self.brush = math.min(3, self.brush + 1); self.dirty = true

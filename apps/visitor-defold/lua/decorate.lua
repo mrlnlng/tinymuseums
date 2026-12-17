@@ -175,7 +175,8 @@ function M.shopPropIds(items)
   for _, item in ipairs(items) do owned[item] = true end
   local out = {}
   for _, itemId in ipairs(Catalog.ORDER) do
-    if startsWith(itemId, "prop:") and Catalog.is_buyable(itemId) and not owned[itemId] and not M.isRetired(itemId:sub(6)) then
+    if startsWith(itemId, "prop:") and Catalog.is_buyable(itemId) and Catalog.ITEMS[itemId].collection ~= "originals"
+      and not owned[itemId] and not M.isRetired(itemId:sub(6)) then
       out[#out + 1] = itemId:sub(6)
     end
   end
@@ -344,7 +345,8 @@ local PROP_NAMES = {
 }
 
 function M.propLabel(ref)
-  return PROP_NAMES[ref] or (ref:gsub("-", " "))
+  local spec = COZY.props[ref]
+  return PROP_NAMES[ref] or (spec and spec.title) or (ref:gsub("-", " "))
 end
 
 local FINISH_NAMES = {

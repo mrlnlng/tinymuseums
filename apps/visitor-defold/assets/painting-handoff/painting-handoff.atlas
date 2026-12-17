@@ -1,0 +1,28 @@
+images {
+  image: "/assets/painting-handoff/ochre.png"
+}
+images {
+  image: "/assets/painting-handoff/palette.png"
+}
+images {
+  image: "/assets/painting-handoff/easel.png"
+}
+images {
+  image: "/assets/painting-handoff/ribbon.png"
+}
+images {
+  image: "/assets/painting-handoff/wood-frame.png"
+}
+images {
+  image: "/assets/painting-handoff/shop.png"
+}
+images {
+  image: "/assets/painting-handoff/close.png"
+}
+images {
+  image: "/assets/painting-handoff/back.png"
+}
+images {
+  image: "/assets/painting-handoff/check.png"
+}
+extrude_borders: 2

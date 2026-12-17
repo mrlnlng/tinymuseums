@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { Placement, ThemeSpec } from '@tiny/core'
 import { THEMES } from '@tiny/core/rooms'
+import { ORIGINAL_TITLES } from '@tiny/core/economy'
 import manifest from '@/generated/asset-manifest.json'
 import { CONFIG } from '@/features/hall/scene/config'
 import { assetUrl, builtUrl, type AssetName } from '@/shared/lib/assets'
@@ -926,6 +927,7 @@ export async function loadCozyArt(): Promise<CozyArt> {
       [...Object.keys(THEMES.cozy.props), ...Object.keys(THEMES.cozy.messes ?? {})].map(async (ref) => {
         const drawn = DRAWN[ref]
         if (drawn) return [ref, canvasTexture(drawn())] as const
+        if (ORIGINAL_TITLES.has(ref)) return [ref, await loadTexture(`/room-originals/prop-${ref}.png`)] as const
         const source = sourceFor(ref)
         if (!source) return null
         const texture = 'image' in source
@@ -1584,6 +1586,7 @@ function haloTexture(texture: THREE.Texture, width: number, height: number): THR
 
 /** The exact image the cozy room uses for a prop, as a URL for the tray. */
 export function cozyPropImageUrl(ref: string): string | null {
+  if (ORIGINAL_TITLES.has(ref)) return `/room-originals/prop-${ref}.png`
   const cached = PROP_IMAGE_CACHE.get(ref)
   if (cached) return cached
   const drawn = DRAWN[ref]

@@ -12,6 +12,8 @@ local Mix = require "lua.paint_mix"
 local Dobo = require "main.ui_kit.dobo"
 local Tabs = require "lua.folder_tabs"
 local ArtStore = require "main.paint.art_store"
+local Store = require "main.paint.supplies_store"
+local PaintsStore = require "main.paint.paints_store"
 
 local EASELS = { 150, 300, 500, 800 }
 local PRESS = hash("press")
@@ -29,7 +31,7 @@ end
 
 local function close(self)
   self.generation = self.generation + 1
-  self.open, self.pressed, self.drag = false, nil, nil
+  self.open, self.pressed, self.drag, self.zone = false, nil, nil, nil
   gui.set_enabled(self.root, false)
   Overlays.set("paint", self.was_paint)
   msg.post(".", "release_input_focus")
@@ -84,6 +86,38 @@ local function buy(self, item, price)
       if easel or status ~= 200 then get_inventory(self) else draw(self) end
     end)
   end)
+  draw(self)
+end
+
+local function paint_page(self) return self.shop_page == "paint1" or self.shop_page == "paint2" end
+
+-- The whole basket in one all-or-nothing request: on success the stamps, owned counts and tubes come from the
+-- response, the basket empties and the store closes; a 402 keeps the basket and shows the house error toast.
+local function buy_basket(self)
+  if self.waiting or not self.member or Store.empty(self.basket) then return end
+  local queue = Store.queue(self.basket, self.owned)
+  self.waiting, self.status = true, nil
+  request(self, "POST", "/api/paint/buy-basket", Store.request_body(self.basket, self.owned), function(data, status)
+    self.waiting = false
+    if status ~= 200 then
+      self.status = status == 402 and "A few stamps short." or "The purchase didn’t go through."
+      msg.post("controls#decor", "toast", { text = self.status, tone = "error", error = true })
+      return draw(self)
+    end
+    self.balance = data.balance
+    self.inventory = data
+    for _, entry in ipairs(queue) do if entry.kind == "easel" then self.owned[entry.item] = true end end
+    Store.clear(self.basket)
+    msg.post("bootstrap:/economy#economy", "refresh")
+    if Paint.current and Paint.current.member == self.member then Paint.current:load() end
+    close(self)
+  end)
+  draw(self)
+end
+
+local function change_basket(self, kind, id, delta)
+  if self.waiting then return end
+  Store.change(self.basket, kind, id, delta, self.owned)
   draw(self)
 end
 
@@ -608,16 +642,34 @@ draw = function(self)
   if self.content then gui.delete_node(self.content) end
   self.content = gui.new_box_node(vmath.vector3(), vmath.vector3())
   gui.set_parent(self.content, self.root)
-  self.buttons, self.pressed, self.scroller = {}, nil, nil
+  self.buttons, self.zones, self.pressed, self.scroller = {}, {}, nil, nil
   local root = self.content
   local width, height = s.css_w, s.css_h
+  if paint_page(self) then
+    self.ux = { uf = 1, ox = 0, oy = 0 }
+    self.view = nil
+    local points = Store.draw(self, s, root, {
+      close = function() close(self) end,
+      back = function() set_store_page(self, "start") end,
+      step = function(n) set_store_page(self, n == 2 and "paint2" or "paint1") end,
+      change = function(kind, id, delta) change_basket(self, kind, id, delta) end,
+      buy = function() buy_basket(self) end,
+    }, function(bx, by, bw, bh, narrow, compact, short)
+      return PaintsStore.draw(self, s, root, bx, by, bw, bh, narrow, compact, short, function() draw(self) end)
+    end)
+    if Session.hooks and html5 then
+      points.w, points.h, points.page = width, height, self.shop_page
+      html5.run("window.__tmArtStore=" .. json.encode(points))
+    end
+    return
+  end
   if self.shop_page ~= "supplies" then
     self.ux = { uf = 1, ox = 0, oy = 0 }
     self.view = nil
     local points = ArtStore.draw(self, s, root, {
       close = function() close(self) end,
       back = function() set_store_page(self, "start") end,
-      supplies = function() set_store_page(self, "supplies") end,
+      supplies = function() set_store_page(self, "paint1") end,
       originals = function() set_store_page(self, "originals") end,
       select = function(index)
         if self.waiting then return end
@@ -760,7 +812,10 @@ local function open(self, message)
   self.shop_page = message.page == "originals" and "originals" or message.page and "supplies" or "start"
   self.painting_index, self.frame_index = 1, 1
   self.tab = message.page == "canvases" and 2 or (message.page == "easels" and 3 or 1)
-  self.inventory, self.owned, self.sample = {}, {}, {}
+  self.inventory, self.owned, self.sample, self.paints = {}, {}, {}, nil
+  self.basket, self.prices = Store.new_basket(), { canvas = {}, tube = {} }
+  for id, c in pairs(Paint.CANVASES) do self.prices.canvas[id] = c.price end
+  for _, p in ipairs(Pigments.PIGMENTS) do self.prices.tube[p.id] = p.price end
   self.scroll, self.status, self.member, self.balance, self.tab_hold = 0, nil, nil, nil, nil
   gui.set_enabled(self.root, true)
   Overlays.set("paint", true)
@@ -824,6 +879,22 @@ function on_input(self, id, action)
   local x, y = UI.point(self.screen, gx, gy)
   x, y = (x - self.ux.ox) / self.ux.uf, (y - self.ux.oy) / self.ux.uf
   local view = self.view
+  if id == PRESS and action.pressed and self.zones then
+    for _, z in ipairs(self.zones) do
+      local inside = z.circle and (x - z.x) ^ 2 + (y - z.y) ^ 2 <= z.r * z.r or (not z.circle and hit(x, y, z))
+      if inside then
+        self.zone, self.pressed, self.drag = z, nil, nil
+        z.fn(x, y)
+        draw(self)
+        return true
+      end
+    end
+  end
+  if self.zone then
+    if action.released then self.zone = nil
+    elseif not action.pressed then self.zone.fn(x, y); draw(self) end
+    return true
+  end
   if id == PRESS and action.pressed then
     local inview = view and hit(x, y, view)
     self.pressed, self.drag = nil, inview and { y = y, scroll = self.scroll or 0, moved = false } or nil

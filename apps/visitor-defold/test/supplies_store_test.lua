@@ -1,0 +1,96 @@
+-- main/paint/supplies_store.lua: the basket maths behind Ochre's "Paint your own" screen.
+local Store = require "main.paint.supplies_store"
+
+local PRICES = { canvas = { postcard2 = 12, study2 = 30, gallery2 = 60 }, tube = { [0] = 10, [7] = 25 } }
+
+test("supplies store: easels are bought in order at stepped prices", function()
+  local owned = {}
+  eq(Store.easel_slots(owned), 2)
+  eq(Store.easel_price(owned, 1), 150)
+  eq(Store.easel_cost(owned, 3), 150 + 300 + 500)
+  owned["easel:3"] = true
+  eq(Store.easel_slots(owned), 3)
+  eq(Store.easel_price(owned, 1), 300)
+  eq(Store.easel_cost(owned, 2), 300 + 500)
+end)
+
+test("supplies store: easels stop at the last one", function()
+  local owned = { ["easel:3"] = true, ["easel:4"] = true, ["easel:5"] = true }
+  local basket = Store.new_basket()
+  eq(Store.easel_max(owned), 1)
+  eq(Store.change(basket, "easel", nil, 1, owned), 1)
+  eq(Store.change(basket, "easel", nil, 1, owned), 1)
+  owned["easel:6"] = true
+  eq(Store.easel_max(owned), 0)
+  eq(Store.easel_price(owned, 1), nil)
+  eq(Store.change(Store.new_basket(), "easel", nil, 1, owned), 0)
+end)
+
+test("supplies store: quantities stay between 0 and their limit", function()
+  local basket = Store.new_basket()
+  eq(Store.change(basket, "canvas", "study2", -1, {}), 0)
+  for _ = 1, 25 do Store.change(basket, "canvas", "study2", 1, {}) end
+  eq(Store.qty(basket, "canvas", "study2"), 20)
+  for _ = 1, 12 do Store.change(basket, "tube", 0, 1, {}) end
+  eq(Store.qty(basket, "tube", 0), 10)
+  Store.change(basket, "tube", 0, -10, {})
+  eq(basket.tubes[0], nil, "a zero line leaves the basket")
+end)
+
+test("supplies store: total, summary and stamps still needed", function()
+  local basket = Store.new_basket()
+  eq(Store.summary(basket, 0, 100), "Your basket is empty. Tap to add things!")
+  ok(Store.empty(basket))
+  Store.change(basket, "easel", nil, 1, {})
+  Store.change(basket, "canvas", "postcard2", 1, {})
+  Store.change(basket, "canvas", "gallery2", 1, {})
+  for _ = 1, 5 do Store.change(basket, "tube", 7, 1, {}) end
+  local total = Store.total(basket, {}, PRICES)
+  eq(total, 150 + 12 + 60 + 5 * 25)
+  eq(Store.summary(basket, total, 1000), "Basket: 1 easel · 2 canvases · 5 paints")
+  eq(Store.need(total, 1000), 0)
+  eq(Store.need(total, 300), total - 300)
+  eq(Store.summary(basket, total, 300), "Basket: 1 easel · 2 canvases · 5 paints · you need " .. (total - 300) .. " more stamps")
+  eq(Store.need(total, nil), 0, "an unknown wallet never asks for more")
+  local single = Store.new_basket()
+  Store.change(single, "canvas", "study2", 1, {})
+  eq(Store.summary(single, 30, 100), "Basket: 1 canvas")
+end)
+
+test("supplies store: the queue lists easels, canvases and paints, and the request body carries them all", function()
+  local owned = { ["easel:3"] = true }
+  local basket = Store.new_basket()
+  Store.change(basket, "easel", nil, 2, owned)
+  Store.change(basket, "canvas", "study2", 3, owned)
+  Store.change(basket, "tube", 17, 1, owned)
+  Store.change(basket, "tube", 1001, 1, owned)
+  Store.change(basket, "tube", 0, 2, owned)
+  local queue = Store.queue(basket, owned)
+  eq(#queue, 6)
+  eq(queue[1].item, "easel:4"); eq(queue[2].item, "easel:5")
+  eq(queue[3].item, "canvas:study2"); eq(queue[3].qty, 3)
+  eq(queue[4].item, "tube:0"); eq(queue[4].price, 10)
+  eq(queue[5].item, "tube:17"); eq(queue[5].price, 80)
+  eq(queue[6].item, "tube:1001"); eq(queue[6].price, 40)
+  local body = Store.request_body(basket, owned)
+  eq(#body.items, 6)
+  eq(body.items[1].item, "easel:4"); eq(body.items[1].qty, 1)
+  eq(body.items[3].item, "canvas:study2"); eq(body.items[3].qty, 3)
+  eq(body.items[4].item, "tube:0"); eq(body.items[4].qty, 2)
+  eq(body.items[6].item, "tube:1001")
+end)
+
+test("supplies store: tube prices come from the pigment and paints are counted together", function()
+  eq(Store.tube_price(3, {}), 10)
+  eq(Store.tube_price(20, {}), 80)
+  eq(Store.tube_price(1500, {}), 40)
+  eq(Store.tube_price(7, { tube = { [7] = 25 } }), 25, "an override wins")
+  local basket = Store.new_basket()
+  Store.change(basket, "tube", 2, 1, {})
+  Store.change(basket, "tube", 18, 1, {})
+  Store.change(basket, "tube", 1200, 1, {})
+  eq(Store.total(basket, {}, { canvas = {}, tube = {} }), 10 + 80 + 40)
+  eq(Store.summary(basket, 130, 500), "Basket: 3 paints")
+  Store.clear(basket)
+  ok(Store.empty(basket))
+end)

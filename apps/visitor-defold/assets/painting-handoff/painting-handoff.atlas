@@ -25,4 +25,22 @@ images {
 images {
   image: "/assets/painting-handoff/check.png"
 }
+images {
+  image: "/assets/painting-handoff/frame-wood.png"
+}
+images {
+  image: "/assets/painting-handoff/frame-swirl.png"
+}
+images {
+  image: "/assets/painting-handoff/frame-gold.png"
+}
+images {
+  image: "/assets/painting-handoff/wood-panels.png"
+}
+images {
+  image: "/assets/painting-handoff/stamp.png"
+}
+images {
+  image: "/assets/painting-handoff/chevron.png"
+}
 extrude_borders: 2

@@ -22,12 +22,12 @@ local function load_golden()
   return cases
 end
 
-test("pigment export has 17 pigments and a 4096 LUT", function()
-  eq(#data.PIGMENTS, 17)
+test("pigment export has 23 pigments and a 4096 LUT", function()
+  eq(#data.PIGMENTS, 23)
   eq(#data.LIN2SRGB, 4096)
   eq(data.LIN2SRGB[1], 0)
   eq(data.LIN2SRGB[4096], 255)
-  eq(data.PIGMENTS[1].name, "Lemon Yellow")
+  eq(data.PIGMENTS[1].name, "Primary Yellow")
   eq(data.PIGMENTS[17].tint, 200)
 end)
 

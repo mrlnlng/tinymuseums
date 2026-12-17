@@ -1,7 +1,7 @@
 import { BRUSH_WIDTHS, CANVASES, strokeCu, type CanvasSize } from './canvas.ts'
 import { mixColor } from './mix.ts'
 import { recipeKey, stampsPerCuE6, type Recipe } from './pots.ts'
-import { PAINTINGS_PER_TUBE, PIGMENTS } from './pigments.ts'
+import { PAINTINGS_PER_TUBE, pigmentOf } from './pigments.ts'
 import type { Stroke } from './strokes.ts'
 
 /**
@@ -379,7 +379,7 @@ export function analyze(p: Painting, opts: AnalyzeOptions = {}): Analysis {
   // Paint cost: each distinct colour in the painting adds price / PAINTINGS_PER_TUBE stamps.
   const pigmentIds = new Set(entries.flatMap((en) => en.recipe.map(([id]) => id)))
   let mCons = 0
-  for (const id of pigmentIds) mCons += PIGMENTS[id]!.price / PAINTINGS_PER_TUBE
+  for (const id of pigmentIds) mCons += pigmentOf(id)!.price / PAINTINGS_PER_TUBE
   const mEff = Math.min(mCons, 1.5 * mVis)
   return { features, norm, qRaw, q, qSpec, mCons, mVis, mEff }
 }

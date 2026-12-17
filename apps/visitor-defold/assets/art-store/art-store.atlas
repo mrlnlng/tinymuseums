@@ -1,0 +1,37 @@
+images {
+  image: "/assets/art-store/basket.png"
+}
+images {
+  image: "/assets/art-store/tube_fill.png"
+}
+images {
+  image: "/assets/art-store/tube_line.png"
+}
+images {
+  image: "/assets/art-store/irid_17.png"
+}
+images {
+  image: "/assets/art-store/irid_18.png"
+}
+images {
+  image: "/assets/art-store/irid_19.png"
+}
+images {
+  image: "/assets/art-store/irid_20.png"
+}
+images {
+  image: "/assets/art-store/irid_21.png"
+}
+images {
+  image: "/assets/art-store/irid_22.png"
+}
+images {
+  image: "/assets/art-store/wheel.png"
+}
+images {
+  image: "/assets/art-store/wheel_disc.png"
+}
+images {
+  image: "/assets/art-store/sparkles.png"
+}
+extrude_borders: 2

@@ -1,4 +1,4 @@
-import { CU_PER_UNIT, PIGMENTS, isPigmentId, tubeCu } from './pigments.ts'
+import { CU_PER_UNIT, isPigmentId, pigmentOf, tubeCu } from './pigments.ts'
 
 /**
  * Pot maths (spec 3.3), integer-only. All amounts are centi-units (cu); 1 unit = 100 cu. The Lua mirror
@@ -79,7 +79,7 @@ export function stampsPerCuE6(recipe: Recipe): number {
   let sum = 0
   let parts = 0
   for (const [id, p] of recipe) {
-    const pig = PIGMENTS[id]!
+    const pig = pigmentOf(id)!
     sum += p * pig.price * (10000 / tubeCu(pig))
     parts += p
   }

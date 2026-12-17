@@ -12,7 +12,8 @@ const { LIN2SRGB } = await import(join(core, 'lin2srgb.ts'))
 
 const rows = PIGMENTS.map((p) =>
   `  { id = ${p.id}, name = ${JSON.stringify(p.name)}, tier = ${JSON.stringify(p.tier)}, price = ${p.price}, tube_units = ${p.tubeUnits}, ` +
-  `K = { ${p.K.join(', ')} }, S = { ${p.S.join(', ')} }, tint = ${p.tint} },`)
+  `K = { ${p.K.join(', ')} }, S = { ${p.S.join(', ')} }, tint = ${p.tint}` +
+  (p.sheen ? `, sheen = { ${p.sheen.map((h) => JSON.stringify(h)).join(', ')} }` : '') + ' },')
 const lut = []
 for (let i = 0; i < LIN2SRGB.length; i += 32) lut.push('  ' + LIN2SRGB.slice(i, i + 32).join(', ') + ',')
 
@@ -22,7 +23,8 @@ local M = {}
 -- A bought colour covers this many paintings.
 M.PAINTINGS_PER_TUBE = ${PAINTINGS_PER_TUBE}
 
--- Pigment id n is PIGMENTS[n + 1]. K, S are linear-light R,G,B x1000; tint is x100.
+-- Static pigment id n (0..22) is PIGMENTS[n + 1]; Designer Series ids (1000+) are derived in lua/paint_designer.lua.
+-- K, S are linear-light R,G,B x1000; tint is x100; sheen is the three gradient stops of an iridescent tube.
 M.PIGMENTS = {
 ${rows.join('\n')}
 }

@@ -4,13 +4,14 @@ local M = {}
 -- A bought colour covers this many paintings.
 M.PAINTINGS_PER_TUBE = 5
 
--- Pigment id n is PIGMENTS[n + 1]. K, S are linear-light R,G,B x1000; tint is x100.
+-- Static pigment id n (0..22) is PIGMENTS[n + 1]; Designer Series ids (1000+) are derived in lua/paint_designer.lua.
+-- K, S are linear-light R,G,B x1000; tint is x100; sheen is the three gradient stops of an iridescent tube.
 M.PIGMENTS = {
-  { id = 0, name = "Lemon Yellow", tier = "basic", price = 10, tube_units = 100, K = { 1, 28, 22574 }, S = { 1000, 1000, 1000 }, tint = 100 },
-  { id = 1, name = "Warm Red", tier = "basic", price = 10, tube_units = 100, K = { 154, 22574, 28757 }, S = { 1000, 1000, 1000 }, tint = 100 },
-  { id = 2, name = "Sky Blue", tier = "basic", price = 10, tube_units = 100, K = { 7194, 792, 56 }, S = { 1000, 1000, 1000 }, tint = 90 },
-  { id = 3, name = "Titanium White", tier = "basic", price = 10, tube_units = 100, K = { 17, 17, 38 }, S = { 4000, 4000, 4000 }, tint = 80 },
-  { id = 4, name = "Lamp Black", tier = "basic", price = 10, tube_units = 100, K = { 49005, 49005, 42064 }, S = { 1000, 1000, 1000 }, tint = 150 },
+  { id = 0, name = "Primary Yellow", tier = "basic", price = 10, tube_units = 100, K = { 1, 28, 22574 }, S = { 1000, 1000, 1000 }, tint = 100 },
+  { id = 1, name = "Primary Red", tier = "basic", price = 10, tube_units = 100, K = { 154, 22574, 28757 }, S = { 1000, 1000, 1000 }, tint = 100 },
+  { id = 2, name = "Primary Blue", tier = "basic", price = 10, tube_units = 100, K = { 7194, 792, 56 }, S = { 1000, 1000, 1000 }, tint = 90 },
+  { id = 3, name = "Zinc White", tier = "basic", price = 10, tube_units = 100, K = { 17, 17, 38 }, S = { 4000, 4000, 4000 }, tint = 80 },
+  { id = 4, name = "Ivory Black", tier = "basic", price = 10, tube_units = 100, K = { 49005, 49005, 42064 }, S = { 1000, 1000, 1000 }, tint = 150 },
   { id = 5, name = "Yellow Ochre", tier = "basic", price = 10, tube_units = 100, K = { 154, 792, 14692 }, S = { 1000, 1000, 1000 }, tint = 90 },
   { id = 6, name = "Burnt Umber", tier = "basic", price = 10, tube_units = 100, K = { 2987, 10088, 22574 }, S = { 1000, 1000, 1000 }, tint = 110 },
   { id = 7, name = "Ultramarine", tier = "studio", price = 25, tube_units = 100, K = { 22574, 14692, 445 }, S = { 1000, 1000, 1000 }, tint = 130 },
@@ -23,6 +24,12 @@ M.PIGMENTS = {
   { id = 14, name = "Vermilion", tier = "heritage", price = 60, tube_units = 50, K = { 28, 14692, 37518 }, S = { 1000, 1000, 1000 }, tint = 200 },
   { id = 15, name = "Tyrian Purple", tier = "heritage", price = 60, tube_units = 50, K = { 1038, 49005, 2987 }, S = { 1000, 1000, 1000 }, tint = 220 },
   { id = 16, name = "Malachite", tier = "heritage", price = 60, tube_units = 50, K = { 49005, 445, 3941 }, S = { 1000, 1000, 1000 }, tint = 200 },
+  { id = 17, name = "Iridescent Gold", tier = "iridescent", price = 80, tube_units = 100, K = { 68, 458, 10856 }, S = { 1000, 1000, 1000 }, tint = 100, sheen = { "#F7E08A", "#D9A93A", "#FFF4C2" } },
+  { id = 18, name = "Iridescent Electric Blue", tier = "iridescent", price = 80, tube_units = 100, K = { 10856, 2475, 44 }, S = { 1000, 1000, 1000 }, tint = 100, sheen = { "#8FD3FF", "#3A6BE0", "#C9B8FF" } },
+  { id = 19, name = "Iridescent Ruby", tier = "iridescent", price = 80, tube_units = 100, K = { 155, 37639, 6347 }, S = { 1000, 1000, 1000 }, tint = 100, sheen = { "#FF9FB5", "#C81E4A", "#FFD0DA" } },
+  { id = 20, name = "Iridescent Jade", tier = "iridescent", price = 80, tube_units = 100, K = { 16665, 502, 1666 }, S = { 1000, 1000, 1000 }, tint = 100, sheen = { "#B8F0D2", "#2FA67A", "#E6FFF2" } },
+  { id = 21, name = "Duochrome Arctic Fire", tier = "iridescent", price = 80, tube_units = 100, K = { 957, 283, 0 }, S = { 1000, 1000, 1000 }, tint = 100, sheen = { "#FFB0C8", "#8FB8FF", "#FFE0A8" } },
+  { id = 22, name = "Interference Lilac", tier = "iridescent", price = 80, tube_units = 100, K = { 458, 1066, 44 }, S = { 1000, 1000, 1000 }, tint = 100, sheen = { "#E8D8FF", "#A98BE0", "#FFE8F6" } },
 }
 
 -- LIN2SRGB[i + 1] is the sRGB byte for linear value i / 4095.

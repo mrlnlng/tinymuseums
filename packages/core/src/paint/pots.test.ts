@@ -81,5 +81,5 @@ test('stampsPerCu follows the recipe, not the amount; basic 0.10, studio 0.25, h
   assert.equal(stampsPerCuE6([[0, 1], [13, 1]]), 6500) // equal parts: mean of 1000 and 12000
   assert.equal(stampsPerCuE6([[0, 2], [2, 4]]), stampsPerCuE6([[0, 1], [2, 2]]))
   assert.equal(stampsPerCuE6([[0, 1], [7, 1]]), 1750)
-  assert.equal(PIGMENTS.length, 17)
+  assert.equal(PIGMENTS.length, 23)
 })

@@ -17,6 +17,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 const pieceDirs = [join(app, 'out/fixture-media/pieces'), join(app, 'assets/pieces')]
 const pieceMap = Object.fromEntries(pieceDirs.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
 
+let basketOrders = []
 let seq = 0, writes = 0, mixes = 0, kit = false, signedWall = null, signedTitle = null
 let roomBatches = []
 let originalOrders = []
@@ -81,6 +82,12 @@ const server = createServer(async (req, res) => {
   if (path === "/api/paint/starter-kit") {
     kit = true
     return json(200, { tubes: { 0: 5, 1: 5, 2: 5, 3: 5, 4: 5 }, pots, canvases: { postcard: 1 }, starterKitClaimed: true, easelSlots: 2 })
+  }
+  if (path === "/api/paint/buy-basket") {
+    const order = await read()
+    if (!Array.isArray(order?.items) || !order.items.length) return json(400, { error: "bad_items" })
+    basketOrders.push(order)
+    return json(200, { tubes: { 0: 5, 1: 5 }, pots, canvases: { postcard: 3 }, starterKitClaimed: kit, balance: 400 })
   }
   if (path === "/api/wallet") return json(200, {
     balance: 1000 - originalOrders.reduce((sum, item) => sum + item.maxPrice, 0),
@@ -310,43 +317,66 @@ for (const [width, height] of SIZES) {
         console.log("PASS", label)
         continue
       }
-      await tapStore("supplies")
-      await page.waitForFunction(() => window.__tmShop?.w > 0, undefined, { timeout: 10000 })
-      const shopPoint = (kind) => page.evaluate((kind) => {
-        const r = document.querySelector("canvas").getBoundingClientRect()
-        const p = window.__tmShop
-        const x = kind === "collect" ? p.collectX : p.tabX + (kind + 0.45) * p.tabW
-        const y = kind === "collect" ? p.collectY : p.tabY
-        return { x: r.x + x * r.width / p.layoutW, y: r.y + y * r.height / p.layoutH }
-      }, kind)
-      await page.waitForTimeout(450)
-      await page.screenshot({ path: join(out, label + "-paints.png") })
-      const collect = await shopPoint("collect")
-      await tap(collect.x, collect.y)
-      await page.waitForFunction(() => window.__tmShop?.owned, undefined, { timeout: 10000 })
-      const column = await page.evaluate(() => window.__tmShop?.column === true)
-      for (const [index, name] of [[1, "canvases"], [2, "easels"]]) {
-        if (column) {
-          // The column layout is one scrolling sheet: wheel down over it until the section tab follows.
-          const box = await page.evaluate(() => {
-            const r = document.querySelector("canvas").getBoundingClientRect()
-            const p = window.__tmShop
-            return { x: r.x + (p.x + p.w / 2) * r.width / p.layoutW, y: r.y + (p.y + p.h * 0.6) * r.height / p.layoutH }
-          })
-          await page.mouse.move(box.x, box.y)
-          for (let i = 0; i < 40 && (await page.evaluate(() => window.__tmShop?.tab)) < index + 1; i++) {
-            await page.mouse.wheel(0, 120)
-            await page.waitForTimeout(120)
-          }
-          if (index === 2) for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 200)
-          await page.waitForTimeout(250)
-        } else {
-          const tab = await shopPoint(index)
-          await tap(tab.x, tab.y)
-          await page.waitForFunction((n) => window.__tmShop?.tab === n, index + 1, { timeout: 7000 })
-        }
-        await page.screenshot({ path: join(out, label + "-" + name + ".png") })
+      // Ochre's "Paint your own": step 1, step 2 (primary, designer, iridescent), then one Buy request.
+      const tapPath = async (...keys) => {
+        const point = await page.evaluate((keys) => {
+          const store = window.__tmArtStore
+          let p = store
+          for (const key of keys) p = p[key]
+          const r = document.querySelector("canvas").getBoundingClientRect()
+          return { x: r.x + p.x * r.width / store.w, y: r.y + p.y * r.height / store.h }
+        }, keys)
+        if (process.env.LAB_DEBUG) console.log("tap", keys.join("."), point)
+        await tap(point.x, point.y)
+        await page.waitForTimeout(350)
       }
+      const shot = (name) => page.screenshot({ path: join(out, label + "-" + name + ".png") })
+      const summary = () => page.evaluate(() => window.__tmArtStore?.summary)
+      basketOrders = []
+      await tapStore("supplies")
+      await page.waitForFunction(() => window.__tmArtStore?.page === "paint1", undefined, { timeout: 10000 })
+      await page.waitForTimeout(450)
+      await shot("step1")
+      await tapPath("easel", "plus")
+      await tapPath("canvases", "postcard2", "plus")
+      // Short sideways phones drop the Next button; the step bar jumps to Paints instead.
+      if (await page.evaluate(() => !!window.__tmArtStore.next)) await tapStore("next")
+      else await tapStore("steps", 1)
+      await page.waitForFunction(() => window.__tmArtStore?.page === "paint2" && window.__tmArtStore?.paints?.tubes?.length === 5, undefined, { timeout: 8000 })
+      await tapPath("paints", "tubes", 0)
+      await tapPath("paints", "tubes", 1)
+      await page.waitForTimeout(250)
+      await shot("primary")
+      await tapPath("paints", "tabs", "designer")
+      await page.waitForFunction(() => window.__tmArtStore?.paints?.wheel, undefined, { timeout: 8000 })
+      const wheel = await page.evaluate(() => window.__tmArtStore.paints.wheel)
+      await page.evaluate((w) => { window.__tmArtStore.paints.wheel = { x: w.x + w.r * 0.45, y: w.y + w.r * 0.35 } }, wheel)
+      await tapPath("paints", "wheel")
+      await page.waitForFunction(() => window.__tmArtStore?.paints?.wheel, undefined, { timeout: 8000 })
+      // Short sideways phones show the swatches on their own pane behind a "Swatches" button.
+      if (await page.evaluate(() => !!window.__tmArtStore.paints.swatch_toggle)) {
+        await tapPath("paints", "swatch_toggle")
+        await page.waitForFunction(() => window.__tmArtStore?.paints?.swatches?.length === 13, undefined, { timeout: 8000 })
+        await shot("designer-swatches")
+      }
+      await tapPath("paints", "swatches", 3)
+      await tapPath("paints", "add")
+      await page.waitForFunction(() => window.__tmArtStore?.paints?.dots?.length === 1, undefined, { timeout: 8000 })
+      await shot("designer")
+      await tapPath("paints", "tabs", "iridescent")
+      await page.waitForFunction(() => window.__tmArtStore?.paints?.tubes?.length === 6, undefined, { timeout: 8000 })
+      await tapPath("paints", "tubes", 0)
+      await page.waitForTimeout(250)
+      await shot("iridescent")
+      const text = await summary()
+      if (!text?.startsWith("Basket: 1 easel · 1 canvas · 4 paints")) throw new Error("basket summary was " + JSON.stringify(text))
+      await tapStore("buy")
+      await page.waitForFunction(() => !window.__tmArtStore || window.__tmArtStore.page !== "paint2", undefined, { timeout: 8000 }).catch(() => {})
+      await page.waitForTimeout(500)
+      if (basketOrders.length !== 1) throw new Error("expected one buy-basket request, saw " + basketOrders.length)
+      const items = basketOrders[0].items.map((i) => i.item)
+      if (items.length !== 6 || items[0] !== "easel:3" || items[1] !== "canvas:postcard2" || !items.includes("tube:17")
+        || !items.some((i) => /^tube:\d{4,}$/.test(i))) throw new Error("unexpected basket request " + JSON.stringify(items))
       if (errors.length) throw new Error(errors.join(" | "))
       console.log("PASS", label)
       continue

@@ -1,6 +1,7 @@
 -- Kubelka-Munk-lite colour mixing, mirror of packages/core/src/paint/mix.ts (spec 3.2). Checked byte-for-byte
 -- against fixtures/mix-golden.json. Only + - * / sqrt, summed in pigment id order; sRGB via the LUT.
 local data = require "lua.paint_pigments"
+local designer = require "lua.paint_designer"
 
 local M = {}
 
@@ -22,7 +23,7 @@ function M.mix_color(recipe)
   local k = { 0, 0, 0 }
   local s = { 0, 0, 0 }
   for _, e in ipairs(reduced) do
-    local p = data.PIGMENTS[e[1] + 1]
+    local p = designer.pigment_of(e[1])
     local w = e[2] * p.tint
     wsum = wsum + w
     for c = 1, 3 do

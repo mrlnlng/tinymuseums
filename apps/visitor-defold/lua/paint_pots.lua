@@ -2,20 +2,20 @@
 -- A pot is only a recipe: { recipe = <reduced+sorted recipe> }; an empty well is nil/false. A bought colour covers
 -- PAINTINGS_PER_TUBE paintings; tubes[pid] counts the paintings left. Nothing is used up inside a painting.
 local Data = require "lua.paint_pigments"
+local Designer = require "lua.paint_designer"
 
 local M = {}
 
 M.PAINTINGS_PER_TUBE = Data.PAINTINGS_PER_TUBE
 M.MAX_RECIPE_PIGMENTS = 4
 M.MAX_PARTS = 10
-local PIGMENT_COUNT = #Data.PIGMENTS
 
 local function is_int (v, lo, hi)
   return type(v) == 'number' and v == math.floor(v) and v >= lo and v <= hi
 end
 
 local function is_pigment_id (v)
-  return is_int(v, 0, PIGMENT_COUNT - 1)
+  return Designer.is_pigment_id(v)
 end
 
 local function gcd (a, b)

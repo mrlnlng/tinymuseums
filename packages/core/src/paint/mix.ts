@@ -1,5 +1,5 @@
 import { LIN2SRGB } from './lin2srgb.ts'
-import { PIGMENTS } from './pigments.ts'
+import { pigmentOf } from './pigments.ts'
 import { reduceRecipe, type Recipe } from './pots.ts'
 
 /**
@@ -20,7 +20,7 @@ export function mixColor(recipe: Recipe): Rgb8 {
   const k = [0, 0, 0]
   const s = [0, 0, 0]
   for (const [id, parts] of reduced) {
-    const p = PIGMENTS[id]!
+    const p = pigmentOf(id)!
     const w = parts * p.tint
     wsum += w
     for (let c = 0; c < 3; c++) {

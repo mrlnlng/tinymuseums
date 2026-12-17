@@ -6,6 +6,7 @@ import { currentMember, setMemberCookie } from '@/shared/lib/member-session'
 const MINUTE = 60
 export const PAINT_RATES = {
   buy: { limit: 20, windowSeconds: MINUTE },
+  'buy-basket': { limit: 20, windowSeconds: MINUTE },
   'starter-kit': { limit: 10, windowSeconds: MINUTE },
   create: { limit: 20, windowSeconds: MINUTE },
   mix: { limit: 60, windowSeconds: MINUTE },

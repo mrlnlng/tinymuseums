@@ -5,6 +5,7 @@
 -- ("covered" from pond.script). Copy and the ticker's rules: lua/pondpanels.lua.
 local P = require "lua.pondpanels"
 local Ops = require "main.pond.ops"
+local Dobo = require "main.ui_kit.dobo"
 local PondNet = require "main.pond.pondnet"
 local Session = require "main.session"
 local Screen = require "lua.screen"
@@ -113,7 +114,7 @@ local function paint(self)
     local r = { x = W / 2 - w / 2, y = 56 - (1 - k) * 12, w = w, h = 30 }
     local function A(c) return { c[1], c[2], c[3], (c[4] or 1) * k } end
     if golden then p:box({ x = r.x - 6, y = r.y - 6, w = r.w + 12, h = r.h + 12 }, A(hex(0xe7b94e, 0.35)), 21) end
-    p:image("dobo", "notice_pill", r, { color = A(golden and hex(0xfff0c8) or hex(0xffffff)) })
+    p:image("dobo", Dobo.notice_art(golden and "reward" or "success"), r, { color = A(hex(0xffffff)) })
     p:image("fish", "species-" .. tostring(t.item.species), { x = r.x + 10, y = r.y + 7, w = 22, h = 16 }, { fit = true, color = A(hex(0xffffff)) })
     p:text(s, r.x + 40, r.y + 15, 12, { color = A(hex(0x6d402e)) })
     if t.item.trophy then p:image("panels", "icon-trophy", { x = r.x + 40 + tw + 3, y = r.y + 7, w = 16, h = 16 }, { color = A(hex(0xd9a520)) }) end

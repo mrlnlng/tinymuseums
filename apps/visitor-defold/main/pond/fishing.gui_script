@@ -597,6 +597,7 @@ local function build(self)
   self.d_reel_pct = text(self, "body", rgb(0xfff8ee), gui.PIVOT_E)
   self.d_reel_pct_shadow = text(self, "body", rgb(0x2b1c16, 0.65), gui.PIVOT_E)
   self.d_tip = plate(self, rgb(0x8a5a3c), rgb(0x2b1c16, 0.75))
+  self.d_notice = node(self, "dobo", Dobo.notice_art("error"))
   self.d_tip_dot = disc(self, rgb(0xffffff))
   self.d_tip_text = text(self, "body", rgb(0xfff8ee))
   -- 1 px offset shadow copies are deliberately on top of their own label; the overlap check skips them.
@@ -1527,7 +1528,7 @@ local function layout_controls2(self)
       self.d_bait_name, self.d_bait_name_shadow, self.d_toggle, self.d_toggle_shadow, self.d_tool_active[1],
       self.d_tool_active[2], self.d_tool_icons[1], self.d_tool_icons[2], self.d_reel_track, self.d_reel_fill,
       self.d_reel_marker_edge, self.d_reel_marker, self.d_reel_art, self.d_reel_title, self.d_reel_title_shadow,
-      self.d_reel_pct, self.d_reel_pct_shadow, self.d_tip.fill, self.d_tip_dot, self.d_tip_text,
+      self.d_reel_pct, self.d_reel_pct_shadow, self.d_tip.fill, self.d_notice, self.d_tip_dot, self.d_tip_text,
       self.tut.fill, self.tut.edge, self.tut.shadow, self.tut_dot, self.tut_title, self.tut_note })
     hide(self.gauge_pivots); hide(self.gauge_arcs); hide(self.landing_dashes)
     self.boxes.action, self.boxes.bar, self.boxes.tutorial = nil, nil, nil
@@ -1591,6 +1592,7 @@ local function layout_controls2(self)
   end
   local show_tip = not modal and not show_tut
   for _, n in ipairs(plate_nodes(self.d_tip)) do show(n, false) end
+  show(self.d_notice, false)
   show(self.d_tip_dot, false); show(self.d_tip_text, false)
   self.boxes.bar = nil
   if show_tip then
@@ -1600,14 +1602,20 @@ local function layout_controls2(self)
     local th = c.tip.h
     local pill = { x = self.W / 2 - ((P.TIP_PAD_L + P.TIP_DOT + P.TIP_GAP) * u + tw + P.TIP_PAD_R * u) / 2,
       y = c.tip.y, w = (P.TIP_PAD_L + P.TIP_DOT + P.TIP_GAP) * u + tw + P.TIP_PAD_R * u, h = th }
-    gui.set_color(self.d_tip.fill, tone == "danger" and rgb(0x7a2a3a, 0.92) or rgb(0x2b1c16, 0.75))
-    place_round(self, self.d_tip.fill, pill, th / 2); show(self.d_tip.fill, true)
+    if notice then
+      place(self, self.d_notice, pill)
+      Dobo.notice(self.d_notice, "error", pill.w, pill.h, self.scale)
+      show(self.d_notice, true)
+    else
+      gui.set_color(self.d_tip.fill, tone == "danger" and rgb(0x7a2a3a, 0.92) or rgb(0x2b1c16, 0.75))
+      place_round(self, self.d_tip.fill, pill, th / 2); show(self.d_tip.fill, true)
+    end
     local dot = mode_colour(tone)
     place(self, self.d_tip_dot, { x = pill.x + P.TIP_PAD_L * u, y = pill.y + (th - P.TIP_DOT * u) / 2,
       w = P.TIP_DOT * u, h = P.TIP_DOT * u })
     gui.set_color(self.d_tip_dot, dot); show(self.d_tip_dot, true)
     put_text(self, self.d_tip_text, tip_text, pill.x + (P.TIP_PAD_L + P.TIP_DOT + P.TIP_GAP) * u, pill.y + th / 2, 13 * u)
-    gui.set_color(self.d_tip_text, rgb(0xfff8ee)); show(self.d_tip_text, true)
+    gui.set_color(self.d_tip_text, rgb(notice and 0x381915 or 0xfff8ee)); show(self.d_tip_text, true)
     self.boxes.bar = pill
   end
 
@@ -4117,7 +4125,7 @@ function update(self, dt)
     local pw, ph = (width_of(self, self.pop) + 24 * k + 5), (15 * 1.2 + 6) * k + 5
     local r = { x = px - pw / 2, y = py - ph * lift, w = pw, h = ph }
     place(self, self.pop_plate, r)
-    Dobo.skin(self.pop_plate, "notice_pill", r.w, r.h, self.scale, true) -- scaled to its height so the ends stay round
+    Dobo.notice(self.pop_plate, "reward", r.w, r.h, self.scale)
     put_text(self, self.pop, self.pop_msg, px, r.y + ph / 2, 15 * k)
     gui.set_color(self.pop_plate, vmath.vector4(1, 1, 1, a))
     local c = gui.get_color(self.pop); c.w = a; gui.set_color(self.pop, c)

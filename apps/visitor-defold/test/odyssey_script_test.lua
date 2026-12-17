@@ -90,6 +90,7 @@ local function harness(W, H)
   end
   env.msg = { post = function(to, id, m) h.posts[#h.posts + 1] = { to = to, id = id, m = m or {} } end }
   env.hash = function(s) return s end
+  env.resource = { get_text_metrics = function(_, s) return { width = #s * 16, height = 24 } end }
   env.sys = { get_save_file = function() return "odyssey-save" end, load = function() return {} end, save = function() end }
   env.socket = { gettime = function() return h.clock end }
   env.html5 = nil

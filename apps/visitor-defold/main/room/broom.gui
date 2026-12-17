@@ -8,8 +8,8 @@ fonts {
   font: "/main/gui/ui.font"
 }
 textures {
-  name: "room"
-  texture: "/main/room/room.atlas"
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
 }
 material: "/main/materials/gui_over.material"
 materials {

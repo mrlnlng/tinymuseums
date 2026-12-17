@@ -14,6 +14,19 @@ M.CREAM = 0xfffeeb
 -- The ribbon face ends above its tails. Centre headings on the face.
 M.RIBBON_CENTER = 0.34
 
+local NOTICE = {
+  info = "btn_pill_cream", progress = "btn_pill_blue", success = "btn_pill_lime",
+  reward = "btn_pill_yellow", warning = "btn_pill_yellow", error = "btn_pill_red",
+}
+
+function M.notice_art(kind)
+  return NOTICE[kind] or NOTICE.info
+end
+
+function M.notice(node, kind, w, h, css)
+  return M.skin(node, M.notice_art(kind), w, h, css, true)
+end
+
 -- Skin an existing box without changing its position, pivot or parent.
 -- Width and height are CSS pixels; css converts them to the caller's GUI space.
 function M.skin(n, name, w, h, css, keep_height)

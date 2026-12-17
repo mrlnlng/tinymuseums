@@ -3,13 +3,9 @@
 -- nothing there; this GUI draws the same control and reports touches to that module's native path,
 -- which M.apply feeds into Traversal exactly like the page's analog value.
 --
--- It listens only while lua/joystick.lua says the room is walkable (the same flag M.apply publishes
--- for the page, plus lua/overlays.lua's guard). It is hidden while idle: a press in the bottom-right
--- movement zone (low, never above the middle of the screen) draws it centred on the finger, and it
--- disappears on release. Presses outside the zone are passed on. Dragging the knob sets
--- the analog x/y (the web's 12% scaled radial dead zone is in lua/joystick.lua); releasing returns it
--- to 0. A second thumb on the scene while the stick is held queues the same tap-to-jump the page's
--- __tmJumpSeq queues.
+-- The compact left-hand disc is visible while the room can be walked. Only a press on the disc
+-- can grab it, with scene controls taking priority. Dragging sets the analog x/y and releasing
+-- centres it. A second thumb on the scene while the stick is held queues the usual tap-to-jump.
 --
 -- Multi-touch: Defold populates action.touch for the multi-touch trigger. The project's one
 -- TOUCH_MULTI binding is "paint_touch" (input/game.input_binding, shared with the easel gesture), so
@@ -19,6 +15,7 @@
 -- (return false). The stick never sits over the toolbar's hit area.
 local Joystick = require "lua.joystick"
 local Screen = require "lua.screen"
+local Cursor = require "lua.cursor"
 
 local PRESS = hash("press")
 local TOUCH = hash("paint_touch")
@@ -32,16 +29,8 @@ local BERRY = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1)
 local KNOB_EDGE = vmath.vector4(109 / 255, 64 / 255, 46 / 255, 1)
 local DOT = vmath.vector4(1, 241 / 255, 210 / 255, 0.78)
 
--- The zone's bottom edge sits this far (layout px) above the safe area's bottom edge.
-local EDGE = 8
--- Translucent so the art behind shows: base / knob alpha while held. Nothing is drawn while idle.
-local BASE_A, KNOB_A = 0.35, 0.55
-
-local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
-local function round_px(v) return math.floor(v + 0.5) end
-
-local function inside(r, x, y)
-  return r ~= nil and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
+local function on_pad(self, x, y)
+  return Joystick.native_pad_hit(self.pad, x, y) and not Cursor.has_stop_at(x, y)
 end
 
 -- Art from the round.png disc at w x h CSS px, its centre at (x + w/2, y + h/2), as toolbar.gui_script
@@ -71,30 +60,6 @@ local function node(self, color)
   return n
 end
 
--- The stick's size in real CSS px, from the web's overlay formula (engine_template.html render():
--- 20% of the short side clamped to 120-160, then at most the short side - 32 and at least 96), then
--- converted back into the boosted layout px Screen.ui_live lays out in: the app draws panels 2x on the
--- phone, so a base that should be 120 real px is 120/boost in S's CSS units. Real sizes, so the boost
--- cannot make the stick a whole screen wide.
-local function geometry(S)
-  local boost = S.panel_boost or 1
-  local real_w, real_h = (S.css_w or 390) * boost, (S.css_h or 844) * boost
-  local short = math.min(real_w, real_h)
-  local base_real = clamp(round_px(short * 0.28), 260, 340) -- device px (~90-115 pt), not the web's CSS px
-  base_real = math.max(96, math.min(base_real, math.floor(short - 32)))
-  local knob_real = math.max(60, round_px(base_real * 0.46))
-  local travel_real = math.max(1, base_real / 2 - knob_real / 2 - 2)
-  local slop_real = math.max(10, round_px(base_real * 0.12))
-  return {
-    base = base_real / boost,
-    knob = knob_real / boost,
-    travel = travel_real / boost,
-    slop = slop_real / boost,
-    margin = math.max(12, base_real * 0.15) / boost,
-    gap = (slop_real + 8) / boost,
-  }
-end
-
 -- A node's colour with its alpha replaced.
 local function tint(n, c, a)
   gui.set_color(n, vmath.vector4(c.x, c.y, c.z, a))
@@ -102,80 +67,48 @@ end
 
 local function layout(self)
   local S = Screen.ui_live()
-  if not Joystick.native_visible() then
+  local pad = Joystick.native_visible() and Joystick.native_pad(S, Joystick.toolbar_top)
+  if not pad then
     if self.shown then
       Joystick.native_reset()
       self.press, self.seen = false, {}
     end
     for _, n in ipairs(self.nodes) do gui.set_enabled(n, false) end
-    self.shown, self.zone, self.cx = false, nil, nil
+    self.shown, self.pad = false, nil
     return
   end
 
-  local G = geometry(S)
-  local safe = S.safe or { left = 0, right = 0, top = 0, bottom = 0 }
-  local W, H = S.css_w or 390, S.css_h or 844
-  -- Layout y grows DOWN from the visible top (put() converts with S.top - y*S.css). The movement zone
-  -- is the bottom-right block: its bottom edge is the safe-area bottom plus a small margin, and its
-  -- top never rises above the middle of the screen.
-  local zone_bottom = H - (safe.bottom or 0) - EDGE
-  local zone_h = math.min(G.base * 1.8, zone_bottom - H / 2)
-  if zone_h < 48 then zone_h = math.min(48, zone_bottom) end
-  if G.base > zone_h then -- a short screen: shrink the stick to fit the zone
-    local k = zone_h / G.base
-    for key, v in pairs(G) do G[key] = v * k end
-  end
-  local right = W - (safe.right or 0)
-  local zone_w = math.min(right - (safe.left or 0), math.max(G.base * 2.2, W * 0.3))
-  self.zone = { x = right - zone_w, y = zone_bottom - zone_h, w = zone_w, h = zone_h }
-  self.base_size, self.knob_size, self.travel, self.geo = G.base, G.knob, G.travel, G
-
+  self.pad = pad
   local _, _, active, _, dx, dy = Joystick.native_state()
-  if not active then
-    for _, n in ipairs(self.nodes) do gui.set_enabled(n, false) end
-    self.shown = true
-    return
-  end
-  if not self.cx then self.cx, self.cy = self.zone.x + self.zone.w / 2, self.zone.y + self.zone.h / 2 end
-
-  local x, y = self.cx - G.base / 2, self.cy - G.base / 2
+  local x, y = pad.cx - pad.base / 2, pad.cy - pad.base / 2
   local rim = 2 / (S.panel_boost or 1)
-  put(S, self.base_ring, x, y, G.base, G.base)
-  put(S, self.base_fill, x + rim, y + rim, G.base - 2 * rim, G.base - 2 * rim)
-  local inner = G.base * 0.13
-  put(S, self.inner, x + inner, y + inner, G.base - 2 * inner, G.base - 2 * inner)
+  put(S, self.base_ring, x, y, pad.base, pad.base)
+  put(S, self.base_fill, x + rim, y + rim, pad.base - 2 * rim, pad.base - 2 * rim)
+  local inner = pad.base * 0.13
+  put(S, self.inner, x + inner, y + inner, pad.base - 2 * inner, pad.base - 2 * inner)
 
-  local ba, ka = BASE_A, KNOB_A
+  local ba, ka = active and 0.50 or 0.32, active and 0.78 or 0.46
   tint(self.base_ring, BROWN, ba)
   tint(self.base_fill, CREAM, ba * 0.6)
   tint(self.inner, BROWN_SOFT, ba * 0.5)
   tint(self.knob_ring, KNOB_EDGE, ka)
   tint(self.knob, BERRY, ka)
   tint(self.knob_dot, DOT, ka * 0.8)
-  local kx = self.cx + (dx or 0) - G.knob / 2
-  local ky = self.cy + (dy or 0) - G.knob / 2
+  local kx = pad.cx + (dx or 0) - pad.knob / 2
+  local ky = pad.cy + (dy or 0) - pad.knob / 2
   local edge = 2 / (S.panel_boost or 1)
-  put(S, self.knob_ring, kx - edge, ky - edge, G.knob + 2 * edge, G.knob + 2 * edge)
-  put(S, self.knob, kx, ky, G.knob, G.knob)
-  local dot = G.knob * 0.38
-  put(S, self.knob_dot, kx + (G.knob - dot) / 2, ky + (G.knob - dot) / 2, dot, dot)
+  put(S, self.knob_ring, kx - edge, ky - edge, pad.knob + 2 * edge, pad.knob + 2 * edge)
+  put(S, self.knob, kx, ky, pad.knob, pad.knob)
+  local dot = pad.knob * 0.38
+  put(S, self.knob_dot, kx + (pad.knob - dot) / 2, ky + (pad.knob - dot) / 2, dot, dot)
 
   for _, n in ipairs(self.nodes) do gui.set_enabled(n, true) end
   self.shown = true
 end
 
--- Centre of a new stick for a press at (x, y): on the finger, kept whole inside the zone's rows and the
--- safe area's width, so a press near the zone's edge never puts the base off-screen or above the middle.
-local function stick_centre(self, x, y)
-  local z, half = self.zone, self.base_size / 2
-  local cx = clamp(x, z.x + half, z.x + z.w - half)
-  local cy = clamp(y, z.y + half, z.y + z.h - half)
-  return cx, cy
-end
-
 local function begin(self, id, x, y)
-  self.cx, self.cy = stick_centre(self, x, y)
-  Joystick.native_begin(id, x, y, self.cx, self.cy, self.travel)
+  local pad = self.pad
+  Joystick.native_begin(id, x, y, pad.cx, pad.cy, pad.travel)
 end
 
 -- The multi-touch stream. action.touch carries every current point (id, pressed, released, x, y); the
@@ -198,7 +131,7 @@ local function touch(self, action, S)
   -- nearest the last press position (the two are the same finger, so this is a few px at most).
   if not ours and was_active and id == Joystick.NATIVE_PRIMARY then
     local _, _, _, _, dx, dy = Joystick.native_state()
-    local ex, ey = self.cx + (dx or 0), self.cy + (dy or 0)
+    local ex, ey = self.pad.cx + (dx or 0), self.pad.cy + (dy or 0)
     local best, bestd
     for _, f in ipairs(touches) do
       if not f.released then
@@ -209,7 +142,7 @@ local function touch(self, action, S)
     end
     -- Only a point that is still on the stick can be the same finger; a second thumb tapping the
     -- scene must stay a jump, not be adopted as the stick's.
-    local reach = math.max(self.knob_size, self.travel)
+    local reach = math.max(self.pad.knob, self.pad.travel)
     if best and bestd and bestd <= reach * reach then ours = best end
   end
 
@@ -218,7 +151,7 @@ local function touch(self, action, S)
     for _, f in ipairs(touches) do
       if f.pressed and not f.released then
         local fx, fy = css_point(S, f)
-        if inside(self.zone, fx, fy) then
+        if on_pad(self, fx, fy) then
           begin(self, f.id, fx, fy)
           ours, self.press, consumed = f, false, true
           break
@@ -235,7 +168,7 @@ local function touch(self, action, S)
     else
       local fx, fy = css_point(S, ours)
       if Joystick.native_id() ~= ours.id then
-        Joystick.native_begin(ours.id, fx, fy, self.cx, self.cy, self.travel)
+        begin(self, ours.id, fx, fy)
       else
         Joystick.native_move(ours.id, fx, fy)
       end
@@ -250,8 +183,11 @@ local function touch(self, action, S)
     if not f.released then present[f.id] = true end
     if was_active and not f.released and not self.seen[f.id]
       and f.id ~= Joystick.native_id() and f.id ~= (ours and ours.id) then
-      Joystick.native_jump()
-      consumed = true
+      local fx, fy = css_point(S, f)
+      if not Cursor.has_stop_at(fx, fy) and (not Joystick.toolbar_top or fy < Joystick.toolbar_top) then
+        Joystick.native_jump()
+        consumed = true
+      end
     end
   end
   for seen_id in pairs(self.seen) do
@@ -318,7 +254,7 @@ function on_input(self, action_id, action)
   if action_id == PRESS then
     if action.pressed then
       local x, y = css_point(S, action)
-      if inside(self.zone, x, y) then
+      if on_pad(self, x, y) then
         if not Joystick.native_active() then
           self.seen = {}
           begin(self, Joystick.NATIVE_PRIMARY, x, y)

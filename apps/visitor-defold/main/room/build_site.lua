@@ -27,6 +27,11 @@ function M.opacity(progress)
   return 0.25 + 0.75 * ease(progress)
 end
 
+function M.batch_progress(batch, job)
+  local active = job and job.frame and not job.revealed and job.seconds * job.frame.progress or 0
+  return clamp((batch.worked + active) / math.max(batch.seconds, 0.01), 0, 1)
+end
+
 function M.plan(item, room_width, seconds)
   local zone = item.placement.zone
   local bottom = item.y - item.h / 2

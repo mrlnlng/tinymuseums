@@ -10,6 +10,7 @@
 -- (the iPhone home bar). The bar, chips, buttons and fields are the UI kit (main/ui_kit/dobo.lua); the glyphs inside
 -- them use the pack or the toolbar atlas. The picture is rebuilt from the state on every layout.
 local Toolbar = require "lua.toolbar"
+local Joystick = require "lua.joystick"
 local Screen = require "lua.screen"
 local Chat = require "main.presence.chat"
 local TextInput = require "lua.text_input"
@@ -315,7 +316,11 @@ local function layout(self)
   if self.content then gui.delete_node(self.content) end
   self.content = nil
   self.hits, self.on = {}, on
-  if not on then self.bar_rect, self.mail_rect, self.chat_history_rect = nil, nil, nil return end
+  if not on then
+    self.bar_rect, self.mail_rect, self.chat_history_rect = nil, nil, nil
+    Joystick.toolbar_top = nil
+    return
+  end
   self.content = gui.new_box_node(vmath.vector3(), vmath.vector3())
   gui.set_color(self.content, vmath.vector4(1, 1, 1, 0))
   local root = self.content
@@ -335,6 +340,7 @@ local function layout(self)
   local bar_x = safe.left + margin + (avail - bar_w) / 2
   local bar_y = H - safe.bottom - 4 * sc - bar_h
   self.bar_rect = { x = bar_x, y = bar_y, w = bar_w, h = bar_h }
+  if not html5 then Joystick.toolbar_top = bar_y end
   Dobo.panel(S, root, "box_pink", bar_x, bar_y, bar_w, bar_h)
 
   local inner_x, inner_w = bar_x + border + pad_x, bar_w - 2 * (border + pad_x)

@@ -110,11 +110,10 @@ local function place_picture(self, n, name, r, origin)
   gui.set_scale(n, vmath.vector3(self.u / 3, self.u / 3, 1))
 end
 
--- The cream notice pill every toast sits on, scaled to the rect's height so its ends stay round.
-local function notice_pill(self, group, r)
+local function notice_pill(self, group, r, tone)
   local n = gui.new_box_node(at(self, r.x, r.y), vmath.vector3(1, 1, 0))
   gui.set_pivot(n, gui.PIVOT_NW)
-  Dobo.skin(n, "notice_pill", r.w, r.h, self.u, true)
+  Dobo.notice(n, tone, r.w, r.h, self.u)
   return track(self, n, group)
 end
 
@@ -808,33 +807,39 @@ local function repair_rect(self, badge)
   return { x = badge.u * self.W - size / 2, y = badge.v * self.H - size / 2, w = size, h = size }
 end
 
-local WORK = { build = rgb("f4a7bf"), clean = rgb("f2c75c") }
+local CLEAN_PROGRESS = rgb("f2c75c")
 local function build_status(self, status)
-  local countdown = status.left and status.left .. "s" or nil
-  local w = math.max(76, width_of(hash("ui"), status.label, 12) + (countdown and 65 or 24))
-  local h = countdown and 30 or 25
+  local label_text = status.batch and "Juno’s builds" or status.label
+  local detail = status.batch and ("%d of %d built"):format(status.done, status.total)
+    or status.left and status.left .. "s" or nil
+  local w = math.max(76, width_of(hash("sniglet"), label_text, 13)
+    + (detail and width_of(hash("sniglet"), detail, 12) + 56 or 32))
+  local h = detail and 36 or 28
   local L = self.L
-  local right = L and L.mode == "side" and L.panel.x or self.W
-  if status.x < 0 or status.x > right then return end
-  local x = math.max(8, math.min(status.x - w / 2, right - w - 8))
-  local top = L and L.done and L.done.y + L.done.h + 9 or 16
-  if self.edit_notice then top = top + 39 end
+  local left = (self.safe.left or 0) + 8
+  local right = (L and L.mode == "side" and L.panel.x or self.W - (self.safe.right or 0)) - 8
+  local cx = status.batch and (left + right) / 2 or status.x
+  if cx < left or cx > right then return end
+  w = math.min(w, right - left)
+  local x = math.max(left, math.min(cx - w / 2, right - w))
+  local top = L and L.done and L.done.y + L.done.h + 9 or 16 + (self.safe.top or 0)
+  if self.toast_rect then top = math.max(top, self.toast_rect.y + self.toast_rect.h + 8) end
   local bottom = L and Drawer.room_edge(L) or self.H
-  local y = math.max(top, math.min(status.y - h - 8, bottom - h - 8))
-  local bg = picture(self, "chip", "fx")
-  place_picture(self, bg, "chip", { x = x, y = y, w = w, h = h })
-  local label = text(self, "ui", PLUM, "fx")
-  set_text(self, label, status.label, 12, countdown and x + 10 or x + w / 2, y + 12,
-    countdown and gui.PIVOT_W or gui.PIVOT_CENTER)
-  if countdown then
-    editor_art(self, "juno-stopwatch", { x = x + w - 46, y = y + 3, w = 14, h = 18 }, "fx")
-    local timer = text(self, "ui", INK, "fx")
-    set_text(self, timer, countdown, 11, x + w - 10, y + 12, gui.PIVOT_E)
-    local bar = plain(self, rgb("e3c8a6"), "fx")
-    place_box(self, bar, { x = x + 10, y = y + 22, w = w - 20, h = 2 })
+  local y = status.batch and top or math.max(top, math.min(status.y - h - 8, bottom - h - 8))
+  local complete = status.batch and status.done == status.total or not detail
+  notice_pill(self, "fx", { x = x, y = y, w = w, h = h }, complete and "success" or "progress")
+  local label = text(self, "sniglet", INK, "fx")
+  set_text(self, label, label_text, 13, detail and x + 32 or x + w / 2, y + (detail and 13 or 12),
+    detail and gui.PIVOT_W or gui.PIVOT_CENTER)
+  if detail then
+    editor_art(self, "juno-stopwatch", { x = x + 14, y = y + 4, w = 12, h = 15 }, "fx")
+    local timer = text(self, "sniglet", INK, "fx")
+    set_text(self, timer, detail, 12, x + w - 14, y + 13, gui.PIVOT_E)
+    local bar = plain(self, rgb("fef5df"), "fx")
+    place_box(self, bar, { x = x + 14, y = y + 24, w = w - 28, h = 3 })
     if status.p > 0 then
-      local progress = plain(self, WORK.build, "fx")
-      place_box(self, progress, { x = x + 10, y = y + 22, w = (w - 20) * status.p, h = 2 })
+      local progress = plain(self, rgb("326860"), "fx")
+      place_box(self, progress, { x = x + 14, y = y + 24, w = (w - 28) * status.p, h = 3 })
     end
   end
 end
@@ -846,7 +851,7 @@ local function cleanup_status(self, ring)
   gui.set_perimeter_vertices(bg, 64)
   track(self, bg, "fx")
   local fill = gui.new_pie_node(c, vmath.vector3(38 * self.u, 38 * self.u, 0))
-  gui.set_color(fill, WORK.clean)
+  gui.set_color(fill, CLEAN_PROGRESS)
   gui.set_perimeter_vertices(fill, 64)
   gui.set_rotation(fill, vmath.quat_rotation_z(math.rad(90)))
   gui.set_fill_angle(fill, -360 * ring.p)
@@ -878,9 +883,8 @@ local function draw_fx(self)
     place_picture(self, n, "repair", b.u and repair_rect(self, b) or { x = b.x - 20, y = b.y - 20, w = 40, h = 40 })
     if b.pending then gui.set_color(n, rgb("ffffff", 0.45)) end
   end
-  for _, ring in ipairs(fx.rings) do
-    if ring.kind == "build" then build_status(self, ring) else cleanup_status(self, ring) end
-  end
+  for _, ring in ipairs(fx.rings) do cleanup_status(self, ring) end
+  if fx.build then build_status(self, fx.build) end
   if self.mode == "edit" and fx.edges and not self.theme_open then
     local area_right = (self.L and self.L.mode == "side") and (self.L.panel.x - 10) or (self.W - 10 - (self.safe.right or 0))
     for _, side in ipairs({ "left", "right" }) do
@@ -991,10 +995,11 @@ local function notice_box(self, s, font)
   return r
 end
 
-function show_toast(self, s, error_)
+function show_toast(self, s, error_, tone)
   local had = self.toast_text
   clear_group(self, "toast")
-  self.toast_text, self.toast_error = s, error_
+  self.toast_text, self.toast_error, self.toast_tone = s, error_, tone
+  self.toast_rect = nil
   if s and Session.hooks then probe("TM_TOAST " .. s) end
   if not s then
     -- R2-19: the room lab holds the 10 s shot against this, as the web's .is-error never animates out.
@@ -1003,8 +1008,9 @@ function show_toast(self, s, error_)
   end
   local font = self.mode == "edit" and "sniglet" or "ui"
   local r = UI.toast_clear(notice_box(self, s, font), self.mode == "edit" and self.L or nil)
-  notice_pill(self, "toast", r)
-  local t = text(self, font, error_ and rgb("a33a3a") or PLUM, "toast")
+  self.toast_rect = r
+  notice_pill(self, "toast", r, tone or (error_ and "error" or "info"))
+  local t = text(self, font, error_ and rgb("381915") or INK, "toast")
   set_text(self, t, s, UI.FONT.toast, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER, nil, r.w - 32)
   -- museum.css .decor-toast: 2.6 s then gone; .decor-toast.is-error has animation: none, so an error's
   -- notice stays until the next one replaces it. `error_ and nil or 2.6` is always 2.6 in Lua (R2-19).
@@ -1046,8 +1052,8 @@ local function show_tidy_notice(self, s)
   local a = self.action_rect
   local top = a and a.y or (self.H - 18 - self.safe.bottom - 56)
   r.y = top - 10 - r.h
-  notice_pill(self, "notice", r)
-  local t = text(self, "sniglet", rgb("a33a3a"), "notice")
+  notice_pill(self, "notice", r, self.view and self.view.notice_tone or "error")
+  local t = text(self, "sniglet", rgb("381915"), "notice")
   set_text(self, t, s, UI.FONT.toast, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER, nil, r.w - 32)
 end
 
@@ -1336,7 +1342,7 @@ local function relayout(self)
   if self.mode == "edit" and self.view then
     layout_drawer(self)
     if self.toolbar_css then show_toolbar(self, self.toolbar_css[1], self.toolbar_css[2]) end
-    if self.toast_text then show_toast(self, self.toast_text, self.toast_error) end
+    if self.toast_text then show_toast(self, self.toast_text, self.toast_error, self.toast_tone) end
     return
   end
   if self.mode == "tidy" then
@@ -1811,7 +1817,7 @@ function on_message(self, message_id, message)
       if self.returned_ref then pulse_tile(self, self.returned_ref); self.returned_ref = nil end
       local step = UI.notice_step(self.edit_notice, self.view.notice, self.toast_text)
       self.edit_notice = self.view.notice
-      if step == "show" then show_toast(self, self.view.notice, true) elseif step == "hide" then show_toast(self, nil) end
+      if step == "show" then show_toast(self, self.view.notice, true, self.view.notice_tone) elseif step == "hide" then show_toast(self, nil) end
     end
     if self.mode == "tidy" then show_tidy_notice(self, self.view.notice) end
   elseif message_id == hash("toolbar") then
@@ -1823,8 +1829,7 @@ function on_message(self, message_id, message)
     -- The model lane may tell the drawer which part of the room was tapped (F6-C).
     if self.mode == "edit" then switch_tab(self, "surfaces") end
   elseif message_id == hash("toast") then
-    self.toast_text, self.toast_error = message.text, message.error
-    show_toast(self, message.text, message.error)
+    show_toast(self, message.text, message.error, message.tone)
   elseif message_id == hash("catch") then
     self.catch = message.state
     show_catch(self)
@@ -1853,11 +1858,11 @@ function on_message(self, message_id, message)
   elseif message_id == hash("pack_applied") then
     if not message.changed then
       show_toast(self, self.theme_applying and "Pieces purchased. Find them in your decoration drawer."
-        or "There are no theme changes to apply.")
+        or "There are no theme changes to apply.", false, self.theme_applying and "success" or "info")
     elseif (message.skipped or 0) > 0 then
-      show_toast(self, "Applied the available pieces and finishes. Tap Done to save.")
+      show_toast(self, "Applied the available pieces and finishes. Tap Done to save.", false, "warning")
     else
-      show_toast(self, "Theme applied. Tap Done to save.")
+      show_toast(self, "Theme applied. Tap Done to save.", false, "success")
     end
   elseif message_id == hash("prop_placed") then
     self.armed, self.hint = nil, nil

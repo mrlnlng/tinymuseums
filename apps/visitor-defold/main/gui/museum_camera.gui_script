@@ -91,14 +91,14 @@ local function layout(self)
   local px = 14
   local m = resource.get_text_metrics(gui.get_font_resource("ui"), self.toast, { leading = 1 })
   local w = m.width * px / 32 + 44
-  -- The cream notice pill (12 px painted ends): 40 px keeps the 14 px line clear of the outline.
+  -- Keep the 14 px line clear of the painted outline.
   local h = 40
   local safe = S.safe or {}
   local x = (vw - w) / 2
   -- Above the page's bottom toolbar (a canvas-drawn note cannot be above the DOM bar).
   local y = vh - (safe.bottom or 0) - 150
   place(self, self.toast_bg, x, y, w, h)
-  Dobo.skin(self.toast_bg, "notice_pill", w, h, cs, true) -- scaled to its height so the ends stay round
+  Dobo.notice(self.toast_bg, self.toast_tone, w, h, cs)
   gui.set_enabled(self.toast_bg, true)
   local k = px * cs / 32
   gui.set_text(self.toast_text, self.toast)
@@ -107,8 +107,8 @@ local function layout(self)
   gui.set_enabled(self.toast_text, true)
 end
 
-local function toast(self, text, seconds)
-  self.toast, self.toast_until = text, self.clock + (seconds or 2.8)
+local function toast(self, text, tone)
+  self.toast, self.toast_tone, self.toast_until = text, tone, self.clock + 2.8
   layout(self)
 end
 
@@ -117,7 +117,7 @@ local function snap(self)
   -- The pond is photographed only with the pond's own camera (the server says the same, 403 no_camera).
   if Session.room == "pond" and PondNet.wallet and not P.owns_camera(PondNet.wallet) then
     probe("TM_CAMTOOL locked pond")
-    toast(self, P.ERRORS.no_camera)
+    toast(self, P.ERRORS.no_camera, "warning")
     return
   end
   self.capturing, self.capture_step = true, 0
@@ -165,7 +165,7 @@ end
 function upload(self, bytes, place)
   if not self.net or not self.member then
     probe("TM_CAMTOOL upload_failed signed_out")
-    toast(self, P.ERRORS.signed_out)
+    toast(self, P.ERRORS.signed_out, "warning")
     return
   end
   probe(("TM_CAMTOOL upload %d %s"):format(#bytes, place))
@@ -175,10 +175,10 @@ function upload(self, bytes, place)
       local result = P.upload_result(r, decode)
       if result.ok then
         probe("TM_CAMTOOL saved " .. tostring(result.photo.id) .. " " .. tostring(result.status))
-        toast(self, "Saved to your album — open Gadgets in the pond.")
+        toast(self, "Saved to your album — open Gadgets in the pond.", "success")
       else
         probe("TM_CAMTOOL upload_failed " .. tostring(result.error or result.status))
-        toast(self, P.error_text(result.error, result.status))
+        toast(self, P.error_text(result.error, result.status), "error")
       end
     end
   end
@@ -221,7 +221,7 @@ local function step_capture(self)
     local bytes = P.base64_decode(got)
     if not (bytes and P.is_jpeg(bytes)) then
       probe("TM_CAMTOOL failed")
-      toast(self, "The camera could not focus. Try again.")
+      toast(self, "The camera could not focus. Try again.", "error")
       return
     end
     self.flash_at, self.flash_alpha = self.clock, 1
@@ -230,7 +230,7 @@ local function step_capture(self)
     local place = P.place(Session.room)
     if not place then
       probe("TM_CAMTOOL upload_failed place")
-      toast(self, "The photo could not be saved just now.")
+      toast(self, "The photo could not be saved just now.", "error")
       return
     end
     if self.member_known then upload(self, bytes, place) else self.pending_upload = { bytes = bytes, place = place } end
@@ -271,7 +271,7 @@ function on_message(self, message_id, message)
   if self.capturing then return end
   if guest() then
     probe("TM_CAMTOOL guest")
-    toast(self, P.ERRORS.signed_out)
+    toast(self, P.ERRORS.signed_out, "warning")
     return
   end
   if not html5 then

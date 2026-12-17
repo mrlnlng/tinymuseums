@@ -77,6 +77,19 @@ test("furniture build: the same lift reaches wall, ceiling and high tabletop pla
   ok(ceiling.height > shelf.height and shelf.height > wall.height)
 end)
 
+test("furniture build: queue progress includes completed work and the active item's share", function()
+  local batch = { seconds = 8, worked = 0 }
+  local first = { seconds = 2, frame = { progress = 0.5 } }
+  near(Build.batch_progress(batch, first), 0.125)
+  batch.worked, first.revealed = 2, true
+  near(Build.batch_progress(batch, first), 0.25)
+  near(Build.batch_progress(batch), 0.25)
+  local last = { seconds = 6, frame = { progress = 0.5 } }
+  near(Build.batch_progress(batch, last), 0.625)
+  batch.worked, last.revealed = 8, true
+  near(Build.batch_progress(batch, last), 1)
+end)
+
 test("furniture build: reduced motion keeps the timer while Juno and the lift stay still", function()
   local p = plan("ceiling", 4.05)
   local start = Build.frame(p, 0, true)

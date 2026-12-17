@@ -29,6 +29,7 @@ const SIZES = [
   { label: 'ipad-1366x1024', w: 1366, h: 1024, dpr: 2, touch: true, tablet: true, insets: '0,0,0,20' },
   { label: 'phone-390x844', w: 390, h: 844, dpr: 3, touch: true, phone: true, insets: '0,0,47,21' },
   { label: 'phone-844x390', w: 844, h: 390, dpr: 3, touch: true, phone: true, insets: '47,47,0,21' },
+  { label: 'phone-narrow-gutter', w: 740, h: 390, dpr: 3, touch: true, phone: true, insets: '0,90,0,21', narrowGutter: true },
   { label: 'desktop-1366x768', w: 1366, h: 768, dpr: 1, touch: false },
 ]
 const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null
@@ -117,6 +118,11 @@ async function makePage(browser, size) {
   const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: size.dpr,
     hasTouch: size.touch, isMobile: size.touch })
   const page = await ctx.newPage()
+  await page.addInitScript(() => {
+    for (const key of ['peanut-welcome', 'swipe-hint', 'keep-sideways']) {
+      sessionStorage.setItem('tiny-museum:' + key, '1')
+    }
+  })
   const P = { size, ctx, page, lines: [], engine: 'chromium' }
   page.on('console', (m) => P.lines.push(m.text()))
   page.on('pageerror', (e) => P.lines.push('pageerror ' + String(e)))
@@ -205,6 +211,9 @@ async function joyGeom(P) {
 }
 function touchPoint(x, y) { return { x: Math.round(x), y: Math.round(y), radiusX: 1, radiusY: 1, force: 1, id: 1 } }
 async function drag(P, cdp, fraction, holdMs = 900, shotPath = null) {
+  // The stick can be re-laid out (hidden for a frame) while the HUD settles; touch it once it is up.
+  await P.page.waitForFunction(() => document.getElementById('tm-joy-base').getBoundingClientRect().width > 0,
+    null, { timeout: 5000 }).catch(() => {})
   const g = await joyGeom(P)
   const from = touchPoint(g.cx, g.cy)
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] })
@@ -231,8 +240,6 @@ async function runSize(browser, size) {
   let P
   try {
     P = await makePage(browser, size)
-    await waitFor(P, /TM_SWIPE show/, 15000)
-    await sleep(5400)
     const wantJoy = !!size.tablet || !!(size.phone && size.w > size.h)
     const s0 = await waitJoy(P, wantJoy, wantJoy ? 10000 : 3000)
     await shot(P, dir, 'hall-rest')
@@ -269,9 +276,26 @@ async function runSize(browser, size) {
       const movedLeft = d2.x !== null && a1 !== null && d2.x < a1 - 0.2
       check(label + 'touch drag moves player left', movedLeft, { before: a1, during: d2.x, delta: d2.x !== null && a1 !== null ? +(d2.x - a1).toFixed(3) : null })
     } else if (size.phone && size.w > size.h) {
-      check(label + 'sidebar joystick unchanged', s0.overlay === false && s0.joyOn === true &&
-        s0.base.w >= 72 && s0.base.w <= 96,
-        { base: s0.base, app: s0.app, overlay: s0.overlay })
+      check(label + 'joystick leaves the bottom-right of the scene clear',
+        s0.overlay === false && s0.joyOn === true && s0.base.w >= 44 &&
+        (s0.base.x >= s0.app.right || (s0.base.right < s0.app.x + s0.app.w / 2 && s0.zone.w === 0)),
+        { base: s0.base, zone: s0.zone, app: s0.app })
+      const rightTarget = await P.page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.id, {
+        x: s0.app.right - 24, y: s0.app.bottom - 24,
+      })
+      check(label + 'bottom-right tap hits the game or toolbar', !!rightTarget && !rightTarget.startsWith('tm-joy'), { rightTarget })
+      if (size.narrowGutter) {
+        check(label + 'narrow gutter uses the left-hand fallback', s0.base.right < s0.app.x + s0.app.w / 2, { base: s0.base, app: s0.app })
+        await P.page.waitForFunction(() => {
+          const base = document.getElementById('tm-joy-base')
+          const r = base.getBoundingClientRect()
+          return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#tm-joy-base')
+        }, null, { timeout: 5000 })
+        const cdp = await P.ctx.newCDPSession(P.page)
+        const dragResult = await drag(P, cdp, 0.8)
+        check(label + 'fallback still steers the character', dragResult.held.active && dragResult.held.joystick.x > 0.5,
+          { joystick: dragResult.held.joystick })
+      }
     } else {
       check(label + 'no joystick', s0.joyOn === false && s0.overlay === false, { joyOn: s0.joyOn, overlay: s0.overlay })
     }

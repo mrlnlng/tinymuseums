@@ -52,6 +52,21 @@ test("joystick native: the web's scaled radial dead zone maps a drag to analog -
   near(math.sqrt(x * x + y * y), 1, 1e-9, "the rim reaches magnitude 1")
 end)
 
+test("joystick native: only the visible left-hand disc captures touches above the toolbar", function()
+  for _, screen in ipairs({
+    { css_w = 195, css_h = 422, panel_boost = 2, safe = { left = 0, bottom = 16 } },
+    { css_w = 422, css_h = 195, panel_boost = 2, safe = { left = 24, bottom = 9 } },
+  }) do
+    local toolbar = screen.css_h - 55
+    local pad = J.native_pad(screen, toolbar)
+    ok(J.native_pad_hit(pad, pad.cx, pad.cy))
+    ok(not J.native_pad_hit(pad, screen.css_w - 24, screen.css_h - 110), "bottom-right room controls stay free")
+    ok(not J.native_pad_hit(pad, pad.cx, toolbar), "the toolbar stays free")
+    local corner = pad.base * 0.48
+    ok(not J.native_pad_hit(pad, pad.cx + corner, pad.cy + corner), "the clear corners around the disc stay free")
+  end
+end)
+
 test("joystick native: begin/drag keeps its own finger, clamps to travel and release returns 0", function()
   nativetest(function()
     ok(J.native_begin(7, 100, 100, 100, 100, 40), "claim a finger on the base centre")

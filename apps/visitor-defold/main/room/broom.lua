@@ -467,7 +467,7 @@ function M.repair(self, target)
         for _, p in ipairs(kept) do
           if p.kind == "mess" and Decorate.isRepair(p.ref) then remaining = true; break end
         end
-        if not remaining then msg.post("controls#decor", "toast", { text = "All fixed!" })
+        if not remaining then msg.post("controls#decor", "toast", { tone = "success", text = "All fixed!" })
         elseif self.repair_error == id then msg.post("controls#decor", "toast", {}) end
         if self.repair_error == id then self.repair_error = nil end
         if Room.is_spotless(kept, M.spots(self)) then

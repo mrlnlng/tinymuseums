@@ -3,6 +3,7 @@
 -- speaks to the player in the house palette.
 local Screen = require "lua.screen"
 local Here = require "main.presence.here"
+local Dobo = require "main.ui_kit.dobo"
 
 local M = {}
 
@@ -30,32 +31,33 @@ local function width_of(s)
   return w * PX / BODY
 end
 
-local function pill(self, id, color)
-  local box = gui.new_box_node(vmath.vector3(), vmath.vector3(120, CHIP_H, 0))
-  gui.set_texture(box, "room")
-  gui.play_flipbook(box, "broom-chip")
-  gui.set_slice9(box, vmath.vector4(36, 28, 36, 28))
-  gui.set_color(box, color or vmath.vector4(1, 1, 1, 1))
-  gui.set_enabled(box, false)
-  local label = text(box, "body", INK, PX)
-  self[id] = { box = box, label = label }
-  return self[id]
+local function pill(self, id, tone, color)
+  local root = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_parent(root, self.root)
+  gui.set_enabled(root, false)
+  local box = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_parent(box, root)
+  local label = text(root, "body", color, PX)
+  gui.set_position(label, vmath.vector3(0, 4, 0))
+  gui.set_inherit_alpha(box, true)
+  gui.set_inherit_alpha(label, true)
+  self[id] = { root = root, box = box, label = label, tone = tone }
 end
 
 local function show(self, id, words)
   local n = self[id]
   local w = math.max(96, math.min(300, width_of(words) + 34))
-  gui.set_size(n.box, vmath.vector3(w, CHIP_H, 0))
-  gui.set_position(n.box, vmath.vector3(0, id == "reward" and -54 or 0, 0))
+  Dobo.notice(n.box, n.tone, w, CHIP_H, 1)
+  gui.set_position(n.root, vmath.vector3(0, id == "reward" and -54 or 0, 0))
   gui.set_text(n.label, words)
-  gui.set_enabled(n.box, true)
-  gui.set_alpha(n.box, 0)
-  gui.animate(n.box, "color.w", 1, gui.EASING_OUTQUAD, 0.16)
+  gui.set_enabled(n.root, true)
+  gui.set_alpha(n.root, 0)
+  gui.animate(n.root, "color.w", 1, gui.EASING_OUTQUAD, 0.16)
 end
 
 local function hide(self, id)
   local n = self[id]
-  gui.set_enabled(n.box, false)
+  gui.set_enabled(n.root, false)
   self[id .. "_left"] = nil
 end
 
@@ -63,12 +65,8 @@ function init(self)
   PX = Screen.live().mode == "phone_landscape" and PX_PHONE or 26
   local W, H = gui.get_width(), gui.get_height()
   self.root = gui.new_box_node(vmath.vector3(W / 2, H * 0.44, 0), vmath.vector3(0, 0, 0))
-  pill(self, "chip")
-  gui.set_parent(self.chip.box, self.root)
-  pill(self, "reward")
-  gui.set_parent(self.reward.box, self.root)
-  gui.set_color(self.reward.box, vmath.vector4(1, 0.93, 0.72, 1))
-  gui.set_color(self.reward.label, GOLD)
+  pill(self, "chip", "progress", INK)
+  pill(self, "reward", "reward", GOLD)
   self.clock = 0
   self.reward_left = 0
 end

@@ -1002,7 +1002,8 @@ local function demo_signed_up(self)
       self.demo_carrying = false
       if Session.gen ~= gen then return end
       if slug then
-        msg.post("controls#decor", "toast", { text = saved and "Your room is saved to your account." or "Your room could not be saved." })
+        msg.post("controls#decor", "toast", { text = saved and "Your room is saved to your account." or "Your room could not be saved.",
+          tone = saved and "success" or "error", error = not saved })
         Session.visit(slug)
       end
     end)

@@ -326,6 +326,8 @@ try {
   await pressRect(P, tabline(P).done)
   requireCheck(await waitFor(P, /^TM_DECOR publish 200/, 12000), 'Save publishes the room and closes the editor', P)
   requireCheck(state.room.view.placements.some((p) => p.ref === 'wallpaper-reading-floral'), 'the published room keeps the Reading Nook wallpaper', P)
+  const batch = await waitFor(P, /^TM_BUILD_BATCH 0\/(\d+) 0\.000/, 5000)
+  requireCheck(batch && +batch[1] > 1, 'the room tracks all queued builds together from zero', P)
   const fade = await waitFor(P, /^TM_BUILD_OPACITY (\S+) \S+ 0 (\d\.\d+)/, 5000)
   requireCheck(fade && +fade[2] === 0.25, 'construction starts with the prop visible at 25% opacity', P)
   await shot(P, 'build-translucent-desktop')
@@ -339,6 +341,9 @@ try {
   const opacities = samples().map((sample) => +sample[3])
   requireCheck(opacities.length === 5 && opacities[4] === 1 && opacities.slice(1).every((value, i) => value > opacities[i]),
     'the prop becomes steadily more solid until it is fully opaque', P)
+  const firstDone = await waitFor(P, new RegExp(`^TM_BUILD_BATCH 1/${batch[1]} ([0-9.]+)`), 5000)
+  requireCheck(firstDone && +firstDone[1] > 0 && +firstDone[1] < 1,
+    'completing one item advances the shared tracker without resetting it', P)
   await P.context.close()
 
   for (const size of [phone, sideways]) {
@@ -362,7 +367,10 @@ try {
   ]
   state.room.draft.push(...repairs)
   state.room.view.placements.push(...repairs)
-  state.room.view.dust = [{ id: 'dust-1', ref: 'dust', zone: 'floor', x: 1.25 }]
+  state.room.view.dust = [
+    { id: 'dust-1', ref: 'dust', zone: 'floor', x: 1.25 },
+    { id: 'dust-2', ref: 'dust', zone: 'floor', x: 8 },
+  ]
   const repair = await newPage(browser, phone)
   const targetFor = async (id) => {
     const targets = lastLine(repair.lines, /^TM_REPAIR_TARGETS /)
@@ -384,6 +392,11 @@ try {
     'repairs use their own saves, with no purchase, room draft, or publish step', repair)
   requireCheck(state.room.view.placements.every((p) => p.kind !== 'mess'), 'both repairs are saved in the visible room', repair)
   await shot(repair, 'repairs-finished-phone')
+  const dust = await waitFor(repair, /^TM_BROOM dust .*dust-1:dust@(-?[\d.]+),(-?[\d.]+)/, 5000)
+  requireCheck(dust, 'the dust can be tapped directly', repair)
+  await press(repair, +dust[1], +dust[2])
+  requireCheck(await waitFor(repair, /^TM_BROOM swept dust-1 left=1/, 5000), 'the dust counter has one spot left', repair)
+  await shot(repair, 'dust-progress-phone')
   await repair.context.close()
 } finally {
   await browser.close()

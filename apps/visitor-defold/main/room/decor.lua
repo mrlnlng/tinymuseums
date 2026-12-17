@@ -113,6 +113,7 @@ local function send_view(self)
   local w = Session.wallet or {}
   local view = { placements = s.draft, items = owned_items(), state = s.state,
     saving = s.publishing == true, notice = s.notice,
+    notice_tone = s.notice and s.notice == self.work_notice and "warning" or nil,
     can_undo = self.history ~= nil and #self.history.undo > 0,
     can_redo = self.history ~= nil and #self.history.redo > 0,
     balance = w.balance or 0, is_member = w.is_member == true, width = self.width, new_refs = new_refs(self) }
@@ -221,7 +222,7 @@ local function apply(self, next, landed)
   if hearts > self.best_hearts then
     self.best_hearts = hearts
     play("confirm-03")
-    msg.post(GUI, "toast", { text = ("Your room is a %d-star room now!"):format(Decorate.roomStars(Decorate.cozyLevel(next)).stars) })
+    msg.post(GUI, "toast", { tone = "reward", text = ("Your room is a %d-star room now!"):format(Decorate.roomStars(Decorate.cozyLevel(next)).stars) })
     if landed then M.puff_at(self, landed, true) end
   end
 end
@@ -523,13 +524,13 @@ finish_job = function(self, job, completed)
   probe(("TM_DECOR cleaned %s last=%s"):format(job.id, tostring(last)))
   if last then
     play(job.celebrate and "success" or "confirm-03")
-    msg.post(GUI, "toast", { text = job.celebrate and "Your first tidy-up! It already feels more like home." or "All clean! The place looks brighter already." })
+    msg.post(GUI, "toast", { tone = "success", text = job.celebrate and "Your first tidy-up! It already feels more like home." or "All clean! The place looks brighter already." })
     if Room.is_spotless(next, self.broom_dust) then msg.post("bootstrap:/quests#quests", "quest", { kind = "room-clean" }) end
     -- Nothing left to tidy: save the clean room for visitors and put the broom away.
     if self.mode == "tidy" then self.close_after = 0.9 end
   elseif job.celebrate then
     play("success")
-    msg.post(GUI, "toast", { text = "Lovely! One mess down, and the room is starting to shine." })
+    msg.post(GUI, "toast", { tone = "success", text = "Lovely! One mess down, and the room is starting to shine." })
   else
     play("click")
   end
@@ -549,6 +550,13 @@ end
 local function remove_build(self, job, index)
   table.remove(self.jobs, index)
   self.pending_builds[job.id] = nil
+  if self.build_batch then
+    if not job.revealed then
+      self.build_batch.total = self.build_batch.total - 1
+      self.build_batch.seconds = self.build_batch.seconds - job.seconds
+    end
+    if #self.jobs == 0 then self.build_batch = nil end
+  end
   if self.active_build == job then clear_build_site(self) end
 end
 
@@ -573,6 +581,10 @@ local function tick_builds(self)
   end
   if not job.revealed and frame.revealed then
     job.revealed = true
+    if self.build_batch then
+      self.build_batch.done = self.build_batch.done + 1
+      self.build_batch.worked = self.build_batch.worked + job.seconds
+    end
     self.pending_builds[job.id] = nil
     self.redraw()
     cover_floor(self)
@@ -720,10 +732,21 @@ local function update_fx(self)
   local job = self.active_build
   local it = job and item_of(self, job.id)
   local frame = job and job.frame
-  if it and frame then
+  local batch = self.build_batch
+  if batch then
+    local progress = BuildSite.batch_progress(batch, job)
+    fx.build = { batch = true, done = batch.done, total = batch.total, p = progress }
+    if Session.hooks then
+      local sig = ("%d/%d"):format(batch.done, batch.total)
+      if sig ~= self.batch_probe then
+        self.batch_probe = sig
+        probe(("TM_BUILD_BATCH %s %.3f"):format(sig, progress))
+      end
+    end
+  elseif it and frame then
     local x, y = world_to_css(self, it.x, it.y + it.h / 2 + 0.10)
     local label = frame.revealed and "All set!" or (frame.phase == "arrive" and "Juno is on her way" or "Juno is building")
-    fx.rings[#fx.rings + 1] = { x = x, y = math.max(54, y), kind = "build", label = label,
+    fx.build = { x = x, y = math.max(54, y), label = label,
       p = frame.progress, left = not frame.revealed and frame.remaining or nil }
   end
   Shared.fx = fx
@@ -851,7 +874,7 @@ end
 
 function M.release(self)
   clear_build_site(self)
-  self.pending_builds = nil
+  self.pending_builds, self.build_batch, self.batch_probe = nil, nil, nil
 end
 
 local function leave(self)
@@ -914,7 +937,7 @@ local function wallet_changed(self)
   self.redraw()
   if size.width < before then return end
   play("confirm-03")
-  msg.post(GUI, "toast", { text = ("You knocked through! Welcome to your %s."):format(size.label:lower()) })
+  msg.post(GUI, "toast", { tone = "reward", text = ("You knocked through! Welcome to your %s."):format(size.label:lower()) })
   self.glide = before + 1
   probe(("TM_DECOR knock %s width=%s"):format(size.id, tostring(size.width)))
   if M.puff_world then M.puff_world(self, before, 1.5, true) end
@@ -1158,11 +1181,16 @@ function M.update(self, dt, fh, center_y)
       for _, p in ipairs(builds) do
         start_job(self, p.id, "build", Decorate.buildSecondsFor(p.ref))
       end
+      if #self.jobs > 1 then
+        local seconds = 0
+        for _, job in ipairs(self.jobs) do seconds = seconds + job.seconds end
+        self.build_batch = { done = 0, total = #self.jobs, worked = 0, seconds = seconds }
+      end
       self.redraw()
       cover_floor(self)
       if not quiet then
         play("confirm-03")
-        msg.post(GUI, "toast", { text = Session.in_demo and "Saved on this device. Create an account to keep it for good."
+        msg.post(GUI, "toast", { tone = "success", text = Session.in_demo and "Saved on this device. Create an account to keep it for good."
           or "Saved! Visitors will see your room like this." })
       end
       return self.rise

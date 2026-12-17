@@ -2428,6 +2428,7 @@
 				// The joystick: shown only while the room says the character can walk.
 				if (!walkable()) { hideJoy(); return; }
 				var size, cx, cy, overlap = false, avoided = [];
+				var inGutter = !overlay && rightBar >= 48;
 				if (overlay) {
 					// A fixed base with a generous hit area, sized from the game (120-160 CSS px, the
 					// thumb-sized range) and inset from the game's bottom-right by the safe area.
@@ -2481,17 +2482,27 @@
 						else if (leftOf >= minCx) cx = Math.min(cx, leftOf);
 						else break;
 					}
-				} else {
-					// The sidebar base shrinks with the usable bar to 72 px; below that it sits over
-					// the canvas's bottom-right corner at 60% opacity rather than disappearing.
-					overlap = rightBar < 72;
-					size = overlap ? 72 : Math.min(96, Math.max(72, Math.floor(rightBar - 6)));
-					cx = overlap ? vp.w - safe.right - 8 - size / 2 : r.right + rightBar / 2;
+				} else if (inGutter) {
+					size = Math.min(96, Math.floor(rightBar - 4));
+					cx = r.right + rightBar / 2;
 					cy = vp.h - safe.bottom - 10 - size / 2;
 					if (cy < vp.h * 0.62) cy = vp.h * 0.62;
 					if (cy + size / 2 > vp.h - safe.bottom - 4) cy = vp.h - safe.bottom - 4 - size / 2;
-					if (cx + size / 2 > vp.w - 2) cx = vp.w - 2 - size / 2;
-					if (cx - size / 2 < 2) cx = 2 + size / 2;
+				} else {
+					// A narrow gutter cannot fit a touch target. Dock on the left of the scene so
+					// the right corner remains usable for room controls.
+					overlap = true;
+					size = 64;
+					cx = Math.max(r.left, safe.left) + 12 + size / 2;
+					cy = Math.min(r.bottom, vp.h - safe.bottom) - 12 - size / 2;
+					var toolbar = document.getElementById('tm-toolbar');
+					if (toolbar && toolbar.classList.contains('tm-on')) {
+						var dock = toolbar.getBoundingClientRect();
+						if (cx + size / 2 > dock.left && cx - size / 2 < dock.right) {
+							cy = Math.min(cy, dock.top - 8 - size / 2);
+						}
+					}
+					cy = Math.max(r.top + 4 + size / 2, cy);
 				}
 				var knobSize = Math.max(28, Math.round(size * 0.46));
 				geo = { cx: cx, cy: cy, base: size, knob: knobSize,
@@ -2505,23 +2516,13 @@
 				base.classList.toggle('tm-overlap', !overlay && overlap);
 				base.classList.toggle('tm-overlay', overlay);
 				base.classList.add('tm-on');
-				if (overlay) {
-					// A little slop around the base so a thumb landing near the rim still grabs it; the
-					// zone never covers the rest of the game, so scene taps outside it stay scene taps.
-					var zpad = Math.max(10, Math.round(size * 0.12));
-					var zx = Math.max(0, cx - size / 2 - zpad);
-					var zy = Math.max(0, cy - size / 2 - zpad);
-					zone.style.left = zx + 'px';
-					zone.style.top = zy + 'px';
-					zone.style.width = Math.min(vp.w - zx, size + 2 * zpad) + 'px';
-					zone.style.height = Math.min(vp.h - zy, size + 2 * zpad) + 'px';
-				} else {
+				if (inGutter) {
 					zone.style.left = Math.max(0, r.right) + 'px';
 					zone.style.width = Math.max(0, vp.w - safe.right - r.right) + 'px';
 					zone.style.top = safe.top + 'px';
 					zone.style.height = Math.max(0, vp.h - safe.top - safe.bottom) + 'px';
 				}
-				zone.classList.add('tm-on');
+				zone.classList.toggle('tm-on', inGutter);
 				window.__tmJoyOverlay = overlay ? { mode: 'overlay', size: size, cx: cx, cy: cy,
 					avoided: avoided, restOpacity: 0.5 } : null;
 				if (!joyOn) {

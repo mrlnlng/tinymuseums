@@ -38,6 +38,25 @@ local NATIVE_WALKABLE_TTL = 0.5
 -- The web's scaled radial dead zone: 12% of the travel radius (engine_template.html publish()).
 M.DEAD_ZONE = 0.12
 
+-- The native stick owns only its visible disc, above the toolbar on the left.
+function M.native_pad(screen, toolbar_top)
+  local boost = screen.panel_boost or 1
+  local w, h = screen.css_w, screen.css_h
+  local safe = screen.safe or {}
+  local bottom = math.min(h - (safe.bottom or 0), toolbar_top or h) - 10
+  local top = (safe.top or 0) + 8
+  local size = math.min(math.max(44, math.min(w, h) * 0.24), 300 / boost,
+    bottom - top, w - (safe.left or 0) - (safe.right or 0) - 20)
+  if size < 44 then return nil end
+  local knob = size * 0.46
+  return { cx = (safe.left or 0) + 10 + size / 2, cy = bottom - size / 2,
+    base = size, knob = knob, travel = math.max(1, (size - knob) / 2 - 2 / boost) }
+end
+
+function M.native_pad_hit(pad, x, y)
+  return pad ~= nil and (x - pad.cx)^2 + (y - pad.cy)^2 <= (pad.base / 2)^2
+end
+
 local last_walkable, last_publish, last_x, last_y, last_buttons_at, last_jump = nil, nil, nil, nil, nil, 0
 
 -- The synthetic id for the primary press, which has no action.touch entry until a second finger lands.

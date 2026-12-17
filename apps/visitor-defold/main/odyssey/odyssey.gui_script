@@ -690,12 +690,19 @@ local function float_points(self, points, x, y)
 end
 
 -- A short word across the top of the sea ("Faster!", "x1.5 points!"), under the HUD, for `hold` seconds.
-local function toast(self, words, hold)
+local function toast(self, words, hold, tone)
   local m = mock_fit(self)
   if self.toast_node then gui.delete_node(self.toast_node) end
   -- Under the points and the stamp meter.
-  local n = text(self.sheet, words, self.W / 2, math.max(150 * m, 140 * (self.hud_m or m)), 30 * m, "title", PLUS)
-  gui.set_outline(n, BROWN)
+  local n = layer(self.sheet)
+  gui.set_position(n, vmath.vector3(self.W / 2, -math.max(150 * m, 140 * (self.hud_m or m)), 0))
+  local px = math.max(12, 19 * m)
+  local measured = resource.get_text_metrics(gui.get_font_resource("body"), words).width
+  px = math.min(px, (self.W - 48) * SIZE.body / math.max(1, measured))
+  local w, h = measured * px / SIZE.body + 32, math.max(30, 1.7 * px)
+  local bg = box(n, nil, -w / 2, -h / 2, w, h)
+  Dobo.notice(bg, tone, w, h, 1)
+  text(n, words, 0, -h * 0.06, px, "body", BROWN)
   self.toast_node = n
   gui.set_scale(n, gui.get_scale(n) * 0.6)
   gui.animate(n, "scale", gui.get_scale(n) / 0.6, gui.EASING_OUTBACK, 0.3)
@@ -771,11 +778,11 @@ local function on_events(self, events)
       float_points(self, e.points or 0, (BOAT.screen_x + 560) * s, top + (self.game:lane_y(e.lane) - 260) * s)
     elseif e.kind == "close_call" then
       -- A dodge at the last moment (lua/odyssey.lua close_calls): a small reward for steering well.
-      play("tick"); toast(self, "Close call!", 0.6)
+      play("tick"); toast(self, "Close call!", 0.6, "warning")
       local s, top = sea_scale(self)
       float_points(self, e.points, (BOAT.screen_x + 560) * s, top + (self.game:lane_y(self.game:draw_lane()) - 260) * s)
     elseif e.kind == "chain" then
-      play("success"); toast(self, ("%d in a row!"):format(e.count), 0.8)
+      play("success"); toast(self, ("%d in a row!"):format(e.count), 0.8, "success")
       local s, top = sea_scale(self)
       float_points(self, e.points, (BOAT.screen_x + 760) * s, top + (self.game:lane_y(e.lane) - 300) * s)
     elseif e.kind == "stamp" then
@@ -785,13 +792,13 @@ local function on_events(self, events)
         local k = gui.get_scale(self.meter_text)
         gui.animate(self.meter_text, "scale", k * 1.3, gui.EASING_OUTQUAD, 0.16, 0, nil, gui.PLAYBACK_ONCE_PINGPONG)
       end
-      if e.maxed then toast(self, ("%d stamps, the most for one run!"):format(e.stamps), 1.6) end
+      if e.maxed then toast(self, ("%d stamps, the most for one run!"):format(e.stamps), 1.6, "reward") end
     elseif e.kind == "best" then
-      play("success"); toast(self, "New best!", 1.2)
+      play("success"); toast(self, "New best!", 1.2, "reward")
     elseif e.kind == "faster" then
-      play("select"); toast(self, "Faster!")
+      play("select"); toast(self, "Faster!", nil, "progress")
     elseif e.kind == "multiplier" then
-      play("success"); toast(self, ("x%s points!"):format(tostring(e.multiplier):gsub("%.0$", "")))
+      play("success"); toast(self, ("x%s points!"):format(tostring(e.multiplier):gsub("%.0$", "")), nil, "reward")
     elseif e.kind == "game_over" then
       play("failure")
       save_best(self)

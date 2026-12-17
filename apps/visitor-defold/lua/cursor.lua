@@ -132,6 +132,18 @@ function M.rects()
   return out
 end
 
+function M.has_stop_at(x, y)
+  for _, owner in pairs(owners) do
+    for _, stop in ipairs(owner.list) do
+      local left, top, w, h = tonumber(stop.x), tonumber(stop.y), tonumber(stop.w), tonumber(stop.h)
+      if left and top and w and h and x >= left and x <= left + w and y >= top and y <= top + h then
+        return true
+      end
+    end
+  end
+  return false
+end
+
 local function all_stops()
   local order = {}
   for name, o in pairs(owners) do order[#order + 1] = { name = name, rank = o.rank, list = o.list } end

@@ -148,7 +148,7 @@ function M.entrance(half)
   fit("cabinet", 315, 566, 585, 0.25)
   fit("jewelry-box", 332, 523, 410, 0.27)
   fit("perfume", 497, 520, 560, 0.27)
-  fit("hat-blue", 354, 615, 434, 0.27)
+  fit("hat-blue", 354, 615, 434, 0.27).tap = "head:blue-cap" -- worn things answer a tap: it puts them on
   fit("boots", 476, 596, 543, 0.27)
   fit("column", 651, 553, 771, 0.3)
   fit("pillow-red", 645, 505, 777, 0.34)
@@ -158,11 +158,11 @@ function M.entrance(half)
   fit("spotlight", 1085, 120, 1250, 0.1)
   fit("kiki-sign", 1048, 144, 1308, 0.3)
   fit("platform-blue", 1048, 646, 1265, 0.32)
-  fit("mannequin-kiki", 1093, 360, 1240, 0.35)
+  fit("mannequin-kiki", 1093, 360, 1240, 0.35).tap = "piece:kiki"
   fit("portrait-jiji", 1328, 330, 1393, 0.2)
   fit("column", 1303, 535, 1425, 0.3)
   fit("pillow-red", 1295, 486, 1427, 0.34)
-  fit("head-kiki", 1298, 455, 1418, 0.36)
+  fit("head-kiki", 1298, 455, 1418, 0.36).tap = "head:kiki"
   fit("sign-beauty", 1494, 195, 1704, 0.2)
   local rg = M.RUG
   add({ name = "mirror-rug", x = X(rg.x), y = Y(rg.y), w = rg.width * PS, h = rg.width / A["mirror-rug"] * PS, z = rg.z })
@@ -243,17 +243,20 @@ function M.collection(add, picture, standing)
   local form = { x = wx(C), y = wy(610) + ch / 2, w = cw, h = ch }
   add({ name = "mannequin-bare", x = form.x, y = form.y, w = cw, h = ch, z = 0.35 })
   picture("platform-blue", C, 632, 276, 0.32)
-  picture("flower-bush", C - 11, 627, 371, 0.4)
   add({ name = "mannequin-tutu", x = form.x, y = form.y, w = cw, h = ch, z = 0.36, piece = "tutu" })
   -- The web picks the form's painted pixels; its body is about the middle 0.7 of the canvas.
   add({ name = false, tap = "piece:tutu", x = form.x, y = form.y, w = cw * 0.7, h = ch, z = 0.36 })
+  -- The bush's flowers: a tap puts the flower crown on (after the form's box, so the form wins where they overlap).
+  local bush = picture("flower-bush", C - 11, 627, 371, 0.4)
+  bush.tap = "head:flower-crown"
   M.GLINT = { x = wx(C), y = wy(300), w = units(210), h = units(210) / 0.95 }
   M.SEAL = { x = wx(C + 70), y = wy(200), w = units(30), id = "costume:tutu" }
   local px = C + 324
   standing("column", px, 680, 225, 0.3)
   picture("pillow-red", px, 433, 210, 0.34)
   for _, h in ipairs({ { "blue", -62, 398, 0.2 }, { "yellow", 0, 386, 0 }, { "pink", 62, 398, -0.2 } }) do
-    picture("head-hibiscus-" .. h[1], px + h[2], h[3], 78, 0.36).rot = h[4]
+    local flower = picture("head-hibiscus-" .. h[1], px + h[2], h[3], 78, 0.36)
+    flower.rot, flower.tap = h[4], "head:hibiscus-" .. h[1]
   end
   picture("ribbon-blue", C + 151, 282, 60, 0.21)
   picture("portrait-bruce", C + 148, 211, 116, 0.2)

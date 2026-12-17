@@ -84,4 +84,17 @@ function M.box(W, H, safe, u, w, h, below)
   return { x = x, y = y, w = w, h = h }
 end
 
+-- The bubble rect above the action button: right edge in line with the button's ring (rect ring, layout
+-- px), inside the safe area and clear of the ring's top.
+function M.box_above(W, safe, u, w, h, ring)
+  u = u or 1
+  safe = safe or {}
+  local margin = 12 * u
+  local left = (safe.left or 0) + margin
+  local right = ring.x + ring.w
+  w = math.min(w, math.max(0, right - left))
+  local y = math.max((safe.top or 0) + margin, ring.y - h - 6 * u)
+  return { x = right - w, y = y, w = w, h = h }
+end
+
 return M

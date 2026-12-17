@@ -23,6 +23,7 @@ test("layout: paintings, pedestals and landmarks fall in rooms of the right kind
   for _, x in ipairs(l.centerX) do eq(room_at(l, x).kind, "gallery") end
   for _, x in ipairs(l.pedestalX) do eq(room_at(l, x).kind, "gallery") end
   eq(room_at(l, l.cafeX).kind, "cafe"); eq(room_at(l, l.guestBoardX).kind, "cafe")
+  ok(l.centerX[5] < l.cafeX and l.guestBoardX < l.centerX[6])
   eq(room_at(l, l.giftShopX - 0.01).kind, "giftShop"); eq(room_at(l, C.lobby.startX).kind, "entrance")
 end)
 

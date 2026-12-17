@@ -47,16 +47,10 @@ images {
   image: "/assets/decor/catch.png"
 }
 images {
-  image: "/assets/decor/check.png"
-}
-images {
   image: "/assets/decor/chip.png"
 }
 images {
   image: "/assets/decor/chip-on.png"
-}
-images {
-  image: "/assets/decor/close.png"
 }
 images {
   image: "/assets/decor/coins.png"
@@ -158,9 +152,6 @@ images {
   image: "/assets/decor/quest-done.png"
 }
 images {
-  image: "/assets/decor/redo.png"
-}
-images {
   image: "/assets/decor/repair.png"
 }
 images {
@@ -245,9 +236,6 @@ images {
   image: "/assets/decor/try-on.png"
 }
 images {
-  image: "/assets/decor/undo.png"
-}
-images {
   image: "/assets/economy/stamp.png"
 }
 images {
@@ -275,13 +263,25 @@ images {
   image: "/assets/decor/teal-ring.png"
 }
 images {
-  image: "/assets/decor/nav-arrow.png"
-}
-images {
-  image: "/assets/decor/nav-arrow-left.png"
-}
-images {
   image: "/assets/decor/storage-box.png"
+}
+images {
+  image: "/assets/dobo/i_tick.png"
+}
+images {
+  image: "/assets/dobo/i_close.png"
+}
+images {
+  image: "/assets/dobo/i_save.png"
+}
+images {
+  image: "/assets/dobo/i_hanger.png"
+}
+images {
+  image: "/assets/dobo/arrow_left_cream.png"
+}
+images {
+  image: "/assets/dobo/arrow_right_cream.png"
 }
 margin: 0
 extrude_borders: 2

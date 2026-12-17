@@ -500,7 +500,7 @@ function focus_stops(self)
   local paintings, pieces = {}, {}
   for _, it in ipairs(tap_items) do
     if it.tap:match("^painting:") then paintings[#paintings + 1] = it
-    elseif it.tap:match("^piece:") then pieces[#pieces + 1] = it end
+    elseif it.tap:match("^piece:") or it.tap:match("^head:") then pieces[#pieces + 1] = it end
   end
   table.sort(paintings, function(a, b) return a.x < b.x end)
   table.sort(pieces, function(a, b) return a.x < b.x end)
@@ -811,6 +811,11 @@ function activate_focus(self, tap)
     local layers = Wardrobe.toggle({ costume = l.costume, top = l.top }, id)
     wear(self, { kind = l.kind, costume = layers.costume, bow = l.bow, top = layers.top },
       Wardrobe.is_worn(l, id) and "costume_off" or "costume_on")
+  elseif tap and tap:sub(1, 5) == "head:" then
+    -- A headpiece shown in the booth: a tap puts it on, or gives it back (the bow place, as the closet's wheel).
+    local l, id = self.look, tap:sub(6)
+    wear(self, { kind = l.kind, costume = l.costume, bow = l.bow ~= id and id or nil, top = l.top },
+      l.bow == id and "costume_off" or "costume_on")
   end
 end
 

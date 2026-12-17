@@ -96,7 +96,9 @@ function M.action(o)
     label, sub, icon = "TAP!", "be quick", nil
     face, edge, low, ink = GOLD, GOLD_EDGE, GOLD_LOW, GOLD_INK
   elseif phase == "reeling" then
-    label, sub, icon, pressed = "REEL", s.holding and "holding" or "hold", "icon-rod", s.holding and true or false
+    -- QA F11: while reeling without holding, the button says plainly what to do.
+    if s.holding then label, sub, icon, pressed = "REEL", "holding", "icon-rod", true
+    else label, sub, icon = "HOLD", "to reel", nil end
   elseif phase == "waiting" then
     label, sub, icon, a = "WAIT", s.nibble and "a nibble" or "for the bite", nil, 0.82
   elseif phase == "flying" then
@@ -108,6 +110,8 @@ function M.action(o)
   elseif s.must_buy then
     label, sub, icon = "BUY", s.buy_cost and (tostring(s.buy_cost) .. " stamps") or "", nil
   end
+  -- QA F10: a first-timer's idle button teaches the cast.
+  if s.tutorial and phase == "idle" and label == "CAST" and sub == "" then label, sub, icon = "TAP", "to cast", nil end
 
   local arcs, knob = P.gauge(phase, s.power, s.reel, s.easy)
   local dim = 1

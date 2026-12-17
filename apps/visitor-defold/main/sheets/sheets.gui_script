@@ -258,10 +258,10 @@ local BUTTON_ART = {
 -- The Cozy UI Pack's art (atlas "dobo") at a CSS box. A panel keeps its painted corners at any size; a
 -- strip (pills, ribbons) keeps its painted ends and is scaled to the box's height; a still piece is
 -- stretched to the box. Returns the node.
-local function dobo_piece(self, r, name)
+local function dobo_piece(self, r, name, texture)
   local n = track(self, gui.new_box_node(vmath.vector3(r.x, -r.y, 0), vmath.vector3(r.w, r.h, 0)))
   gui.set_pivot(n, gui.PIVOT_NW)
-  gui.set_texture(n, "dobo")
+  gui.set_texture(n, texture or "dobo")
   gui.play_flipbook(n, name)
   return n
 end
@@ -674,20 +674,23 @@ end
 
 local function draw_pass(self, it)
   local r = it.box
-  sliced(self, r, "input", 18)
-  sliced(self, { x = r.x + 2, y = r.y + 2, w = r.w - 4, h = 30 }, "pill-pink", 14, SCRIPT)
-  local t = label(self, "MUSEUM PASS", "ui", 15, CREAM, r.x + 16, r.y + 2 + 15, gui.PIVOT_W)
+  dobo_panel(self, r, "box_cream")
+  local head = { x = r.x + 8, y = r.y + 2, w = r.w - 16, h = 30 }
+  dobo_strip(self, head, "header_red")
+  local t = label(self, "MUSEUM PASS", "ui", 15, HELP_WHITE, head.x + head.w / 2, head.y + head.h * 0.46, gui.PIVOT_CENTER)
   gui.set_tracking(t, 0.12)
-  picture(self, { x = r.x + r.w - 16 - 21, y = r.y + 2 + 3, w = 21, h = 24 }, "sheets", "stamp")
+  local star = DoboArt.icons.i_star
+  local sh = head.h * 0.6
+  dobo_piece(self, { x = head.x + head.w - 34 - sh * star.w / star.h, y = head.y + head.h * 0.46 - sh / 2, w = sh * star.w / star.h, h = sh }, "i_star", "doboicons")
   local cx, cy = r.x + 16 + 36, r.y + 32 + 16 + 36
-  circle(self, cx, cy, 72, vmath.vector4(255 / 255, 227 / 255, 236 / 255, 1))
+  dobo_piece(self, { x = cx - 36, y = cy - 36, w = 72, h = 72 }, "btn_round_pink")
   picture(self, { x = cx - 30, y = cy - 30, w = 60, h = 67 }, "sheets", "peek-bunny")
   local tx = r.x + 16 + 72 + 14
   local y = r.y + 48
   local name_line = it.name_px * 1.1
   draw_text_lines(self, it.name_lines, it.name_font, it.name_px, INK, { x = tx, y = y, w = r.w - 102 - 24 }, name_line, "left")
   local name_h = #it.name_lines * name_line
-  picture(self, { x = r.x + r.w - 38, y = y - 1, w = 22, h = 22 }, "sheets", "edit-pencil")
+  dobo_piece(self, { x = r.x + r.w - 38, y = y - 1, w = 22, h = 22 }, "i_pencil", "doboicons")
   hit(self, { x = r.x + r.w - 48, y = y - 12, w = 44, h = 44 }, it.action)
   local ly = y + name_h + 4
   if #it.line_lines > 0 then

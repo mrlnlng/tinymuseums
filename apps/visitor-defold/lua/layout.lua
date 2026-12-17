@@ -66,7 +66,7 @@ function M.compute(widths, is_complete, doors)
   end
   local n = #widths
   local after -- 0-based index the cafe follows, as cafeAfterIndex
-  if n > 10 then after = 9 elseif is_complete then after = n - 1 end
+  if n > 5 then after = 4 elseif is_complete then after = n - 1 end
   local cursor = C.lobby.length
   for k, w in ipairs(widths) do
     local i = k - 1

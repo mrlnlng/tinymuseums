@@ -61,8 +61,8 @@ local OUTFIT_LABELS = {
   ["hibiscus-pink"] = "Pink hibiscus", ["blue-cap"] = "Blue cap", ["daisy-clip"] = "Daisy clip", ["bow-purple"] = "Purple bow",
 }
 
--- What the panel shows: guest, opening, or the wallet's things. A guest has nothing to show; a member's
--- wallet is ready once its balance has arrived (lua/owned.lua M.ready).
+-- What the panel shows: guest, opening, or the wallet's things. A guest sees what this device kept (the
+-- worn look and the free characters); a member's wallet is ready once its balance has arrived (lua/owned.lua M.ready).
 function M.status(w)
   if not w then return "loading" end
   if w.is_member == false then return "guest" end
@@ -104,9 +104,18 @@ local function outfit_item(slot, ref, art)
   return item
 end
 
-function M.outfits(w)
-  if not w or w.is_member == false then return {} end
-  local owned, out = owned_set(w), {}
+-- A guest has no wallet items: what this device kept is the look they wear (lua/main/outfit_store.lua).
+local function guest_set(look)
+  local set = {}
+  if look.costume then set["costume:" .. look.costume] = true end
+  if look.top then set["costume:" .. look.top] = true end
+  if look.bow then set["bow:" .. look.bow] = true end
+  return set
+end
+
+function M.outfits(w, look)
+  if not w then return {} end
+  local owned, out = w.is_member == false and guest_set(look or {}) or owned_set(w), {}
   for _, ref in ipairs(Wardrobe.OUTFITS) do
     if ref and owned["costume:" .. ref] and M.COSTUME_ART[ref] then out[#out + 1] = outfit_item("costume", ref, M.COSTUME_ART[ref]) end
   end
@@ -116,11 +125,11 @@ function M.outfits(w)
   return out
 end
 
-function M.characters(w)
-  if not w or w.is_member == false then return {} end
+function M.characters(w, look)
+  if not w then return {} end
   local out = {}
   for _, kind in ipairs(Wardrobe.MIRROR_KINDS) do
-    if Owned.allowed_character(w, kind) then
+    if Owned.allowed_character(w.is_member == false and Owned.GUEST or w, kind) then
       local art = M.CHARACTER_ART[kind]
       out[#out + 1] = { kind = "character", id = "character:" .. kind, character = kind,
         label = M.CHARACTER_LABELS[kind] or kind, texture = art[1], anim = art[2], aspect = art[3] }
@@ -133,8 +142,7 @@ end
 function M.model(w, tab, look, pond)
   local status = M.status(w)
   look = type(look) == "table" and look or { kind = look or "bunny" }
-  local lists = status == "guest" and { objects = {}, outfits = {}, characters = {} }
-    or { objects = M.objects(w, pond), outfits = M.outfits(w), characters = M.characters(w) }
+  local lists = { objects = M.objects(w, pond), outfits = M.outfits(w, look), characters = M.characters(w, look) }
   local ids = {}
   for _, t in ipairs(M.TABS) do ids[t.id] = #lists[t.id] end
   return { status = status, tab = tab or "objects", objects = lists.objects, outfits = lists.outfits,
@@ -278,9 +286,9 @@ local function guest_notice(p, x, y, w, status, ask)
     return h
   end
   local quiet = ask == false
-  local link = quiet and "" or "Sign in"
-  local rest = quiet and "Guests can look, but the shelves stay empty."
-    or " to keep a backpack. Guests can look, but the shelves stay empty."
+  local link = quiet and "" or "Sign up"
+  local rest = quiet and "Kept on this device only."
+    or " to keep these forever. Kept on this device only."
   local line_h = p:height("Ag", px, "body")
   local th = p:height(link .. rest, px, "body", full_w)
   local h = math.max(52, th + 16)

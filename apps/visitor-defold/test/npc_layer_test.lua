@@ -31,11 +31,12 @@ test("npc layer: the hall draws at most four NPCs, the residents nearest the ent
   local seq = 0
   local layer = Layer.new("hall", function() seq = (seq * 9301 + 49297) % 233280; return seq / 233280 end)
   local info = hall_info()
+  local staff = Places.hall_keepers({ totalLength = 26 })
   local clock = 1795000000000
   local saw_wanderer, ids_seen = false, {}
   for i = 0, 3600 do
-    local out = layer:update({ dt = 1 / 4, now = i * 250, clock = clock + i * 250, info = info, player_x = 2 })
-    ok(#out <= 4, "drew " .. #out)
+    local out = layer:update({ dt = 1 / 4, now = i * 250, clock = clock + i * 250, info = info, player_x = 2, staff = staff })
+    ok(#out <= 4 + #staff, "drew " .. #out)
     for _, d in ipairs(out) do
       ok(d.x >= info.minX and d.x <= info.maxX)
       ok(d.facing == 1 or d.facing == -1)
@@ -67,12 +68,13 @@ test("npc layer: a side room fades a face in over 250 ms; the hall draws it at o
   local atelier = Layer.new("atelier", function() return 0.5 end)
   local first
   for i = 0, 80 do
-    local out = atelier:update({ dt = 1 / 4, now = i * 250, clock = clock + i * 250, info = info, player_x = 0 })
+    local out = atelier:update({ dt = 1 / 4, now = i * 250, clock = clock + i * 250, info = info, player_x = 0, staff = Places.atelier_keepers() })
     if #out > 0 then first = out[1]; break end
   end
   ok(first, "a resident appeared")
+  eq(first.id, "percy") -- the atelier's only face (QA A3)
   eq(first.opacity, 0) -- the first frame appears at opacity 0, then eases to 1
-  local out = atelier:update({ dt = 1 / 4, now = 250, clock = clock + 250, info = info, player_x = 0 })
+  local out = atelier:update({ dt = 1 / 4, now = 250, clock = clock + 250, info = info, player_x = 0, staff = Places.atelier_keepers() })
   ok(out[1] and out[1].opacity > 0 and out[1].opacity <= 1)
   local hall = Layer.new("hall", function() return 0.5 end)
   local hout = hall:update({ dt = 1 / 4, now = 0, clock = clock, info = hall_info(), player_x = 2 })
@@ -165,8 +167,11 @@ test("npc layer: Ochre keeps the Gift shop desk in the hall and never wanders, e
   local layout = { centerX = { 8, 11, 14, 17, 20, 23 }, pedestalX = { 9.5, 15.5 }, totalLength = 26, cafeX = 25, giftShopX = 27 }
   local info = Places.hall_info(layout, -3.6)
   local keepers = Places.hall_keepers(layout)
-  eq(#keepers, 1); eq(keepers[1].id, "bun"); near(keepers[1].x, 27.09)
-  eq(#Places.hall_keepers({ totalLength = 26 }), 0, "no Gift shop, no keeper")
+  local ids = {}
+  for _, k in ipairs(keepers) do ids[k.id] = k end
+  eq(#keepers, 2); eq(ids.bun, keepers[1]); near(keepers[1].x, 27.09)
+  near(ids.percy.x, 0.9); eq(ids.percy.wanders, false)
+  eq(#Places.hall_keepers({ totalLength = 26 }), 1, "no Gift shop, only Percy at the entrance")
   local layer = Layer.new("hall", function() return 0.5 end)
   local clock = 1795000000000
   for i = 0, 400 do

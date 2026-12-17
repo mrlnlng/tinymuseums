@@ -385,12 +385,33 @@ local function round_rect(self, r, color, radius, group, edge, fill, parent, ori
   end
 end
 
+-- The editor's old icon names, drawn from the Cozy UI pack art now in decor.atlas (and its pixel sizes).
+local COZY_ICON = {
+  check = "i_tick", ["piece-check"] = "i_tick", close = "i_close", save = "i_save", themes = "i_hanger",
+  more = "arrow_right_cream", undo = "arrow_left_cream", redo = "arrow_right_cream",
+}
+local COZY_SIZE = {
+  i_tick = { 122, 118 }, i_close = { 109, 115 }, i_save = { 110, 116 }, i_hanger = { 146, 110 },
+  arrow_left_cream = { 36, 78 }, arrow_right_cream = { 36, 78 },
+}
+
 -- The handoff’s nine-slice borders are measured in source pixels. Scale those pixels into the
 -- requested stage border, so a larger drawer stretches only its centre and straight edges.
 local function editor_art(self, name, r, group, parent, origin, cut, border)
   local n = plain(self, vmath.vector4(1, 1, 1, 1), group, parent)
-  gui.set_texture(n, "editor")
-  gui.play_flipbook(n, name)
+  local cozy_icon = COZY_ICON[name]
+  if cozy_icon then
+    -- A Cozy UI pack glyph: drawn inside the box at its own proportions, never stretched.
+    local size = COZY_SIZE[cozy_icon]
+    local k = math.min(r.w / size[1], r.h / size[2])
+    local w, h = size[1] * k, size[2] * k
+    r = { x = r.x + (r.w - w) / 2, y = r.y + (r.h - h) / 2, w = w, h = h }
+    gui.set_texture(n, "decor")
+    gui.play_flipbook(n, cozy_icon)
+  else
+    gui.set_texture(n, "editor")
+    gui.play_flipbook(n, name)
+  end
   place_box(self, n, r, origin)
   if cut then
     local scale = border / cut
@@ -715,12 +736,8 @@ show_keep = function(self)
   self.keep_no = { x = self.keep_yes.x - 8 - bw, y = r.y, w = bw, h = bh }
   local yes = picture(self, "icon-btn", "keep")
   place_picture(self, yes, "icon-btn", { x = self.keep_yes.x, y = self.keep_yes.y, w = bw, h = bh })
-  local yck = picture(self, "check", "keep")
-  place_picture(self, yck, "check", { x = self.keep_yes.x + (bw - 22) / 2, y = self.keep_yes.y + (bh - 21) / 2, w = 22, h = 21 })
-  local no = picture(self, "icon-btn", "keep")
-  place_picture(self, no, "icon-btn", { x = self.keep_no.x, y = self.keep_no.y, w = bw, h = bh })
-  local cur = picture(self, "undo", "keep")
-  place_picture(self, cur, "undo", { x = self.keep_no.x + (bw - 20) / 2, y = self.keep_no.y + (bh - 30) / 2, w = 20, h = 30 })
+  editor_art(self, "check", { x = self.keep_yes.x + (bw - 26) / 2, y = self.keep_yes.y + (bh - 26) / 2, w = 26, h = 26 }, "keep")
+  editor_art(self, "close", { x = self.keep_no.x + (bw - 26) / 2, y = self.keep_no.y + (bh - 26) / 2, w = 26, h = 26 }, "keep")
   self.keep_yes_hit = hit_area(self, self.keep_yes, "keep")
   self.keep_no_hit = hit_area(self, self.keep_no, "keep")
   if Session.hooks then
@@ -897,7 +914,7 @@ local function draw_fx(self)
         local a = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
         gui.set_pivot(a, gui.PIVOT_NW)
         gui.set_texture(a, "decor")
-        gui.play_flipbook(a, side == "left" and "nav-arrow-left" or "nav-arrow")
+        gui.play_flipbook(a, side == "left" and "arrow_left_cream" or "arrow_right_cream")
         place_box(self, a, { x = r.x + (w - 28) / 2, y = r.y + (h - 41) / 2, w = 28, h = 41 })
         track(self, a, "fx")
         self.edge_btns[side] = hit_area(self, r, "fx")

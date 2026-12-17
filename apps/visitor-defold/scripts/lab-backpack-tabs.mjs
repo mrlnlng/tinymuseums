@@ -23,6 +23,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 const pieces = join(app, 'assets/pieces')
 const pieceMap = Object.fromEntries((existsSync(pieces) ? readdirSync(pieces) : []).map((f) => [`/pieces/${f}`, join(pieces, f)]))
 const json = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+let guest = false
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x')
@@ -34,9 +35,14 @@ const server = createServer(async (req, res) => {
     if (slug === room.slug) return json(res, 200, { v: 1, doors: [], room: { ...room, open: true, canEdit: true } })
     return json(res, 200, { v: 1, doors: [] })
   }
-  if (path === '/api/me') return json(res, 200, { member: { id: '11111111-1111-4111-8111-111111111111', email: 'owner@example.test' } })
+  if (path === '/api/me') return json(res, 200, { member: guest ? null : { id: '11111111-1111-4111-8111-111111111111', email: 'owner@example.test' } })
   if (path === '/api/me/slots') return json(res, 200, { slots: {} })
-  if (path === '/api/wallet') return json(res, 200, { is_member: true, balance: 500, items: ITEMS, bait: {}, today: { coin: 0, games: 0, note: 0 } })
+  if (path === '/api/me/slots/outfit' && req.method === 'PUT') {
+    let body = ''
+    for await (const part of req) body += part
+    return json(res, 200, JSON.parse(body))
+  }
+  if (path === '/api/wallet') return json(res, 200, { is_member: !guest, balance: guest ? 0 : 500, items: guest ? [] : ITEMS, bait: {}, today: { coin: 0, games: 0, note: 0 } })
   if (path === '/api/rooms/home') return json(res, 200, { slug: room.slug })
   if (path === `/api/rooms/${room.slug}`) return json(res, 200, { slug: room.slug, theme: room.theme, kind: 'personal',
     published: room.placements, canEdit: true, open: true, draft: room.placements, draftVersion: 1 })
@@ -86,8 +92,8 @@ function tabCentres(P) {
   if (!m) return null
   return Object.fromEntries(m[1].split(' ').map((s) => { const [id, xy] = s.split('@'); const [x, y] = xy.split(','); return [id, { x: +x, y: +y }] }))
 }
-function rectFor(P, id) {
-  const m = last(P.lines, new RegExp(`^TM_BACKPACK rect ${id} \\S+ (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+)`))
+function rectFor(P, id, data = '\\S+') {
+  const m = last(P.lines, new RegExp(`^TM_BACKPACK rect ${id} ${data} (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+)`))
   return m && { x: +m[1], y: +m[2], w: +m[3], h: +m[4] }
 }
 
@@ -156,11 +162,54 @@ for (const size of SIZES) {
     await page.screenshot({ path: file })
     shots.push(file)
   }
+  if (!size.touch) {
+    const otter = rectFor(P, 'item', 'character:otter')
+    if (check(otter, 'member: the owned otter is in the bag')) {
+      await tap(otter.x + otter.w / 2, otter.y + otter.h / 2)
+      check(await waitFor(P, /^TM_ROOM outfit otter /, 5000), 'member: selecting the otter switches the character in the room')
+    }
+    P.lines.length = 0
+    await page.evaluate(() => { window.__tmBackpack = 'open objects' })
+    if (check(await waitFor(P, /^TM_BACKPACK model ready objects/, 5000), 'member: reopens the backpack')) {
+      const tabs = tabCentres(P)
+      await tap(tabs.outfits.x, tabs.outfits.y)
+      check(await waitFor(P, /^TM_BACKPACK model ready outfits/, 5000), 'member: opens the outfits tab')
+      const outfit = rectFor(P, 'item', 'costume:tutu')
+      if (check(outfit, 'member: the owned outfit is in the bag')) {
+        await tap(outfit.x + outfit.w / 2, outfit.y + outfit.h / 2)
+        check(await waitFor(P, /^TM_ROOM outfit otter tutu /, 5000), 'member: choosing the outfit equips it in the room')
+      }
+    }
+  }
   console.log(`${size.label}: ${last(P.lines, /^TM_BACKPACK card .*/)?.[0]} | ${last(P.lines, /^TM_BACKPACK tabs .*/)?.[0]}`)
   await context.close()
 }
 
 check(errors.length === 0, `no script errors${errors.length ? ': ' + errors.slice(0, 4).join(' | ') : ''}`)
+guest = true
+{
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } })
+  const P = { page, lines: [] }
+  page.on('console', (m) => P.lines.push(m.text()))
+  await page.goto(`${base}/?nodebug=1`)
+  if (check(await waitFor(P, /^TM_MEMBER none/), 'guest: the hall session is signed out')) {
+    await page.evaluate(() => { window.__tmBackpack = 'open' })
+    if (check(await waitFor(P, /^TM_BACKPACK model guest objects/), 'guest: the backpack opens')) {
+      const tabs = tabCentres(P)
+      await page.mouse.click(tabs.characters.x, tabs.characters.y, { delay: 120 })
+      if (check(await waitFor(P, /^TM_BACKPACK model guest characters/), 'guest: the Characters tab opens')) {
+        const cat = rectFor(P, 'item', 'character:cat')
+        if (check(cat, 'guest: the free cat is in the bag')) {
+          await page.mouse.click(cat.x + cat.w / 2, cat.y + cat.h / 2, { delay: 120 })
+          check(await waitFor(P, /^TM_HALL outfit cat /, 5000), 'guest: selecting the cat equips it in the hall')
+          const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('tm_slot:anon:outfit') ?? 'null'))
+          check(stored?.doc?.character?.v === 'cat', 'guest: the new look is kept on this device')
+        }
+      }
+    }
+  }
+  await page.close()
+}
 await browser.close()
 server.close()
 console.log(`screenshots: ${out} (${shots.length} files)`)

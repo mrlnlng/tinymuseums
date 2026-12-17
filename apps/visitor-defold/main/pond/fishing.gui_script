@@ -600,6 +600,8 @@ local function build(self)
   self.d_notice = node(self, "dobo", Dobo.notice_art("error"))
   self.d_tip_dot = disc(self, rgb(0xffffff))
   self.d_tip_text = text(self, "body", rgb(0xfff8ee))
+  -- The red flash when the line snaps (full-screen, a few frames).
+  self.snap_flash = node(self); gui.set_color(self.snap_flash, rgb(0xe0301f, 0)); gui.set_enabled(self.snap_flash, false)
   -- 1 px offset shadow copies are deliberately on top of their own label; the overlap check skips them.
   self.text_skip = { [self.d_bait_name_shadow] = true, [self.d_reel_title_shadow] = true, [self.d_reel_pct_shadow] = true }
   -- The bait pouch: a paper popover with four large cards and the two links.
@@ -1520,6 +1522,18 @@ local function layout_controls2(self)
   hide(plate_nodes(self.tip)); hide(plate_nodes(self.pouch)); hide(plate_nodes(self.toggle))
   for _, t in ipairs(self.tools) do hide(plate_nodes(t.plate)); show(t.icon, false); show(t.label, false) end
   self.boxes.summary, self.boxes.tools, self.toggle_box, self.boxes.reel = nil, nil, nil, nil
+  -- A snapped line: a quick red flash over the scene and a small shake of the button and tip.
+  local snap_t = self.snap_at and (self.clock - self.snap_at) or 9
+  local shx = 0
+  if snap_t < 0.45 and s.phase == "lost" then
+    local fade = 1 - snap_t / 0.45
+    gui.set_color(self.snap_flash, rgb(0xe0301f, (still(self) and 0.18 or 0.34) * fade))
+    place(self, self.snap_flash, { x = 0, y = 0, w = self.W, h = self.H })
+    show(self.snap_flash, true)
+    if not still(self) then shx = math.sin(snap_t * 70) * 6 * u * fade end
+  else
+    show(self.snap_flash, false)
+  end
   -- The wager picker is modal: hide the thumb dock under it rather than depend on GUI node order.
   if self.picker_open then
     hide({ self.gauge_knob_edge, self.gauge_knob, self.d_button_shadow, self.d_button_edge,
@@ -1535,7 +1549,7 @@ local function layout_controls2(self)
     return
   end
 
-  -- The tip pill (the old hint bar, moved to the top centre and shortened).
+  -- The tip pill (the old hint bar), above the action button.
   local tip_text, tone
   if self.notice and self.clock < self.notice_until then
     tip_text, tone = V.notice_text(self.notice[1], self.notice[2]), "danger"
@@ -1545,8 +1559,7 @@ local function layout_controls2(self)
       must_buy = must_buy(self) })
   end
   local modal = self.reveal or self.picker_open or self.pouch_open or self.found[1] or self.settings_open
-  -- The first-time tutorial's step bubble, at the top left beside the pond's signs and well above the
-  -- bobber, reel bar and buttons. It stands in for the tip pill while it is up, so only one bubble shows.
+  -- The first-time tutorial sits over the casting and reeling control and replaces the tip pill.
   for _, n in ipairs(plate_nodes(self.tut)) do show(n, false) end
   show(self.tut_dot, false); show(self.tut_title, false); show(self.tut_note, false)
   local step = self.tutorial and not self.unavailable and not net and Tutorial.step(s.phase) or nil
@@ -1566,8 +1579,8 @@ local function layout_controls2(self)
     local pad_l, pad_r, dot, gap = 12 * u, 14 * u, 10 * u, 8 * u
     local w = math.min(340 * u, pad_l + dot + gap + math.max(tw1, tw2) + pad_r)
     local h = (copy.note and 42 or 30) * u
-    local sign = V.box(self.world, V.SIGN)
-    local r = Tutorial.box(self.W, self.H, self.safe_layout, u, w, h, sign)
+    local r = Tutorial.box_above(self.W, self.safe_layout, u, w, h, c.ring)
+    r.x = r.x + shx
     place_plate(self, self.tut, r, h / 2, 2.5)
     place(self, self.tut_dot, { x = r.x + pad_l, y = r.y + (h - dot) / 2, w = dot, h = dot })
     local tx, cy = r.x + pad_l + dot + gap, r.y + h / 2
@@ -1584,7 +1597,7 @@ local function layout_controls2(self)
       if self.tut_key ~= key then
         self.tut_key = key
         probe(("TM_FISH tutorial %s %s | %s"):format(step, copy.title, copy.note or ""))
-        probe(("TM_FISH tutorial rect %.1f %.1f %.1f %.1f"):format(r.x, r.y, r.w, r.h))
+        probe(("TM_FISH tutorial rect %.1f %.1f %.1f %.1f action_y=%.1f"):format(r.x, r.y, r.w, r.h, c.ring.y))
       end
     end
   else
@@ -1600,8 +1613,10 @@ local function layout_controls2(self)
     gui.set_pivot(self.d_tip_text, gui.PIVOT_W)
     local tw = width_of(self, self.d_tip_text)
     local th = c.tip.h
-    local pill = { x = self.W / 2 - ((P.TIP_PAD_L + P.TIP_DOT + P.TIP_GAP) * u + tw + P.TIP_PAD_R * u) / 2,
-      y = c.tip.y, w = (P.TIP_PAD_L + P.TIP_DOT + P.TIP_GAP) * u + tw + P.TIP_PAD_R * u, h = th }
+    -- The helper sits right above the big button, its right edge in line with the button's ring.
+    local pw = (P.TIP_PAD_L + P.TIP_DOT + P.TIP_GAP) * u + tw + P.TIP_PAD_R * u
+    local pill = Tutorial.box_above(self.W, self.safe_layout, u, pw, th, c.ring)
+    pill.x = pill.x + shx
     if notice then
       place(self, self.d_notice, pill)
       Dobo.notice(self.d_notice, "error", pill.w, pill.h, self.scale)
@@ -1727,7 +1742,20 @@ local function layout_controls2(self)
     local row = T.BAIT_BY_ID[self.bait]
     label, sub, icon = "BUY", row and row.cost .. " stamps" or "", nil
   end
-  local b = c.button
+  -- The button teaches: until the first catch it pulses with "TAP / to cast" (idle) and, in any reel,
+  -- "HOLD / to reel" until the player is holding.
+  local pulse = 0
+  if not self.unavailable and not self.reveal and not net then
+    if self.tutorial and s.phase == "idle" and not must_buy(self) then
+      label, sub, icon = self.touch and "TAP" or "HOLD", "to cast", nil
+      pulse = 1
+    elseif s.phase == "reeling" and not self.holding then
+      label, sub, icon = "HOLD", "to reel", nil
+      pulse = 1
+    end
+  end
+  local grow = (pulse > 0 and not still(self)) and (0.5 + 0.5 * math.sin(self.clock * 7)) * 5 * u or 0
+  local b = { x = c.button.x - grow + shx, y = c.button.y - grow, w = c.button.w + grow * 2, h = c.button.h + grow * 2 }
   local dy = pressed and 3 * u or 0
   local drop = pressed and 1 * u or 4 * u
   local face_rect = { x = b.x + 3 * u, y = b.y + dy + 3 * u, w = b.w - 6 * u, h = b.h - 6 * u }
@@ -1741,7 +1769,7 @@ local function layout_controls2(self)
   probe_image(self, "action.shadow", "soft-disc", { x = b.x, y = b.y + drop, w = b.w, h = b.h })
   probe_image(self, "action.edge", "soft-disc", { x = b.x, y = b.y + dy, w = b.w, h = b.h })
   probe_image(self, "action.face", "soft-disc", face_rect)
-  local cx, cy = c.button_cx, c.button_cy + dy
+  local cx, cy = c.button_cx + shx, c.button_cy + dy
   local has_icon, has_sub = icon ~= nil, sub ~= ""
   local stack = (has_icon and 26 * u or 0) + 16 * u + (has_sub and 13 * u or 0)
   local y = cy - stack / 2
@@ -1762,7 +1790,7 @@ local function layout_controls2(self)
   else
     show(self.d_button_sub, false)
   end
-  self.boxes.action = b
+  self.boxes.action = c.button
 
   -- The left thumb dock: bait button, count badge and (when owned) the rod/net switch. It fades while a
   -- cast is out, as the web's BaitTray does, and the reel bar replaces it while reeling.
@@ -2567,8 +2595,8 @@ local function layout_card(self)
   gui.set_rotation(self.rays, vmath.vector3(0, 0, still(self) and 0 or self.clock * 8))
   local ray = TIER_BORDER[v.tier] or TIER_BORDER.common
   gui.set_color(self.rays, vmath.vector4(ray.x, ray.y, ray.z, 0.55))
-  -- The art, contained in the fish box. Premium fish use the baked gold treatment
-  -- (.pond-reveal-fish.is-golden), since the GUI cannot run the web's CSS filter.
+  -- The art, contained in the fish box, drawn as it is in the bucket: no gold wash over a Premium fish
+  -- (its aura and "Premium" pill stay).
   local art = V.catch_of(v.species, v.variant)
   local anim = "catch-" .. art.id
   gui.play_flipbook(self.catch_art, anim)
@@ -2586,14 +2614,6 @@ local function layout_card(self)
   local art_rect = { x = W / 2 - aw * grow / 2, y = Y(art_y) + bh / 2 - ah * grow / 2, w = aw * grow, h = ah * grow }
   place(self, self.catch_art, art_rect)
   self.reveal_art_rect = art_rect
-  if gold then
-    place(self, self.gold_art, art_rect)
-    gui.play_flipbook(self.gold_art, anim)
-    -- .pond-reveal-fish.is-golden: a gold wash over the same art (the GUI cannot run the web's filter).
-    local pulse = still(self) and 0.8 or 0.76 + 0.05 * math.sin(self.clock * 2.8)
-    gui.set_color(self.gold_art, vmath.vector4(1, 0.72, 0.12, pulse))
-    show(self.gold_art, true)
-  end
   put_text(self, self.catch_name, art.name, W / 2, Y(name_y) + 19, 32)
   local stamped = v.tier == "legendary"
   for _, n in ipairs({ self.stamp_edge, self.stamp_fill, self.stamp }) do show(n, stamped) end
@@ -2872,10 +2892,6 @@ local function layout_card2(self)
   place_round(self, self.card_art_box, { x = ax, y = ay, w = ab, h = ab }, V.reveal_cutout_radius(ab, pu))
   gui.set_color(self.card_art_box, rgb(0xf7e6c4)); show(self.card_art_box, true)
   place_art(self, self.catch_art, anim, ax + ab / 2, ay + ab / 2, 92 * pu, 92 * pu)
-  if v.variant == "golden" then
-    place_art(self, self.gold_art, anim, ax + ab / 2, ay + ab / 2, 92 * pu, 92 * pu)
-    gui.set_color(self.gold_art, vmath.vector4(1, 0.72, 0.12, 0.7)); show(self.gold_art, true)
-  end
 
   -- Right: kicker, name, size, chips, the extra line and the actions.
   local rx = cx + (P.CARD_PAD + P.CARD_ART + P.CARD_GAP) * pu
@@ -3247,6 +3263,7 @@ local function phase_changed(self, before, s)
   if s.phase == "lost" and before.phase ~= "lost" then
     self.stage = "again"
     self.lost_at = self.clock
+    if s.lost_reason == "snap" then self.snap_at = self.clock end
     -- How close it was, from the reel as it stood a moment before (lua/pondview.lua got_away).
     self.lost_progress = type(before.reel) == "table" and before.reel.progress or nil
     finish_reel(self, s, false)
@@ -3455,6 +3472,7 @@ local function cast_draw_state(self)
     unavailable = self.unavailable, reveal = self.reveal, net = net_mode(self), cooling = cooling(self),
     net_busy = s.phase ~= "idle", must_buy = must_buy(self), buy_cost = row and row.cost,
     nibble = s.nibble_active, picker_open = self.picker_open,
+    tutorial = self.tutorial and true or false,
     found = self.found and self.found[1] and true or false,
   })
 end

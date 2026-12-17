@@ -81,7 +81,7 @@ M.LANDMARKS = {
     title = "Noticeboard", description = "Today's bounties & pond records" },
   { kind = "fishmonger", x = 0.6, depth = M.PROP_DEPTH, width = 3.7, aspect = 805 / 641, image = "bait-shop",
     path = { foot = 1.9, end_x = 0.6, sway = 0.24, width = 0.95 }, stand_x = 2.25,
-    title = "Bait shop", description = "Buy bait & spend stamps" },
+    title = "Visit Bait Shop", description = "Buy bait & spend stamps" },
   { kind = "fishdex", x = 12.6, depth = M.PROP_DEPTH, width = 2.8, aspect = 708 / 581, image = "forest-journal-stump",
     path = { foot = 11.4, end_x = 12.6, sway = -0.28, width = 0.95 }, stand_x = 11.3,
     title = "Fish journal", description = "Your catches & discoveries" },

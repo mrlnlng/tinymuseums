@@ -9,6 +9,7 @@ function M.react(item)
   if not item then return {} end
   if item.coin then return { sound = "coin", earn = { source = "coin" }, open = "coin", track = "coin" } end
   if item.piece_id then return { sound = "painting-open", earn = { source = "art", piece_id = item.piece_id }, open = "viewer", track = "painting" } end
+  if item.standalone_art then return { sound = "painting-open", open = "viewer" } end
   if item.voice then return { sound = item.voice, earn = { source = "secret", feature = "statue" }, track = "statue" } end
   if item.name == "cafe-cat" then return { sound = "cafe-hello", earn = { source = "secret", feature = "cafe_cat" }, track = "cafe_cat" } end
   if item.name == "matcha" then return { sound = "click", earn = { source = "secret", feature = "matcha" }, track = "matcha" } end

@@ -24,9 +24,9 @@ const out = process.argv[3] ?? join(app, 'out/p2-fisher')
 await mkdir(out, { recursive: true })
 
 const ODDS = { tiers: { common: 0.6, uncommon: 0.3, rare: 0.07, legendary: 0.03 }, payouts: { common: 1.4, uncommon: 2.8, rare: 12, legendary: 24 } }
-const base = () => ({ pearls: 230, bait: { worm: 0, shrimp: 3, berry: 0, cupcake: 1 }, streak: 1, chain: { level: 0, pot: 0 },
+const base = () => ({ stamps: 230, bait: { worm: 0, shrimp: 3, berry: 0, cupcake: 1 }, streak: 1, chain: { level: 0, pot: 0 },
   lucky: 2, pity: 0, wageredToday: 0, moon: 'other', ownsNet: true, odds: ODDS })
-const CATCH = { id: 'c-tutorial', species: 'crab', tier: 'uncommon', variant: 'shiny', sizeCm: 9.4, trophy: false, pearls: 7,
+const CATCH = { id: 'c-tutorial', species: 'crab', tier: 'uncommon', variant: 'shiny', sizeCm: 9.4, trophy: false, stamps: 7,
   breakdown: { base: 4, size: 1.1, variant: 2, streak: 1.25 }, isNewSpecies: false, isNewVariant: false, personalBest: false }
 let pond = base()
 let ticket = null, castAt = 0
@@ -118,12 +118,6 @@ async function force(cmd) {
   await sleep(500)
   return hit
 }
-function probeRect(name) {
-  const hit = [...lines].reverse().find((l) => l.startsWith(`TM_FISH rect ${name} `))
-  if (!hit) return null
-  const p = hit.split(' ')
-  return { x: +p[3], y: +p[4], w: +p[5], h: +p[6] }
-}
 function probeImage(name) {
   const hit = [...lines].reverse().find((l) => l.startsWith(`TM_FISH image ${name} `))
   if (!hit) return null
@@ -157,13 +151,14 @@ function clearOf(bubble, label) {
   if (!bubble) { check(false, `${label}: the tutorial bubble rect was reported`); return }
   const bob = probeImage('float')
   const count = probeImage('count.sign')
-  const action = probeRect('action')
-  const checks = [['bobber', bob], ['count sign', count], ['action button', action]]
+  const checks = [['bobber', bob], ['count sign', count]]
   for (const [name, r] of checks) {
     if (!r) { console.log(`  (no ${name} probe to compare)`); continue }
     check(!overlap(bubble, r), `${label}: the bubble clears the ${name} (bubble ${JSON.stringify(bubble)} vs ${JSON.stringify(r)})`)
   }
-  check(bubble.y + bubble.h < 768 * 0.5, `${label}: the bubble stays in the upper half, above the reel bar`)
+  const rectLine = [...lines].reverse().find((line) => line.startsWith('TM_FISH tutorial rect '))
+  const top = Number(/action_y=([\d.]+)/.exec(rectLine ?? '')?.[1])
+  check(Number.isFinite(top) && bubble.y + bubble.h < top, `${label}: the lesson stays above the casting and reeling control`)
 }
 async function open(size) {
   const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: size.dpr,
@@ -178,7 +173,8 @@ async function open(size) {
     const text = m.text().trim()
     if (process.env.ALL) console.log('  >', text)
     if (text.startsWith('TM_')) lines.push(text)
-    else if (/Failed to load resource/.test(text)) return
+    // The Defold fixture logs these during hall boot before the fishing scene opens.
+    else if (/Failed to load resource|Refused to set unsafe header "User-Agent"|^ERROR:RESOURCE: Empty resource path$/.test(text)) return
     else if (m.type() === 'error' || /ERROR/.test(text)) errors.push(text)
   })
   await page.goto(`${origin}/?tm=1&nodebug=1`)
@@ -287,7 +283,8 @@ for (const size of SIZES) {
   else check(biteCopy && /Click/.test(biteCopy.title), `${size.id}: pointer bite copy says Click (${biteCopy?.title})`)
   await force('reeling 0.55 0.6')
   const reelCopy = probeTutorial()
-  check(reelCopy && /green/.test(reelCopy.note) && /red/.test(reelCopy.note), `${size.id}: the reel tip folds in the old green-zone line (${reelCopy?.note})`)
+  check(reelCopy && /hold/i.test(reelCopy.title) && /green/.test(reelCopy.note) && /red/.test(reelCopy.note),
+    `${size.id}: the reel lesson calls out holding and releasing (${reelCopy?.note})`)
 
   if (size.id === '828x309') {
     // A real catch: the pref flips to done and the tutorial never returns.
@@ -307,6 +304,7 @@ for (const size of SIZES) {
     check(!!(await waitLine('TM_FISH hooked', 4000)), 'the bite is hooked')
     await page.mouse.up()
     check(!!(await waitLine('TM_FISH tutorial done', 45000)), 'the first fish is landed and finishes the tutorial')
+    check(!!(await waitLine('TM_FISH reveal crab shiny', 5000)), 'the first catch reaches the reveal card')
     await sleep(1200)
     await shot('828x309/after-catch.png')
     await hook('__tmFishAuto', 0)

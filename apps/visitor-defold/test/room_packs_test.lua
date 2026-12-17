@@ -33,7 +33,7 @@ end
 
 -- The free starter set every member owns (plus both starter finishes).
 local STARTER = {
-  "prop:shelf", "prop:window", "prop:wall-hooks", "prop:wall-shelf", "prop:bare-bulb",
+  "prop:shelf", "prop:window", "prop:wall-hooks", "prop:wall-shelf",
   "prop:attic-window", "prop:carpet", "prop:pillow-red", "prop:cubby", "prop:round-table",
   "prop:tulip-vase", "prop:fish-star-snapper", "prop:fish-crab", "prop:fish-puffer", "prop:fish-blobfish",
   "finish:wallpaper-cream", "finish:wallpaper-plaster", "finish:wallpaper-peach-stripes",

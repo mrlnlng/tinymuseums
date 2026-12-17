@@ -9,6 +9,10 @@ fonts {
 }
 fonts {
   name: "title"
+  font: "/main/gui/lazydog.font"
+}
+fonts {
+  name: "script"
   font: "/main/gui/title.font"
 }
 textures {

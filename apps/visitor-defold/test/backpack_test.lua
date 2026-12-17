@@ -24,7 +24,10 @@ local ITEMS = {
 test("backpack: guests and opening members get the sign-in/loading line", function()
   local guest = B.model(wallet(ITEMS, false), "objects", "bunny")
   eq(guest.status, "guest")
-  eq(#guest.objects, 0); eq(#guest.outfits, 0); eq(#guest.characters, 0)
+  eq(#guest.objects, 0); eq(#guest.outfits, 0); eq(#guest.characters, 2) -- the free bunny and Jiji
+  local worn = B.model(wallet(ITEMS, false), "outfits", { kind = "bunny", costume = "tutu", bow = "kiki" })
+  eq(#worn.outfits, 2)
+  eq(worn.outfits[1].ref, "tutu")
   local opening = B.model({ is_member = true, balance = nil, items = ITEMS }, "objects", "bunny")
   eq(opening.status, "loading")
   eq(B.status(nil), "loading")

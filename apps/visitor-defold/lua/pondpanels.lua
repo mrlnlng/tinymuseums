@@ -6,6 +6,7 @@
 local M = {}
 
 local Talk = require "lua.talk_card"
+local Tabs = require "lua.folder_tabs"
 
 M.POND_NAME = "Monets Lily Pond"
 M.SIGN_NAME = "Monet’s Lily Pond"
@@ -19,7 +20,10 @@ M.SUBTITLES = {
   fishdex = "Every fish you’ve collected so far",
   trade = "Fish and pond junk, weighed fair",
 }
-M.BOARD_TABS = { { kind = "bounties", label = "Today’s bounties", icon = "scroll" }, { kind = "leaderboard", label = "Pond records", icon = "trophy" } }
+-- The board is only the leaderboard now (no bounties), so its one tab is a title strip.
+M.BOARD_TABS = { { kind = "leaderboard", label = "Top players", icon = "trophy" } }
+M.GUEST_SHOP_LINE = "Tiny Museum Members get to upgrade their baits and fishing tools. Sign up today for free!"
+M.GUEST_FISH_LOG = "Guests can fish anytime. Tiny Museum Members keep their fish log forever. Sign up today for free!"
 M.RULES = {
   { "Click the pond to throw your line in the water." },
   { "Watch the bobber. When it dips down, click fast!" },
@@ -249,6 +253,26 @@ function M.grade_index(variant)
   return 1
 end
 function M.grade_label(variant) return M.GRADES[M.grade_index(variant)].label end
+-- A short friendly "how to find it" for a fish still shown as "???": the bait that favours its family
+-- (M.BAIT) and what the grade needs. Nil for an unknown species or grade.
+local GRADE_HINT = {
+  normal = "",
+  shiny = " Fine ones turn up now and then.",
+  golden = " Premium ones are rarer, so keep trying!",
+  moonlit = " Masterpieces show up more on full-moon days!",
+  prismatic = " Sashimi grade is super rare. Keep fishing!",
+}
+function M.fish_hint(species, variant)
+  local f, grade = nil, GRADE_HINT[variant]
+  for _, fam in ipairs(M.FAMILIES) do if fam.species == species then f = fam end end
+  if not f or not grade then return nil end
+  local bait
+  for _, b in ipairs(M.BAIT) do if b.family == f.label then bait = b end end
+  local line = (not bait or bait.free) and ("Worms are free and catch " .. f.label:lower() .. " too!")
+    or ("Try " .. bait.name .. " bait to find " .. f.label:lower() .. ".")
+  return line .. grade
+end
+
 function M.catch(species, variant)
   local c = M.family(species).catches[M.grade_index(variant)]
   return { id = c[1], name = c[2] }
@@ -612,10 +636,34 @@ local function chrome(p, c, which)
   p:image("panels", M.CHROME[which].anim, { x = c.x, y = c.y, w = c.w, h = c.h }, { slice = M.CHROME[which].slice })
 end
 
-local function shop_tab(p, r, tab, selected, px)
-  p:image("dobo", selected and "btn_rect_pink" or "btn_rect_cream", r)
-  p:text(tab.label, r.x + r.w / 2, r.y + r.h * 0.43, px, { font = "ui", pivot = "c", color = C.ink })
-  p:hit("shop_tab", r, tab.id)
+-- Bait / Tools as folder tabs (lua/folder_tabs.lua geometry, the Decorate drawer's look): the open tab is
+-- cream and stands on the page, joined to it by a rim line that breaks under it; the other is darker and
+-- dropped. panels.gui has no folder-tab atlas, so the pieces are drawn as boxes. `th` is a tab's height
+-- above the rim; the tap target is at least 44 px tall, reaching down over the rim.
+local function shop_tabs(p, m, x, y, tw, th, px, rim_x0, rim_x1)
+  local cur = (m.shop and m.shop.tab) or "bait"
+  local active = 1
+  for i, t in ipairs(M.SHOP_TABS) do if t.id == cur then active = i end end
+  local n = #M.SHOP_TABS
+  local join, edge, page = Tabs.DEFAULTS.join, hex(0x4a2e22), hex(0xfff6e6)
+  local tabs, rim_y = Tabs.row({ x = x, y = y, w = n * tw + (n - 1) * Tabs.DEFAULTS.gap, h = th + join }, n, active)
+  for _, t in ipairs(tabs) do
+    if not t.on then
+      p:box({ x = t.r.x, y = t.r.y, w = t.r.w, h = t.body.h + 4 }, C.tab_off, 10, { border = 2, edge = C.tab_off_edge })
+    end
+  end
+  p:box({ x = rim_x0, y = rim_y - 1, w = rim_x1 - rim_x0, h = 2 }, edge, 0)
+  for _, t in ipairs(tabs) do
+    if not t.on then
+      p:box({ x = t.r.x - 2, y = rim_y + 1, w = t.r.w + 4, h = 6 }, page, 0)
+    else
+      p:box({ x = t.r.x, y = t.r.y, w = t.r.w, h = t.body.h + 6 }, page, 10, { border = 2, edge = edge })
+      p:box({ x = t.r.x + 2, y = rim_y - 2, w = t.r.w - 4, h = 8 }, page, 0)
+    end
+    p:text(M.SHOP_TABS[t.i].label, t.body.x + t.body.w / 2, t.body.y + t.body.h / 2, px,
+      { font = "ui", pivot = "c", color = t.on and C.ink or C.soft })
+    p:hit("shop_tab", { x = t.hit.x, y = t.hit.y, w = t.hit.w, h = math.max(44, t.hit.h) }, M.SHOP_TABS[t.i].id)
+  end
 end
 
 -- An "x" of two bars centred on cx, cy.
@@ -674,11 +722,7 @@ local function frame(p, m, c)
       -- Bait / Tools tabs, 44 px, under the title (same row as the stamp chip on a short card).
       local th, tw = 44, 106
       local tab_y = c.y + (short and 62 or 98)
-      for i, t in ipairs(M.SHOP_TABS) do
-        local on = ((m.shop and m.shop.tab) or "bait") == t.id
-        local r = { x = left + (i - 1) * (tw + 8), y = tab_y, w = tw, h = th }
-        shop_tab(p, r, t, on, 14)
-      end
+      shop_tabs(p, m, left, tab_y, tw, th, 14, page.x + 3, page.x + page.w - 3)
       local stamps = m.pond and tonumber(m.pond.stamps) or 0
       local label = M.int(stamps) .. " stamps"
       local chip_h = 44
@@ -701,7 +745,7 @@ local function frame(p, m, c)
     p:box({ x = close.x + 9, y = close.y + 9, w = 26, h = 26 }, hex(0x5a3524), 13)
     cross(p, close.x + 22, close.y + 22, 16, C.cream)
     p:hit("close", close)
-    local tw = (c.w - 32 - 8) / 2
+    local tw = (c.w - 32 - 8 * (#M.BOARD_TABS - 1)) / #M.BOARD_TABS
     for i, t in ipairs(M.BOARD_TABS) do
       local r = { x = c.x + 16 + (i - 1) * (tw + 8), y = c.y + 48, w = tw, h = 44 }
       local on = m.kind == t.kind
@@ -777,18 +821,19 @@ local function frame(p, m, c)
     local sq = chip_h * 0.52
     p:image("economy", "stamp", { x = chip.x + chip_h * 0.22, y = chip.y + (chip_h * 0.86 - sq * 78 / 68) / 2, w = sq, h = sq * 78 / 68 })
     p:text(label, chip.x + chip_h * 0.22 + sq + 8, chip.y + chip_h * 0.43, chip_px, { color = hex(0x4a2c22) })
-    -- The tabs ride in the title row on a wide card (there is room between the title and the balance
-    -- chip); a phone keeps them under Marlow's box. They must not push the cards below the mock's row.
+    -- The wide card has room for the tabs beside Marlow. Narrow cards keep the tabs under his box.
     local th = wide and 34 or 28
     local tw = wide and 92 or 74
     local tab_px = wide and 13 or 11
-    local tab_y = chip.y + (chip_h - th) / 2
-    local tab_x = chip.x - 12 - (2 * tw + 8)
-    local inline = wide and (chip.x - left) > 620
+    local tab_w = 2 * tw + Tabs.DEFAULTS.gap
+    local tab_x = right - tab_w
     -- Marlow's speech box.
     local sp_x = left
-    local sp_w = c.w - 2 * (wide and 44 or 32)
+    local sp_w = right - left
     local sp_y = c.y + (wide and (tight and 100 or 112) or 108)
+    -- A guest's invitation to join sits above Marlow's box (a member has no note).
+    if not m.member then sp_y = note(p, M.GUEST_SHOP_LINE, sp_x, sp_y, sp_w, true) + 6 end
+    if wide then sp_w = tab_x - sp_x - 12 end
     local sp_h = wide and (tight and 58 or 70) or 76
     p:image("dobo", "box_cream", { x = sp_x, y = sp_y, w = sp_w, h = sp_h })
     local av = wide and (tight and 38 or 52) or 34
@@ -797,18 +842,14 @@ local function frame(p, m, c)
     p:text("MARLOW", sp_x + pad, sp_y + (wide and (tight and 15 or 19) or 17), wide and 16 or 13, { font = "ui", color = hex(0x5f9e98) })
     p:text("Pick a bait! Each one helps you catch something different.", sp_x + pad, sp_y + (tight and 27 or 30),
       wide and 17 or 12.5, { pivot = "nw", wrap = sp_w - pad - 14, color = hex(0x4a2c22) })
-    -- Bait / Tools tabs in the mock's pill style.
-    local ty = inline and tab_y or (sp_y + sp_h + 8)
-    local tx = inline and tab_x or left
-    for i, t in ipairs(M.SHOP_TABS) do
-      local on = ((m.shop and m.shop.tab) or "bait") == t.id
-      local r = { x = tx + (i - 1) * (tw + 8), y = ty, w = tw, h = th }
-      shop_tab(p, r, t, on, tab_px)
-    end
+    local ty = wide and (sp_y + sp_h - th) or (sp_y + sp_h + 8)
+    local tx = wide and tab_x or left
+    shop_tabs(p, m, tx, ty, tw, th, tab_px, wide and tx or (page.x + 3),
+      wide and (tx + tab_w) or (page.x + page.w - 3))
     -- A short card (a 720 px desktop, a sideways phone's 576 px stage) gives the last 8 px of the
     -- speech gap back to the cards instead of squeezing them: their whole stack must fit or scroll.
     local body_room = (page.y + page.h) - (sp_y + sp_h)
-    local top = inline and (sp_y + sp_h + (body_room >= 360 and 14 or 6)) or (ty + th + 10)
+    local top = wide and (sp_y + sp_h + (body_room >= 360 and 14 or 6)) or (ty + th + 10)
     -- The scroll body ends inside the page's 3 px bottom rule, so scrolled cards go behind the
     -- border instead of running over it to the brown frame.
     local clip = { x = c.x + inset, y = top, w = c.w - 2 * inset, h = page.y + page.h - 3 - top }
@@ -823,8 +864,8 @@ local function frame(p, m, c)
   p:box({ x = close.x + 7, y = close.y + 7, w = 28, h = 28 }, hex(0x5a3524), 14)
   cross(p, close.x + 21, close.y + 21, 15, C.cream)
   p:hit("close", close)
-  -- The board's tabs: Today's bounties / Pond records.
-  local tw = (c.w - 48 - 8) / 2
+  -- The board's tab strip: Top players.
+  local tw = (c.w - 48 - 8 * (#M.BOARD_TABS - 1)) / #M.BOARD_TABS
   for i, t in ipairs(M.BOARD_TABS) do
     local r = { x = c.x + 24 + (i - 1) * (tw + 8), y = c.y + 109.8, w = tw, h = 44 }
     local on = m.kind == t.kind
@@ -1242,7 +1283,7 @@ local function shop_bait_card(p, s, b, r, u, compact)
   if b.free then
     -- The mock's green FREE tab: 74x28, straddling the card's top-right corner.
     local tw, th = compact and 52 or 74 * u, compact and 22 or 28 * u
-    local tab = { x = r.x + r.w - (compact and 62 or 67 * u), y = r.y - (compact and 8 or 10 * u), w = tw, h = th }
+    local tab = { x = r.x + r.w - tw + 4, y = r.y - th * 0.4, w = tw, h = th }
     parts.free_tab = tab
     p:box(tab, hex(0x5d9a46), th / 2, { border = 2, edge = hex(0x4a2e22) })
     p:text("Free", tab.x + tw / 2, tab.y + th / 2, compact and 12 or math.max(11, 14 * u), { font = "ui", pivot = "c", color = C.cream })
@@ -1282,10 +1323,8 @@ local function shop_cards(p, m, x, y, w, bottom, tab, compact)
   -- The type scale follows the card's width, not its height: a short card must never squeeze its rows
   -- into each other. Cards that do not fit the body stay whole and the grid scrolls to them.
   local u = math.min(cw / 184, 1.05)
-  -- The mock's FREE ribbon straddles the card's top edge. A desktop member's grid starts at the
-  -- clip, so drop the bait row by the ribbon's overhang (plus 2 px) to show it whole. A guest's
-  -- sign-in note already starts the row lower, and the phone keeps its approved layout.
-  local shift = (tab == "bait" and not compact and p.H > 600 and m.member) and (10 * u + 2) or 0
+  -- Leave room above the first card for the FREE ribbon.
+  local shift = tab == "bait" and ((compact and 22 or 28 * u) * 0.4 + 2) or 0
   local top = y + shift
   local avail = math.max(0, bottom - top - pad)
   local function need_for(name, family, rarity, price, o)
@@ -1331,15 +1370,11 @@ end
 function M.shop_bait(p, m, x, y, w, bottom)
   local s = m.shop or {}
   if m.phone then
+    if not m.member then y = note(p, M.GUEST_SHOP_LINE, x, y, w) end
     marlow_avatar(p, x, y - 2, 34)
     p:text("Pick a bait! Each one helps you catch something different.", x + 44, y + 2, 13,
       { pivot = "nw", wrap = w - 44, color = hex(0x4a2c22) })
     y = y + 36
-  end
-  if not m.member then
-    local line = m.account_ask == false and "Bait and the fishing net are kept for members. Guests fish with the free worm."
-      or "Sign in to buy bait and the fishing net, and keep your stamps between visits."
-    y = note(p, line, x, y, w, p.H > 600)
   end
   y = notice_box(p, s.notice, x, y, w)
   return shop_tail(p, bottom, shop_cards(p, m, x, y, w, bottom, "bait", m.phone))
@@ -1348,15 +1383,11 @@ end
 function M.shop_tools(p, m, x, y, w, bottom)
   local s = m.shop or {}
   if m.phone then
+    if not m.member then y = note(p, M.GUEST_SHOP_LINE, x, y, w) end
     marlow_avatar(p, x, y - 2, 34)
     p:text("Pick a bait! Each one helps you catch something different.", x + 44, y + 2, 13,
       { pivot = "nw", wrap = w - 44, color = hex(0x4a2c22) })
     y = y + 36
-  end
-  if not m.member then
-    local line = m.account_ask == false and "Bait and the fishing net are kept for members. Guests fish with the free worm."
-      or "Sign in to buy bait and the fishing net, and keep your stamps between visits."
-    y = note(p, line, x, y, w, p.H > 600)
   end
   y = notice_box(p, s.notice, x, y, w)
   -- The single Tools card scrolls to the same foot as a bait card: its card frame, bottom padding
@@ -1428,44 +1459,32 @@ function M.journal(p, m, c)
   p:box({ x = bx, y = band_top, w = bw, h = 8 }, hex(0xd8b892), 0)
   local y = band_top + (phone and 10 or 18)
   if d.status == "guest" or d.status == "error" then
-    -- .pond-journal-notice: 14 px body text, 8px 12px padding. The link is inline, so the first line
-    -- starts after it while the wrapped lines return to the left edge (P2-15).
-    local quiet = m.account_ask == false
-    local rest = d.status == "guest" and (quiet and "Guests can fish the pond. The journal keeps catches for members."
-      or "to keep a fish journal. Guests can fish the pond, but the book stays empty.")
-      or "The journal could not be fetched just now. Try again"
-    local link = d.status == "guest" and not quiet and "Sign in" or nil
+    -- .pond-journal-notice: 14 px body text, 8px 12px padding. A guest's line is one whole invitation.
+    local rest = d.status == "guest" and M.GUEST_FISH_LOG or "The journal could not be fetched just now. Try again"
     local px, pad = 14, 12
     local full_w = bw - 2 * pad
-    local line_h = p:height("Ag", px, "body")
-    local h = p:height((link and (link .. " ") or "") .. rest, px, "body", full_w) + 16
+    local h = p:height(rest, px, "body", full_w) + 16
     p:box({ x = bx, y = y, w = bw, h = h }, hex(0xf5ecdb), 10)
-    if link then
-      local link_w = p:width(link, px)
-      local space_w = p:width(" ", px)
-      local first_w = full_w - link_w - space_w
-      local words = {}
-      for word in rest:gmatch("%S+") do words[#words + 1] = word end
-      local first, from = "", 1
-      while from <= #words do
-        local cand = first == "" and words[from] or (first .. " " .. words[from])
-        if first ~= "" and p:width(cand, px) > first_w then break end
-        first, from = cand, from + 1
-      end
-      p:text(link, bx + pad, y + 8, px, { pivot = "nw", color = hex(0xa52b50), underline = true })
-      p:text(first, bx + pad + link_w + space_w, y + 8, px, { pivot = "nw", color = C.ink })
-      if from <= #words then
-        p:text(table.concat(words, " ", from), bx + pad, y + 8 + line_h, px, { pivot = "nw", wrap = full_w, color = C.ink })
-      end
-      p.meta = p.meta or {}
-      p.meta.journal_signin = { x = bx, y = y, w = bw, h = math.max(44, h) }
-      p.meta.journal_link = { x = bx + pad, y = y + 8, w = link_w, px = px }
-      p.meta.journal_tail = { x = bx + pad, y = y + 8 + line_h, w = 0, h = 0 }
-    else
-      p:text(rest, bx + pad, y + 8, px, { pivot = "nw", wrap = full_w, color = C.ink })
-    end
+    p:text(rest, bx + pad, y + 8, px, { pivot = "nw", wrap = full_w, color = C.ink })
+    if d.status == "guest" then p.meta = p.meta or {}; p.meta.journal_signin = { x = bx, y = y, w = bw, h = math.max(44, h) } end
     p:hit(d.status == "guest" and "signin" or "retry", { x = bx, y = y, w = bw, h = math.max(44, h) })
     y = y + h + 8
+  end
+  -- A tapped "???" cell (m.dex.hint = "species|variant") shows how to find that fish.
+  local hint_key, hint_text = d.hint, nil
+  if type(hint_key) == "string" then
+    local hs, hv = hint_key:match("^([^|]+)|(.+)$")
+    hint_text = hs and M.fish_hint(hs, hv)
+  end
+  if hint_text then
+    local hpx, hpad = 14, 12
+    local hh = p:height(hint_text, hpx, "body", bw - 2 * hpad - 24) + 16
+    p:box({ x = bx, y = y, w = bw, h = hh }, hex(0xe9f3ef), 10, { border = 2, edge = C.teal })
+    p:text("?", bx + hpad + 6, y + hh / 2, hpx + 4, { font = "ui", pivot = "c", color = C.teal })
+    p:text(hint_text, bx + hpad + 24, y + 8, hpx, { pivot = "nw", wrap = bw - 2 * hpad - 24, color = C.ink })
+    p.meta = p.meta or {}
+    p.meta.fish_hint = { x = bx, y = y, w = bw, h = hh, text = hint_text }
+    y = y + hh + 8
   end
   -- .pond-journal-grid: minmax(60px, 1.15fr) + five 1fr, gaps clamp(4, 1.4vw, 12); under 520 px the
   -- label track is minmax(48px, 1fr). The web's measured desktop label column is 177 px, phone 48.
@@ -1513,12 +1532,13 @@ function M.journal(p, m, c)
       local is_special = special and special.species == f.species and special.variant == g.variant
       local r = { x = bx + label_w + gap + (i - 1) * (cw + gap), y = y, w = cw, h = ch }
       if is_special then p:box({ x = r.x - 3, y = r.y - 3, w = r.w + 6, h = r.h + 6 }, hex(0xf7b7cf), 10) end
-      p:box(r, is_found and hex(0xfff9ec) or hex(0xf3ebdd), 7, { border = 2, edge = is_special and hex(0xc22252) or is_found and hex(0xdeb446) or hex(0xe6dccb) })
+      p:box(r, is_found and hex(0xfff9ec) or hex(0xf3ebdd), 7, { border = 2, edge = (hint_key == f.species .. "|" .. g.variant and not is_found) and C.teal or is_special and hex(0xc22252) or is_found and hex(0xdeb446) or hex(0xe6dccb) })
       local art = { x = r.x + 5, y = r.y + 6, w = r.w - 10, h = r.h - 22 }
       local tint = hex(0x000000, 0.22)
       if is_found then tint = nil elseif is_special then tint = hex(0xffffff, 0.75) end
       p:image("fish", "catch-" .. item[1], art, { fit = true, color = tint })
       p:text(is_found and item[2] or "???", r.x + r.w / 2, r.y + r.h - 9, stat_px, { pivot = "c", wrap = r.w - 4, color = C.ink2 })
+      if not is_found and d.status ~= "loading" then p:hit("hint", r, f.species .. "|" .. g.variant) end
       if is_special then
         local sr = { x = r.x + r.w / 2 - 25, y = r.y - 7, w = 50, h = 14 }
         p:box(sr, hex(0xf7b7cf), 7, { border = 2, edge = hex(0x72202c) })
@@ -1631,11 +1651,11 @@ function M.rules(p, m)
     local bw = (iw - 32 - 8) / 2
     button(p, "journal", "Fish journal", { x = ix + 16, y = by, w = bw, h = 44 }, "cream", { px = px })
     button(p, "start", "Start fishing", { x = ix + 24 + bw, y = by, w = bw, h = 44 }, "pink", { px = px })
-    local nw = math.min(iw - 32, p:width("Bounties & pond records", px, "ui") + 36)
+    local nw = math.min(iw - 32, p:width("Top players", px, "ui") + 36)
     local nr = { x = ix + (iw - nw) / 2, y = by + 52 * k, w = nw, h = 44 }
     p:box(nr, hex(0xfff3e9, 0.92), 22, { border = 2, edge = hex(0x8a5a42) })
-    p:text("Bounties & pond records", nr.x + nw / 2, nr.y + 22, px, { font = "ui", pivot = "c", color = hex(0x4b221e), underline = true })
-    p:hit("notice", nr)
+    p:text("Top players", nr.x + nw / 2, nr.y + 22, px, { font = "ui", pivot = "c", color = hex(0x4b221e), underline = true })
+    p:hit("tab", nr, "leaderboard")
     return
   end
   local aw = math.min(W - 24, 470)
@@ -1658,11 +1678,11 @@ function M.rules(p, m)
   local by = ay + 313.2 * s
   button(p, "journal", "Fish journal", { x = ax + 49.4 * s, y = by, w = 109.3 * s, h = 30 * s }, "cream", { px = math.max(10, 9.85 * s) })
   button(p, "start", "Start fishing", { x = ax + 170.3 * s, y = by, w = 125.1 * s, h = 30 * s }, "pink", { px = math.max(10, 9.85 * s) })
-  local nw = p:width("Bounties & pond records", 12, "ui") + 28
+  local nw = p:width("Top players", 12, "ui") + 28
   local nr = { x = W / 2 - nw / 2, y = ay + ah + 4, w = nw, h = 40 }
   p:box(nr, hex(0xfff3e9, 0.88), 20)
-  p:text("Bounties & pond records", W / 2, nr.y + 20, 12, { font = "ui", pivot = "c", color = hex(0x4b221e), underline = true })
-  p:hit("notice", nr)
+  p:text("Top players", W / 2, nr.y + 20, 12, { font = "ui", pivot = "c", color = hex(0x4b221e), underline = true })
+  p:hit("tab", nr, "leaderboard")
 end
 
 function M.marlow_card(p, m, safe)
@@ -1710,7 +1730,9 @@ function M.marlow_card(p, m, safe)
   if page.last then
     local close = { x = L.next.x, y = L.next.y, w = L.next.w, h = L.next.h }
     local shop = { x = L.next.x - L.next.w - 8, y = L.next.y, w = L.next.w, h = L.next.h }
-    button(p, "marlow_shop", "BAIT SHOP", shop, "blue", { px = button_px })
+    local shop_px = button_px
+    while shop_px > 9 and p:width("VISIT BAIT SHOP", shop_px, "ui") > shop.w - 14 do shop_px = shop_px - 0.5 end
+    button(p, "marlow_shop", "VISIT BAIT SHOP", shop, "blue", { px = shop_px })
     button(p, "marlow_close", "CLOSE", close, "pink", { px = button_px })
   else
     button(p, "marlow_next", L.next.label, L.next, "pink", { px = button_px })

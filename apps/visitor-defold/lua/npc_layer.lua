@@ -129,6 +129,7 @@ local function start_wanderers(self, min_x, max_x, player_x, now, taken)
   self.started = true
   -- The hall already has its residents; one local face keeps the cast small and stable.
   self.cap = self.room == "hall" and 1 or 1 + math.floor(self.rand() * 2)
+  if self.room == "atelier" then self.cap, self.next_spawn = 0, math.huge return end
   -- Spawning across the whole floor can put every local face off screen; gather them by the visitor.
   local base = math.min(max_x - 0.5, math.max(min_x + 0.5, player_x))
   if self.room == "pond" then
@@ -171,7 +172,7 @@ function M:update(f)
   for _, s in ipairs(f.staff or {}) do posted[s.id] = true end
   for _, s in ipairs(Schedule.residents_at(f.clock, { room = self.room, info = info })) do
     -- The pond has one face, Wade; every other scheduled resident is a hall/atelier one.
-    if s.room == self.room and s.x and not guides[s.id] and not Places.KEEPER_IDS[s.id] and not (self.room == "pond" and posted[s.id]) and (self.room ~= "pond" or s.id == "moss") then shown[#shown + 1] = s end
+    if s.room == self.room and s.x and not guides[s.id] and not Places.KEEPER_IDS[s.id] and self.room ~= "atelier" and not (self.room == "pond" and posted[s.id]) and (self.room ~= "pond" or s.id == "moss") then shown[#shown + 1] = s end
   end
   -- Fixed faces stay at their posts. Wandering staff join the room's other local faces.
   for _, s in ipairs(f.staff or {}) do

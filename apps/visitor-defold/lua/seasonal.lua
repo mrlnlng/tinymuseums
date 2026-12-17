@@ -1,46 +1,69 @@
 -- Wally's three hidden winter things (docs/storyline/01 Quest Flow.md, letter 3): where they hide in
--- the Permanent Collection and the Costume Gallery, and how a room turns them into screen boxes.
+-- the entrance hall, and how the hall turns them into screen boxes for taps.
+-- The hunt starts when the visitor taps the hall's Christmas tree (M.start); before that nothing is
+-- hidden anywhere. Each thing is a world sprite (main/gui/seasonal_world.script) tucked partly behind
+-- a lobby fixture, so it sits at the fixture's depth instead of on top of it. Only the part that shows
+-- can be tapped, so a tap on the thing in front still reaches the thing in front.
 -- Found ones stay found for this visit (the module lives as long as the game session). No Defold calls.
 local M = {}
 
 M.LABEL = { wreath = "winter wreath", star = "paper star", tree = "little tree" }
 
--- The galleries' world points, given the hall's first painting/plinth x. The hall's y values are the
--- wall and the plinth top; the atelier's tree stands on the gallery floor.
-function M.hall_items(first_painting, first_plinth)
+-- The visible part of a thing gets at least this many CSS px to tap on.
+local MIN_TAP = 44
+
+-- Entrance-bay world points (main/fixture.lua, lua/hall.lua PILLAR; z larger = nearer the camera): the door
+-- z 0.2, the big tree and the book stand z 0.3, the help cat z 0.35, the help booth z 0.4. x, y, w, h = the sprite; z = its depth, set
+-- just behind the fixture it hides behind; hit = the world box of the part that shows.
+function M.hall_items()
   return {
-    { id = "wreath", x = (first_painting or 2.0) + 0.9, y = 2.35, w = 0.55, h = 0.55 },
-    { id = "star", x = first_plinth or ((first_painting or 2.0) + 1.2), y = 0.45, w = 0.42, h = 0.42 },
+    -- On the wall just left of the tree's top, the red bow in front of its right side.
+    { id = "wreath", x = 1.6, y = 1.55, w = 0.62, h = 0.62, z = 0.25,
+      hit = { x = 1.5, y = 1.55, w = 0.3, h = 0.4 } },
+    -- On the floor behind the tree skirt's right edge.
+    { id = "star", x = 3.08, y = -0.1, w = 0.5, h = 0.5, z = 0.25,
+      hit = { x = 3.2, y = -0.1, w = 0.25, h = 0.3 } },
+    -- Behind the book stand's right edge, between the stand and the door.
+    { id = "tree", x = -1.3, y = 0.17, w = 0.8, h = 0.8, z = 0.25,
+      hit = { x = -1.22, y = 0.2, w = 0.25, h = 0.5 } },
   }
 end
-M.ATELIER = { { id = "tree", x = 3.4, y = 0.48, w = 0.58, h = 0.86 } }
+-- The Costume Gallery keeps none: its little tree stood openly on the floor.
+M.ATELIER = {}
 
 -- Found this visit: id -> true. A new game session starts with none.
 M.found = {}
-function M.reset() M.found = {} end
+-- The hunt is on once the visitor has tapped the hall's tree.
+M.started = false
+function M.reset() M.found = {}; M.started = false end
 function M.take(id) if M.found[id] then return false end M.found[id] = true; return true end
+-- True the first time only, so the tap that starts the hunt can tell it from the taps after.
+function M.start() if M.started then return false end M.started = true; return true end
 
--- Screen CSS boxes for the still-hidden things, centred on each world point. S is Screen.live(),
+-- The still-hidden things, or none before the hunt starts.
+function M.active(items)
+  local out = {}
+  if not M.started then return out end
+  for _, item in ipairs(items or {}) do
+    if not M.found[item.id] then out[#out + 1] = item end
+  end
+  return out
+end
+
+-- Screen CSS boxes for the still-hidden things, over the visible part of each. S is Screen.live(),
 -- cam the camera's world x/y and fh the camera frustum height.
 function M.rects(items, S, cam, fh)
   local out = {}
   local ppu = (S.visible_h or S.css_h) / fh
   local W, H = S.visible_w or S.css_w, S.visible_h or S.css_h
-  for _, item in ipairs(items or {}) do
-    if not M.found[item.id] then
-      local w, h = (item.w or 0.5) * ppu, (item.h or 0.5) * ppu
-      local x = W / 2 + (item.x - cam.x) * ppu - w / 2
-      local y = H / 2 - (item.y - cam.y) * ppu - h / 2
-      out[#out + 1] = { id = item.id, x = x, y = y, w = w, h = h, world = item }
-    end
+  for _, item in ipairs(M.active(items)) do
+    local box = item.hit or item
+    local w, h = math.max((box.w or 0.5) * ppu, MIN_TAP), math.max((box.h or 0.5) * ppu, MIN_TAP)
+    local x = W / 2 + (box.x - cam.x) * ppu - w / 2
+    local y = H / 2 - (box.y - cam.y) * ppu - h / 2
+    out[#out + 1] = { id = item.id, x = x, y = y, w = w, h = h, world = item }
   end
   return out
-end
-
--- Whether main/gui/seasonal.gui_script places a frame's boxes: only a frame from the room whose items
--- it holds. A room change clears that room, so a room being left can't put its things back on screen.
-function M.frame_counts(items_room, frame_room)
-  return items_room ~= nil and frame_room == items_room
 end
 
 -- The first still-hidden thing under a CSS point, or nil.

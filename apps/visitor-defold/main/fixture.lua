@@ -29,7 +29,7 @@ local backdrop = {
 -- whole rectangle hits (main/hit.lua documents the rules).
 local items = {
   { name = "door", x = -0.09, y = 1.165, h = 2.81, w = 2.81 * 633 / 858, z = 0.2, interactive = true, mask = false }, -- config.ts:117; lobby.ts:133-141,232
-  { name = "hall-christmas-tree", x = 2.02, y = 0.93, h = 3.1, w = 3.1 * 641 / 879, z = 0.3, interactive = false },  -- config.ts:121; lobby.ts:145-155
+  { name = "hall-christmas-tree", x = 2.02, y = 0.93, h = 3.1, w = 3.1 * 641 / 879, z = 0.3, interactive = true },  -- config.ts:121; lobby.ts:145-155
   { name = "help-cat-1", x = 4.39 + 0, y = 1.165, h = 1.27, w = 1.27 * 419 / 460, z = 0.35, interactive = true },    -- config.ts:120,127 (booth.x + cat.dx); lobby.ts:197-204,236
   { name = "help-center", x = 4.39, y = 1.56, h = 3.467, w = 3.467 * 811 / 1039, z = 0.4, interactive = false, blocks = true }, -- config.ts:120; lobby.ts:184-192,236
 }

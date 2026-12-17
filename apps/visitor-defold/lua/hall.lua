@@ -61,10 +61,11 @@ local function label(items, key, name, x, y, w, h)
   return items[#items]
 end
 
--- lobby-gallery-door.ts createLobbyPillar: the museum pillar left of the visitor centre and the red
--- cushion resting on its capital, both in CONFIG.atelier (mock unit 198, column height 225, x -1.84).
+-- lobby-gallery-door.ts createLobbyPillar: the museum pillar left of the visitor centre (CONFIG.atelier: mock
+-- unit 198, column height 225, x -1.84). The rule book from the landing page (assets/landing/book.png,
+-- trimmed) rests on its capital where the web had a red cushion.
 M.PILLAR = { x = -1.84, h = 225 / 198, aspect = 549 / 629, z = 0.3 }
-M.CUSHION = { scale = 0.5, aspect = 225 / 118, lift = 0.08, z = 0.32 }
+M.BOOK = { scale = 0.8, aspect = 502 / 394, lift = 0.08, z = 0.32 }
 
 -- lobby-gallery-door.ts createHallDoors: a published door's label is its sign; when GET /api/bootstrap
 -- omits it (it sends only geometry), the museum-as-built's sign is the fallback, as doorName() would give.
@@ -198,7 +199,16 @@ end
 -- The door into The Odyssey Dash: the owner's drawing (assets/pieces/scenery-odyssey-door@*.png, trimmed
 -- 1668x2130), standing on the floor a door's clearance right of the painting it belongs beside.
 M.ODYSSEY_DOOR = { piece_id = "af5e9007-78f3-401e-bc52-78dc3e339f50", title = "Jiji Learns to Fish",
-  height = 2.4, aspect = 1668 / 2130, gap = 0.05, label = "The Odyssey Dash" }
+  height = 2.4, aspect = 1668 / 2130, gap = 0.05, label = "The Odyssey Dash",
+  -- Its art runs to the bottom of the image; the gallery door's leaves 25 of 1024 px clear (0.068 of its
+  -- 2.8 height), so its foot stands that much above HALL_DOOR_FOOT. Without the lift this door sank below the
+  -- pedestals' and the arch's floor line.
+  lift = 0.068 }
+-- The sailing painting (a paper boat with a black cat), framed like the hall's portraits (the frame art's
+-- 0.708 aspect, the portrait canvas size) and hung a door's clearance right of the Odyssey Dash door.
+-- Streamed from assets/pieces/scenery-odyssey-painting@<tier>.png.
+M.ODYSSEY_PAINTING = { h = WITHDRAWN_CANVAS.h * C.piece.scale, aspect = 347 / 490, gap = 0.45,
+  title = "Paper Boat Sails", description = "A paper boat carries a little black cat through a sea of colour." }
 
 -- Where that door goes in this layout, or nil while its painting is not on the wall (not loaded yet,
 -- or no longer on view): { x, w, h }.
@@ -210,7 +220,10 @@ function M.odyssey_door(known, widths, layout)
       local h = spec.height
       local w = h * spec.aspect
       local right = layout.centerX[k] + widths[k] / 2
-      return { x = right + 0.45 + spec.gap + w / 2, w = w, h = h }
+      local x = right + 0.45 + spec.gap + w / 2
+      local p = M.ODYSSEY_PAINTING
+      local pw = p.h * p.aspect
+      return { x = x, w = w, h = h, painting = { x = x + w / 2 + p.gap + pw / 2, w = pw, h = p.h } }
     end
   end
 end
@@ -268,6 +281,7 @@ function M:build()
     local spans = {}
     for k, d in ipairs(self.doors) do spans[k] = d end
     spans[#spans + 1] = { x = odyssey.x, width = odyssey.w }
+    spans[#spans + 1] = { x = odyssey.painting.x, width = odyssey.painting.w }
     layout = Layout.compute(widths, self:complete(), spans)
     layout.odysseyX = odyssey.x
   end
@@ -372,20 +386,24 @@ function M:build()
     end
   end
   if odyssey then -- a tap walks the bunny to it and opens The Odyssey Dash (main/hall.script)
-    items[#items + 1] = { key = "od", name = "odyssey-door", x = odyssey.x, y = Layout.HALL_DOOR_FOOT + odyssey.h / 2,
+    items[#items + 1] = { key = "od", name = "odyssey-door", x = odyssey.x, y = Layout.HALL_DOOR_FOOT + M.ODYSSEY_DOOR.lift + odyssey.h / 2,
       w = odyssey.w, h = odyssey.h, z = 0.2, interactive = true, mask = false, odyssey = true, title = "The Odyssey Dash",
       remote = "pieces/scenery-odyssey-door" }
+    local p = odyssey.painting
+    items[#items + 1] = { key = "op", name = "odyssey-painting", x = p.x, y = C.displayBottomY + p.h / 2, w = p.w, h = p.h, z = 0,
+      interactive = true, mask = false, standalone_art = true, title = M.ODYSSEY_PAINTING.title,
+      description = M.ODYSSEY_PAINTING.description, remote = "pieces/scenery-odyssey-painting", placeholder = "frame" }
   end
-  -- The lobby pillar and its red cushion (lobby-gallery-door.ts createLobbyPillar): local hall art, so
+  -- The lobby pillar and the rule book on it (lobby-gallery-door.ts createLobbyPillar): local hall art, so
   -- they stand with the lobby and never stream.
   local pillar = M.PILLAR
   local pw = pillar.h * pillar.aspect
   items[#items + 1] = { key = "pl", name = "atelier-column", x = pillar.x, y = Layout.HALL_DOOR_FOOT + pillar.h / 2,
     w = pw, h = pillar.h, z = pillar.z, interactive = false }
-  local cw = pw * M.CUSHION.scale
-  local ch = cw / M.CUSHION.aspect
-  items[#items + 1] = { key = "pc", name = "atelier-pillow-red", x = pillar.x,
-    y = Layout.HALL_DOOR_FOOT + pillar.h - ch * M.CUSHION.lift + ch / 2, w = cw, h = ch, z = M.CUSHION.z, interactive = false }
+  local cw = pw * M.BOOK.scale
+  local ch = cw / M.BOOK.aspect
+  items[#items + 1] = { key = "pc", name = "atelier-rule-book", x = pillar.x,
+    y = Layout.HALL_DOOR_FOOT + pillar.h - ch * M.BOOK.lift + ch / 2, w = cw, h = ch, z = M.BOOK.z, interactive = false }
   for i, x in ipairs(layout.pedestalX) do
     local p = PEDESTALS[(i - 1) % #PEDESTALS + 1]
     items[#items + 1] = { key = "s" .. i, name = p.name, x = x, y = PEDESTAL.y, h = PEDESTAL.h, w = PEDESTAL.h * p.aspect, z = PEDESTAL.z, interactive = true, voice = p.voice,

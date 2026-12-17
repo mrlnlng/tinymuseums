@@ -1,5 +1,5 @@
 // The hall's world scene, checked against the web player's numbers: the left camera bound, the door signs
-// and guides (including GET /api/bootstrap's missing label/guide), the lobby pillar and red cushion, the
+// and guides (including GET /api/bootstrap's missing label/guide), the lobby pillar and rule book, the
 // Christmas garland, balanced two-line titles, plaque text that fits, the cafe cat's draw order, the door
 // walk-in/fade/next-room order, and the first page coming from the live epoch.
 // Usage: node scripts/lab-hall-world.mjs [bundle-dir] [out-dir]
@@ -176,8 +176,8 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
   const p = await open(vp)
   await waitFor(p, /^TM_RIG ready bunny/, 0, 20000)
   await goto(p, -2.94)
-  const w = world(p)
-  const v = worldValues((await w).lines)
+  const w = await world(p)
+  const v = worldValues(w.lines)
   const pin = v.pin && /^TM_WORLD pin (\S+) (\d+) ([\d.]+) ([\d.]+) ([\d.]+)/.exec(v.pin)
   check(Boolean(pin) && near(Number(pin[3]), Number(pin[4]) + Number(pin[5]) * 0.001 * Number(pin[2]), 1e-4),
     `${name}: the bowtie pin sits at k * Rig.depth(order) (${v.pin ?? 'no pin line'})`)
@@ -202,7 +202,7 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
       check(near(rel, 0.5, 0.01), `${name}: loops are anchored at pattern origin -60 (got ${x})`)
     }
   }
-  const pillar = v.item('pl'), cushion = v.item('pc')
+  const pillar = v.item('pl'), book = v.item('pc')
   check(!!pillar, `${name}: the lobby pillar is in the scene`)
   if (pillar) {
     const [, x, y, pw, ph, pz] = pillar.map(Number)
@@ -210,12 +210,12 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
     check(near(ph, 225 / 198, 1e-3) && near(pw, 225 / 198 * 549 / 629, 1e-3), `${name}: pillar sized as CONFIG.atelier.column (got ${pw} x ${ph})`)
     check(near(y, -0.26 + 225 / 198 / 2, 1e-3), `${name}: pillar foot on the hall's floor line (y ${y})`)
   }
-  check(!!cushion, `${name}: the red cushion rests on the pillar`)
-  if (cushion) {
-    const [, x, y, cw, ch, cz] = cushion.map(Number)
-    check(near(x, -1.84, 1e-3) && near(cz, 0.32, 1e-3), `${name}: cushion at x -1.84, z 0.32 (got ${x}, ${cz})`)
-    check(near(cw, 225 / 198 * 549 / 629 * 0.5, 1e-3), `${name}: cushion half the pillar's width (got ${cw})`)
-    check(near(y, -0.26 + 225 / 198 - ch * 0.08 + ch / 2, 1e-3), `${name}: cushion sits on the capital (y ${y})`)
+  check(!!book && w.lines.some((line) => line.startsWith('TM_WORLD item pc atelier-rule-book ')), `${name}: the rule book rests on the pillar`)
+  if (book) {
+    const [, x, y, bw, bh, bz] = book.map(Number)
+    check(near(x, -1.84, 1e-3) && near(bz, 0.32, 1e-3), `${name}: the book is centered on the pillar (got ${x}, ${bz})`)
+    check(near(bw, 225 / 198 * 549 / 629 * 0.8, 1e-3), `${name}: the book fits the pillar (got ${bw})`)
+    check(near(y, -0.26 + 225 / 198 - bh * 0.08 + bh / 2, 1e-3), `${name}: the book sits on the capital (y ${y})`)
   }
   // The sign and the guide arrive from the web page's published doors, not from the bootstrap answer.
   await waitFor(p, /^TM_DOORS web labels=/, 0, 8000)
@@ -231,6 +231,29 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
   }
   check(!!has(p, /^TM_GUIDE talk moss pond/) || !!has(p, /^TM_DOORS web labels=\d+ guides=1/), `${name}: the pond door's guide came from the published door`)
   await p.page.screenshot({ path: join(out, `world-left-${name}.png`) })
+  const art = (await where(p)).op
+  check(!!art, `${name}: the sailing painting hangs beside the Odyssey door`)
+  if (art) {
+    await goto(p, art.x)
+    const scale = vp.height / Math.max(6.4, 3.6 / (vp.width / vp.height))
+    const x = vp.width / 2
+    const y = vp.height * 0.7766 - art.y * scale
+    const from = p.lines.length
+    for (let i = 0; i < 3 && !has(p, /^TM_VIEWER anim open/, from); i++) {
+      await p.page.mouse.click(x, y, { delay: 120 })
+      await p.page.waitForTimeout(400)
+    }
+    const loaded = await waitFor(p, /^TM_VIEWER image \S+ \d+x\d+/, from, 8000)
+    const trace = p.lines.slice(from).filter(({ t }) => /^TM_(TAP|PICK|VIEWER)|^ERROR/.test(t)).slice(-8).map(({ t }) => t)
+    check(!!loaded, `${name}: tapping the sailing painting opens its image in the viewer${loaded ? '' : ` (${trace.join(' | ')})`}`)
+    if (loaded) {
+      const hits = await waitFor(p, /^TM_VIEWER hits /, from, 3000)
+      const frame = /frame[=:]([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(hits?.t ?? '')
+      await p.page.screenshot({ path: join(out, `odyssey-painting-${name}.png`) })
+      if (frame) await p.page.mouse.click(+frame[1] + +frame[3] / 2, +frame[2] + +frame[4] / 2, { delay: 120 })
+      check(!!(await waitFor(p, /^TM_VIEWER zoom on/, from, 5000)), `${name}: the sailing painting supports zoom`)
+    }
+  }
   await p.page.close()
 }
 
@@ -281,7 +304,9 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
   }
 
   // Cafe cat: in front of the menu board, behind the counter, on every frame sampled.
-  await goto(p, 51.6)
+  const landmarks = await where(p)
+  check(!!landmarks.c1 && landmarks.c1.x < 51.6, 'the café and its games corner are earlier in the hall')
+  await goto(p, landmarks.c1?.x ?? 51.6)
   const zs = []
   for (let i = 0; i < 6; i++) {
     const w = worldValues((await world(p)).lines)
@@ -305,13 +330,14 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
   const visitor = w.camera ? Number(w.camera[5]) : -2.5
   const W = 390, H = 844
   const fh = Math.max(6.4, 3.6 / (W / H)), camY = fh * (0.7766 - 0.5)
-  const tapAt = Date.now()
+  let tapAt
   const sx = W / 2 + ((door?.x ?? -3.6) - visitor) * H / fh
   const sy = H / 2 - ((door?.y ?? 1.0) - camY) * H / fh
-  await p.page.mouse.move(sx, sy)
-  await p.page.mouse.down()
-  await p.page.waitForTimeout(120)
-  await p.page.mouse.up()
+  for (let i = 0; i < 3 && !has(p, /^TM_PASSAGE approach atelier /, before); i++) {
+    tapAt = Date.now()
+    await p.page.mouse.click(sx, sy, { delay: 120 })
+    await p.page.waitForTimeout(400)
+  }
   const approach = await waitFor(p, /^TM_PASSAGE approach atelier /, before, 8000)
   const reach = await waitFor(p, /^TM_PASSAGE reach atelier$/, before, 8000)
   const fade = await waitFor(p, /^TM_PASSAGE fade atelier$/, before, 8000)

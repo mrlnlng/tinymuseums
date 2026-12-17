@@ -58,7 +58,6 @@ export const ITEMS: Record<string, CatalogItem> = {
   ...Object.fromEntries(FRAMED_ORIGINALS.map(({ ref, price, exclusiveGroup }) =>
     [`prop:${ref}`, { price, kind: 'prop', collection: 'originals', exclusiveGroup }])),
   'prop:hanger': { price: 25, kind: 'prop', collection: 'wall' },
-  'prop:bare-bulb': { price: 0, kind: 'prop', collection: 'wall', starter: true },
   'prop:arch-window': { price: 0, kind: 'prop', collection: 'wall' },
   'prop:starter-window': { price: 0, kind: 'prop', collection: 'wall', starter: true },
   'prop:attic-window': { price: 0, kind: 'prop', collection: 'wall', starter: true },
@@ -198,7 +197,6 @@ export const STARTER_PROPS = [
   'prop:cubby',
   'prop:round-table',
   'prop:tulip-vase',
-  'prop:bare-bulb',
   'prop:attic-window',
   'prop:starter-window',
   'prop:starter-cupboard',

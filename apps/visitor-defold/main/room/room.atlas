@@ -47,6 +47,15 @@ images {
   image: "/assets/room/door.png"
 }
 images {
+  image: "/assets/room/room-door.png"
+}
+images {
+  image: "/assets/room/room-door-lights.png"
+}
+images {
+  image: "/assets/atelier/keep-lock.png"
+}
+images {
   image: "/assets/room/door-sign-closed.png"
 }
 images {

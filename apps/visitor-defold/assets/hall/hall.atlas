@@ -59,6 +59,9 @@ images {
   image: "/assets/hall/atelier-pillow-red.png"
 }
 images {
+  image: "/assets/hall/atelier-rule-book.png"
+}
+images {
   image: "/assets/hall/plaque-l.png"
 }
 images {

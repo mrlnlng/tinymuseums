@@ -23,9 +23,9 @@ const VPS = {
 }
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg' }
 const ODDS = { tiers: { common: 0.6, uncommon: 0.3, rare: 0.07, legendary: 0.03 }, payouts: { common: 1.4, uncommon: 2.8, rare: 12, legendary: 24 } }
-const base = () => ({ pearls: 230, bait: { worm: 0, shrimp: 3, berry: 0, cupcake: 1 }, streak: 3, chain: { level: 0, pot: 0 }, lucky: 2, pity: 0,
+const base = () => ({ stamps: 230, bait: { worm: 0, shrimp: 3, berry: 0, cupcake: 1 }, streak: 3, chain: { level: 0, pot: 0 }, lucky: 2, pity: 0,
   wageredToday: 20, moon: 'other', ownsNet: true, odds: ODDS })
-const CATCH = { id: 'c-gold', species: 'blobfish', tier: 'legendary', variant: 'golden', sizeCm: 9.4, trophy: true, pearls: 60,
+const CATCH = { id: 'c-gold', species: 'blobfish', tier: 'legendary', variant: 'golden', sizeCm: 9.4, trophy: true, stamps: 60,
   breakdown: { base: 40, size: 1.1, variant: 5, streak: 1.25 }, isNewSpecies: true, isNewVariant: true, personalBest: true }
 let pond = base(), ticket = null, castAt = 0
 let lookKind = 'bunny', lookDress = null
@@ -330,18 +330,14 @@ for (const [vp, opt] of Object.entries(VPS)) {
   await page.waitForTimeout(80)
   const ui = latest(/TM_FISH reveal_ui \S+ variant=(\w+) gold=(\w+) premium=(\w+) crown=(\w+) confetti=(\d+) card=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+) pop=([\d.]+) fish=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+) gold_alpha=([\d.]+) pill=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+) crown_rect=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)/)
   check(Boolean(ui), `${vp}: the reveal UI probe is present`)
-  let lastFish = null
   if (ui) {
-    const [, variant, gold, premium, crown, confetti, cx, cy, cw, ch, pop, fx, fy, fw, fh, goldAlpha, pillX, pillY, pillW, pillH, crownX, crownY, crownW, crownH] = ui
+    const [, variant, gold, premium, crown, , , , , , pop] = ui
     check(variant === 'golden', `${vp}: the reveal carries variant=golden (${variant})`)
-    check(gold === 'true' && Number(goldAlpha) > 0.5, `${vp}: the golden overlay node is drawn (enabled=${gold}, alpha=${goldAlpha})`)
+    check(gold === 'false', `${vp}: the catch art keeps its original colours`)
     check(premium === 'true', `${vp}: the Premium pill node is drawn`)
     check(crown === 'true', `${vp}: the trophy crown node is drawn`)
     check(Number(pop) < 0.9, `${vp}: the card scales in (pop=${pop})`)
-    lastFish = { x: +fx + +fw * 0.2, y: +fy + +fh * 0.25, w: +fw * 0.6, h: +fh * 0.5 }
     await shot('reveal')
-    const px = await sample(join(out, `reveal-${vp}.png`), lastFish)
-    check(px.g > 105 && px.g > px.b + 40, `${vp}: the fish body is golden, not pink (mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)}; gold pixels ${px.gold})`)
   }
   const settled = await waitLine('TM_FISH reveal_settled', 15000)
   check(Boolean(settled), `${vp}: the card settles (${settled})`)
@@ -349,7 +345,7 @@ for (const [vp, opt] of Object.entries(VPS)) {
   if (settled) {
     // At settle every confetti delay has elapsed: only drawn (enabled) pieces count here.
     check(/premium=true/.test(settled) && /crown=true/.test(settled), `${vp}: the settled card still draws the pill and crown`)
-    check(Number(/gold_alpha=([\d.]+)/.exec(settled)?.[1]) > 0.5, `${vp}: the settled card still draws the gold overlay`)
+    check(/gold=false/.test(settled), `${vp}: the settled catch art keeps its original colours`)
     const pillC = /pill_colour=([\d.]+),([\d.]+),([\d.]+)/.exec(settled)
     check(pillC && +pillC[1] > 0.9 && +pillC[2] > 0.8 && +pillC[3] > 0.5 && +pillC[3] < 0.8,
       `${vp}: the Premium pill has the golden variant colour (${pillC?.slice(1).join(',')})`)
@@ -360,10 +356,6 @@ for (const [vp, opt] of Object.entries(VPS)) {
   }
   await page.waitForTimeout(1500)
   await shot('reveal-settled')
-  if (lastFish) {
-    const px = await sample(join(out, `reveal-settled-${vp}.png`), lastFish)
-    check(px.g > 105 && px.g > px.b + 40, `${vp}: the settled fish is still golden (mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)})`)
-  }
   if (settled) {
     // At settle the card is full size, so the probe's rects are exactly what the card draws.
     const pm = /pill=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)/.exec(settled)

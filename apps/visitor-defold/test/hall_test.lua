@@ -206,7 +206,7 @@ test("hall: the lobby pillar and cushion stand by the entrance, and the cat draw
   local by = {}
   for _, it in ipairs(items) do by[it.key] = it end
   eq(by.pl.name, "atelier-column"); near(by.pl.x, -1.84, 1e-9); near(by.pl.z, 0.3, 1e-9)
-  eq(by.pc.name, "atelier-pillow-red"); near(by.pc.x, -1.84, 1e-9); near(by.pc.z, 0.32, 1e-9)
+  eq(by.pc.name, "atelier-rule-book"); near(by.pc.x, -1.84, 1e-9); near(by.pc.z, 0.32, 1e-9)
   ok(by.pc.y > by.pl.y)
   ok(by.c6.z > by.c3.z) -- the web draws the cat after the menu board; Defold orders by z
   ok(by.c6.z < by.c1.z) -- and behind the counter's glass
@@ -251,7 +251,20 @@ test("hall: the Odyssey Dash door stands just right of Jiji Learns to Fish, and 
   local w1 = 2.0525 * 1.28
   local gap = door.x - door.w / 2 - (l.centerX[1] + w1 / 2)
   ok(gap > 0.45 and gap < 0.6) -- beside it, a door's clearance away
-  ok(math.abs(door.y - door.h / 2 - Layout.HALL_DOOR_FOOT) < 1e-9) -- standing on the floor
+  ok(math.abs(door.y - door.h / 2 - Layout.HALL_DOOR_FOOT - Hall.ODYSSEY_DOOR.lift) < 1e-9) -- standing on the floor line, as the arch does
+  -- The sailing painting hangs beside the door, framed like a portrait, and the paintings after it clear it.
+  local art
+  for _, it in ipairs(items) do if it.key == "op" then art = it end end
+  ok(art ~= nil); eq(art.remote, "pieces/scenery-odyssey-painting"); ok(art.interactive)
+  eq(art.title, "Paper Boat Sails")
+  eq(require("main.hit").pick(items, art.x, art.y), art)
+  local reaction = require("lua.hall_taps").react(art)
+  eq(reaction.open, "viewer"); eq(reaction.earn, nil)
+  ok(art.x - art.w / 2 > door.x + door.w / 2) -- right of the door
+  near(art.w / art.h, 347 / 490, 1e-6); near(art.y - art.h / 2, 0.47, 1e-9) -- the frame art's shape, at painting height
+  for _, it in ipairs(items) do
+    if it.piece_id then ok(it.x + it.w / 2 <= art.x - art.w / 2 or it.x - it.w / 2 >= art.x + art.w / 2) end
+  end
   -- The next painting starts clear of the door, and none overlaps it.
   for k = 2, #l.centerX do ok(l.centerX[k] > before.centerX[k]) end
   for _, it in ipairs(items) do
@@ -295,7 +308,7 @@ test("hall: the museum map's spots stand where their parts of the hall are, once
   eq(Hall.spot_x(l, "entrance", 0.3), 0.3)
   eq(Hall.spot_x(l, "gallery", 0.3), l.centerX[1])
   eq(Hall.spot_x(l, "odyssey", 0.3), l.odysseyX)
-  eq(Hall.spot_x(l, "cafe", 0.3), l.cafeX); ok(l.cafeX ~= nil) -- 12 paintings: the cafe follows the tenth
+  eq(Hall.spot_x(l, "cafe", 0.3), l.cafeX); ok(l.cafeX ~= nil)
   eq(Hall.spot_x(l, "giftShop", 0.3), nil) -- the gift shop comes with the last page
   eq(Hall.spot_x(l, "nowhere", 0.3), nil)
   h:add_page(page(33, 12, 12, 24)); h:add_page(page(33, 24, 2, nil))

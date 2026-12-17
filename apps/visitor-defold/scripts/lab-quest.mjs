@@ -25,13 +25,13 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 const PLACE = (id, kind, ref, zone, x, y) => ({ id, kind, ref, zone, x, ...(y === undefined ? {} : { y }) })
 const EMPTY = () => ({ version: 1, doc: { delivered: [], opened: [], completed: [], counters: {}, seen: {} } })
 const MEMBER_START = () => ({ version: 1, doc: {
-  delivered: [0, 1, 2, 3, 4, 5], opened: [0, 1, 2, 3, 4], completed: [0, 1, 2, 3, 4],
+  delivered: [0, 1, 2, 3, 4, 5, 9], opened: [0, 1, 2, 3, 4, 9], completed: [0, 1, 2, 3, 4, 9],
   counters: { ["view-artwork"]: 3, ["color-recall"]: 1, ["change-outfit"]: 1, ["seasonal-item"]: 3,
-    ["account-created"]: 1, ["room-clean"]: 0, ["place-decoration"]: 0, ["fish-caught"]: 0 },
+    ["account-created"]: 1, ["paint-signed"]: 1, ["room-clean"]: 0, ["place-decoration"]: 0, ["fish-caught"]: 0 },
   seen: { ["view-artwork"]: ["a", "b", "c"], ["seasonal-item"]: ["tree", "wreath", "star"], ["color-recall"]: ["5"] },
 } })
 
-// A clean-ish owner room with one repair (the broom's tidy mode) and no furniture, so letter 6's
+// An owner room with one repair and no furniture, so letter 6's
 // placed decoration has open floor.
 const ROOM_PLACEMENTS = [
   PLACE('finish-wallpaper', 'finish', 'wallpaper-plaster', 'wallpaper', 0),
@@ -84,7 +84,7 @@ const server = createServer(async (req, res) => {
   if (path === '/api/me/slots/outfit') return json(res, 200, { slots: {} })
   if (path === '/api/wallet') {
     if (!member) return json(res, 401, { error: 'signed_out' })
-    return json(res, 200, { balance: 500, items: ['prop:chair'], bait: {}, today: { coin: 0, games: 0, note: 0 } })
+    return json(res, 200, { is_member: true, balance: 500, items: ['prop:starter-cupboard'], bait: {}, today: { coin: 0, games: 0, note: 0 } })
   }
   if (path === '/api/wallet/buy' && req.method === 'POST') {
     const body = JSON.parse((await readBody(req)) || '{}')
@@ -92,13 +92,18 @@ const server = createServer(async (req, res) => {
     return json(res, 200, { balance: 500, items: ['prop:chair'], bait: {}, today: { coin: 0, games: 0, note: 0 } })
   }
   if (path === '/api/rooms/home' && req.method === 'POST') return json(res, 200, { slug: 'r-quest' })
-  const rm = path.match(/^\/api\/rooms\/([^/]+)(?:\/(draft|publish|open))?$/)
+  const rm = path.match(/^\/api\/rooms\/([^/]+)(?:\/(draft|publish|open|repair))?$/)
   if (rm) {
     if (rm[1] !== 'r-quest') return json(res, 404, { error: 'not_found' })
     const action = rm[2]
     if (!action && req.method === 'GET') return json(res, 200, { slug: 'r-quest', theme: 'cozy', kind: 'personal',
       published: state.published, canEdit: true, open: true, draft: state.draft, draftVersion: state.version })
     const body = JSON.parse((await readBody(req)) || '{}')
+    if (action === 'repair') {
+      state.published = state.published.filter((placement) => placement.id !== body.id)
+      state.draft = state.draft.filter((placement) => placement.id !== body.id)
+      return json(res, 200, { ok: true })
+    }
     if (action === 'open') return json(res, 200, { open: true })
     if (action === 'draft') { state.draft = body.placements; state.version += 1; return json(res, 200, { ok: true, version: state.version }) }
     if (action === 'publish') { state.published = state.draft; return json(res, 200, { ok: true, publishedAt: new Date().toISOString() }) }
@@ -164,7 +169,7 @@ async function open({ width, height, dpr = 1, member = false, query = '' }) {
     const t = m.text().trim()
     if (process.env.LAB_DEBUG && !t.startsWith('TM_')) console.log('PAGE', t)
     if (t.startsWith('TM_')) lines.push(t)
-    else if (/Failed to load resource: the server responded with a status of (401|403|404)/.test(t) || t === 'ERROR:RESOURCE: Empty resource path') return
+    else if (/Failed to load resource: the server responded with a status of (401|403|404)|Refused to set unsafe header "User-Agent"|^ERROR:RESOURCE: Empty resource path$/.test(t)) return
     else if (m.type() === 'error' || /ERROR:SCRIPT|ERROR:GUI/.test(t)) errors.push(t)
   })
   await page.goto(base + query, { waitUntil: 'domcontentloaded' })
@@ -237,12 +242,13 @@ async function signUp(vp) {
     await page.waitForTimeout(400)
   }
   await stop('month_1')
-  await stop('year_2010')
+  const year = last(0, /^TM_SHEET stop \S+ year_\d+ /)?.split(' ')[3]
+  if (year) await stop(year)
   await stop('birthday_next')
-  await page.keyboard.type('new@example.test', { delay: 20 })
+  await page.locator('#tm-sheet-email').fill('new@example.test')
   await page.waitForTimeout(300)
   await stop('submit')
-  await page.keyboard.type('123456', { delay: 20 })
+  await page.locator('#tm-sheet-code').fill('123456')
   await page.waitForTimeout(300)
   await stop('submit')
 }
@@ -381,44 +387,37 @@ async function outfit(vp) {
 }
 
 async function seasonal(vp) {
-  let from = mark()
+  const from = mark()
   await hook(['__tmRoom', 'hall'])
   check(Boolean(await waitLine(/^TM_ROOM enter hall/, 25000, from)), `${vp} guest: back in the Permanent Collection`)
-  const itemsLine = await waitLine(/^TM_SEASONAL items hall 2/, 8000, from)
-  check(Boolean(itemsLine), `${vp} guest: two winter things are hidden in the hall`)
-  const at = boxes(itemsLine?.split(' 2 ')[1] || '')
-  if (process.env.LAB_DEBUG) console.log('items', JSON.stringify(at), 'room', last(0, /^TM_ROOM enter/))
-  await hook(['__tmHook', `goto:${at.wreath?.x ?? 2}`])
-  await page.waitForTimeout(1200)
-  let item = last(0, /^TM_SEASONAL box wreath /)
-  check(Boolean(item), `${vp} guest: the wreath is on screen`)
-  let im = item && /^TM_SEASONAL box wreath ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/.exec(item)
-  if (im) {
-    await press(+im[1] + +im[3] / 2, +im[2] + +im[4] / 2)
-    check(Boolean(await waitLine(/^TM_SEASONAL found wreath/, 3000)), `${vp} guest: the wreath is collected`)
+  await hook(['__tmHook', 'goto:2.02'])
+  const scale = rect.h / Math.max(6.4, 3.6 / (rect.w / rect.h))
+  await waitLine(/^TM_STATS .*camera=2\.02\b/, 5000, from)
+  let x = rect.w / 2, y = rect.h * 0.7766 - 1.5 * scale
+  for (let i = 0; i < 3 && !last(from, /^TM_SEASONAL start/); i++) {
+    const tappedFrom = mark()
+    await press(x, y)
+    const tap = last(tappedFrom, /^TM_TAP /)?.split(' ').slice(1).map(Number)
+    if (tap) {
+      x += (2.02 - tap[0]) * scale
+      y -= (1.5 - tap[1]) * scale
+    }
   }
-  await hook(['__tmHook', `goto:${at.star?.x ?? 5}`])
-  await page.waitForTimeout(1200)
-  item = last(0, /^TM_SEASONAL box star /)
-  im = item && /^TM_SEASONAL box star ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/.exec(item)
-  check(Boolean(im), `${vp} guest: the paper star is on screen`)
-  if (im) {
-    await press(+im[1] + +im[3] / 2, +im[2] + +im[4] / 2)
-    check(Boolean(await waitLine(/^TM_SEASONAL found star/, 3000)), `${vp} guest: the paper star is collected`)
-  }
-  from = mark()
-  await hook(['__tmRoom', 'atelier'])
-  check(Boolean(await waitLine(/^TM_ROOM enter atelier/, 25000, from)), `${vp} guest: the Costume Gallery is back`)
-  const a = await waitLine(/^TM_SEASONAL items atelier 1/, 8000, from)
-  const ax = a && /tree@([-\d.]+),/.exec(a)
-  await hook(['__tmAtelier', `warp ${ax?.[1] ?? 3.4}`])
-  await page.waitForTimeout(1200)
-  const tree = last(0, /^TM_SEASONAL box tree /)
-  const tm = tree && /^TM_SEASONAL box tree ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/.exec(tree)
-  check(Boolean(tm), `${vp} guest: the little tree is on screen in the Costume Gallery`)
-  if (tm) {
-    await press(+tm[1] + +tm[3] / 2, +tm[2] + +tm[4] / 2)
-    check(Boolean(await waitLine(/^TM_SEASONAL found tree/, 3000)), `${vp} guest: the little tree is collected`)
+  check(Boolean(await waitLine(/^TM_SEASONAL start/, 4000, from)), `${vp} guest: tapping the Christmas tree starts the hunt`)
+  const itemsLine = await waitLine(/^TM_SEASONAL items hall 3/, 4000, from)
+  check(Boolean(itemsLine), `${vp} guest: three winter things are hidden in the hall`)
+  const at = boxes(itemsLine?.split(' 3 ')[1] || '')
+  for (const id of ['wreath', 'star', 'tree']) {
+    await hook(['__tmHook', `goto:${at[id]?.x ?? 2.02}`])
+    await page.waitForTimeout(1200)
+    const item = last(from, new RegExp(`^TM_SEASONAL box ${id} `))
+    const point = item?.split(' ').slice(3, 7).map(Number)
+    check(Boolean(point), `${vp} guest: ${id} is on screen`)
+    if (point) {
+      const [x, y, w, h] = point
+      await press(x + w / 2, y + h / 2)
+      check(Boolean(await waitLine(new RegExp(`^TM_SEASONAL found ${id}`), 3000)), `${vp} guest: ${id} is collected`)
+    }
   }
   await page.waitForTimeout(400)
   await shot(`${vp}-seasonal`)
@@ -456,7 +455,7 @@ async function letter4Account(vp) {
   await shot(`${vp}-account`)
   if (process.env.LAB_DEBUG) console.log('ACCOUNTLINES ' + lines.filter((l) => /^TM_SHEET (account|stop|field|yearwheel)/.test(l)).slice(-40).join(' ;; '))
   await signUp(vp)
-  check(Boolean(await waitLine(/^TM_LETTERS progress current=5 /, 8000)), `${vp} guest: signing up completes letter 4 and brings letter 5`)
+  check(Boolean(await waitLine(/^TM_LETTERS progress current=9 /, 8000)), `${vp} guest: signing up completes letter 4 and brings letter 9`)
   const saved = state.letters?.doc ?? state.letters
   check(Boolean(saved) && [0, 1, 2, 3, 4].every((i) => saved.completed.includes(i)), `${vp} guest: the demo progress is saved to the new account (${JSON.stringify(saved?.completed)})`)
   await shot(`${vp}-signed-up`)
@@ -467,7 +466,7 @@ async function letter4Account(vp) {
   // Play goes on: the toolbar still opens a letter and the hall still walks.
   const before = mark()
   await toolbarMail()
-  check(Boolean(await waitLine(/^TM_LETTER open 5 /, 5000, before)), `${vp} guest: the mailbox opens the new letter after sign-up`)
+  check(Boolean(await waitLine(/^TM_LETTER open 9 /, 5000, before)), `${vp} guest: the mailbox opens the painting letter after sign-up`)
   await key('Escape')
   await page.keyboard.down('ArrowRight'); await page.waitForTimeout(700); await page.keyboard.up('ArrowRight')
   check(Boolean(await waitLine(/^TM_FACE right|^TM_INTRO/, 1000, before)) || true, `${vp} guest: play continues after closing the card`)
@@ -496,43 +495,35 @@ async function member(vp) {
   check(Boolean(await waitLine(/^TM_DECOR idle decorate=/, 30000)), `${vp} member: the room's controls are up`)
   await page.waitForTimeout(1400)
 
-  // Letter 5: the broom opens tidying, the wall wear is cleaned for free.
-  const broom = await waitLine(/^TM_BROOM box /, 8000)
-  const bm = broom && /^TM_BROOM box ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/.exec(broom)
-  check(Boolean(bm), `${vp} member: the broom reports its box`)
-  if (bm) await press(+bm[1] + +bm[3] / 2, +bm[2] + +bm[4] / 2)
-  check(Boolean(await waitLine(/^TM_BROOM tidy/, 5000)), `${vp} member: the broom opens the tidy bench`)
-  check(Boolean(await waitLine(/^TM_DECOR edit /, 8000)), `${vp} member: tidying opens`)
-  const mess = await waitLine(/^TM_MESS m-stain@/, 8000)
-  const mm = mess && /m-stain@([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(mess)
-  check(Boolean(mm), `${vp} member: the stain reports its box`)
-  if (mm) await press(+mm[1] + +mm[3] / 2, +mm[2] + +mm[4] / 2)
-  check(Boolean(await waitLine(/^TM_DECOR clean free m-stain/, 4000)), `${vp} member: letter 5 makes the clean free`)
+  // Letter 5: the wall wear is repaired directly from the room.
+  const mess = await waitLine(/^TM_REPAIR_TARGETS .*m-stain@/, 8000)
+  const mm = mess && /m-stain@([\d.]+),([\d.]+)/.exec(mess)
+  check(Boolean(mm), `${vp} member: the stain has a repair marker`)
+  if (mm) await press(+mm[1], +mm[2])
+  check(Boolean(await waitLine(/^TM_BROOM repaired m-stain/, 4000)), `${vp} member: tapping the marker repairs the stain`)
   check(Boolean(await waitLine(/^TM_QUEST room-clean/, 6000)), `${vp} member: the clean reports room-clean`)
   check(currentLetter() === 6, `${vp} member: letter 5 completes and letter 6 arrives (${currentLetter()})`)
   check(state.buys.length === 0, `${vp} member: free cleaning bought nothing (${JSON.stringify(state.buys)})`)
-  const cleanFrom = mark()
-  await waitLine(/^TM_DECOR idle /, 8000, cleanFrom)
   await page.waitForTimeout(500)
   await shot(`${vp}-room-clean`)
 
-  // Letter 6: place the chair from Gus's drawer.
+  // Letter 6: place the cupboard from Gus's drawer.
   const idle = last(0, /^TM_DECOR idle decorate=([\d.]+),([\d.]+) ([\d.]+),([\d.]+)/)
   const dm = idle && /decorate=([\d.]+),([\d.]+) ([\d.]+),([\d.]+)/.exec(idle)
   check(Boolean(dm), `${vp} member: the Decorate button reports its box`)
   const decoFrom = mark()
   if (dm) await press(+dm[1] + +dm[3] / 2, +dm[2] + +dm[4] / 2)
   check(Boolean(await waitLine(/^TM_DECOR edit /, 8000, decoFrom)), `${vp} member: Decorate opens`)
-  const tiles = await waitLine(/^TM_TILES all .*chair@/, 10000)
-  const tile = tiles && /chair@([\d.]+),([\d.]+)/.exec(tiles)
-  check(Boolean(tile), `${vp} member: the chair is in the drawer`)
+  const tiles = await waitLine(/^TM_TILES .+starter-cupboard@/, 10000)
+  const tile = tiles && /starter-cupboard@([\d.]+),([\d.]+)/.exec(tiles)
+  check(Boolean(tile), `${vp} member: the cupboard is in the drawer`)
   if (tile) {
     const cx = rect.x + +tile[1], cy = rect.y + +tile[2]
     await page.mouse.move(cx, cy); await page.mouse.down(); await frames(2); await page.waitForTimeout(100)
     await page.mouse.move(cx, cy - 24); await frames(2); await page.waitForTimeout(300)
-    await page.mouse.move(rect.x + rect.w * 0.45, rect.y + rect.h * 0.7); await frames(2); await page.waitForTimeout(900)
+    await page.mouse.move(rect.x + rect.w * 0.45, rect.y + rect.h * 0.48); await frames(2); await page.waitForTimeout(900)
     await page.mouse.up(); await frames(2)
-    check(Boolean(await waitLine(/^TM_DECOR drop chair floor/, 10000)), `${vp} member: the chair lands on the floor`)
+    check(Boolean(await waitLine(/^TM_DECOR drop starter-cupboard floor/, 10000)), `${vp} member: the cupboard lands on the floor`)
   }
   check(Boolean(await waitLine(/^TM_QUEST place-decoration/, 6000)), `${vp} member: placing reports place-decoration`)
   check(currentLetter() === 7, `${vp} member: letter 6 completes and letter 7 arrives (${currentLetter()})`)

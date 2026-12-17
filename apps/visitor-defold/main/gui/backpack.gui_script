@@ -14,6 +14,7 @@ local Screen = require "lua.screen"
 local Wheel = require "lua.wheel"
 local Overlays = require "lua.overlays"
 local Outfit = require "lua.outfit"
+local OutfitStore = require "main.outfit_store"
 local Wardrobe = require "lua.wardrobe"
 local Owned = require "lua.owned"
 
@@ -197,14 +198,18 @@ local function apply_outfit(member, doc)
 end
 
 local function wear_item(self, item)
-  local member, saved = self.wallet and self.wallet.member, Session.outfit
-  if not (member and saved and saved.member == member and self.net) then
+  local wallet, saved = self.wallet, Session.outfit
+  local guest = wallet and wallet.is_member == false
+  local member = wallet and wallet.member
+  if guest and (item.kind ~= "character" or Account.member) then return end
+  if not guest and not (member and saved and saved.member == member and self.net) then
     play("error")
     return
   end
-  local look = Wardrobe.look_of(saved.doc)
+  local source = saved and saved.member == member and saved.doc or Outfit.empty()
+  local look = Wardrobe.look_of(source)
   if item.kind == "character" then
-    if not Owned.allowed_character(self.wallet, item.character) or look.kind == item.character then return end
+    if not Owned.allowed_character(guest and Owned.GUEST or wallet, item.character) or look.kind == item.character then return end
     look.kind = item.character
   elseif not Owned.owns(self.wallet, item.id) then
     return
@@ -214,11 +219,15 @@ local function wear_item(self, item)
     local layers = Wardrobe.toggle(look, item.ref)
     look.costume, look.top = layers.costume, layers.top
   end
-  local doc = Wardrobe.dress(saved.doc, look, socket.gettime() * 1000)
+  local doc = Wardrobe.dress(source, look, socket.gettime() * 1000)
   apply_outfit(member, doc)
   probe(("TM_BACKPACK wear %s %s %s %s"):format(look.kind, look.costume or "-", look.bow or "-", look.top or "-"))
   close(self, true)
   play("select")
+  if guest then
+    OutfitStore.save(doc)
+    return
+  end
   msg.post("bootstrap:/quests#quests", "quest", { kind = "change-outfit" })
   local version = Account.version
   self.net:request({ method = "PUT", path = "api/me/slots/outfit", body = Wardrobe.body(doc), done = function(r)

@@ -135,10 +135,16 @@ M.HALL_KEEPERS = {
   -- Hammond (cast id sprig, the old coat check) calls the auction just past the guest board. shortcut: no podium
   -- prop yet; add one beside him when there is art for it.
   { id = "sprig", at = "guestBoardX", dx = 1.3, facing = -1 },
+  -- Percy waits just inside the Museum Entrance door (the hall's x = LOBBY.startX), turned to the door.
+  { id = "percy", x = LOBBY.startX + 0.9, facing = -1 },
 }
 -- Wade keeps a fixed post beside the fish journal's stump (lua/pondwalk.lua fishdex: x 12.6, visitors stand at
 -- 11.3), looking at the journal, instead of wandering the bank.
 M.POND_KEEPERS = { { id = "moss", x = 10.2, facing = 1 } }
+-- The atelier's only face is Percy, at a fixed post by the wardrobe rail.
+function M.atelier_keepers()
+  return { { id = "percy", x = WARDROBE_X + 0.9, facing = -1, wanders = false } }
+end
 function M.pond_keepers()
   local out = {}
   for _, k in ipairs(M.POND_KEEPERS) do out[#out + 1] = { id = k.id, x = k.x, facing = k.facing, wanders = false } end
@@ -151,9 +157,9 @@ for _, k in ipairs(M.HALL_KEEPERS) do M.KEEPER_IDS[k.id] = true end
 function M.hall_keepers(layout)
   local out = {}
   for _, k in ipairs(M.HALL_KEEPERS) do
-    local x = layout[k.at]
+    local x = k.x or layout[k.at]
     if x then
-      out[#out + 1] = { id = k.id, x = x + k.dx, facing = k.facing, wanders = false,
+      out[#out + 1] = { id = k.id, x = x + (k.dx or 0), facing = k.facing, wanders = false,
         floor_y = k.floor_y, counter_top = k.counter_top }
     end
   end

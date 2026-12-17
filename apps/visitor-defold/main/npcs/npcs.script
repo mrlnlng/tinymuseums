@@ -277,6 +277,8 @@ function on_message(self, message_id, message)
     else self.info = message.info end
     self.staff_base = self.room == "personal" and self.staff_enabled and Places.personal_staff(self.info) or nil
     if self.room == "pond" then self.staff_base = Places.pond_keepers() end
+    -- The atelier's only face is Percy (QA A3): no scheduled residents, no local wanderers.
+    if self.room == "atelier" then self.staff_base = Places.atelier_keepers() end
     self.staff_draw, self.staff_progress = nil, nil
     probe("TM_NPC room " .. tostring(self.room))
   elseif message_id == hash("builders") then

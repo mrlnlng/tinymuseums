@@ -138,6 +138,19 @@ test("room: bulbs breathe and stutter with the web's opacity formula", function(
   near(Room.bulb_opacity(0.35, phase, 100), 0.35 * (0.9 + 0.1 * math.sin(0.2 + phase)) * 0.6)
 end)
 
+test("room: the old bare bulb is no longer kept or drawn, and old saves still load", function()
+  local kept = Room.kept({ { kind = "prop", ref = "bare-bulb", x = 3 }, { kind = "prop", ref = "mug", x = 4 } })
+  eq(#kept, 1); eq(kept[1].ref, "mug")
+end)
+
+test("room: the arched door stands in for the plain door and its lights glow only while open", function()
+  eq(Room.arch_door(Room.door_for("wallpaper-cream")), "room-door")
+  eq(Room.arch_door(Room.door_for("wallpaper-cottage")), "cottage-door")
+  eq(Room.door_lights(false, 3), 0)
+  ok(Room.door_lights(true, 0) >= 0.5 and Room.door_lights(true, 1.3) <= 1)
+  ok(Room.door_lights(true, 0) ~= Room.door_lights(true, 0.7))
+end)
+
 test("room: dirty-air motes are seeded, bounded and drift with time", function()
   local a, seed = Room.drift(3, 70)
   local b = Room.drift(3, 70)

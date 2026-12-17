@@ -1,0 +1,38 @@
+-- Wally's hidden winter things as world sprites, so each draws at its own z among the hall's fixtures
+-- (a gui node would always sit on top of them). main/gui/seasonal.gui_script forwards the room's messages:
+--   items { items }  -- the still-hidden things { id, x, y, w, h, z }: one sprite each
+--   found { id }     -- one was collected: its sprite goes
+--   room             -- another room is loading: every sprite goes
+local function drop(self, id)
+  local sprite = self.sprites[id]
+  if sprite then go.delete(sprite); self.sprites[id] = nil end
+end
+
+local function drop_all(self)
+  for id in pairs(self.sprites) do drop(self, id) end
+end
+
+function init(self)
+  self.sprites = {}
+end
+
+function final(self)
+  drop_all(self)
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("room") then
+    drop_all(self)
+  elseif message_id == hash("items") then
+    drop_all(self)
+    for _, item in ipairs(message.items or {}) do
+      local id = factory.create("#items", vmath.vector3(item.x, item.y, item.z or 0.25))
+      local url = msg.url(nil, id, "sprite")
+      go.set(url, "size", vmath.vector3(item.w, item.h, 0))
+      sprite.play_flipbook(url, item.id)
+      self.sprites[item.id] = id
+    end
+  elseif message_id == hash("found") then
+    drop(self, message.id)
+  end
+end

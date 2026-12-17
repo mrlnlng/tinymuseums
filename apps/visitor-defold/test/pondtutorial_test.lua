@@ -68,6 +68,15 @@ test("pondtutorial: the bubble stays at the top left inside the safe area", func
   ok(narrow.w <= 100 and narrow.x >= 112 and narrow.x + narrow.w <= 200, "narrow safe areas still fit")
 end)
 
+test("pondtutorial: box_above sits right above the button ring, inside the safe area", function()
+  local ring = { x = 900, y = 480, w = 108, h = 108 }
+  local r = Tutorial.box_above(1024, { left = 20, top = 12 }, 1, 320, 44, ring)
+  near(r.x + r.w, 1008, 1e-9, "right edges line up with the ring")
+  ok(r.y + r.h <= ring.y, "above the ring")
+  local wide = Tutorial.box_above(1024, { left = 20, top = 12 }, 1, 2000, 44, ring)
+  ok(wide.x >= 32, "a too-wide bubble stays inside the left margin")
+end)
+
 test("pondtutorial: the bubble never covers the bobber, signs, reel bar or buttons", function()
   local sizes = {
     { id = "828x309", W = 1024, H = 600, u = 1, touch = true },

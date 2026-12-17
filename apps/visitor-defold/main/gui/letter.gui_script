@@ -23,7 +23,7 @@ local DoboArt = require "lua.dobo_art"
 local AUDIO = "bootstrap:/audio#audio"
 local QUESTS = "bootstrap:/quests#quests"
 local SHEETS = "bootstrap:/sheets#sheets"
-local FONT_PX = { ui = 32, body = 32, title = 48 }
+local FONT_PX = { ui = 32, body = 32, title = 48, script = 48 }
 local BODY_TRACK = 0.016
 local function rgba(hex, a)
   return vmath.vector4(tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255,
@@ -104,7 +104,7 @@ end
 
 local function font_name(n)
   local f = gui.get_font(n)
-  if f == hash("title") then return "title" elseif f == hash("body") then return "body" end
+  if f == hash("title") then return "title" elseif f == hash("body") then return "body" elseif f == hash("script") then return "script" end
   return "ui"
 end
 
@@ -441,7 +441,7 @@ local function open(self, message)
     gui.set_leading(n, LH.body / (one * F.body / FONT_PX.body))
   end
   if sig then
-    local n = text(self, "ui", SCRIPT, pivot)
+    local n = text(self, "script", SCRIPT, pivot)
     place_text(self, n, letter.note and "PERCY" or "WALLY", F.signature, L.signature.x, L.signature.y + F.signature * 0.5, origin, css, nil, gui.PIVOT_W)
   end
   local bx = L.blocks[1]

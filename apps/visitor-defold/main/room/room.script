@@ -86,7 +86,7 @@ end
 
 -- The pictures' sizes (tools/export-room.mjs), for the wallpaper's tile height and the door's width.
 local function image_size(name)
-  local size = Spec.sizes[name]
+  local size = Spec.sizes[name] or (name == Room.ARCH_DOOR and Room.ARCH_SIZE or nil)
   if not size then return 1, 1 end
   return size[1], size[2]
 end
@@ -353,13 +353,15 @@ local function show_arrangement(self)
   end
   if self.door_sprite then
     local paper = Room.finish_in(self.arrangement, "wallpaper")
-    local art = Room.door_for(paper)
+    local art = Room.arch_door(Room.door_for(paper))
     if self.door_art ~= art then
       self.door_art = art
       local w, h = image_size(art)
       self.door.w = self.door.h * w / h
       go.set(self.door_sprite, "size", vmath.vector3(self.door.w, self.door.h, 0))
       sprite.play_flipbook(self.door_sprite, art)
+      -- The arch lights share the door's rect (same crop); a wallpaper's own door has none.
+      go.set(self.door_lights, "size", vmath.vector3(self.door.w, self.door.h, 0))
     end
   end
   self.strips = Room.backdrop(self.arrangement, self.width, image_size)
@@ -727,10 +729,18 @@ local function build(self, view)
   if Session.hooks then probe(("TM_ROOM night %s hour=%s"):format(tostring(self.night), tostring(hour))) end
   Broom.load(self, view)
   local door_h = Room.DOOR_HEIGHT
-  local dw, dh = image_size("door")
+  local dw, dh = image_size(Room.ARCH_DOOR)
   self.door = { x = Room.DOOR_X, y = Room.DOOR_BASE + door_h / 2, w = door_h * dw / dh, h = door_h }
-  local _, door_sprite = spawn("door", self.door.x, self.door.y, 0.2, self.door.w, self.door.h)
-  self.door_sprite, self.door_art = door_sprite, "door"
+  local _, door_sprite = spawn(Room.ARCH_DOOR, self.door.x, self.door.y, 0.2, self.door.w, self.door.h)
+  self.door_sprite, self.door_art = door_sprite, Room.ARCH_DOOR
+  local _, lights = spawn(Room.ARCH_LIGHTS, self.door.x, self.door.y, 0.201, self.door.w, self.door.h, false, vmath.vector4(1, 1, 1, 0))
+  self.door_lights = lights
+  -- A guest's demo room is the try-out: the door shows a lock until they make an account.
+  if Session.in_demo then
+    local _, lock = spawn("keep-lock", self.door.x, self.door.y - 0.2, 0.202, 0.6, 0.6)
+    self.door_lock = lock
+    msg.post("controls#decor", "toast", { text = "Make an account to unlock your room", tone = "info" })
+  end
   place_signs(self)
   self.plate_ink, self.name_ink = go.get("plate#label", "color"), go.get("name_text#label", "color")
   show_open(self)
@@ -1012,6 +1022,11 @@ end
 
 function update(self, dt)
   if self.net then self.net:update(dt) end
+  if self.door_lights then
+    self.lights_clock = (self.lights_clock or 0) + dt
+    local on = self.door_art == Room.ARCH_DOOR and self.open and not Session.in_demo
+    go.set(self.door_lights, "tint", vmath.vector4(1, 1, 1, Room.door_lights(on, self.lights_clock)))
+  end
   local saved = Session.outfit
   if saved and self.net and saved.member == self.net.member and saved.doc ~= self.outfit_doc then
     wear_doc(self, saved.doc)

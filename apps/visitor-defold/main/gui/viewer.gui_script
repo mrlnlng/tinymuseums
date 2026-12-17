@@ -432,6 +432,8 @@ local function layout(self)
   -- The column, the rope and the buttons belong to the piece, so layout() must not turn them back on
   -- while set_content() is holding the dialog on its loading line.
   local shown = self.content_on ~= false
+  gui.set_enabled(self.prev, shown and not p.standalone)
+  gui.set_enabled(self.next, shown and not p.standalone)
   gui.set_enabled(self.column, shown and L.column ~= nil)
   if L.column then place(self, self.column, L.column) end
   -- .wt-rope: the wide frame's velvet rope (::before, 80.37% of the rope's width, aspect 1.2427).
@@ -478,9 +480,11 @@ local function layout(self)
     y = math.min(arrow.y + mh / 2 - th / 2, L.plaque.y + L.plaque.h - th), w = tw, h = th } or nil
   -- .wt-actions: centred in the content box, 10 px apart; each button pulses to 103.5% (button-pulse).
   local bx = self.col_x + (C - total) / 2
-  local hits = { ("close:%.1f,%.1f,%.1f,%.1f"):format(L.close.x, L.close.y, L.close.w, L.close.h),
-    ("prev:%.1f,%.1f,%.1f,%.1f"):format(L.prev.x, L.prev.y, L.prev.w, L.prev.h),
-    ("next:%.1f,%.1f,%.1f,%.1f"):format(L.next.x, L.next.y, L.next.w, L.next.h) }
+  local hits = { ("close:%.1f,%.1f,%.1f,%.1f"):format(L.close.x, L.close.y, L.close.w, L.close.h) }
+  if not p.standalone then
+    hits[#hits + 1] = ("prev:%.1f,%.1f,%.1f,%.1f"):format(L.prev.x, L.prev.y, L.prev.w, L.prev.h)
+    hits[#hits + 1] = ("next:%.1f,%.1f,%.1f,%.1f"):format(L.next.x, L.next.y, L.next.w, L.next.h)
+  end
   for i, b in ipairs(self.buttons) do
     local on = i <= #self.links
     gui.set_enabled(b.group, shown and on)
@@ -549,8 +553,10 @@ local function focus_stops(self)
     end
     add(L.close, "close")
     if not self.zoom_on then
-      add(L.prev, "prev")
-      add(L.next, "next")
+      if not self.piece.standalone then
+        add(L.prev, "prev")
+        add(L.next, "next")
+      end
       for i, b in ipairs(self.buttons) do
         if i <= #self.links and b.rect then add(b.rect, "link-" .. i, "link") end
       end
@@ -1284,7 +1290,7 @@ local function open(self, m)
     return
   end
   local tapped = { id = m.piece_id, title = m.title, description = m.description, url = m.url,
-    aspect = m.aspect or 821 / 1160, artist_id = m.artist_id, ornament = false }
+    aspect = m.aspect or 821 / 1160, artist_id = m.artist_id, ornament = false, standalone = m.standalone }
   if not (self.base and m.slug) then show(self, tapped) return end
   -- pieces.ts caches an artist's wall for 60 s; a second open does not fetch or show the loading line.
   local cached = self.walls[m.slug]
@@ -1576,8 +1582,8 @@ function on_input(self, action_id, action)
       self.drag_y = in_rect(self.L.text, x, y) and y or nil
       self.press_on = nil
       if in_rect(self.L.close, x, y) then self.press_on = "close"; close(self)
-      elseif in_rect(self.L.prev, x, y) then self.press_on = "prev"; step(self, -1)
-      elseif in_rect(self.L.next, x, y) then self.press_on = "next"; step(self, 1)
+      elseif not self.piece.standalone and in_rect(self.L.prev, x, y) then self.press_on = "prev"; step(self, -1)
+      elseif not self.piece.standalone and in_rect(self.L.next, x, y) then self.press_on = "next"; step(self, 1)
       elseif self.more_rect and in_rect(self.more_rect, x, y) then
         -- The more-arrow scrolls one card-page; dragging still scrolls smoothly.
         self.press_on, self.drag_y = "more", nil

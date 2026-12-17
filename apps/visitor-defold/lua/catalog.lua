@@ -65,7 +65,6 @@ M.ITEMS = {
   ["prop:arch-window"] = { price = 0, kind = "prop", collection = "wall" },
   ["prop:armchair"] = { price = 120, kind = "prop", collection = "furniture" },
   ["prop:attic-window"] = { price = 0, kind = "prop", collection = "wall", starter = true },
-  ["prop:bare-bulb"] = { price = 0, kind = "prop", collection = "wall", starter = true },
   ["prop:broom"] = { price = 35, kind = "prop", collection = "furniture" },
   ["prop:cabinet"] = { price = 110, kind = "prop", collection = "furniture" },
   ["prop:carpet"] = { price = 0, kind = "prop", collection = "furniture", starter = true },
@@ -221,7 +220,6 @@ M.ORDER = {
   "prop:original-sparkler-swirl",
   "prop:original-sparkler-gold",
   "prop:hanger",
-  "prop:bare-bulb",
   "prop:arch-window",
   "prop:starter-window",
   "prop:attic-window",
@@ -338,7 +336,7 @@ M.ORDER = {
   "clean:mess-floor-wear",
 }
 
-M.STARTER_PROPS = { "prop:carpet", "prop:pillow-red", "prop:shelf", "prop:window", "prop:wall-hooks", "prop:wall-shelf", "prop:cubby", "prop:round-table", "prop:tulip-vase", "prop:bare-bulb", "prop:attic-window", "prop:starter-window", "prop:starter-cupboard", "prop:starter-succulent", "finish:wallpaper-starter-cream", "finish:wallpaper-cream", "finish:wallpaper-plaster", "finish:wallpaper-peach-stripes", "finish:baseboard-tall", "finish:baseboard-short", "finish:floor-oak" }
+M.STARTER_PROPS = { "prop:carpet", "prop:pillow-red", "prop:shelf", "prop:window", "prop:wall-hooks", "prop:wall-shelf", "prop:cubby", "prop:round-table", "prop:tulip-vase", "prop:attic-window", "prop:starter-window", "prop:starter-cupboard", "prop:starter-succulent", "finish:wallpaper-starter-cream", "finish:wallpaper-cream", "finish:wallpaper-plaster", "finish:wallpaper-peach-stripes", "finish:baseboard-tall", "finish:baseboard-short", "finish:floor-oak" }
 
 function M.price_of(id) local item = M.ITEMS[id] return item and item.price or nil end
 

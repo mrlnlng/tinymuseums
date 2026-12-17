@@ -17,6 +17,9 @@ local TextInput = require "lua.text_input"
 local Wire = require "lua.presence_wire"
 local UI = require "main.paint.ui"
 local Dobo = require "main.ui_kit.dobo"
+local Session = require "main.session"
+local QuestGoal = require "lua.quest_goal"
+local Motion = require "lua.motion"
 
 local PRESS = hash("press")
 local TEXT, MARKED, BACKSPACE, ENTER, BACK = hash("text"), hash("marked_text"), hash("backspace"), hash("enter"), hash("back")
@@ -25,6 +28,9 @@ local INK = UI.rgb(Dobo.INK)
 local SOFT = vmath.vector4(179 / 255, 139 / 255, 119 / 255, 1) -- #b38b77, the field's placeholder
 local CRIMSON = vmath.vector4(194 / 255, 34 / 255, 82 / 255, 1) -- #c22252, the sign-in line
 local WHITE = vmath.vector4(1, 1, 1, 1)
+
+local POP_SECONDS = 0.55
+local PULSE_SECONDS = 1.3
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
@@ -301,6 +307,69 @@ local function edit_chat(self, kind, text)
   Chat.queue_strip_event({ kind = "t", edit = kind, text = text })
 end
 
+-- The pop-in and sparkle follow self.pop (seconds since the step changed); nil when still or done.
+local function apply_pop(self)
+  if not self.pill then return end
+  local pop = self.pop
+  local k, star_a, star_y = 1, 0, 0
+  if pop then
+    local t = clamp(pop / POP_SECONDS, 0, 1)
+    local c1 = 1.70158
+    local s = 1 + (c1 + 1) * (t - 1) ^ 3 + c1 * (t - 1) ^ 2 -- ease out back: a gentle bounce
+    k = 0.4 + 0.6 * s
+    star_a = math.sin(math.pi * t)
+    star_y = 8 * t
+  end
+  gui.set_scale(self.pill, vmath.vector3(k, k, 1))
+  if self.pill_star then
+    gui.set_color(self.pill_star, vmath.vector4(1, 1, 1, star_a))
+    local base = self.star_base
+    gui.set_position(self.pill_star, vmath.vector3(base.x, base.y + star_y * self.pill_css, 0))
+  end
+end
+
+-- The goal pill, right of Percy's mail: the quest icon and one short line for the current step
+-- (lua/quest_goal.lua). A tap opens what the mail button opens. It is drawn under a group node placed
+-- at the pill's centre so the pop-in (update) scales it about that centre.
+local function layout_goal(self, S, U, sc, safe, x, cy)
+  self.goal_rect, self.pill, self.pill_star = nil, nil, nil
+  local goal = QuestGoal.goal(Session.letters)
+  self.goal = goal
+  if not goal then return end
+  local h = 44
+  local font = U.narrow and 13 or 15
+  local icon = 22
+  local W = S.css_w
+  local room = math.min(320, (W - safe.right) * 0.72 - x)
+  if room < 110 then room = math.min(110, W - safe.right - x - 8) end
+  local probe = label(self, goal.text, INK)
+  local text = fit_text(probe, goal.text, room - 12 - icon - 6 - 14, font)
+  local w = 12 + icon + 6 + text_width(probe, text, font) + 14
+  gui.delete_node(probe)
+  local rx, ry = x, cy - h / 2
+  self.goal_rect = { x = rx, y = ry, w = w, h = h }
+  local group = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_color(group, vmath.vector4(1, 1, 1, 0))
+  gui.set_parent(group, self.content)
+  gui.set_position(group, vmath.vector3(S.left + (rx + w / 2) * S.css, S.top - cy * S.css, 0))
+  self.pill = group
+  -- Children are placed relative to the group's centre.
+  local L = setmetatable({ left = 0, top = 0 }, { __index = S })
+  local _, face = Dobo.button(L, group, "pill", "yellow", -w / 2, -h / 2, w, h)
+  local fcy = face.y + face.h / 2
+  Dobo.glyph(L, group, "target", -w / 2 + 12 + icon / 2, fcy, icon)
+  local t = label(self, text, INK, gui.PIVOT_W)
+  gui.set_parent(t, group)
+  text_scale(S, t, font)
+  gui.set_position(t, vmath.vector3((-w / 2 + 12 + icon + 6) * S.css, -fcy * S.css, 0))
+  -- The sparkle: one small star that shows during the pop-in.
+  local star = Dobo.glyph(L, group, "star", w / 2 - 6, -h / 2 + 2, 18)
+  gui.set_color(star, vmath.vector4(1, 1, 1, 0))
+  self.pill_star, self.star_base, self.pill_css = star, gui.get_position(star), S.css
+  hit(self, "mail", "mail", rx + w / 2, cy, w, h)
+  apply_pop(self)
+end
+
 local function layout(self)
   local S = Screen.ui_live()
   if not self.logged_screen then
@@ -318,6 +387,7 @@ local function layout(self)
   self.hits, self.on = {}, on
   if not on then
     self.bar_rect, self.mail_rect, self.chat_history_rect = nil, nil, nil
+    self.goal_rect, self.pill, self.pill_star = nil, nil, nil
     Joystick.toolbar_top = nil
     return
   end
@@ -400,7 +470,7 @@ local function layout(self)
   if show.settings then round_button("settings", nil, U.art, 1.1, "gear") end
 
   -- Percy's mail, top-left inside the frame, with the unread badge.
-  local mail_x, mail_y = safe.left + 8 * sc, safe.top + 8 * sc
+  local mail_x, mail_y = safe.left + 18 * sc, safe.top + 18 * sc
   self.mail_rect = { x = mail_x, y = mail_y, w = U.mail_w, h = U.mail_h }
   local mcx, mcy = mail_x + U.mail_w / 2, mail_y + U.mail_h / 2
   -- Just the outline envelope (no disc), ~56 css px wide; a faint soft copy behind keeps it readable on any wall.
@@ -413,6 +483,8 @@ local function layout(self)
   end
   hit(self, "mail", "mail", mail_x + U.mail_w / 2, mail_y + U.mail_h / 2, U.mail_w, U.mail_h)
 
+  layout_goal(self, S, U, sc, safe, mail_x + U.mail_w + 6 * sc, mcy)
+
   layout_chat_history(self, S, st, U, bar_x, bar_y, bar_w, sc, safe)
 end
 
@@ -420,6 +492,8 @@ function init(self)
   self.hits = {}
   self.state = { on = false, stamps = "...", mail = { count = 0, show = false } }
   self.draft, self.marked, self.focus, self.expanded = "", "", false, false
+  self.still = Motion.still(Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
+    Motion.setting(sys.get_config_int("tiny.reduced_motion", 0)))))
   gui.set_render_order(3) -- over the HUD chrome (2), under backpack (4) and the sheets (5)
   layout(self)
 end
@@ -443,6 +517,38 @@ function on_message(self, message_id, message)
   end
 end
 
+-- The goal pill follows the letters progress: a changed line is drawn again, a new step pops in once
+-- (held still for reduced motion), and the mail envelope pulses while a letter waits unopened.
+-- On the page the same line is handed to the DOM pill instead.
+local function follow_goal(self, dt)
+  if self.letters_ref ~= Session.letters then
+    self.letters_ref = Session.letters
+    local goal = QuestGoal.goal(Session.letters)
+    local text = goal and goal.text or ""
+    if html5 then
+      if text ~= self.goal_text then html5.run(QuestGoal.page_js(goal)) end
+    elseif text ~= self.goal_text or (goal and goal.id) ~= self.goal_id then
+      if goal and goal.id ~= self.goal_id and not self.still then self.pop = 0 end
+      self.goal_text, self.goal_id = text, goal and goal.id
+      if self.on then layout(self) end
+    end
+    self.goal_text, self.goal_id = text, goal and goal.id
+  end
+  if html5 then return end
+  if self.pop then
+    self.pop = self.pop + dt
+    if self.pop >= POP_SECONDS then self.pop = nil end
+    apply_pop(self)
+  end
+  self.pulse = ((self.pulse or 0) + dt) % PULSE_SECONDS
+  if self.mail_glyph and not self.press then
+    local waiting = self.state and self.state.mail and self.state.mail.show == true
+    local k = waiting and 1 + 0.1 * math.sin(2 * math.pi * self.pulse / PULSE_SECONDS) or 1
+    if waiting and self.still then k = 1 end
+    gui.set_scale(self.mail_glyph, vmath.vector3(k, k, 1))
+  end
+end
+
 function update(self, dt)
   -- The page paints its own DOM bar; this GUI is the installed app's copy, so it takes no input there.
   -- Re-claim the top of the input stack: a room acquires focus when it loads, after this bar did. on_input
@@ -454,6 +560,7 @@ function update(self, dt)
   end
   -- A panel, the landing page or a lost room stands the bar down: put the keyboard away with it.
   if not shown(self) and (self.focus or self.expanded) then collapse_chat(self) end
+  follow_goal(self, dt)
   local S = Screen.ui_live()
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
   if sig ~= self.screen_sig then
@@ -472,7 +579,9 @@ function on_input(self, action_id, action)
   if not html5 and self.focus then
     if action_id == TEXT then
       self.marked = ""
-      if (action.text or "") ~= "" then edit_chat(self, "text", action.text) end
+      -- The phone keyboard's Done/Go/Send key can arrive as a newline character instead of ENTER.
+      if action.text == "\n" or action.text == "\r" then send_chat(self)
+      elseif (action.text or "") ~= "" then edit_chat(self, "text", action.text) end
       return true
     elseif action_id == MARKED then
       self.marked = action.text or ""
@@ -513,7 +622,7 @@ function on_input(self, action_id, action)
       self.press = { history = true, x = gx, y = gy }
       return true
     end
-    if inside(self.bar_rect, gx, gy) or inside(self.mail_rect, gx, gy) then
+    if inside(self.bar_rect, gx, gy) or inside(self.mail_rect, gx, gy) or inside(self.goal_rect, gx, gy) then
       self.press = { background = true, x = gx, y = gy }
       return true
     end

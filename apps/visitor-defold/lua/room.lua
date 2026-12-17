@@ -66,8 +66,8 @@ M.SIGNS = {
   open = { x = DOOR_SIGN.x, y = NAME_SIGN.y - NAME_H / 2 - 0.02 - OPEN_H / 2, width = OPEN_W, height = OPEN_H },
 }
 
--- decorate/logic.ts REMOVED_PROCEDURAL_FISH: no longer shown, and dropped from the draft on the next save.
-M.REMOVED = { ["fish-minnow"] = true, ["fish-perch"] = true, ["fish-carp"] = true, ["fish-koi"] = true, ["fish-golden-koi"] = true, cat = true }
+-- decorate/logic.ts REMOVED_PROCEDURAL_FISH (and the old bare bulb): no longer shown, and dropped from the draft on the next save.
+M.REMOVED = { ["fish-minnow"] = true, ["fish-perch"] = true, ["fish-carp"] = true, ["fish-koi"] = true, ["fish-golden-koi"] = true, cat = true, ["bare-bulb"] = true }
 -- core rooms/work.ts WEAR: wear across a whole surface, drawn over it rather than as a thing in the room.
 M.WEAR = { ["wall-wear"] = "wall", ["floor-wear"] = "floor" }
 
@@ -241,6 +241,15 @@ local DOORS = {
 }
 
 function M.door_for(paper) return DOORS[paper] or "door" end
+
+-- The arched maroon door (and its arch lights, same crop) the room draws where the wallpaper has no door of its own.
+M.ARCH_DOOR, M.ARCH_LIGHTS, M.ARCH_SIZE = "room-door", "room-door-lights", { 515, 813 }
+function M.arch_door(art) return art == "door" and M.ARCH_DOOR or art end
+-- The lights glow only while the room is open to visitors; now is seconds. Gentle pulse, 0 when off.
+function M.door_lights(open, now)
+  if not open then return 0 end
+  return 0.75 + 0.25 * math.sin((tonumber(now) or 0) * 2.2)
+end
 
 -- cozy.ts FINISH_TILES and tileSize: one tile's width in world units.
 local TILE_W = {

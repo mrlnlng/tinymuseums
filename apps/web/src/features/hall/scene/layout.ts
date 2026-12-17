@@ -62,7 +62,7 @@ export function cutRooms(spans: Span[]): HallRoomSpan[] {
 }
 
 function cafeAfterIndex(widths: number[], isComplete: boolean): number | null {
-  if (widths.length > 10) return 9
+  if (widths.length > 5) return 4
   if (isComplete) return widths.length - 1
   return null
 }

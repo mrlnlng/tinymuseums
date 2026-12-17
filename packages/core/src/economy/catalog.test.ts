@@ -67,7 +67,6 @@ const expected: Record<string, number> = {
   'prop:original-sparkler-swirl': 280,
   'prop:original-sparkler-gold': 320,
   'prop:hanger': 25,
-  'prop:bare-bulb': 0,
   'prop:attic-window': 0,
   'prop:arch-window': 0,
   'prop:starter-window': 0,
@@ -212,7 +211,6 @@ test('the starter props are free and flagged', () => {
     'finish:wallpaper-plaster',
     'finish:wallpaper-starter-cream',
     'prop:attic-window',
-    'prop:bare-bulb',
     'prop:carpet',
     'prop:cubby',
     'prop:pillow-red',
@@ -239,6 +237,11 @@ test('every cozy prop except the fish and the retired cat has a catalog item', (
     // The standing cat left the shop on 2026-12-08; its theme entry stays so saved rooms still parse.
     if (propId === 'cat') {
       assert.ok(!isCatalogItem('prop:cat'))
+      continue
+    }
+    // The old bare bulb is gone from the catalog too; its theme entry stays so saved rooms still parse.
+    if (propId === 'bare-bulb') {
+      assert.ok(!isCatalogItem('prop:bare-bulb'))
       continue
     }
     assert.ok(isCatalogItem(`prop:${propId}`), propId)

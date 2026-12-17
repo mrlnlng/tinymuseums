@@ -21,7 +21,9 @@ local F = Cast.FRAME
 -- own door. A guide with `bubble = true` greets in a Marlow-style bubble and takes a tap straight
 -- through, instead of opening the full talk card.
 function M.spot(door, width)
-  return { npc = door.guide.npc, x = door.x + width / 2 + 0.22,
+  -- Wade (moss) waits on the LEFT of the pond door, so he never stands over the painting plaque to its right.
+  local left = door.guide.side == "left" or door.guide.npc == "moss"
+  return { npc = door.guide.npc, x = left and door.x - width / 2 - 0.22 or door.x + width / 2 + 0.22,
     floor_y = door.under and M.GUIDE_AT_WALL or Layout.HALL_DOOR_FOOT,
     guide = door.guide, to = door.to }
 end

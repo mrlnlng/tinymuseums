@@ -326,6 +326,19 @@ try {
   await pressRect(P, tabline(P).done)
   requireCheck(await waitFor(P, /^TM_DECOR publish 200/, 12000), 'Save publishes the room and closes the editor', P)
   requireCheck(state.room.view.placements.some((p) => p.ref === 'wallpaper-reading-floral'), 'the published room keeps the Reading Nook wallpaper', P)
+  const fade = await waitFor(P, /^TM_BUILD_OPACITY (\S+) \S+ 0 (\d\.\d+)/, 5000)
+  requireCheck(fade && +fade[2] === 0.25, 'construction starts with the prop visible at 25% opacity', P)
+  await shot(P, 'build-translucent-desktop')
+  const samples = () => P.lines.map((line) => line.match(/^TM_BUILD_OPACITY (\S+) \S+ (\d) (\d\.\d+)/))
+    .filter((sample) => sample?.[1] === fade[1])
+  for (const step of [1, 2, 3, 4]) {
+    const target = new RegExp(`^TM_BUILD_OPACITY (\\S+) \\S+ ${step} `)
+    requireCheck(await waitFor(P, target, 15000), `Juno reaches construction step ${step}`, P)
+    if (step === 2) await shot(P, 'build-in-progress-desktop')
+  }
+  const opacities = samples().map((sample) => +sample[3])
+  requireCheck(opacities.length === 5 && opacities[4] === 1 && opacities.slice(1).every((value, i) => value > opacities[i]),
+    'the prop becomes steadily more solid until it is fully opaque', P)
   await P.context.close()
 
   for (const size of [phone, sideways]) {

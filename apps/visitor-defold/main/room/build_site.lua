@@ -23,6 +23,10 @@ local function ease(value)
   return t * t * (3 - 2 * t)
 end
 
+function M.opacity(progress)
+  return 0.25 + 0.75 * ease(progress)
+end
+
 function M.plan(item, room_width, seconds)
   local zone = item.placement.zone
   local bottom = item.y - item.h / 2
@@ -121,7 +125,7 @@ function M.frame(plan, elapsed, still)
   }
   return {
     phase = stage, revealed = clear, done = t >= plan.total,
-    progress = progress,
+    progress = progress, opacity = M.opacity(progress),
     remaining = math.ceil(math.max(0, plan.reveal - t - 1e-6)),
     worker = worker, cart = cart, x = x, elevation = elevation, open = open,
     wheel = still and 0 or -(x - plan.entrance) / WHEEL_RADIUS,

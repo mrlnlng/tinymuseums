@@ -437,7 +437,7 @@ local function start_job(self, id, kind, seconds, at, celebrate)
   local job = { id = id, kind = kind, seconds = seconds, at = at, celebrate = celebrate }
   if kind == "build" then
     self.pending_builds = self.pending_builds or {}
-    self.pending_builds[id] = true
+    self.pending_builds[id] = BuildSite.opacity(0)
   else
     job.started = self.clock
   end
@@ -565,6 +565,12 @@ local function tick_builds(self)
     self.active_build = job
   end
   local frame = BuildSite.frame(job.plan, self.clock - job.started, Motion.still(self.motion))
+  if not frame.revealed and self.pending_builds[job.id] ~= frame.opacity then
+    self.pending_builds[job.id] = frame.opacity
+    for _, part in ipairs(it.build_parts or {}) do
+      go.set(part.url, "tint.w", part.alpha * frame.opacity)
+    end
+  end
   if not job.revealed and frame.revealed then
     job.revealed = true
     self.pending_builds[job.id] = nil
@@ -582,6 +588,17 @@ local function tick_builds(self)
   if Session.hooks and (not job.frame or job.frame.phase ~= frame.phase) then
     probe(("TM_BUILD_SITE %s %s %s %.3f %.3f"):format(it.placement.zone,
       job.plan.lift and "lift" or "screen", frame.phase, frame.worker.x, frame.worker.floor_y))
+  end
+  if Session.hooks then
+    local step = math.floor(frame.progress * 4)
+    if step ~= job.opacity_step then
+      job.opacity_step = step
+      local drawn = item_of(self, job.id)
+      if drawn and drawn.go then
+        local opacity = go.get(msg.url(nil, drawn.go, "sprite"), "tint.w")
+        probe(("TM_BUILD_OPACITY %s %s %d %.3f"):format(job.id, drawn.placement.ref, step, opacity))
+      end
+    end
   end
   job.frame = frame
   if frame.done then

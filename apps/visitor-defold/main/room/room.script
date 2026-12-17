@@ -226,6 +226,11 @@ step_clouds = function(self, dt)
   local clip_for = {}
   for _, c in ipairs(self.clouds) do
     local it = c.it
+    local alpha = self.pending_builds and self.pending_builds[it.id] or 1
+    if alpha ~= c.alpha then
+      go.set(c.url, "tint.w", alpha)
+      c.alpha = alpha
+    end
     local left = it.x - it.w / 2 - phase * it.w + (c.copy - 1) * it.w
     go.set_position(vmath.vector3(left + c.w / 2, c.y, c.z), c.id)
     local clip = clip_for[it]
@@ -281,14 +286,22 @@ local function show_arrangement(self)
   PaintRoom.sync(self)
   self.covers = {}
   local slot = 0
-  local function take(...)
+  local build_parts, opacity
+  local function take(image, x, y, z, w, h, flip, tint)
     slot = slot + 1
-    return acquire(self, "thing_pool", slot, "#things", ...)
+    local base = tint or WHITE
+    local color = opacity and vmath.vector4(base.x, base.y, base.z, base.w * opacity) or tint
+    local e = acquire(self, "thing_pool", slot, "#things", image, x, y, z, w, h, flip, color)
+    if e and build_parts then build_parts[#build_parts + 1] = { url = e.url, alpha = base.w } end
+    return e
   end
   for _, it in ipairs(self.items) do
     if it.cover then
       self.covers[#self.covers + 1] = { id = it.id, strip = { image = it.image, x0 = it.x0, x1 = it.x1, bottom = it.bottom, top = it.top, tile_w = it.tile_w, z = it.z }, tiles = {} }
-    elseif not (self.pending_builds and self.pending_builds[it.id]) then
+    else
+      opacity = self.pending_builds and self.pending_builds[it.id]
+      build_parts = opacity and {} or nil
+      it.build_parts = build_parts
       it.extras = {}
       -- The window's back layer (sky and hills) under the frame; both use the item's box fractions.
       for _, layer in ipairs(it.layers or {}) do
@@ -358,7 +371,7 @@ local function show_arrangement(self)
   if Session.hooks then
     local drawn, wanted = 0, 0
     for _, it in ipairs(self.items) do
-      if not it.cover and not (self.pending_builds and self.pending_builds[it.id]) then
+      if not it.cover then
         wanted = wanted + 1
         if it.go and pcall(go.get, msg.url(nil, it.go, "sprite"), "size") then drawn = drawn + 1 end
       end
@@ -454,7 +467,9 @@ build_atmosphere = function(self)
         local w, h = (A.x1 - A.x0) * it.w, (A.y1 - A.y0) * it.h
         local x = it.x - it.w / 2 + (A.x0 + A.x1) / 2 * it.w
         local y = it.y - it.h / 2 + (A.y0 + A.y1) / 2 * it.h
-        want(A.image, x, y, Room.GLOW_Z, w, h, vmath.vector4(1, 0.96, 0.8, 0.3), { star = { phase = random() * 6.28 } })
+        local alpha = self.pending_builds and self.pending_builds[it.id] or 1
+        want(A.image, x, y, Room.GLOW_Z, w, h, vmath.vector4(1, 0.96, 0.8, 0.3 * alpha),
+          { star = { phase = random() * 6.28, item = it.id } })
       end
     end
   end
@@ -467,7 +482,7 @@ build_atmosphere = function(self)
       local extra = g.extra
       if extra.bulb then self.bulbs[#self.bulbs + 1] = { url = e.url, base = extra.bulb.base, phase = extra.bulb.phase } end
       if extra.mote then self.motes[#self.motes + 1] = { id = e.id, url = e.url, drift = extra.mote } end
-      if extra.star then self.stars[#self.stars + 1] = { url = e.url, phase = extra.star.phase } end
+      if extra.star then self.stars[#self.stars + 1] = { url = e.url, phase = extra.star.phase, item = extra.star.item } end
       if extra.mess then
         local mess = extra.mess
         mess.halo_url = e.url
@@ -504,7 +519,8 @@ local function step_atmosphere(self, dt)
   local still = self.motion and Motion.still(self.motion)
   for _, star in ipairs(self.stars or {}) do
     local pulse = still and 0.5 or (0.5 + 0.5 * math.sin(now * 0.0012 + star.phase))
-    go.set(star.url, "tint.w", 0.18 + 0.22 * pulse)
+    local alpha = self.pending_builds and self.pending_builds[star.item] or 1
+    go.set(star.url, "tint.w", (0.18 + 0.22 * pulse) * alpha)
   end
   local breath = Room.tidy_breath(now)
   for _, glow in ipairs(self.mess_glows or {}) do

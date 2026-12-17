@@ -11,7 +11,7 @@ local function part(parts, image)
   end
 end
 
-test("furniture build: Juno walks in and the floor screen hides the work until the reveal", function()
+test("furniture build: Juno walks in and the floor screen folds away at the reveal", function()
   local p = plan("floor", 0.12)
   local walk = Build.frame(p, p.walk / 2)
   eq(walk.phase, "arrive")
@@ -32,6 +32,23 @@ test("furniture build: Juno walks in and the floor screen hides the work until t
   ok(#Build.parts(p, reveal) > 0, "the screen still covers the item at the start of the fold")
   eq(#Build.parts(p, Build.frame(p, p.total)), 0)
   eq(Build.frame(p, p.total).done, true)
+end)
+
+test("furniture build: items stay translucent until work starts and become solid as it progresses", function()
+  for _, still in ipairs({ false, true }) do
+    for _, zone in ipairs({ "floor", "wall", "ceiling", "top" }) do
+      local p = plan(zone, 2.1)
+      near(Build.opacity(0), 0.25)
+      near(Build.frame(p, p.walk / 2, still).opacity, 0.25)
+      near(Build.frame(p, p.work_start, still).opacity, 0.25)
+      local quarter = Build.frame(p, p.work_start + p.seconds / 4, still)
+      local half = Build.frame(p, p.work_start + p.seconds / 2, still)
+      local last = Build.frame(p, p.work_start + p.seconds * 0.9, still)
+      ok(quarter.opacity > 0.25 and quarter.opacity < half.opacity and half.opacity < last.opacity and last.opacity < 1)
+      near(Build.frame(p, p.reveal, still).opacity, 1)
+      near(Build.frame(p, p.total, still).opacity, 1)
+    end
+  end
 end)
 
 test("furniture build: the same lift reaches wall, ceiling and high tabletop placements", function()

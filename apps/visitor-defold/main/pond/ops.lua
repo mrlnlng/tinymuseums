@@ -72,7 +72,7 @@ local function image(cv, op, parent, py)
   gui.set_texture(n, op.texture)
   gui.play_flipbook(n, op.anim)
   if op.texture == Dobo.TEXTURE then
-    Dobo.skin(n, op.anim, r.w, r.h, s, op.anim:match("^btn_") ~= nil)
+    Dobo.skin(n, op.anim, r.w, r.h, s, op.anim:match("^btn_") ~= nil or op.anim == "notice_pill")
   elseif op.slice then
     -- Slice borders in the image's pixels; the image is drawn at half scale (baked at 2x), times the
     -- screen's CSS scale.

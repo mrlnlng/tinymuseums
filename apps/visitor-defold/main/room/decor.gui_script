@@ -110,6 +110,14 @@ local function place_picture(self, n, name, r, origin)
   gui.set_scale(n, vmath.vector3(self.u / 3, self.u / 3, 1))
 end
 
+-- The cream notice pill every toast sits on, scaled to the rect's height so its ends stay round.
+local function notice_pill(self, group, r)
+  local n = gui.new_box_node(at(self, r.x, r.y), vmath.vector3(1, 1, 0))
+  gui.set_pivot(n, gui.PIVOT_NW)
+  Dobo.skin(n, "notice_pill", r.w, r.h, self.u, true)
+  return track(self, n, group)
+end
+
 local function place_box(self, n, r, origin)
   gui.set_position(n, at(self, r.x, r.y, origin))
   gui.set_size(n, vmath.vector3(r.w * self.u, r.h * self.u, 0))
@@ -995,8 +1003,7 @@ function show_toast(self, s, error_)
   end
   local font = self.mode == "edit" and "sniglet" or "ui"
   local r = UI.toast_clear(notice_box(self, s, font), self.mode == "edit" and self.L or nil)
-  local pill = picture(self, "toast", "toast")
-  place_picture(self, pill, "toast", r)
+  notice_pill(self, "toast", r)
   local t = text(self, font, error_ and rgb("a33a3a") or PLUM, "toast")
   set_text(self, t, s, UI.FONT.toast, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER, nil, r.w - 32)
   -- museum.css .decor-toast: 2.6 s then gone; .decor-toast.is-error has animation: none, so an error's
@@ -1039,8 +1046,7 @@ local function show_tidy_notice(self, s)
   local a = self.action_rect
   local top = a and a.y or (self.H - 18 - self.safe.bottom - 56)
   r.y = top - 10 - r.h
-  local pill = picture(self, "toast", "notice")
-  place_picture(self, pill, "toast", r)
+  notice_pill(self, "notice", r)
   local t = text(self, "sniglet", rgb("a33a3a"), "notice")
   set_text(self, t, s, UI.FONT.toast, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER, nil, r.w - 32)
 end

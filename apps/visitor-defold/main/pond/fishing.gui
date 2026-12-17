@@ -32,6 +32,10 @@ textures {
   texture: "/assets/pond/pond_fish.atlas"
 }
 textures {
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
+}
+textures {
   name: "angler"
   texture: "/assets/pond/pond_angler.atlas"
 }

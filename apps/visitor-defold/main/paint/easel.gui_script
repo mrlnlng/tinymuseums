@@ -378,7 +378,7 @@ local function toast(self, root, r)
   if not text then return end
   local w, h = math.min(r.w - 16, 300), 30
   local x, y = r.x + (r.w - w) / 2, r.y + 8
-  Dobo.button(s, root, "pill", "white", x, y, w, h)
+  Dobo.skin(UI.box(s, root, x, y, w, h), "notice_pill", w, h, s.css, true)
   if not notice_chips(self, root, x, y + 5, w) then
     UI.label(s, root, text, x, y + 8, w, 13, { center = true })
   end

@@ -171,10 +171,10 @@ local function base_layout(S, phone, h)
   local x = (W - w) / 2
   local y = H - bottom - h
   local pad = phone and 12 or 30
-  local card_w = phone and 98 or 152
-  local card_h = phone and math.min(h - 24, 160) or 188
+  local card_w = phone and 170 or 250
+  local card_h = phone and 84 or 118
   local card = { x = x + pad, y = y + (h - card_h) / 2, w = card_w, h = card_h }
-  local div_x = card.x + card.w + (phone and 8 or 44)
+  local div_x = card.x + card.w + (phone and 8 or 30)
   local tx = div_x + (phone and 10 or 28)
   local tw = x + w - (phone and 14 or 24) - tx
   local top = y + (phone and 12 or 16)
@@ -264,36 +264,36 @@ local function layout(S, node)
   return L
 end
 
--- The card's inner column: clip, header, portrait, name, role/admit, perforation and stub.
+-- The landscape badge (assets/dobo/badge_red|wood, the mock's coloured-bar ID): portrait on the left, name
+-- and role (or admit line and stub number) stacked in the right half. The bars are ~8 CSS px top and bottom.
 local function card_layout(S, L, kind)
-  local card, hd = L.card, L.header
+  local card = L.card
   local phone = L.phone
-  -- The desktop clip is large enough to sit over the label; lift it so it grips only the card's top
-  -- edge and the white "TINY MUSEUM" on the baked red band stays clear.
-  local clip = { x = card.x + card.w / 2 - L.clip.w / 2, y = card.y - L.clip.h * 0.45 - (phone and 0 or 7), w = L.clip.w, h = L.clip.h }
-  local star = phone and 11 or 14
-  local out = { clip = clip, star = star }
-  -- card_red/card_wood hold the top 82 texture px (82 / SCALE css px) as a fixed 9-slice border, so
-  -- the portrait starts below that slice, not just below our text header rect.
-  local head_bottom = math.max(hd.y + hd.h, card.y + 82 / DoboArt.SCALE)
+  local bar = phone and 6 or 9
+  local size = card.h - 2 * bar - (phone and 8 or 14)
+  local px0 = card.x + (phone and 8 or 14)
+  local py0 = card.y + (card.h - size) / 2
+  local tx0 = px0 + size + (phone and 6 or 10)
+  local tw = card.x + card.w - (phone and 8 or 14) - tx0
+  local out = { text_cx = tx0 + tw / 2, text_w = tw, name_px = phone and 14 or 24 }
+  local sq = { x = px0, y = py0, w = size, h = size }
+  local gap = phone and 2 or 4
   if kind == "staff" then
-    local size = math.min(card.w - 34, card.h - 100)
-    out.portrait = { x = card.x + (card.w - size) / 2, y = head_bottom + (phone and 4 or 4), w = size, h = size }
-    out.name_y = out.portrait.y + size + (phone and 2 or 3)
-    out.name_px = phone and 14 or 24
-    out.pill = { x = card.x + (phone and 8 or 10), y = out.name_y + out.name_px * 1.05 + 2, w = card.w - (phone and 16 or 20), h = phone and 10 or 17 }
+    out.portrait = sq
     out.pill_px = phone and 6.5 or 9.5
-    out.barcode = { x = card.x + (phone and 8 or 10), y = card.y + card.h - (phone and 12 or 16), w = card.w - (phone and 16 or 20), h = phone and 6 or 8 }
+    local pill_h = phone and 10 or 17
+    local top = card.y + (card.h - (out.name_px * 1.05 + gap + pill_h)) / 2
+    out.name_y = top
+    out.pill = { x = tx0, y = top + out.name_px * 1.05 + gap, w = tw, h = pill_h }
   else
-    local size = math.min(card.w - 34, card.h * 0.40)
-    out.ring = { x = card.x + (card.w - size) / 2, y = head_bottom + (phone and 4 or 5), w = size, h = size }
-    out.name_y = out.ring.y + size + (phone and 4 or 6)
-    out.name_px = phone and 14 or 24
-    out.admit_y = out.name_y + out.name_px * 1.05 + (phone and 1 or 2)
+    out.ring = sq
     out.admit_px = phone and 6.5 or 10
-    out.perf_y = card.y + card.h * (phone and 0.82 or 0.84)
-    out.stub_y = out.perf_y + (phone and 4 or 6)
     out.stub_px = phone and 6.5 or 10.5
+    local total = out.name_px * 1.05 + gap + out.admit_px * 1.1 + gap + out.stub_px * 1.1
+    local top = card.y + (card.h - total) / 2
+    out.name_y = top
+    out.admit_y = top + out.name_px * 1.05 + gap
+    out.stub_y = out.admit_y + out.admit_px * 1.1 + gap
   end
   return out
 end
@@ -656,7 +656,7 @@ open_card = function(self, npc, node, ctx)
   local S = self.screen
 
   -- The card stock and portrait well or guest ring.
-  gui.set_enabled(self.star, kind == "staff")
+  gui.set_enabled(self.star, false)
   gui.set_enabled(self.frame, kind == "staff")
   gui.set_enabled(self.ring, kind == "visitor")
   gui.set_enabled(self.pill, kind == "staff")
@@ -669,19 +669,16 @@ open_card = function(self, npc, node, ctx)
   gui.set_color(self.portrait, rgb(0xf4d4da))
 
   dobo_panel(self.panel, "box_cream", L.box.x, L.box.y, L.box.w, L.box.h, S)
-  dobo_panel(self.card, kind == "staff" and "card_red" or "card_wood", L.card.x, L.card.y, L.card.w, L.card.h, S)
-  put(self.clip, C.clip.x, C.clip.y, C.clip.w, C.clip.h, S)
+  dobo_panel(self.card, kind == "staff" and "badge_red" or "badge_wood", L.card.x, L.card.y, L.card.w, L.card.h, S)
+  -- The landscape badge has no lanyard clip, star, header label, barcode or perforation.
+  gui.set_enabled(self.clip, false)
+  gui.set_enabled(self.head, false)
+  gui.set_enabled(self.barcode, false)
+  for _, d in ipairs(self.dashes) do gui.set_enabled(d, false) end
+  for _, n in ipairs(self.notches) do gui.set_enabled(n, false) end
   dobo_separator(self.divider, L.divider.x + L.divider.w / 2, L.divider.y, L.divider.h, S, true)
   -- The wooden rule sits a hair above the speech bubble so its painted line is not half-hidden by it.
   dobo_separator(self.rule, L.rule.x, L.rule.y - 2, L.rule.w, S, false)
-  put(self.star, L.header.x + (phone and 6 or 8), L.header.y + L.header.h / 2 - C.star / 2, C.star, C.star, S)
-  gui.set_color(self.star, rgb(0xf4d27a))
-
-  set_text(self.head, kind == "staff" and "TINY MUSEUM" or "VISITOR PASS", phone and 6.5 or 11, S)
-  gui.set_color(self.head, rgb(0xfffaf0))
-  gui.set_position(self.head, vmath.vector3(S.left + (L.header.x + L.header.w / 2 + (phone and 2 or 3)) * S.css, S.top - (L.header.y + L.header.h / 2) * S.css, 0))
-  gui.set_pivot(self.head, gui.PIVOT_CENTER)
-
   if kind == "staff" then
     local p = C.portrait
     dobo_panel(self.frame, "box_grey", p.x, p.y, p.w, p.h, S)
@@ -690,13 +687,12 @@ open_card = function(self, npc, node, ctx)
     set_text(self.card_name, member.name:upper(), C.name_px, S)
     gui.set_color(self.card_name, rgb(RASPBERRY))
     gui.set_pivot(self.card_name, gui.PIVOT_CENTER)
-    gui.set_position(self.card_name, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - (C.name_y + C.name_px * 0.55) * S.css, 0))
+    gui.set_position(self.card_name, vmath.vector3(S.left + C.text_cx * S.css, S.top - (C.name_y + C.name_px * 0.55) * S.css, 0))
     local pill_y = dobo_pill(self.pill, "cream", C.pill.x, C.pill.y, C.pill.w, C.pill.h, S)
     set_text(self.pill_text, ("STAFF · %s"):format(member.role:upper()), C.pill_px, S)
     gui.set_color(self.pill_text, rgb(Dobo.INK))
     gui.set_pivot(self.pill_text, gui.PIVOT_CENTER)
-    gui.set_position(self.pill_text, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - pill_y * S.css, 0))
-    put(self.barcode, C.barcode.x, C.barcode.y, C.barcode.w, C.barcode.h, S)
+    gui.set_position(self.pill_text, vmath.vector3(S.left + C.text_cx * S.css, S.top - pill_y * S.css, 0))
   else
     local r = C.ring
     put(self.ring, r.x, r.y, r.w, r.h, S)
@@ -705,30 +701,15 @@ open_card = function(self, npc, node, ctx)
     set_text(self.card_name, member.name:upper(), C.name_px, S)
     gui.set_color(self.card_name, rgb(TEAL))
     gui.set_pivot(self.card_name, gui.PIVOT_CENTER)
-    gui.set_position(self.card_name, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - (C.name_y + C.name_px * 0.55) * S.css, 0))
+    gui.set_position(self.card_name, vmath.vector3(S.left + C.text_cx * S.css, S.top - (C.name_y + C.name_px * 0.55) * S.css, 0))
     set_text(self.admit, "ADMIT ONE · " .. Talk.date(), C.admit_px, S)
     gui.set_color(self.admit, rgb(TEAL))
     gui.set_pivot(self.admit, gui.PIVOT_CENTER)
-    gui.set_position(self.admit, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - (C.admit_y + C.admit_px * 0.55) * S.css, 0))
-    -- The perforation: a dashed tan rule with a cream notch bitten out of each edge.
-    local count = #self.dashes
-    local left, right = L.card.x + (phone and 7 or 9), L.card.x + L.card.w - (phone and 7 or 9)
-    local span = (right - left) / count
-    for i, d in ipairs(self.dashes) do
-      put(d, left + (i - 1) * span, C.perf_y, span * 0.55, 1, S)
-      gui.set_color(d, rgb(TAN))
-    end
-    local nd = phone and 11 or 14
-    for _, n in ipairs(self.notches) do
-      gui.set_size(n, vmath.vector3(nd * S.css, nd * S.css, 0))
-      gui.set_color(n, rgb(CREAM))
-    end
-    gui.set_position(self.notches[1], vmath.vector3(S.left + L.card.x * S.css, S.top - C.perf_y * S.css, 0))
-    gui.set_position(self.notches[2], vmath.vector3(S.left + (L.card.x + L.card.w) * S.css, S.top - C.perf_y * S.css, 0))
+    gui.set_position(self.admit, vmath.vector3(S.left + C.text_cx * S.css, S.top - (C.admit_y + C.admit_px * 0.55) * S.css, 0))
     set_text(self.stub, "No. " .. Talk.number(npc), C.stub_px, S)
     gui.set_color(self.stub, rgb(TEAL))
     gui.set_pivot(self.stub, gui.PIVOT_CENTER)
-    gui.set_position(self.stub, vmath.vector3(S.left + (L.card.x + L.card.w / 2) * S.css, S.top - (C.stub_y + C.stub_px * 0.55) * S.css, 0))
+    gui.set_position(self.stub, vmath.vector3(S.left + C.text_cx * S.css, S.top - (C.stub_y + C.stub_px * 0.55) * S.css, 0))
   end
   if Session.hooks then
     local sz = gui.get_size(self.portrait)

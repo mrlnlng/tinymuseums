@@ -455,6 +455,12 @@ images {
   image: "/assets/dobo/card_red.png"
 }
 images {
+  image: "/assets/dobo/badge_wood.png"
+}
+images {
+  image: "/assets/dobo/badge_red.png"
+}
+images {
   image: "/assets/dobo/card_turquoise.png"
 }
 images {
@@ -753,6 +759,9 @@ images {
 }
 images {
   image: "/assets/dobo/note_frame.png"
+}
+images {
+  image: "/assets/dobo/notice_pill.png"
 }
 images {
   image: "/assets/dobo/palette.png"

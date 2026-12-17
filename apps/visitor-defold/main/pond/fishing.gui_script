@@ -18,6 +18,7 @@ local Session = require "main.session"
 local Panels = require "lua.pondpanels"
 local Motion = require "lua.motion"
 local Art = require "lua.pondart"
+local Dobo = require "main.ui_kit.dobo"
 local Amb = require "lua.pondambience"
 local Screen = require "lua.screen"
 local Tutorial = require "lua.pondtutorial"
@@ -460,8 +461,8 @@ local function build(self)
   -- Blossom let go from the trees on the left (.pond-petal), over everything in the water.
   self.petal_nodes = {}
   for i = 1, 9 do self.petal_nodes[i] = node(self, "fish", "disc"); gui.set_color(self.petal_nodes[i], rgb(0xffc9de)) end
-  -- .pond-pop: a yellow pill with an ink border at the float.
-  self.pop_plate = plate(self, rgb(0x6d402e), rgb(0xffe082), rgb(0x2b1a0f, 0.22))
+  -- .pond-pop: the cream notice pill at the float.
+  self.pop_plate = node(self, "dobo", "notice_pill")
   self.pop = text(self, "body", rgb(0x6d402e))
   self.chest = node(self, "fish", "chest")
 
@@ -4102,7 +4103,8 @@ function update(self, dt)
   -- Water.tsx pop: at the float's rest, 7% of the stage above it, rising for 1 s (pond-pop-rise).
   local pop = self.pop_msg and self.clock - self.pop_at < 1.0
   show(self.pop, pop)
-  if not pop then hide(plate_nodes(self.pop_plate)) else
+  show(self.pop_plate, pop)
+  if pop then
     local t = (self.clock - self.pop_at) / 1.0
     local lift, k, a
     if still(self) then lift, k, a = 1, 1, 1
@@ -4114,9 +4116,10 @@ function update(self, dt)
     put_text(self, self.pop, self.pop_msg, 0, 0, 15 * k)
     local pw, ph = (width_of(self, self.pop) + 24 * k + 5), (15 * 1.2 + 6) * k + 5
     local r = { x = px - pw / 2, y = py - ph * lift, w = pw, h = ph }
-    place_plate(self, self.pop_plate, r, ph / 2, 2.5 * k, 3)
+    place(self, self.pop_plate, r)
+    Dobo.skin(self.pop_plate, "notice_pill", r.w, r.h, self.scale, true) -- scaled to its height so the ends stay round
     put_text(self, self.pop, self.pop_msg, px, r.y + ph / 2, 15 * k)
-    for _, n in ipairs(plate_nodes(self.pop_plate)) do local c = gui.get_color(n); c.w = (n == self.pop_plate.shadow and 0.22 or 1) * a; gui.set_color(n, c) end
+    gui.set_color(self.pop_plate, vmath.vector4(1, 1, 1, a))
     local c = gui.get_color(self.pop); c.w = a; gui.set_color(self.pop, c)
   end
   if Session.hooks and html5 then

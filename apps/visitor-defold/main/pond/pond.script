@@ -656,17 +656,18 @@ function update(self, dt)
   -- units off screen after a drag (P2-8).
   if not self.following and not busy(self) then
     if self.walking_to_camera and not w:walking() then
-      -- The drawn camera includes the wide view's framing shift, so walk to that centre, not the
-      -- bare bounded one (the web's stage frames the visitor at the same point).
-      local gap = cx + (self.framing or 0) - w:x()
+      -- Chase the bare bounded camera, not the drawn one: the framing shift depends on which prop the
+      -- visitor stands beside, so chasing it made the visitor pace back and forth between the bait shop
+      -- and the pond edge (framing moved the goal, the walk moved the focus, which moved the framing).
+      local gap = cx - w:x()
       local distance = math.abs(gap)
       if distance <= C.character.followStopDistance then
-        w:follow(cx + (self.framing or 0), dt)
+        w:follow(cx, dt)
         self.walking_to_camera = false
       else
         local speed = math.min(C.move.walkSpeed * self.t:jump_speed_multiplier(), distance / C.character.arriveSeconds)
         local step = speed * dt
-        local nx = math.abs(step) >= distance and (cx + (self.framing or 0)) or w:x() + (gap > 0 and 1 or -1) * step
+        local nx = math.abs(step) >= distance and cx or w:x() + (gap > 0 and 1 or -1) * step
         w:follow(nx, dt)
       end
     elseif not w:walking() then

@@ -100,6 +100,8 @@ save(ui, "note_frame", load("Containers/NoteContainers/NoteContainerFrame"), k=0
 save(ui, "paper", load("Containers/NoteContainers/Note1"), k=0.4); save(ui, "paper_pink", load("Containers/NoteContainers/Note2"), k=0.4)
 save(ui, "diary", load("Containers/DiaryContainers/DiaryContainer1"), k=0.3); save(ui, "diary_pink", load("Containers/DiaryContainers/DiaryContainer2"), k=0.3)
 save(ui, "clamp", load("Containers/DiaryContainers/DiaryContainerClamp"), k=0.3)
+# the cream notice pill every transient toast/chip sits on (house art, not the pack): already at 3x, kept as drawn
+save(ui, "notice_pill", Image.open(os.path.join(ROOT, "tools/art/notice-pill.png")).convert("RGBA"), k=1, slice=(36, 28, 36, 28))
 for n in (1, 2, 3):
   save(ui, f"bubble_{n}", load(f"Labels/DialogueLabel{n}"), slice=(60, 50, 60, 50))
 save(ui, "bubble_round", load("Labels/DialoguePopup"))

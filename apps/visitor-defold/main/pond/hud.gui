@@ -23,6 +23,10 @@ textures {
   name: "ui"
   texture: "/main/gui/ui.atlas"
 }
+textures {
+  name: "dobo"
+  texture: "/assets/dobo/dobo.atlas"
+}
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 256

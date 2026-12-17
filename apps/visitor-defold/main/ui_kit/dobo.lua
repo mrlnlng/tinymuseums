@@ -14,9 +14,12 @@ M.CREAM = 0xfffeeb
 -- The ribbon face ends above its tails. Centre headings on the face.
 M.RIBBON_CENTER = 0.34
 
+-- Shape carries meaning as well as colour: plain pills for calm notes and running counts, the pointed tag for wins
+-- (something finished or earned), the puffy soft bar for gentle cautions, and the squarer sign for errors.
 local NOTICE = {
-  info = "btn_pill_cream", progress = "btn_pill_blue", success = "btn_pill_lime",
-  reward = "btn_pill_yellow", warning = "btn_pill_yellow", error = "btn_pill_red",
+  info = "btn_pill_cream", progress = "btn_pill_blue",
+  success = "btn_hex_lime", reward = "btn_hex_yellow",
+  warning = "btn_soft_yellow", error = "btn_rect_red",
 }
 
 function M.notice_art(kind)

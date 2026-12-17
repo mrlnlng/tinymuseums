@@ -11,7 +11,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "assets/dobo")
 SCALE = 3
 os.makedirs(OUT, exist_ok=True)
-for f in glob.glob(OUT + "/*.png"): os.remove(f)
+for f in glob.glob(OUT + "/*.png"):
+  if not os.path.basename(f).startswith("badge_"): os.remove(f)   # badge_* are hand-made house art, not from the pack
 
 def load(rel):
   p = os.path.join(SRC, rel + ".png")
@@ -38,6 +39,8 @@ for c in C:
   save(ui, f"btn_square_{c}", load(f"Buttons/Square/SquareButton1_{c}"), face=FACE)
   save(ui, f"btn_soft_{c}", load(f"Buttons/Inflated/InflatedButton2_{c}"), slice=(50, 0, 50, 0), face=FACE)
   save(ui, f"btn_softround_{c}", load(f"Buttons/Inflated/InflatedButton1_{c}"), face=FACE)
+  # hex: the long tag with pointed ends (Hexagonal2); the points stay whole in the 9-slice ends
+  save(ui, f"btn_hex_{c}", load(f"Buttons/Hexagonal/HexagonalButton2_{c}"), slice=(70, 0, 70, 0), face=FACE)
 
 # colour order of the numbered containers / frames / labels / headers / slots
 N = {1: "wood", 2: "cream", 3: "gray", 4: "blue", 5: "turquoise", 6: "green", 7: "pink", 8: "lime", 9: "red", 10: "yellow"}
@@ -132,6 +135,10 @@ save(ui, "slot", load("Inventory/ItemSlots/ItemSlotsDefault/ItemSlot1")); save(u
 for nm, n in (("plus", 19), ("close", 25), ("heart", 37), ("heart_dark", 38), ("bolt", 5)):
   for pre in ("icon_", "iconr_"):
     save(ui, pre + nm, Image.open(os.path.join(idir, f"IconOutline{n}_128px.png")).convert("RGBA"))
+
+# hand-made badges kept in assets/dobo (not from the pack), listed as drawn
+for nm in ("badge_red", "badge_wood"):
+  save(ui, nm, Image.open(os.path.join(OUT, nm + ".png")).convert("RGBA"), k=1, slice=(56, 50, 56, 50))
 
 def atlas(path, table):
   with open(path, "w") as f:

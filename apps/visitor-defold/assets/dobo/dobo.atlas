@@ -119,6 +119,12 @@ images {
   image: "/assets/dobo/arrow_up_yellow.png"
 }
 images {
+  image: "/assets/dobo/badge_red.png"
+}
+images {
+  image: "/assets/dobo/badge_wood.png"
+}
+images {
   image: "/assets/dobo/bar_bg.png"
 }
 images {
@@ -213,6 +219,39 @@ images {
 }
 images {
   image: "/assets/dobo/boxin_yellow.png"
+}
+images {
+  image: "/assets/dobo/btn_hex_blue.png"
+}
+images {
+  image: "/assets/dobo/btn_hex_cream.png"
+}
+images {
+  image: "/assets/dobo/btn_hex_gray.png"
+}
+images {
+  image: "/assets/dobo/btn_hex_green.png"
+}
+images {
+  image: "/assets/dobo/btn_hex_lime.png"
+}
+images {
+  image: "/assets/dobo/btn_hex_pink.png"
+}
+images {
+  image: "/assets/dobo/btn_hex_red.png"
+}
+images {
+  image: "/assets/dobo/btn_hex_turquoise.png"
+}
+images {
+  image: "/assets/dobo/btn_hex_white.png"
+}
+images {
+  image: "/assets/dobo/btn_hex_wood.png"
+}
+images {
+  image: "/assets/dobo/btn_hex_yellow.png"
 }
 images {
   image: "/assets/dobo/btn_pill_blue.png"
@@ -453,12 +492,6 @@ images {
 }
 images {
   image: "/assets/dobo/card_red.png"
-}
-images {
-  image: "/assets/dobo/badge_wood.png"
-}
-images {
-  image: "/assets/dobo/badge_red.png"
 }
 images {
   image: "/assets/dobo/card_turquoise.png"

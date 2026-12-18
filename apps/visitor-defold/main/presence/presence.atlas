@@ -1,4 +1,31 @@
 images {
+  image: "/assets/presence/rps-rock.png"
+}
+images {
+  image: "/assets/presence/rps-paper.png"
+}
+images {
+  image: "/assets/presence/rps-scissors.png"
+}
+images {
+  image: "/assets/presence/rps-tile.png"
+}
+images {
+  image: "/assets/presence/rps-tile-pink.png"
+}
+images {
+  image: "/assets/presence/rps-strip.png"
+}
+images {
+  image: "/assets/presence/rps-chip.png"
+}
+images {
+  image: "/assets/presence/rps-again.png"
+}
+images {
+  image: "/assets/presence/rps-stamp.png"
+}
+images {
   image: "/assets/presence/tag.png"
 }
 images {
@@ -78,5 +105,26 @@ images {
 }
 images {
   image: "/assets/presence/window-ornate.png"
+}
+images {
+  image: "/assets/presence/ask-card.png"
+}
+images {
+  image: "/assets/presence/ask-tail.png"
+}
+images {
+  image: "/assets/presence/rps.png"
+}
+images {
+  image: "/assets/toolbar/avatar-bunny.png"
+}
+images {
+  image: "/assets/toolbar/avatar-cat.png"
+}
+images {
+  image: "/assets/toolbar/avatar-otter.png"
+}
+images {
+  image: "/assets/toolbar/avatar-bruce.png"
 }
 extrude_borders: 2

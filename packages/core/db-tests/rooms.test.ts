@@ -273,6 +273,11 @@ test('view and edit permissions follow the shared/personal and sharing rules', a
   assert.ok(closed)
   assert.equal(closed.visibility, 'private')
   assert.equal(canView(closed, { memberId: stranger }), false)
+  // An owner's "Let them in" pass opens their closed room, and only that room.
+  assert.equal(canView(closed, { memberId: stranger, passRoom: room.slug }), true)
+  assert.equal(canView(closed, { memberId: stranger, passRoom: 'r-00000000' }), false)
+  assert.equal((await roomPageView(room.slug, { memberId: stranger }))?.canView, false)
+  assert.equal((await roomPageView(room.slug, { memberId: stranger, passRoom: room.slug }))?.canView, true)
   assert.equal(await setOpen('hall', true), null)
 })
 

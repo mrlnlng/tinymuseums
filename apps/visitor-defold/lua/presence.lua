@@ -10,6 +10,8 @@
 --   away() -- true while walking alone (or otherwise not to be seen)
 --   visible() -- the page is shown; active() -- this tab has the device's turn (tab-turn.ts); both optional
 --   on_said(pid, name, text), on_refused(reason)
+--   on_asked(pid, kind) -- another visitor asks (visit their place); on_answered(m) -- { from, kind, yes, home, pass }
+--   on_left(pid) -- a visitor left the room; on_rps(m) -- the room's rock, paper, scissors game (start | result | end)
 -- No Defold calls.
 local Wire = require "lua.presence_wire"
 local Peers = require "lua.presence_peers"
@@ -34,6 +36,8 @@ function M.new(o)
     said_at = -math.huge, holds = {}, wants = {}, socket = nil, grant = nil, pid = nil }, { __index = M })
   local yes, no = function() return true end, function() return false end
   o.on_said, o.on_refused, o.away = o.on_said or noop, o.on_refused or noop, o.away or no
+  o.on_asked, o.on_answered, o.on_left = o.on_asked or noop, o.on_answered or noop, o.on_left or noop
+  o.on_rps = o.on_rps or noop
   o.visible, o.active = o.visible or yes, o.active or yes
   return p
 end
@@ -118,6 +122,13 @@ function M:receive(m)
     self.o.on_refused(m.reason)
   elseif m.t == "leave" then
     self.peers:left(m.pid)
+    self.o.on_left(m.pid)
+  elseif m.t == "asked" then
+    if self.peers:name_of(m.from) then self.o.on_asked(m.from, m.kind) end
+  elseif m.t == "answered" then
+    self.o.on_answered(m)
+  elseif m.t == "rps" then
+    self.o.on_rps(m)
   end
 end
 
@@ -182,6 +193,26 @@ function M:say(raw)
 end
 
 -- Asks the room for an item, or lets it go; claims are made again after reconnecting.
+-- Ask another visitor (kind "visit"), or answer their ask. False while not in the room.
+function M:ask(pid, kind)
+  if self.status ~= "open" then return false end
+  self:send(Wire.ask(pid, kind))
+  return true
+end
+
+function M:answer(pid, yes)
+  if self.status ~= "open" then return false end
+  self:send(Wire.answer(pid, yes))
+  return true
+end
+
+-- The game: rps("pick", round, choice), rps("again") or rps("quit"). False while not in the room.
+function M:rps(act, round, choice)
+  if self.status ~= "open" then return false end
+  self:send(act == "pick" and Wire.rps_pick(round, choice) or Wire.rps_act(act))
+  return true
+end
+
 function M:want(item, on)
   if (self.wants[item] or false) == on then return end
   self.wants[item] = on or nil

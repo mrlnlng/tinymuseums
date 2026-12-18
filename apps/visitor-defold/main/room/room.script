@@ -792,7 +792,10 @@ local function load_room(self)
     self.net = Net.new(transport, self.api_base)
     self.net:set_member(nil, Account.token)
   end
-  self.net:request({ path = "api/bootstrap?room=" .. slug, done = function(r)
+  -- An owner's "Let them in" (main/presence/card.lua) left a pass for their room: it opens it while closed.
+  local vp = Session.visit_pass
+  local pass = vp and vp.room == slug and socket.gettime() < vp.until_t and ("&pass=" .. vp.token) or ""
+  self.net:request({ path = "api/bootstrap?room=" .. slug .. pass, done = function(r)
     local boot = r.outcome == "ok" and decode(r.body) or nil
     if type(boot) ~= "table" or type(boot.room) ~= "table" then
       probe("TM_PERSONAL fail " .. slug .. " " .. tostring(r.status))

@@ -12,9 +12,13 @@ textures {
   texture: "/assets/dobo/dobo.atlas"
 }
 textures {
+  name: "doboicons"
+  texture: "/assets/dobo/doboicons.atlas"
+}
+textures {
   name: "presence"
   texture: "/main/presence/presence.atlas"
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
-max_nodes: 256
+max_nodes: 512

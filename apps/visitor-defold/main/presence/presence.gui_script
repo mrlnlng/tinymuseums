@@ -3,6 +3,12 @@
 local Here = require "main.presence.here"
 local Chat = require "main.presence.chat"
 local Card = require "main.presence.card"
+local Notice = require "main.presence.notice"
+local Ask = require "lua.ask"
+local Rps = require "lua.rps"
+local Overlays = require "lua.overlays"
+local RpsPanel = require "main.presence.rps_panel"
+local Account = require "main.account"
 local History = require "main.presence.history"
 local Screen = require "lua.screen"
 local Cursor = require "lua.cursor"
@@ -215,6 +221,150 @@ local function activate_stop(self, f)
   if node then click_node(self, node) end
 end
 
+-- Who a pid is, from everyone in the room (the Online list), for the notice cards.
+local function person(pid)
+  for _, p in ipairs(Here.people or {}) do if p.pid == pid then return p end end
+end
+
+local function name_of(pid) local p = person(pid); return p and p.name ~= "" and p.name or "Someone" end
+
+local function open_sign_in()
+  if html5 then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", mode = "sign-in" })
+  else msg.post("bootstrap:/account#account", "sign_in") end
+end
+
+-- A short message card at the top (the notice with no buttons).
+local function toast(self, title, kind, badge, seconds)
+  Notice.show(self.toast, { id = "toast", title = title, portrait = kind, badge = badge, buttons = {}, seconds = seconds or 3 }, self.clock)
+end
+
+-- Asking to visit someone's place (lua/ask.lua): guests are asked to sign in instead; the card waits
+-- for the answer. A visitor with no room of their own cannot be visited.
+local function ask_visit(self, pid, label, home, kind)
+  if Session.guest(Account.version) == true then
+    probe("TM_ASK guest sign-in")
+    return open_sign_in()
+  end
+  if not home then return toast(self, label .. " has no place yet", kind, "house") end
+  if not Ask.ask(self.ask, pid, self.clock) then return end
+  if not (Here.ask and Here.ask(pid, "visit")) then Ask.settle(self.ask, pid); return end
+  probe("TM_ASK sent " .. pid)
+end
+
+-- Their answer to our ask: in we go with the pass, or a kind word and the card asks again.
+local function answered(self, m)
+  Ask.settle(self.ask, m.from)
+  local who = person(m.from)
+  local name, kind = name_of(m.from), who and who.kind
+  if m.kind == "rps" then
+    -- A yes needs no word here: the room starts the game for both at once.
+    if not m.yes then toast(self, name .. " is busy right now", kind, nil, 3); probe("TM_ASK busy " .. m.from) end
+    return
+  end
+  if m.kind ~= "visit" then return end
+  if m.yes and m.home then
+    if m.pass then Session.visit_pass = { room = m.home, token = m.pass, until_t = socket.gettime() + 55 } end
+    toast(self, name .. " let you in!", kind, "house", 1.6)
+    self.go = { at = self.clock + 1.4, home = m.home }
+    probe("TM_ASK let in " .. m.home)
+  else
+    toast(self, name .. " is busy right now", kind, nil, 3)
+    probe("TM_ASK busy " .. m.from)
+  end
+end
+
+local function answer(self, pid, yes)
+  Ask.drop(self.ask, pid)
+  if Here.answer then Here.answer(pid, yes) end
+  probe("TM_ASK answer " .. pid .. " " .. tostring(yes))
+end
+
+-- The oldest ask waiting for us shows as the notice (mock 6); 20 s unanswered counts as Not now.
+local function show_asks(self)
+  for _, n in ipairs(Ask.expired(self.ask, self.clock)) do
+    if Notice.shown(self.notice) == n.kind .. ":" .. n.pid then Notice.hide(self.notice) end
+    answer(self, n.pid, false)
+  end
+  local cur = Ask.current(self.ask)
+  if not cur or Notice.shown(self.notice) or Notice.shown(self.toast) then return end
+  -- Mid-game, a new ask waits (it times out kindly as Not now).
+  if Rps.playing(self.rps) then return end
+  local who = person(cur.pid)
+  local pid = cur.pid
+  local game = cur.kind == "rps"
+  Notice.show(self.notice, {
+    id = cur.kind .. ":" .. pid,
+    title = name_of(pid) .. (game and " wants to play rock, paper, scissors!" or " wants to visit your place!"),
+    portrait = who and who.kind, badge = game and "rps" or "house",
+    buttons = { { id = "no", label = "Not now", color = "red", icon = "x" }, { id = "yes", label = game and "Let's play!" or "Let them in", color = "green", icon = "tick" } },
+    on_press = function(id) answer(self, pid, id == "yes") end,
+  }, self.clock)
+  probe("TM_ASK notice " .. pid)
+end
+
+-- Rock, paper, scissors: the card's button asks them to play (guests are asked to sign in instead).
+local function rps_invite(self, pid, label, kind)
+  if Session.guest(Account.version) == true then
+    probe("TM_RPS guest sign-in")
+    return open_sign_in()
+  end
+  if Rps.playing(self.rps) or not Ask.ask(self.ask, pid, self.clock, "rps") then return end
+  if not (Here.ask and Here.ask(pid, "rps")) then Ask.settle(self.ask, pid); return end
+  probe("TM_RPS invite " .. pid)
+end
+
+-- The game is over on this side: put the panel away, with a kind word when the other player ended it.
+local function rps_over(self, line)
+  local with = self.rps.with
+  Rps.close(self.rps)
+  RpsPanel.hide(self.rps_panel)
+  if line then local who = person(with or ""); toast(self, line, who and who.kind, "rps", 3.5) end
+end
+
+-- The room's game messages (presence.script queues them through Here.rps_event).
+local function rps_event(self, m)
+  local g = self.rps
+  if m.ev == "start" then
+    if Rps.playing(g) and g.with ~= m.with then return end
+    -- Their name and look are kept for the game, so the panel still names them if the list changes.
+    local who = person(m.with)
+    if g.with ~= m.with or who then g.name, g.kind = name_of(m.with), who and who.kind end
+    Rps.start(g, m, self.clock)
+    Card.hide(self.card)
+    if Notice.shown(self.notice) then Notice.hide(self.notice) end
+    Ask.settle(self.ask, m.with)
+    Ask.drop(self.ask, m.with)
+  elseif m.ev == "result" then
+    if Rps.result(g, m, self.clock) and m.win and Here.rps_claim then
+      Here.rps_claim(m.win, function(granted) if g.result == m then Rps.paid(g, granted) end end)
+    end
+  elseif m.ev == "end" and g.with == m.with then
+    rps_over(self, Rps.ended(m.why, name_of(m.with)))
+  end
+end
+
+-- A press on the game panel: a pick, Play again, or All done / the X (ends it for both).
+local function rps_press(self, id)
+  local g = self.rps
+  if id == "close" or id == "done" then
+    if Here.rps then Here.rps("quit") end
+    probe("TM_RPS quit")
+    rps_over(self)
+  elseif id == "again" then
+    if Rps.again(g, self.clock) and Here.rps then Here.rps("again"); probe("TM_RPS again") end
+  elseif Rps.LABELS[id] then
+    if Rps.pick(g, id, self.clock) and Here.rps then Here.rps("pick", g.round, id); probe("TM_RPS pick " .. id) end
+  end
+end
+
+-- CSS y under the top-right pill, where the notice and a centred card sit.
+local function top_line()
+  local S = Screen.ui_live()
+  local W, H = S.css_w or 390, S.css_h or 844
+  if W < 600 then return 72 end
+  return math.max(52, 99 * Ask.scale(W, H))
+end
+
 function init(self)
   self.entries = {}
   self.own = new_entry(self)
@@ -223,7 +373,27 @@ function init(self)
   -- presence.script keeps the toolbar running from this state while a close-up disables this GUI.
   Here.strip_chat = self.chat
   self.card = Card.new()
+  self.ask = Ask.new()
+  self.notice = Notice.new()
+  self.toast = Notice.new()
+  self.card.on_ask = function(pid, label, home, kind) ask_visit(self, pid, label, home, kind) end
+  -- Rock, paper, scissors is wired by the game's own handler when there is one.
+  self.rps = Rps.new()
+  self.rps_panel = RpsPanel.new()
+  Here.rps_invite = function(pid, label, kind) rps_invite(self, pid, label, kind) end
+  self.card.on_rps = function(pid, label, kind)
+    if Here.rps_invite then Here.rps_invite(pid, label, kind) else probe("TM_CARD rps no handler") end
+  end
+  Here.asked = function(pid, kind) if kind == "visit" or kind == "rps" then Ask.incoming(self.ask, pid, kind, self.clock) end end
+  Here.rps_event = function(m) self.inbox[#self.inbox + 1] = { rps = m } end
+  -- presence.script calls these from its own update, where this GUI's nodes cannot be touched: they
+  -- are queued and handled in this script's update.
+  self.inbox = {}
+  Here.answered = function(m) self.inbox[#self.inbox + 1] = { answered = m } end
+  Here.left = function(pid) self.inbox[#self.inbox + 1] = { left = pid } end
   gui.move_below(self.card.root, self.chat.button)
+  gui.move_below(self.rps_panel.root, self.chat.button)
+  gui.move_below(self.rps_panel.dim, self.rps_panel.root)
   gui.move_below(self.own.tag, self.card.root)
   gui.move_below(self.own.bubble, self.card.root)
   self.hits, self.clock = {}, 0
@@ -235,6 +405,8 @@ end
 
 function final(self)
   if Here.strip_chat == self.chat then Here.strip_chat = nil end
+  Here.asked, Here.answered, Here.left, Here.rps_invite, Here.rps_event = nil, nil, nil, nil, nil
+  Overlays.set("rps", false)
   Chat.dispose(self.chat)
   Cursor.release("presence")
   Cursor.stops("presence", nil, nil)
@@ -268,7 +440,7 @@ function update(self, dt)
   if not self.focused then self.focused = true; msg.post(".", "acquire_input_focus") end
   self.W, self.H = gui.get_width(), gui.get_height()
   local cam = Here.camera
-  local keep, hits, card_at = {}, {}, nil
+  local keep, hits, card_at, anchors = {}, {}, nil, {}
   local S = Screen.ui_live()
   self.left, self.right = S.left, S.right
   if cam then
@@ -288,12 +460,16 @@ function update(self, dt)
       local x, head = sx(v.x), sy_css(v.head)
       local on_screen = x + 40 > self.left and x - 40 < self.right
       show_tag(self, e, v.label, x, sy_css(v.center - v.height / 2), on_screen and not v.behind, "peer")
-      -- .visitor-hit: 62 % of their height wide, over a visitor whose tag shows and who has a room.
-      if on_screen and not v.behind and v.home then
+      -- .visitor-hit: 62 % of their height wide, over a visitor whose tag shows.
+      if on_screen and not v.behind then
         local stand = v.height * per
-        hits[#hits + 1] = { pid = v.pid, label = v.label, home = v.home, x = x, y = sy_css(v.center), w = stand * 0.62, h = stand }
+        hits[#hits + 1] = { pid = v.pid, label = v.label, home = v.home, kind = v.kind, x = x, y = sy_css(v.center), w = stand * 0.62, h = stand }
       end
-      if on_screen and not v.behind and v.pid == Card.shown_for(self.card) then card_at = { x = x, head = head } end
+      -- The card points at the top of their head, in CSS px.
+      -- (Kept for each visitor: the Online tab's house below can open a card later this frame.)
+      if on_screen and not v.behind then
+        anchors[v.pid] = { x = (x - S.left) / S.css, tag_top = (S.top - (self.H - head)) / S.css }
+      end
       if v.said and on_screen and not Chat.muted(self.chat, v.pid) then show_bubble(self, e, v.said, v.said_at, x, head - 34, v.pid)
       else gui.set_enabled(e.bubble, false) end
     end
@@ -393,14 +569,89 @@ function update(self, dt)
     local hit
     for _, h in ipairs(hits) do if h.pid == ask then hit = h end end
     if hit then
-      if Card.shown_for(self.card) ~= ask then Card.toggle(self.card, hit.pid, hit.label, hit.home, self.clock) end
+      if Card.shown_for(self.card) ~= ask then Card.toggle(self.card, hit.pid, hit.label, hit.home, self.clock, hit.kind) end
     else
-      for _, v in ipairs(Here.visitors or {}) do
-        if v.pid == ask and v.home then Card.visit(self.card, v.pid, v.label, v.home) end
-      end
+      local p = person(ask)
+      if p then Card.visit(self.card, p.pid, p.name, p.home, self.clock, p.kind) end
     end
   end
-  Card.update(self.card, dt, card_at, self.left, self.right, self.H, self.clock)
+  card_at = anchors[Card.shown_for(self.card) or ""]
+  if Session.hooks and html5 then
+    local t = html5.run("(function(){var v=window.__tmAskTest||'';window.__tmAskTest='';return v})()")
+    if t ~= "" then self.ask_test = t; probe("TM_ASK test " .. t) end
+  end
+  if self.ask_test then
+    -- Test builds: stand in for a second visitor (window.__tmAskTest = card | asked | notice | letin | busy).
+    local t, fake = self.ask_test, "testpid12345"
+    self.ask_test = nil
+    Here.people = Here.people or {}
+    if not person(fake) then table.insert(Here.people, { pid = fake, name = "Petite Daisy", kind = "cat", home = "r-test1234" }) end
+    if t == "card" or t == "asked" then Card.visit(self.card, fake, "Petite Daisy", "r-test1234", self.clock, "cat") end
+    if t == "asked" then Ask.ask(self.ask, fake, self.clock) end
+    if t == "notice" then Ask.incoming(self.ask, fake, "visit", self.clock) end
+    if t == "letin" then toast(self, "Petite Daisy let you in!", "cat", "house", 30) end
+    if t == "busy" then toast(self, "Petite Daisy is busy right now", "cat", nil, 30) end
+    -- Rock, paper, scissors without a room: rps-notice | rps-pick | rps-wait | rps-win | rps-lose | rps-tie | rps-end
+    if t == "rps-notice" then Ask.incoming(self.ask, fake, "rps", self.clock) end
+    if t:sub(1, 4) == "rps-" and t ~= "rps-notice" then
+      Notice.hide(self.notice); Notice.hide(self.toast)
+      self.rps.name, self.rps.kind = "Petite Daisy", "cat"
+      Rps.start(self.rps, { with = fake, round = 3, score = { 1, 1 } }, self.clock)
+      if t == "rps-wait" then Rps.pick(self.rps, "rock", self.clock) end
+      local pairs_ = { ["rps-win"] = { "rock", "scissors", "win", { 2, 1 } }, ["rps-lose"] = { "paper", "scissors", "lose", { 1, 2 } }, ["rps-tie"] = { "paper", "paper", "tie", { 1, 1 } } }
+      local r = pairs_[t]
+      if r then
+        local m = { t = "rps", ev = "result", with = fake, round = 3, you = r[1], them = r[2], outcome = r[3], score = r[4] }
+        Rps.result(self.rps, m, self.clock)
+        Rps.paid(self.rps, 3)
+      end
+      if t == "rps-end" then rps_over(self, Rps.ended("quit", "Petite Daisy")) end
+    end
+  end
+  if self.go and self.clock >= self.go.at then
+    local home = self.go.home
+    self.go = nil
+    Card.hide(self.card)
+    probe("TM_CARD visit " .. home)
+    if Session.visit then Session.visit(home) end
+  end
+  local inbox = self.inbox
+  self.inbox = {}
+  for _, e in ipairs(inbox) do
+    if e.answered then answered(self, e.answered)
+    elseif e.rps then rps_event(self, e.rps)
+    else
+      Ask.left(self.ask, e.left)
+      local shown = Notice.shown(self.notice)
+      if shown == "visit:" .. e.left or shown == "rps:" .. e.left then Notice.hide(self.notice) end
+      if Rps.playing(self.rps) and self.rps.with == e.left then rps_over(self, Rps.ended("gone", name_of(e.left))) end
+    end
+  end
+  show_asks(self)
+  local top = top_line()
+  -- 30 s with nothing from either player: the game ends for both, kindly.
+  if Rps.quiet(self.rps, self.clock) then
+    if Here.rps then Here.rps("quit") end
+    probe("TM_RPS quiet")
+    rps_over(self, Rps.ended("quiet"))
+  end
+  -- The game is modal: the room stands still and the toolbar and chat stand down while it shows.
+  local playing = Rps.playing(self.rps)
+  if playing ~= (Overlays.open.rps == true) then Overlays.set("rps", playing) end
+  if playing then
+    RpsPanel.update(self.rps_panel, self.rps, self.clock, top, Here.self and Here.self.look and Here.self.look.kind, self.rps.name or name_of(self.rps.with), self.rps.kind)
+  elseif RpsPanel.shown(self.rps_panel) then RpsPanel.hide(self.rps_panel) end
+  -- The page's open chat panel draws over the scene; a card over a visitor keeps out from under it.
+  local avoid
+  if html5 and card_at then
+    local r = html5.run("(function(){var p=document.getElementById('tm-chat'),c=document.querySelector('canvas');if(!p||!c||p.getAttribute('aria-hidden')!=='false')return '';var a=p.getBoundingClientRect(),b=c.getBoundingClientRect();if(!a.width||!b.width)return '';return (a.left-b.left)/b.width+','+(a.bottom-b.top)/b.height})()") or ""
+    local fl, fb = r:match("^([%d.e-]+),([%d.e-]+)$")
+    local U = Screen.ui_live()
+    if fl then avoid = { left = tonumber(fl) * (U.css_w or 390), bottom = tonumber(fb) * (U.css_h or 844) } end
+  end
+  Card.update(self.card, self.clock, card_at, Ask.waiting_for(self.ask, Card.shown_for(self.card) or "", self.clock), top, avoid)
+  Notice.update(self.notice, self.clock, top)
+  Notice.update(self.toast, self.clock, top)
   Chat.update(self.chat, self.W, self.H)
   Chat.update_strip(self.chat)
   if self.was_chat_open and not self.chat.open then Cursor.release("presence") end
@@ -448,10 +699,17 @@ function on_input(self, action_id, action)
   -- The visitor card's door and the visitor hit boxes are measured in GUI design units, so they use
   -- lua/screen.lua's conversion (H2-1), not raw stretched action.x/y.
   local gx, gy = Screen.press(action)
+  local game = RpsPanel.press(self.rps_panel, gx, gy)
+  if game then
+    if game ~= true then rps_press(self, game) end
+    self.card_press = true
+    return true
+  end
+  if Notice.press(self.toast, gx, gy) or Notice.press(self.notice, gx, gy) then self.card_press = true return true end
   if Card.press(self.card, gx, gy) then self.card_press = true return true end
   local v = hit_visitor(self, gx, gy)
   if v then
-    Card.toggle(self.card, v.pid, v.label, v.home, self.clock)
+    Card.toggle(self.card, v.pid, v.label, v.home, self.clock, v.kind)
     self.card_press = true
     return true
   end

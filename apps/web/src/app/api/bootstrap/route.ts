@@ -2,6 +2,7 @@ import { publishedDoors, roomPageView, spotPaintings, type SpotPainting } from '
 import { bootstrapDoors } from '@/features/rooms/bootstrap-doors'
 import { currentMember, setMemberCookie } from '@/shared/lib/member-session'
 import { json } from '@/shared/lib/member-route'
+import { passRoom } from '@/shared/lib/visit-pass'
 import { currentArtist, isHallOwner } from '@/shared/lib/session'
 
 /**
@@ -39,6 +40,7 @@ export async function GET(request: Request) {
   const view = await roomPageView(slug, {
     memberId: session?.member.id ?? null,
     isOwnerArtist: artist ? isHallOwner(artist) : false,
+    passRoom: await passRoom(params.get('pass')),
   })
   if (!view || !view.canView) return json({ error: 'not_found' }, 404)
   body.room = {

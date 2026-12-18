@@ -40,6 +40,8 @@ export interface RoomRow {
 export interface RoomAccess {
   memberId?: string | null
   isOwnerArtist?: boolean
+  /** The room a verified visit pass lets this visitor into (presence ticket.ts verifyPass). */
+  passRoom?: string | null
 }
 
 export type SaveDraftResult =
@@ -262,6 +264,8 @@ export async function personalRoomFor(memberId: string): Promise<RoomRow> {
 
 export function canView(room: RoomRow, access: RoomAccess): boolean {
   if (room.kind === 'shared' || room.visibility === 'open') return true
+  // The owner said "Let them in": a closed room admits the pass's bearer for its minute.
+  if (room.kind === 'personal' && access.passRoom === room.slug) return true
   return Boolean(access.memberId && room.ownerMemberId === access.memberId)
 }
 
@@ -446,7 +450,8 @@ export async function roomPageView(
     `select r.slug, r.theme, r.published, r.last_swept_at as "lastSweptAt",
             (r.kind = 'shared'
               or ($2::uuid is not null and r.owner_member_id = $2::uuid)
-              or r.visibility = 'open') as "canView",
+              or r.visibility = 'open'
+              or (r.kind = 'personal' and $4::text is not null and r.slug = $4::text)) as "canView",
             r.visibility = 'open' as open,
             ((r.kind = 'shared' and $3::boolean)
               or (r.kind = 'personal' and $2::uuid is not null and r.owner_member_id = $2::uuid)) as "canEdit",
@@ -464,7 +469,7 @@ export async function roomPageView(
        from rooms r
        left join members m on m.id = r.owner_member_id
       where r.slug = $1`,
-    [slug, access.memberId ?? null, access.isOwnerArtist === true],
+    [slug, access.memberId ?? null, access.isOwnerArtist === true, access.passRoom ?? null],
   )
   if (!row) return null
   const width = row.theme === 'cozy' ? roomSizeFor(row.sizes ?? []).width : FULL_ROOM_WIDTH

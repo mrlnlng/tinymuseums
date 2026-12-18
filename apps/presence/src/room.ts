@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
-import { PROTOCOL_VERSION, ROOM_CAPACITY, parseClientMessage, verifyTicket, type ServerMessage } from '@tiny/core/presence/wire'
-import { SWEEP_MS, admitted, farewell, holdsOf, newAttachment, onMessage, peerOf, roomFull, stale, tooManyWaiting, type Attachment } from './room-logic.ts'
+import { PROTOCOL_VERSION, ROOM_CAPACITY, VISIT_PASS_TTL_MS, WIN_RECEIPT_TTL_MS, parseClientMessage, signPass, signWin, verifyTicket, type ServerMessage } from '@tiny/core/presence/wire'
+import { SWEEP_MS, admitted, farewell, holdsOf, newAttachment, onMessage, peerOf, roomFull, rpsRoundKey, stale, tooManyWaiting, type Attachment, type Send } from './room-logic.ts'
 
 export interface Env {
   ROOM: DurableObjectNamespace<Room>
@@ -87,10 +87,30 @@ export class Room extends DurableObject<Env> {
 
     const outcome = onMessage(attachment, message, Date.now(), this.others(socket).map(attachmentOf))
     socket.serializeAttachment(outcome.attachment)
-    if (outcome.send) {
-      const { to, message: reply } = outcome.send
+    const peerSocket = (pid: string) => this.others(socket).find((other) => attachmentOf(other).pid === pid)
+    if (outcome.peer) peerSocket(outcome.peer.pid!)?.serializeAttachment(outcome.peer)
+    for (const send of [outcome.send, ...(outcome.also ?? [])] as (Send | undefined)[]) {
+      if (!send) continue
+      const { to } = send
+      let reply = send.message
+      // A won round's result carries the room's signed receipt, so the winner's page can claim the stamps.
+      if (reply.t === 'rps' && reply.ev === 'result' && reply.outcome === 'win' && outcome.attachment.rps) {
+        const win = await signWin({ round: rpsRoundKey(outcome.attachment.rps), exp: Date.now() + WIN_RECEIPT_TTL_MS }, this.env.PRESENCE_SECRET)
+        reply = { ...reply, win }
+      }
       if (to === 'self') sendTo(socket, reply)
-      else this.broadcast(reply, to === 'others' ? socket : null)
+      else if (to === 'pid') {
+        const pid = send.pid
+        // A yes to a visit carries a pass into the answerer's room, signed here since signing awaits.
+        if (reply.t === 'answered' && reply.yes && reply.home) {
+          const pass = await signPass({ room: reply.home, exp: Date.now() + VISIT_PASS_TTL_MS }, this.env.PRESENCE_SECRET)
+          const target = peerSocket(pid)
+          if (target) sendTo(target, { ...reply, pass })
+        } else {
+          const target = peerSocket(pid)
+          if (target) sendTo(target, reply)
+        }
+      } else this.broadcast(reply, to === 'others' ? socket : null)
     }
     if (outcome.close) this.close(socket, outcome.attachment, outcome.close.code, outcome.close.reason)
   }

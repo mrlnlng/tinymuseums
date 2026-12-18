@@ -1,6 +1,6 @@
 import { FREE_CHARACTERS, itemIdFor } from '@tiny/core/economy'
 import { checkMessage } from '@tiny/core/presence/messages'
-import { MAX_HOLDS, type ClientMessage, type Item, type Look, type Motion, type Peer, type ServerMessage, type Ticket } from '@tiny/core/presence/wire'
+import { MAX_HOLDS, rpsOutcome, type AskKind, type ClientMessage, type RpsChoice, type Item, type Look, type Motion, type Peer, type ServerMessage, type Ticket } from '@tiny/core/presence/wire'
 
 export const HELLO_TIMEOUT_MS = 5000
 /** A visitor's tab sends at least every 4 s, even hidden; silence past this is a lost connection. */
@@ -13,6 +13,12 @@ const STATES_PER_SECOND = 6
 /** At most one message this often, so speech bubbles stay readable. */
 export const SAY_GAP_MS = 1500
 const STRIKES_TO_CLOSE = 40
+/** One ask per target this often (a visit ask), so nobody is pestered. */
+export const ASK_GAP_MS = 30_000
+/** An ask the target has not answered in this long is over (their notice closes itself after 20 s). */
+export const ASK_WAIT_MS = 22_000
+/** A rock, paper, scissors game with no pick, play again or answer in this long is over for both. */
+export const RPS_QUIET_MS = 30_000
 
 /** Kept on each socket with serializeAttachment, so it survives the room hibernating. */
 export interface Attachment {
@@ -38,6 +44,16 @@ export interface Attachment {
   refilledAt: number
   saidAt: number
   strikes: number
+  /** This visitor's one open ask: whom, and when. */
+  ask?: { to: string; at: number; kind: AskKind }
+  /** When this visitor last asked each other visitor, kept ASK_GAP_MS. */
+  asked?: Record<string, number>
+  /**
+   * This visitor's rock, paper, scissors game: with whom, the game's id (both players share it), the
+   * round, this visitor's pick (never sent to the other before the result), whether the round is over
+   * and they pressed Play again, the score [theirs, the other's], and when the game last moved.
+   */
+  rps?: { with: string; id: string; round: number; pick?: RpsChoice; done: boolean; again: boolean; score: [number, number]; at: number }
   /** Closing, or replaced by a newer socket with the same pid: no longer in the room. */
   gone: boolean
 }
@@ -118,9 +134,15 @@ export function farewell(attachment: Attachment): ServerMessage[] {
   return [{ t: 'leave', pid: attachment.pid! }, ...attachment.holds.map((item): ServerMessage => ({ t: 'held', item, pid: null }))]
 }
 
+export type Send = { to: 'others' | 'all' | 'self'; message: ServerMessage } | { to: 'pid'; pid: string; message: ServerMessage }
+
 export interface Outcome {
   attachment: Attachment
-  send?: { to: 'others' | 'all' | 'self'; message: ServerMessage }
+  send?: Send
+  /** More messages after `send` (a game's start or result reaches both players). */
+  also?: Send[]
+  /** Another visitor's attachment, changed by this message (an answered ask closes the asker's). */
+  peer?: Attachment
   close?: { code: number; reason: string }
 }
 
@@ -180,6 +202,55 @@ export function onMessage(attachment: Attachment, message: ClientMessage | null,
         send: { to: 'all', message: { t: 'held', item: message.item, pid } },
       }
     }
+    case 'ask': {
+      // Only signed-in members ask; the client shows a guest the sign-in ask instead, so no strike.
+      if (!attachment.member) return { attachment: heard }
+      const paid = spend(heard, now)
+      if (!paid) return strike({ ...heard, tokens: 0, refilledAt: now })
+      const target = others.find((other) => present(other) && other.pid === message.to)
+      // Visits need a room to visit; one open ask at a time, and one per target each ASK_GAP_MS.
+      // A game needs a signed-in player on the other side too.
+      if (!target || target.pid === pid || (message.kind === 'visit' && !target.home) || (message.kind === 'rps' && !target.member)) return { attachment: paid }
+      if (paid.ask && now - paid.ask.at < ASK_WAIT_MS) return { attachment: paid }
+      const asked = Object.fromEntries(Object.entries(paid.asked ?? {}).filter(([, at]) => now - at < ASK_GAP_MS))
+      if (asked[message.to] !== undefined) return { attachment: { ...paid, asked } }
+      return {
+        attachment: { ...paid, ask: { to: message.to, at: now, kind: message.kind }, asked: { ...asked, [message.to]: now } },
+        send: { to: 'pid', pid: message.to, message: { t: 'asked', from: pid, kind: message.kind } },
+      }
+    }
+    case 'answer': {
+      const paid = spend(heard, now)
+      if (!paid) return strike({ ...heard, tokens: 0, refilledAt: now })
+      // Only the visitor who was asked answers, and only while the ask is open.
+      const asker = others.find((other) => present(other) && other.pid === message.to && other.ask?.to === pid && now - other.ask.at <= ASK_WAIT_MS)
+      if (!asker) return { attachment: paid }
+      const { ask, ...closed } = asker
+      // A visit's room is always the answerer's own, from their ticket, never from the message.
+      const home = ask!.kind === 'visit' ? paid.home : undefined
+      // A game needs both players signed in (its winner earns stamps).
+      const yes = message.yes && (ask!.kind === 'visit' ? home !== undefined : paid.member === true)
+      const answered: Send = { to: 'pid', pid: message.to, message: { t: 'answered', from: pid, kind: ask!.kind, yes, ...(yes && home ? { home } : {}) } }
+      if (ask!.kind === 'rps' && yes) {
+        const id = newGameId()
+        const game = { id, round: 1, done: false, again: false, score: [0, 0] as [number, number], at: now }
+        return {
+          attachment: { ...paid, rps: { ...game, with: message.to } },
+          peer: { ...closed, rps: { ...game, with: pid } },
+          send: answered,
+          also: [
+            { to: 'pid', pid: message.to, message: { t: 'rps', ev: 'start', with: pid, round: 1, score: [0, 0] } },
+            { to: 'self', message: { t: 'rps', ev: 'start', with: message.to, round: 1, score: [0, 0] } },
+          ],
+        }
+      }
+      return { attachment: paid, peer: closed, send: answered }
+    }
+    case 'rps': {
+      const paid = spend(heard, now)
+      if (!paid) return strike({ ...heard, tokens: 0, refilledAt: now })
+      return onRps(paid, message, now, others)
+    }
     case 'release':
       if (!heard.holds.includes(message.item)) return { attachment: heard }
       return {
@@ -187,4 +258,67 @@ export function onMessage(attachment: Attachment, message: ClientMessage | null,
         send: { to: 'all', message: { t: 'held', item: message.item, pid: null } },
       }
   }
+}
+
+function newGameId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(12))
+  return Array.from(bytes, (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('')
+}
+
+/**
+ * The room's rock, paper, scissors: only the two players of one game move it, each pick counts once per
+ * round, and neither hears the other's pick until both have picked. The room decides the result.
+ */
+function onRps(me: Attachment, message: Extract<ClientMessage, { t: 'rps' }>, now: number, others: Attachment[]): Outcome {
+  const pid = me.pid!
+  const game = me.rps
+  if (!game) return { attachment: me }
+  const { rps: _game, ...free } = me
+  const partner = others.find((other) => present(other) && other.pid === game.with && other.rps?.with === pid && other.rps.id === game.id)
+  if (!partner) return { attachment: free, send: { to: 'self', message: { t: 'rps', ev: 'end', with: game.with, why: 'gone' } } }
+  const { rps: theirs, ...partnerFree } = partner
+  if (message.act === 'quit') {
+    return { attachment: free, peer: partnerFree, send: { to: 'pid', pid: game.with, message: { t: 'rps', ev: 'end', with: pid, why: 'quit' } } }
+  }
+  if (now - Math.max(game.at, theirs!.at) > RPS_QUIET_MS) {
+    return {
+      attachment: free,
+      peer: partnerFree,
+      send: { to: 'self', message: { t: 'rps', ev: 'end', with: game.with, why: 'quiet' } },
+      also: [{ to: 'pid', pid: game.with, message: { t: 'rps', ev: 'end', with: pid, why: 'quiet' } }],
+    }
+  }
+  if (message.act === 'again') {
+    if (!game.done || game.again) return { attachment: me }
+    if (!(theirs!.done && theirs!.again)) return { attachment: { ...me, rps: { ...game, again: true, at: now } } }
+    const round = game.round + 1
+    const next = { round, done: false, again: false, pick: undefined, at: now }
+    return {
+      attachment: { ...me, rps: { ...game, ...next } },
+      peer: { ...partner, rps: { ...theirs!, ...next } },
+      send: { to: 'self', message: { t: 'rps', ev: 'start', with: game.with, round, score: game.score } },
+      also: [{ to: 'pid', pid: game.with, message: { t: 'rps', ev: 'start', with: pid, round, score: theirs!.score } }],
+    }
+  }
+  // A pick: this round only, once.
+  if (message.act !== 'pick') return { attachment: me }
+  if (message.round !== game.round || game.done || game.pick) return { attachment: me }
+  if (!theirs!.pick || theirs!.done || theirs!.round !== game.round) {
+    return { attachment: { ...me, rps: { ...game, pick: message.choice, at: now } } }
+  }
+  const mine = rpsOutcome(message.choice, theirs!.pick)
+  const score: [number, number] = [game.score[0] + (mine === 'win' ? 1 : 0), game.score[1] + (mine === 'lose' ? 1 : 0)]
+  const over = { pick: undefined, done: true, again: false, at: now }
+  const theirOutcome = mine === 'win' ? 'lose' : mine === 'lose' ? 'win' : 'tie'
+  return {
+    attachment: { ...me, rps: { ...game, ...over, score } },
+    peer: { ...partner, rps: { ...theirs!, ...over, score: [score[1], score[0]] } },
+    send: { to: 'self', message: { t: 'rps', ev: 'result', with: game.with, round: game.round, you: message.choice, them: theirs!.pick, outcome: mine, score } },
+    also: [{ to: 'pid', pid: game.with, message: { t: 'rps', ev: 'result', with: pid, round: game.round, you: theirs!.pick, them: message.choice, outcome: theirOutcome, score: [score[1], score[0]] } }],
+  }
+}
+
+/** The wallet's idempotency key for a won round: the game's id and its round. */
+export function rpsRoundKey(game: { id: string; round: number }): string {
+  return `${game.id}-${game.round}`
 }

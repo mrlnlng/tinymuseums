@@ -67,6 +67,28 @@ export type ClientMessage =
   | { t: 'claim'; item: Item }
   | { t: 'release'; item: Item }
   | { t: 'leave' }
+  /** Ask another visitor something (visit their place); the room passes it on to them alone. */
+  | { t: 'ask'; to: string; kind: AskKind }
+  /** The asked visitor's reply to an ask from `to`. */
+  | { t: 'answer'; to: string; yes: boolean }
+  /** A rock, paper, scissors game the room runs (ask kind 'rps', answered yes): a pick, play again, or stop. */
+  | { t: 'rps'; act: 'pick'; round: number; choice: RpsChoice }
+  | { t: 'rps'; act: 'again' | 'quit' }
+
+export const RPS_CHOICES = ['rock', 'paper', 'scissors'] as const
+export type RpsChoice = (typeof RPS_CHOICES)[number]
+const isRpsChoice = (value: unknown): value is RpsChoice => (RPS_CHOICES as readonly unknown[]).includes(value)
+export type RpsOutcome = 'win' | 'lose' | 'tie'
+const BEATS: Record<RpsChoice, RpsChoice> = { rock: 'scissors', scissors: 'paper', paper: 'rock' }
+/** Rock beats scissors, scissors beat paper, paper beats rock; from `mine`'s side. */
+export function rpsOutcome(mine: RpsChoice, theirs: RpsChoice): RpsOutcome {
+  return mine === theirs ? 'tie' : BEATS[mine] === theirs ? 'win' : 'lose'
+}
+
+/** What one visitor may ask another. Only 'visit' is answered by the room today. */
+export const ASK_KINDS = ['visit', 'rps'] as const
+export type AskKind = (typeof ASK_KINDS)[number]
+const isAskKind = (value: unknown): value is AskKind => (ASK_KINDS as readonly unknown[]).includes(value)
 
 export type ServerMessage =
   | { t: 'welcome'; pid: string; peers: Peer[]; holds: Partial<Record<Item, string>> }
@@ -78,6 +100,18 @@ export type ServerMessage =
   | { t: 'leave'; pid: string }
   | { t: 'full' }
   | { t: 'denied' }
+  /** Another visitor asks you something; only you hear it. */
+  | { t: 'asked'; from: string; kind: AskKind }
+  /** Their reply to your ask. A yes to a visit carries a signed pass into their room (ticket.ts signPass). */
+  | { t: 'answered'; from: string; kind: AskKind; yes: boolean; home?: string; pass?: string }
+  /**
+   * The game with `with`: a round starts (score is [yours, theirs]); a round's result once both picked
+   * (only then does anyone hear the other's pick; the winner's copy carries a signed win receipt for
+   * the stamps, ticket.ts signWin); or the game is over (they stopped, left, or it went quiet).
+   */
+  | { t: 'rps'; ev: 'start'; with: string; round: number; score: [number, number] }
+  | { t: 'rps'; ev: 'result'; with: string; round: number; you: RpsChoice; them: RpsChoice; outcome: RpsOutcome; score: [number, number]; win?: string }
+  | { t: 'rps'; ev: 'end'; with: string; why: 'quit' | 'gone' | 'quiet' }
 
 const BASE = /^(hall-e\d{1,9}|atelier|pond|r-[a-z0-9]{8})$/
 /** A room base, then `-s<instance>`. */
@@ -162,12 +196,27 @@ export function parseClientMessage(raw: unknown): ClientMessage | null {
       return isItem(m.item) ? { t: m.t, item: m.item } : null
     case 'leave':
       return { t: 'leave' }
+    case 'ask':
+      return isPid(m.to) && isAskKind(m.kind) ? { t: 'ask', to: m.to, kind: m.kind } : null
+    case 'answer':
+      return isPid(m.to) && typeof m.yes === 'boolean' ? { t: 'answer', to: m.to, yes: m.yes } : null
+    case 'rps':
+      if (m.act === 'again' || m.act === 'quit') return { t: 'rps', act: m.act }
+      return m.act === 'pick' && isRound(m.round) && isRpsChoice(m.choice) ? { t: 'rps', act: 'pick', round: m.round, choice: m.choice } : null
     default:
       return null
   }
 }
 
-const isPid = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_-]{8,32}$/.test(value)
+const MAX_PASS = 400
+const isRound = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1 && (value as number) <= 100_000
+const isScore = (value: unknown): value is [number, number] =>
+  Array.isArray(value) && value.length === 2 && value.every((n) => Number.isSafeInteger(n) && n >= 0)
+
+function isPid(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9_-]{8,32}$/.test(value)
+}
+
 const isName = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 40
 
 function parsePeer(value: unknown): Peer | null {
@@ -216,6 +265,22 @@ export function parseServerMessage(raw: unknown): ServerMessage | null {
     case 'full':
     case 'denied':
       return { t: m.t }
+    case 'asked':
+      return isPid(m.from) && isAskKind(m.kind) ? { t: 'asked', from: m.from, kind: m.kind } : null
+    case 'rps': {
+      if (!isPid(m.with)) return null
+      if (m.ev === 'start') return isRound(m.round) && isScore(m.score) ? { t: 'rps', ev: 'start', with: m.with, round: m.round, score: m.score } : null
+      if (m.ev === 'end') return m.why === 'quit' || m.why === 'gone' || m.why === 'quiet' ? { t: 'rps', ev: 'end', with: m.with, why: m.why } : null
+      if (m.ev !== 'result' || !isRound(m.round) || !isScore(m.score) || !isRpsChoice(m.you) || !isRpsChoice(m.them)) return null
+      if (m.outcome !== 'win' && m.outcome !== 'lose' && m.outcome !== 'tie') return null
+      const win = typeof m.win === 'string' && m.win.length <= MAX_PASS ? { win: m.win } : {}
+      return { t: 'rps', ev: 'result', with: m.with, round: m.round, you: m.you, them: m.them, outcome: m.outcome, score: m.score, ...win }
+    }
+    case 'answered': {
+      if (!isPid(m.from) || !isAskKind(m.kind) || typeof m.yes !== 'boolean') return null
+      const pass = typeof m.pass === 'string' && m.pass.length <= MAX_PASS ? { pass: m.pass } : {}
+      return { t: 'answered', from: m.from, kind: m.kind, yes: m.yes, ...(isHome(m.home) ? { home: m.home } : {}), ...pass }
+    }
     default:
       return null
   }

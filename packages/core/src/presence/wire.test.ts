@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PROTOCOL_VERSION, parseClientMessage, parseRoom, parseServerMessage, roomName, validRoomBase } from './protocol.ts'
 import { ITEMS } from '../economy/catalog.ts'
-import { signTicket, verifyTicket, type Ticket } from './ticket.ts'
+import { VISIT_PASS_TTL_MS, signPass, signTicket, verifyPass, verifyTicket, type Ticket } from './ticket.ts'
 
 const SECRET = 'test-secret'
 const ticket: Ticket = { pid: 'abcdEFGH1234', name: 'Velvet Easel', room: 'hall-e12', exp: Date.now() + 60_000, member: true }
@@ -162,4 +162,41 @@ test('a ticket may say it is native, and nothing else in that field', async () =
   assert.deepEqual(await verifyTicket(await signTicket(native, SECRET), SECRET), { ...native, own: [] })
   const forged = await signTicket({ ...ticket, kind: 'web' } as unknown as Ticket, SECRET)
   assert.equal(await verifyTicket(forged, SECRET), null)
+})
+
+test('a visit pass opens its room for a minute, and is never a ticket', async () => {
+  const pass = await signPass({ room: 'r-abc12345', exp: Date.now() + VISIT_PASS_TTL_MS }, SECRET)
+  assert.equal(await verifyPass(pass, SECRET), 'r-abc12345')
+  assert.equal(await verifyPass(pass, 'other-secret'), null)
+  assert.equal(await verifyPass(pass, SECRET, Date.now() + VISIT_PASS_TTL_MS + 1), null)
+  assert.equal(await verifyPass(`${pass}x`, SECRET), null)
+  assert.equal(await verifyPass(await signPass({ room: 'hall', exp: Date.now() + 1000 }, SECRET), SECRET), null)
+  // Signed under separate keys: neither stands in for the other.
+  assert.equal(await verifyTicket(pass, SECRET), null)
+  assert.equal(await verifyPass(await signTicket(ticket, SECRET), SECRET), null)
+})
+
+test('asks and answers pass the wire checks', () => {
+  assert.deepEqual(parseClientMessage('{"t":"ask","to":"owner-1234","kind":"visit"}'), { t: 'ask', to: 'owner-1234', kind: 'visit' })
+  assert.equal(parseClientMessage('{"t":"ask","to":"owner-1234","kind":"steal"}'), null)
+  assert.deepEqual(parseClientMessage('{"t":"answer","to":"owner-1234","yes":true}'), { t: 'answer', to: 'owner-1234', yes: true })
+  assert.equal(parseClientMessage('{"t":"answer","to":"owner-1234","yes":"yes"}'), null)
+  assert.deepEqual(parseServerMessage('{"t":"asked","from":"owner-1234","kind":"visit"}'), { t: 'asked', from: 'owner-1234', kind: 'visit' })
+  assert.deepEqual(
+    parseServerMessage('{"t":"answered","from":"owner-1234","kind":"visit","yes":true,"home":"r-abc12345","pass":"a.b"}'),
+    { t: 'answered', from: 'owner-1234', kind: 'visit', yes: true, home: 'r-abc12345', pass: 'a.b' },
+  )
+  assert.deepEqual(parseServerMessage('{"t":"answered","from":"owner-1234","kind":"visit","yes":false,"home":"hall"}'), { t: 'answered', from: 'owner-1234', kind: 'visit', yes: false })
+})
+
+test('rock, paper, scissors messages parse only in their own shapes', () => {
+  assert.deepEqual(parseClientMessage(JSON.stringify({ t: 'rps', act: 'pick', round: 2, choice: 'rock' })), { t: 'rps', act: 'pick', round: 2, choice: 'rock' })
+  assert.deepEqual(parseClientMessage(JSON.stringify({ t: 'rps', act: 'again' })), { t: 'rps', act: 'again' })
+  assert.equal(parseClientMessage(JSON.stringify({ t: 'rps', act: 'pick', round: 0, choice: 'rock' })), null)
+  assert.equal(parseClientMessage(JSON.stringify({ t: 'rps', act: 'pick', round: 1, choice: 'lizard' })), null)
+  assert.equal(parseClientMessage(JSON.stringify({ t: 'rps', act: 'win' })), null)
+  const result = { t: 'rps', ev: 'result', with: 'pid-12345678', round: 1, you: 'rock', them: 'scissors', outcome: 'win', score: [1, 0], win: 'r.sig' }
+  assert.deepEqual(parseServerMessage(JSON.stringify(result)), result)
+  assert.equal(parseServerMessage(JSON.stringify({ ...result, outcome: 'maybe' })), null)
+  assert.deepEqual(parseServerMessage(JSON.stringify({ t: 'rps', ev: 'end', with: 'pid-12345678', why: 'quit' })), { t: 'rps', ev: 'end', with: 'pid-12345678', why: 'quit' })
 })

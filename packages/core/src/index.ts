@@ -168,6 +168,7 @@ export {
   getWallet,
   grantNote,
   grantSweep,
+  grantRpsWin,
   grantWelcome,
   undoAdminUnlock,
   unlockEverything,

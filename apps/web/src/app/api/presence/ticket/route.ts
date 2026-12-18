@@ -6,6 +6,7 @@ import { clientIp } from '@/shared/lib/client-ip'
 import { checkMemberMutation, json, limited, readMemberBody } from '@/shared/lib/member-route'
 import { currentMember } from '@/shared/lib/member-session'
 import { isNativeGuest } from '@/shared/lib/mutation-guard'
+import { passRoom } from '@/shared/lib/visit-pass'
 
 const MAX_BODY_BYTES = 1024
 const PER_IP = { limit: 120, windowSeconds: 60 * 60 }
@@ -35,12 +36,12 @@ export async function POST(request: Request) {
 
   const body = await readMemberBody(request, MAX_BODY_BYTES)
   if (!body.ok) return body.response
-  const { room, seed } = (body.body ?? {}) as { room?: unknown; seed?: unknown }
+  const { room, seed, pass } = (body.body ?? {}) as { room?: unknown; seed?: unknown; pass?: unknown }
   if (!validRoomBase(room) || !validSeed(seed)) return json({ error: 'invalid' }, 400)
 
   if (room.startsWith('r-')) {
     const found = await getRoom(room)
-    if (!found || !canView(found, { memberId: session?.member.id ?? null })) {
+    if (!found || !canView(found, { memberId: session?.member.id ?? null, passRoom: await passRoom(pass) })) {
       return json({ error: 'forbidden' }, 403)
     }
   }

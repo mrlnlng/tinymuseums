@@ -1,6 +1,7 @@
 import { canEdit, canView, getRoom, roomPageView, withoutFreeMesses } from '@tiny/core'
 import { currentMember, setMemberCookie } from '@/shared/lib/member-session'
 import { json } from '@/shared/lib/member-route'
+import { passRoom } from '@/shared/lib/visit-pass'
 import { currentArtist, isHallOwner } from '@/shared/lib/session'
 
 export async function GET(
@@ -15,6 +16,7 @@ export async function GET(
   const actor = {
     memberId: session?.member.id ?? null,
     isOwnerArtist: artist ? isHallOwner(artist) : false,
+    passRoom: await passRoom(new URL(request.url).searchParams.get('pass')),
   }
   const room = await getRoom(slug)
   if (!room || !canView(room, actor)) {

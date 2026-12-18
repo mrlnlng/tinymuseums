@@ -16,6 +16,8 @@ create table if not exists coin_claims (
   primary key (member_id, claim_key)
 );
 create index if not exists coin_claims_daily on coin_claims (member_id, source, day);
+-- A rock-paper-scissors round pays once in all, whichever account claims it (domain/wallet.ts grantRpsWin).
+create unique index if not exists coin_claims_rps_round on coin_claims (claim_key) where source = 'rps';
 
 create table if not exists wallet_items (
   member_id  uuid not null references members(id) on delete cascade,

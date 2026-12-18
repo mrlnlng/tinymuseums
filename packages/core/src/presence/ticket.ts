@@ -114,3 +114,89 @@ export async function verifyTicket(token: string, secret: string, now = Date.now
   // ticket may be newer, and its visitor should still join, just without the new piece showing.
   return { ...ticket, own: (ticket.own ?? []).filter(isCatalogItem) }
 }
+
+/**
+ * A visit pass: the room's proof that a room's owner said "Let them in" (presence room-logic.ts, the
+ * visit ask). It lets its bearer into that one room for a minute, even while the door says Closed; the
+ * site checks it wherever it decides room entry (canView). Signed under its own key, so a pass is never
+ * a ticket and a ticket never a pass.
+ */
+export interface VisitPass {
+  /** The owner's room slug, from the owner's own ticket. */
+  room: string
+  exp: number
+}
+
+export const VISIT_PASS_TTL_MS = 60 * 1000
+const passKey = (secret: string) => `visit-pass:${secret}`
+
+export async function signPass(pass: VisitPass, secret: string): Promise<string> {
+  const body = toBase64Url(encoder.encode(JSON.stringify(pass)))
+  const signature = await crypto.subtle.sign('HMAC', await keyFor(passKey(secret)), encoder.encode(body))
+  return `${body}.${toBase64Url(new Uint8Array(signature))}`
+}
+
+/** The room a pass lets its bearer into, or null when it is forged, expired or not a pass. */
+export async function verifyPass(token: unknown, secret: string, now = Date.now()): Promise<string | null> {
+  if (typeof token !== 'string' || token.length > 400) return null
+  const [body, signature, extra] = token.split('.')
+  if (!body || !signature || extra !== undefined) return null
+  const signatureBytes = fromBase64Url(signature)
+  const bodyBytes = fromBase64Url(body)
+  if (!signatureBytes || !bodyBytes) return null
+  const valid = await crypto.subtle.verify('HMAC', await keyFor(passKey(secret)), signatureBytes, encoder.encode(body))
+  if (!valid) return null
+  let pass: unknown
+  try {
+    pass = JSON.parse(decoder.decode(bodyBytes))
+  } catch {
+    return null
+  }
+  if (!pass || typeof pass !== 'object' || Array.isArray(pass)) return null
+  const p = pass as Record<string, unknown>
+  if (Object.keys(p).length !== 2 || !isHome(p.room) || typeof p.exp !== 'number' || !Number.isSafeInteger(p.exp)) return null
+  return p.exp > now ? p.room : null
+}
+
+/**
+ * A rock, paper, scissors win receipt: the room's proof that this round was won (presence room.ts signs
+ * it into the winner's result). The winner's page hands it to the site (api/presence/rps-win), which pays
+ * the stamps once per round key through the wallet's claims. Signed under its own key, like the pass.
+ */
+export interface WinReceipt {
+  /** The room's own game id and round, e.g. "k3j9...-2"; the wallet's idempotency key. */
+  round: string
+  exp: number
+}
+
+export const WIN_RECEIPT_TTL_MS = 10 * 60 * 1000
+const winKey = (secret: string) => `rps-win:${secret}`
+const ROUND_KEY = /^[A-Za-z0-9_-]{8,40}-\d{1,6}$/
+
+export async function signWin(receipt: WinReceipt, secret: string): Promise<string> {
+  const body = toBase64Url(encoder.encode(JSON.stringify(receipt)))
+  const signature = await crypto.subtle.sign('HMAC', await keyFor(winKey(secret)), encoder.encode(body))
+  return `${body}.${toBase64Url(new Uint8Array(signature))}`
+}
+
+/** The round a receipt pays for, or null when it is forged, expired or not a receipt. */
+export async function verifyWin(token: unknown, secret: string, now = Date.now()): Promise<string | null> {
+  if (typeof token !== 'string' || token.length > 400) return null
+  const [body, signature, extra] = token.split('.')
+  if (!body || !signature || extra !== undefined) return null
+  const signatureBytes = fromBase64Url(signature)
+  const bodyBytes = fromBase64Url(body)
+  if (!signatureBytes || !bodyBytes) return null
+  const valid = await crypto.subtle.verify('HMAC', await keyFor(winKey(secret)), signatureBytes, encoder.encode(body))
+  if (!valid) return null
+  let receipt: unknown
+  try {
+    receipt = JSON.parse(decoder.decode(bodyBytes))
+  } catch {
+    return null
+  }
+  if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) return null
+  const r = receipt as Record<string, unknown>
+  if (Object.keys(r).length !== 2 || typeof r.round !== 'string' || !ROUND_KEY.test(r.round) || typeof r.exp !== 'number' || !Number.isSafeInteger(r.exp)) return null
+  return r.exp > now ? r.round : null
+}

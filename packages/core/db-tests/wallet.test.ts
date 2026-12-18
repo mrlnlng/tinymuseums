@@ -12,6 +12,7 @@ import {
   exportWallet,
   getWallet,
   grantNote,
+  grantRpsWin,
   grantSweep,
   grantWelcome,
   undoAdminUnlock,
@@ -172,6 +173,23 @@ test('the broom pays five stamps once per local day', async () => {
   })
   // Sweeping again after midnight is a new day's reward, not another five today.
   assert.equal((await grantSweep(id, new Date('2026-11-02T12:00:00Z'), 0) as ClaimResult).granted, 5)
+  await assertInvariant(id)
+})
+
+test('a rock, paper, scissors win pays three stamps once per round, five wins a day', async () => {
+  const id = await member()
+  const other = await member()
+  assert.deepEqual(await grantRpsWin(id, 'game12345678-1', now, 0), { granted: 3, balance: 3, capped: false })
+  // The same round again, by its winner or by anyone else, pays nothing.
+  assert.deepEqual(await grantRpsWin(id, 'game12345678-1', now, 0), { granted: 0, balance: 3, capped: false, already: true })
+  assert.equal((await grantRpsWin(other, 'game12345678-1', now, 0) as ClaimResult).granted, 0)
+  for (let round = 2; round <= 5; round++) assert.equal((await grantRpsWin(id, `game12345678-${round}`, now, 0) as ClaimResult).granted, 3)
+  // The sixth win today: a great game, no stamps.
+  assert.deepEqual(await grantRpsWin(id, 'game12345678-6', now, 0), { granted: 0, balance: 15, capped: true })
+  // Tomorrow pays again.
+  assert.equal((await grantRpsWin(id, 'game12345678-7', new Date('2026-11-02T12:00:00Z'), 0) as ClaimResult).granted, 3)
+  // A client cannot claim the game's stamps through the generic claim route.
+  assert.deepEqual(await claim(id, { source: 'rps' }, now), { error: 'invalid' })
   await assertInvariant(id)
 })
 

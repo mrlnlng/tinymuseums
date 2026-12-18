@@ -24,6 +24,9 @@ export const SOURCES = {
   paintkit: { limit: 'once' },
   // Auction payouts: one claim per lot (`auction:<lotId>`), written by the close job, so a retried close pays nothing.
   auction: { limit: 'once' },
+  // Rock, paper, scissors with another player: three stamps a won round, for the first five wins a
+  // day. Server-internal: only the site's rps-win route claims it, with the room's signed receipt.
+  rps: { amount: 3, limit: 'daily', cap: 15 },
 } as const
 
 export type SourceId = keyof typeof SOURCES

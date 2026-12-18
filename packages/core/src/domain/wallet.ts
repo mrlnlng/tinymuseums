@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { ITEMS, STARTER_PROPS, isBuyable, priceOf } from '../economy/catalog.ts'
-import { validateClaim, type ParsedClaim } from '../economy/rules.ts'
+import { SOURCES, validateClaim, type ParsedClaim } from '../economy/rules.ts'
+import { localDay } from '../economy/day.ts'
 import { query, queryOne, transaction } from '../infra/db.ts'
 import { baitOf } from './pond.ts'
 
@@ -339,6 +340,36 @@ export async function grantSweep(
   tzOffset: number,
 ): Promise<ClaimOutcome> {
   return claim(memberId, { source: 'sweep', tzOffset }, now)
+}
+
+/**
+ * A won rock, paper, scissors round (presence ticket.ts verifyWin gives `round`): three stamps, once per
+ * round key whoever presents it, and only the first five wins of the member's local day pay.
+ */
+export async function grantRpsWin(
+  memberId: string,
+  round: string,
+  now: Date,
+  tzOffset: number,
+): Promise<ClaimOutcome> {
+  const day = localDay(tzOffset, now)
+  const claimKey = `rps:${round}`
+  const parsed: ParsedClaim = { source: 'rps', claimKey, day, requested: SOURCES.rps.amount, dailyCap: SOURCES.rps.cap }
+  // Two accounts racing for one round: the unique coin_claims_rps_round index refuses the second insert.
+  const run = (): Promise<ClaimOutcome> => transaction(async (client) => {
+    const balance = await lockWallet(client, memberId)
+    // A round pays once in all: a receipt passed to a second account is already spent.
+    const spent = await client.query(`select 1 from coin_claims where claim_key = $1 and source = 'rps' limit 1`, [claimKey])
+    if (spent.rows.length > 0) return { granted: 0, balance, capped: false, already: true }
+    return applyClaim(client, memberId, parsed, balance)
+  })
+  try {
+    return await run()
+  } catch (err) {
+    if ((err as { code?: string }).code !== '23505') throw err
+    const row = await queryOne<{ balance: number }>(`select balance from wallets where member_id = $1`, [memberId])
+    return { granted: 0, balance: row?.balance ?? 0, capped: false, already: true }
+  }
 }
 
 export async function exportWallet(memberId: string): Promise<WalletExport> {

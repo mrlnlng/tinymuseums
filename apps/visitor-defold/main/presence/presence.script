@@ -39,6 +39,9 @@ local function fetch_ticket(room, s, done)
   if not base then return done(nil) end
   local headers = { ["content-type"] = "application/json", accept = "application/json" }
   if Account.token then headers["Authorization"] = "Bearer " .. Account.token end
+  -- A visit pass (the owner said "Let them in") rides along for its own room, closed or not.
+  local vp = Session.visit_pass
+  local pass = vp and vp.room == room and socket.gettime() < vp.until_t and vp.token or nil
   http.request(base .. "api/presence/ticket", "POST", function(_, _, r)
     if gen ~= Session.gen then return end
     if r.status == 404 then return done(nil) end
@@ -49,8 +52,34 @@ local function fetch_ticket(room, s, done)
       return done(nil, true)
     end
     done(grant)
-  end, headers, ('{"room":%s,"seed":%d}'):format(Wire.quote(room), s))
+  end, headers, ('{"room":%s,"seed":%d%s}'):format(Wire.quote(room), s, pass and (',"pass":' .. Wire.quote(pass)) or ""))
 end
+
+-- A won round's stamps: the room's signed receipt goes to the site (api/presence/rps-win), which pays
+-- three stamps once per round, five wins a day. done(granted, capped); granted is 0 when it failed.
+local function claim_rps_win(win, done)
+  local base, gen = Site.base("tiny.api_base"), Session.gen
+  if not base then return done(0, false) end
+  local headers = { ["content-type"] = "application/json", accept = "application/json" }
+  if Account.token then headers["Authorization"] = "Bearer " .. Account.token end
+  -- Member writes name their member (X-TM-Member), read from api/me first.
+  http.request(base .. "api/me", "GET", function(_, _, me)
+    if gen ~= Session.gen then return end
+    local ok, m = pcall(json.decode, me.response or "")
+    local id = ok and type(m) == "table" and type(m.member) == "table" and m.member.id or nil
+    if type(id) ~= "string" then return done(0, false) end
+    headers["X-TM-Member"] = id
+    local tz = html5 and tonumber(html5.run("-new Date().getTimezoneOffset()")) or 0
+    http.request(base .. "api/presence/rps-win", "POST", function(_, _, r)
+      local fine, body = pcall(json.decode, r.response or "")
+      local granted = r.status == 200 and fine and type(body) == "table" and tonumber(body.granted) or 0
+      probe(("TM_RPS claim status=%s granted=%s"):format(tostring(r.status), tostring(granted)))
+      if granted > 0 then msg.post("bootstrap:/economy#economy", "refresh") end
+      done(granted, fine and type(body) == "table" and body.capped == true)
+    end, headers, ('{"win":%s,"tzOffset":%d}'):format(Wire.quote(win), tz))
+  end, headers)
+end
+Here.rps_claim = claim_rps_win
 
 local function factory(kind) return "#" .. kind .. "_rig" end
 
@@ -87,6 +116,7 @@ function final(self)
   for kind, state in pairs(self.rigs) do if state == "ready" then collectionfactory.unload(factory(kind)) end end
   Here.visitors, Here.people, Here.say, Here.status, Here.self, Here.camera, Here.joined, Here.covered = {}, {}, nil, "idle", nil, nil, false, nil
   Here.want, Here.blocked, Here.owns, Here.place = nil, nil, nil, nil
+  Here.ask, Here.answer, Here.rps = nil, nil, nil
 end
 
 local function join(self, room)
@@ -110,6 +140,21 @@ local function join(self, room)
       probe("TM_PRESENCE refused " .. reason)
       if Here.refused then Here.refused(reason) end
     end,
+    -- Asks between two visitors (a visit to one's place): presence.gui_script shows them.
+    on_asked = function(pid, kind)
+      probe("TM_ASK asked " .. pid .. " " .. kind)
+      if Here.asked then Here.asked(pid, kind) end
+    end,
+    on_answered = function(m)
+      probe(("TM_ASK answered %s %s %s"):format(m.from, m.kind, tostring(m.yes)))
+      if Here.answered then Here.answered(m) end
+    end,
+    on_left = function(pid) if Here.left then Here.left(pid) end end,
+    -- The room's rock, paper, scissors (presence.gui_script draws the game).
+    on_rps = function(m)
+      probe(("TM_RPS %s %s %s"):format(m.ev, m.with, m.outcome or m.why or tostring(m.round)))
+      if Here.rps_event then Here.rps_event(m) end
+    end,
   })
   Here.joined, Here.room = true, room
   self.account_version = Account.version
@@ -119,6 +164,9 @@ local function join(self, room)
   Here.want = function(item, on) p:want(item, on) end
   Here.blocked = function(item) return p:blocked(item) end
   Here.owns = function(item) return p:owns(item) end
+  Here.ask = function(pid, kind) return p:ask(pid, kind) end
+  Here.answer = function(pid, yes) return p:answer(pid, yes) end
+  Here.rps = function(act, round, choice) return p:rps(act, round, choice) end
   Here.say = function(text)
     local said, why = self.presence:say(text)
     if said then
@@ -237,7 +285,7 @@ function update(self, dt)
       Figure.pose(f, dt, v, vb, z, hop)
       local repeat_n = (names[v.name] or 0) + 1
       names[v.name] = repeat_n
-      visitors[#visitors + 1] = { pid = v.pid, label = repeat_n > 1 and (v.name .. " ·" .. repeat_n) or v.name, x = v.x,
+      visitors[#visitors + 1] = { pid = v.pid, label = repeat_n > 1 and (v.name .. " ·" .. repeat_n) or v.name, kind = v.look.kind, x = v.x,
         head = vb.centerY + vb.height / 2 + hop, center = vb.centerY + hop, height = vb.height, said = v.said and v.said.text, said_at = v.said and v.said.at, home = v.home,
         behind = me ~= nil and math.abs(v.x - me.x) < 0.3 }
     end

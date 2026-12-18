@@ -54,6 +54,14 @@ function M.leave() return '{"t":"leave"}' end
 function M.say(text, seq) return object(nil, "t", "say", "text", text, "seq", seq) end
 function M.claim(item) return object(nil, "t", "claim", "item", item) end
 function M.release(item) return object(nil, "t", "release", "item", item) end
+-- Asking one other visitor (kind "visit": their place) and answering an ask (protocol.ts ask / answer).
+function M.ask(to, kind) return object(nil, "t", "ask", "to", to, "kind", kind or "visit") end
+function M.answer(to, yes) return object(nil, "t", "answer", "to", to, "yes", yes == true) end
+M.ASK_KINDS = { visit = true, rps = true }
+-- Rock, paper, scissors (protocol.ts rps): a pick for this round, play again, or stop.
+M.RPS_CHOICES = { rock = true, paper = true, scissors = true }
+function M.rps_pick(round, choice) return object(nil, "t", "rps", "act", "pick", "round", round, "choice", choice) end
+function M.rps_act(act) return object(nil, "t", "rps", "act", act) end
 
 -- self: { x, vx, facing, look = { kind, costume, bow }, top, sit, helm, cup, d }. The look goes out with
 -- exactly its three fields, nulls included: the room turns any other shape away.
@@ -152,6 +160,30 @@ function M.parse(m)
     return is_pid(m.pid) and { t = t, pid = m.pid } or nil
   elseif t == "full" or t == "denied" then
     return { t = t }
+  elseif t == "asked" then
+    if not is_pid(m.from) or not M.ASK_KINDS[m.kind] then return nil end
+    return { t = t, from = m.from, kind = m.kind }
+  elseif t == "answered" then
+    if not is_pid(m.from) or not M.ASK_KINDS[m.kind] or (m.yes ~= true and m.yes ~= false) then return nil end
+    local home = type(m.home) == "string" and #m.home == 10 and m.home:match("^r%-[a-z0-9]+$") and m.home or nil
+    local pass = type(m.pass) == "string" and #m.pass <= 400 and m.pass or nil
+    return { t = t, from = m.from, kind = m.kind, yes = m.yes, home = home, pass = pass }
+  elseif t == "rps" then
+    local function score(v)
+      return type(v) == "table" and is_seq(v[1]) and is_seq(v[2]) and { v[1], v[2] } or nil
+    end
+    if not is_pid(m.with) then return nil end
+    if m.ev == "end" then
+      if m.why ~= "quit" and m.why ~= "gone" and m.why ~= "quiet" then return nil end
+      return { t = t, ev = "end", with = m.with, why = m.why }
+    end
+    local round, sc = is_seq(m.round) and m.round >= 1 and m.round or nil, score(m.score)
+    if not round or not sc then return nil end
+    if m.ev == "start" then return { t = t, ev = "start", with = m.with, round = round, score = sc } end
+    if m.ev ~= "result" or not M.RPS_CHOICES[m.you] or not M.RPS_CHOICES[m.them] then return nil end
+    if m.outcome ~= "win" and m.outcome ~= "lose" and m.outcome ~= "tie" then return nil end
+    local win = type(m.win) == "string" and #m.win <= 400 and m.win or nil
+    return { t = t, ev = "result", with = m.with, round = round, you = m.you, them = m.them, outcome = m.outcome, score = sc, win = win }
   end
   return nil
 end

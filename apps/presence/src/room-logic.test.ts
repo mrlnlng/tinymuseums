@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { signTicket, verifyTicket, type ClientMessage, type Ticket } from '@tiny/core/presence/wire'
-import { GHOST_MS, HELLO_TIMEOUT_MS, MAX_WAITING_PER_IP, admitted, farewell, holdsOf, newAttachment, onMessage, peerOf, roomFull, stale, tooManyWaiting, type Attachment } from './room-logic.ts'
+import { rpsOutcome, signTicket, signWin, verifyTicket, verifyWin, type ClientMessage, type Ticket } from '@tiny/core/presence/wire'
+import { ASK_GAP_MS, ASK_WAIT_MS, GHOST_MS, RPS_QUIET_MS, rpsRoundKey, HELLO_TIMEOUT_MS, MAX_WAITING_PER_IP, admitted, farewell, holdsOf, newAttachment, onMessage, peerOf, roomFull, stale, tooManyWaiting, type Attachment } from './room-logic.ts'
 
 const ticket: Ticket = { pid: 'pid-12345678', name: 'Velvet Easel', room: 'hall-e3', exp: Date.now() + 60_000, own: ['bow:kiki'], member: true }
 const guestTicket: Ticket = { ...ticket, pid: 'guest-12345678', name: 'Sleepy Teacup', own: [], member: undefined }
@@ -242,4 +242,160 @@ test('a socket with no browser Origin is admitted only with a native ticket, and
   // A browser socket (it sent our Origin) may still carry either kind; a native ticket is still once only.
   assert.ok(admitted(newAttachment('hall-e3-s1', 0), ticket))
   assert.equal(admitted(newAttachment('hall-e3-s1', 0), native, true), null)
+})
+
+const home = (pid: string) => ({ ...other(pid), home: 'r-abc12345' })
+const ask = (to: string): ClientMessage => ({ t: 'ask', to, kind: 'visit' })
+
+test('a visit ask reaches only the asked visitor, who must have a room', () => {
+  const sent = onMessage(joined(), ask('owner-1234'), 1000, [home('owner-1234')])
+  assert.deepEqual(sent.send, { to: 'pid', pid: 'owner-1234', message: { t: 'asked', from: ticket.pid, kind: 'visit' } })
+  assert.deepEqual(sent.attachment.ask, { to: 'owner-1234', at: 1000, kind: 'visit' })
+  // No room to visit, nobody there, or themselves: nothing goes out.
+  assert.equal(onMessage(joined(), ask('owner-1234'), 1000, [other('owner-1234')]).send, undefined)
+  assert.equal(onMessage(joined(), ask('nobody-1234'), 1000, [home('owner-1234')]).send, undefined)
+  assert.equal(onMessage(joined(), ask(ticket.pid), 1000, [home('owner-1234')]).send, undefined)
+  assert.equal(onMessage(joined(), ask('owner-1234'), 1000, [{ ...home('owner-1234'), gone: true }]).send, undefined)
+})
+
+test('guests cannot ask, and an asker has one open ask and one per target each 30 s', () => {
+  const guest = onMessage(joined(0, guestTicket), ask('owner-1234'), 1000, [home('owner-1234')])
+  assert.equal(guest.send, undefined)
+  assert.equal(guest.close, undefined)
+  const first = onMessage(joined(), ask('owner-1234'), 1000, [home('owner-1234'), home('other-12345')])
+  // A second ask while the first is open is ignored, to the same visitor or another.
+  assert.equal(onMessage(first.attachment, ask('owner-1234'), 2000, [home('owner-1234')]).send, undefined)
+  assert.equal(onMessage(first.attachment, ask('other-12345'), 2000, [home('other-12345')]).send, undefined)
+  // Answered (closed) but within 30 s: still not again; another visitor is fine.
+  const { ask: _open, ...closed } = first.attachment
+  assert.equal(onMessage(closed, ask('owner-1234'), 1000 + ASK_GAP_MS - 1, [home('owner-1234')]).send, undefined)
+  assert.equal(onMessage(closed, ask('other-12345'), 3000, [home('other-12345')]).send?.to, 'pid')
+  assert.equal(onMessage(closed, ask('owner-1234'), 1000 + ASK_GAP_MS, [home('owner-1234')]).send?.to, 'pid')
+  // An open ask nobody answered is over after ASK_WAIT_MS.
+  assert.equal(onMessage(first.attachment, ask('other-12345'), 1000 + ASK_WAIT_MS, [home('other-12345')]).send?.to, 'pid')
+})
+
+test('only the asked visitor answers, while the ask is open, and a yes names their own room', () => {
+  const asker = onMessage(joined(), ask('owner-1234'), 1000, [home('owner-1234')]).attachment
+  const owner = home('owner-1234')
+  const yes = onMessage(owner, { t: 'answer', to: ticket.pid, yes: true }, 2000, [asker])
+  assert.deepEqual(yes.send, { to: 'pid', pid: ticket.pid, message: { t: 'answered', from: 'owner-1234', kind: 'visit', yes: true, home: 'r-abc12345' } })
+  assert.equal(yes.peer?.ask, undefined)
+  assert.equal(yes.peer?.pid, ticket.pid)
+  const no = onMessage(owner, { t: 'answer', to: ticket.pid, yes: false }, 2000, [asker])
+  assert.deepEqual(no.send?.message, { t: 'answered', from: 'owner-1234', kind: 'visit', yes: false })
+  // Someone else, a closed ask, or a late answer: ignored, and no strike.
+  const stranger = onMessage(home('other-12345'), { t: 'answer', to: ticket.pid, yes: true }, 2000, [asker])
+  assert.equal(stranger.send, undefined)
+  assert.equal(stranger.attachment.strikes, 0)
+  assert.equal(onMessage(owner, { t: 'answer', to: ticket.pid, yes: true }, 2000, [yes.peer!]).send, undefined)
+  assert.equal(onMessage(owner, { t: 'answer', to: ticket.pid, yes: true }, 1000 + ASK_WAIT_MS + 1, [asker]).send, undefined)
+})
+
+// Rock, paper, scissors: the room runs the game and decides every round.
+const rpsAsk = (to: string): ClientMessage => ({ t: 'ask', to, kind: 'rps' })
+const pick = (round: number, choice: 'rock' | 'paper' | 'scissors'): ClientMessage => ({ t: 'rps', act: 'pick', round, choice })
+
+/** A asks B to play and B says yes: both attachments, in a game. */
+function playing(now = 1000) {
+  const a0 = onMessage(joined(), rpsAsk('bee-12345678'), now, [other('bee-12345678')]).attachment
+  const yes = onMessage(other('bee-12345678'), { t: 'answer', to: ticket.pid, yes: true }, now + 100, [a0])
+  return { a: yes.peer!, b: yes.attachment, yes }
+}
+
+test('rock beats scissors, scissors beat paper, paper beats rock', () => {
+  assert.equal(rpsOutcome('rock', 'scissors'), 'win')
+  assert.equal(rpsOutcome('scissors', 'paper'), 'win')
+  assert.equal(rpsOutcome('paper', 'rock'), 'win')
+  assert.equal(rpsOutcome('scissors', 'rock'), 'lose')
+  assert.equal(rpsOutcome('paper', 'scissors'), 'lose')
+  assert.equal(rpsOutcome('rock', 'paper'), 'lose')
+  for (const c of ['rock', 'paper', 'scissors'] as const) assert.equal(rpsOutcome(c, c), 'tie')
+})
+
+test('a game starts for both when the asked player says yes; both must be signed in', () => {
+  const { a, b, yes } = playing()
+  assert.equal(yes.send?.message.t, 'answered')
+  assert.deepEqual(yes.also?.map((s) => s.message), [
+    { t: 'rps', ev: 'start', with: 'bee-12345678', round: 1, score: [0, 0] },
+    { t: 'rps', ev: 'start', with: ticket.pid, round: 1, score: [0, 0] },
+  ])
+  assert.equal(a.rps?.id, b.rps?.id)
+  assert.equal(a.rps?.with, 'bee-12345678')
+  assert.equal(b.rps?.with, ticket.pid)
+  // A guest cannot be asked to play, and a guest who was asked cannot start one.
+  const guest = { ...joined(0, { ...guestTicket, pid: 'guest-87654321' }) }
+  assert.equal(onMessage(joined(), rpsAsk('guest-87654321'), 1000, [guest]).send, undefined)
+  const a0 = onMessage(joined(), rpsAsk('guest-87654321'), 1000, [{ ...guest, member: true }]).attachment
+  const no = onMessage(guest, { t: 'answer', to: ticket.pid, yes: true }, 1100, [a0])
+  assert.equal(no.send?.message.t === 'answered' && no.send.message.yes, false)
+  assert.equal(no.attachment.rps, undefined)
+})
+
+test('the room keeps a pick secret until both picked, then tells each their own side', () => {
+  const { a, b } = playing()
+  const first = onMessage(a, pick(1, 'rock'), 2000, [b])
+  assert.equal(first.send, undefined, 'nobody hears the first pick')
+  assert.equal(first.also, undefined)
+  const second = onMessage(b, pick(1, 'scissors'), 2500, [first.attachment])
+  assert.deepEqual(second.send?.message, { t: 'rps', ev: 'result', with: ticket.pid, round: 1, you: 'scissors', them: 'rock', outcome: 'lose', score: [0, 1] })
+  assert.deepEqual(second.also?.[0], { to: 'pid', pid: ticket.pid, message: { t: 'rps', ev: 'result', with: 'bee-12345678', round: 1, you: 'rock', them: 'scissors', outcome: 'win', score: [1, 0] } })
+  assert.deepEqual(second.peer?.rps?.score, [1, 0])
+  assert.equal(rpsRoundKey(second.attachment.rps!), `${a.rps!.id}-1`)
+})
+
+test('only the two players can pick, and a round cannot be picked twice or replayed', () => {
+  const { a, b } = playing()
+  // A stranger has no game; a visitor who left ends the game for the one still there.
+  const stranger = onMessage(other('cat-12345678'), pick(1, 'rock'), 2000, [a, b])
+  assert.equal(stranger.send, undefined)
+  const alone = onMessage(a, pick(1, 'rock'), 2000, [{ ...b, gone: true }])
+  assert.deepEqual(alone.send?.message, { t: 'rps', ev: 'end', with: 'bee-12345678', why: 'gone' })
+  assert.equal(alone.attachment.rps, undefined)
+  // Someone else's game with the same pid pair but another id cannot move this one.
+  assert.deepEqual(onMessage(a, pick(1, 'rock'), 2000, [{ ...b, rps: { ...b.rps!, id: 'otherid12345' } }]).send?.message.t, 'rps')
+  // A changed pick, or a pick for another round, is ignored.
+  const once = onMessage(a, pick(1, 'rock'), 2000, [b]).attachment
+  assert.equal(onMessage(once, pick(1, 'paper'), 2100, [b]).attachment.rps?.pick, 'rock')
+  assert.equal(onMessage(a, pick(2, 'rock'), 2000, [b]).attachment.rps?.pick, undefined)
+  // After the result, the same round cannot be played again.
+  const result = onMessage(b, pick(1, 'paper'), 2200, [once])
+  const replay = onMessage(result.peer!, pick(1, 'scissors'), 2300, [result.attachment])
+  assert.equal(replay.send, undefined)
+  assert.equal(replay.peer, undefined)
+})
+
+test('play again starts the next round once both pressed it; quit or 30 s of quiet ends it for both', () => {
+  const { a, b } = playing()
+  const p1 = onMessage(a, pick(1, 'rock'), 2000, [b]).attachment
+  const r1 = onMessage(b, pick(1, 'rock'), 2100, [p1])
+  assert.equal(r1.send?.message.t === 'rps' && r1.send.message.ev === 'result' && r1.send.message.outcome, 'tie')
+  let A = r1.peer!, B = r1.attachment
+  const firstAgain = onMessage(A, { t: 'rps', act: 'again' }, 3000, [B])
+  assert.equal(firstAgain.send, undefined, 'the first presser waits')
+  A = firstAgain.attachment
+  const both = onMessage(B, { t: 'rps', act: 'again' }, 3500, [A])
+  assert.deepEqual(both.send?.message, { t: 'rps', ev: 'start', with: ticket.pid, round: 2, score: [0, 0] })
+  assert.equal(both.also?.[0].message.t, 'rps')
+  A = both.peer!; B = both.attachment
+  assert.equal(A.rps?.round, 2)
+  // Quit: the other hears it and both games are gone.
+  const quit = onMessage(A, { t: 'rps', act: 'quit' }, 4000, [B])
+  assert.deepEqual(quit.send, { to: 'pid', pid: 'bee-12345678', message: { t: 'rps', ev: 'end', with: ticket.pid, why: 'quit' } })
+  assert.equal(quit.attachment.rps, undefined)
+  assert.equal(quit.peer?.rps, undefined)
+  // Quiet: a pick after 30 s with nothing from either ends it for both.
+  const late = onMessage(A, pick(2, 'rock'), 3500 + RPS_QUIET_MS + 1, [B])
+  assert.deepEqual(late.send?.message, { t: 'rps', ev: 'end', with: 'bee-12345678', why: 'quiet' })
+  assert.deepEqual(late.also?.[0].message, { t: 'rps', ev: 'end', with: ticket.pid, why: 'quiet' })
+})
+
+test('a win receipt verifies only under its own key and only until it expires', async () => {
+  const token = await signWin({ round: 'abcdefgh1234-3', exp: 10_000 }, 'secret')
+  assert.equal(await verifyWin(token, 'secret', 5000), 'abcdefgh1234-3')
+  assert.equal(await verifyWin(token, 'secret', 10_000), null)
+  assert.equal(await verifyWin(token, 'other', 5000), null)
+  assert.equal(await verifyTicket(token, 'secret', 5000), null, 'a receipt is not a ticket')
+  const pass = await signTicket(ticket, 'secret')
+  assert.equal(await verifyWin(pass, 'secret', 5000), null, 'a ticket is not a receipt')
 })

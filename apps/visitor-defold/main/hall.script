@@ -731,9 +731,12 @@ local function load_member(self)
       if kept then wear_doc(self, kept)
       elseif self.outfit then self.outfit = nil; load_rig(self, "bunny"); apply_outfit(self) end
       self.member_id = nil
+      -- The member door stays locked (lua/hall.lua MEMBER_DOOR), or locks again after signing out.
+      if self.hall:set_member(false) then rebuild(self) end
       return probe("TM_MEMBER none")
     end
     self.member_id = id
+    if self.hall:set_member(true) then rebuild(self); probe("TM_DOOR home unlocked") end
     self.net:set_member(id, token)
     probe("TM_MEMBER " .. id)
     self.net:request({ path = "api/me/slots", done = function(r)
@@ -797,7 +800,31 @@ end
 -- room.ts enterDoor: through a door to another room (GET /api/bootstrap doors[].to), when this build has it.
 -- room-passage.ts leave: the visitor walks to the doorway with the camera following, then the room
 -- controller's 0.45 s dip covers the change (main/rooms.script). door_x is the door's foot.
+-- The red door at the lobby's far end (lua/hall.lua MEMBER_DOOR): the bunny walks to it with the camera
+-- following, as to any door. There a member's own room opens (main/gui/home.gui_script go_home); a guest
+-- finds it locked and gets the house's card, "Sign in to get your own room", whose sign-in then opens it.
+local HOME = "bootstrap:/home#home"
+local function home_door(self, door_x)
+  if self.passage or type(door_x) ~= "number" then return false end
+  play("click")
+  self.passage = { phase = "approach", to = "home", x = door_x, home = true }
+  invalidate(self, "overlay")
+  self.t:hold(door_x, true)
+  hprobe(self, ("TM_PASSAGE approach home %.2f %.2f"):format(door_x, self.t.x))
+  return true
+end
+
+local function home_door_reached(self)
+  if self.member_id then
+    probe("TM_DOOR home enter")
+    return msg.post(HOME, "go_home")
+  end
+  probe("TM_DOOR home locked")
+  msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", home = true })
+end
+
 local function leave_door(self, to, door_x)
+  if to == "home" then return home_door(self, door_x) end
   if self.passage or type(door_x) ~= "number" then return false end
   if not (Session.rooms and Session.rooms[to]) then probe("TM_DOOR " .. to .. " shut") return false end
   play("click")
@@ -916,6 +943,14 @@ local function passage_step(self, dt)
       t:stand()
       invalidate(self, "overlay")
       return hprobe(self, "TM_MAPTRIP reach " .. p.spot)
+    end
+    if t:is_held() and p.home then
+      -- At the member door: the bunny stays, and the room opens (or, locked, the account card).
+      self.passage = nil
+      t:stand()
+      invalidate(self, "overlay")
+      home_door_reached(self)
+      return hprobe(self, "TM_PASSAGE reach home")
     end
     if t:is_held() and p.game then
       -- At the game's door: the bunny stays where it stopped and the game opens over the hall.
@@ -1223,6 +1258,13 @@ local function start(self)
         self.arrival = { x = d.x, clear = clear, started = false }
       end
     end
+    -- Out of a member's room through its door: in through the member door, stepping clear to its right.
+    if from == "personal" then
+      local x = Hall.MEMBER_DOOR.x
+      self.t:reset(x)
+      self.t.camera_x, self.last_x = x, x
+      self.arrival = { x = x, clear = x + 0.85, started = false }
+    end
   end
   -- Here by the museum map from another room: the curtain covers the trip, so set the visitor down at the
   -- spot instead of the door they came through. The fish door's last steps wait for the hall to show
@@ -1313,7 +1355,7 @@ local function focus_spec(self, ww, wh, fh, cx)
     end
     for _, it in ipairs(self.items or {}) do
       local kind = it.url and "link" or (it.name == "door-guide" and it.guide) and "guide"
-        or (it.odyssey or it.standalone_art) and "cue" or nil
+        or (it.odyssey or it.standalone_art or it.member_door) and "cue" or nil
       if kind then
         local _, y, _, h = rect(it.x, it.y, it.w, it.h) -- y is camera-x independent
         if y + h > 0 and y < S.css_h then
@@ -1432,6 +1474,10 @@ local function activate(self, item, door)
   if item.odyssey then
     probe("TM_FOCUS activate odyssey")
     return odyssey_door(self, item.x)
+  end
+  if item.member_door then
+    probe("TM_FOCUS activate home")
+    return home_door(self, item.x)
   end
   if item.href then
     -- nav.hall-index's links are ordinary <a>s: the browser navigates the current tab.

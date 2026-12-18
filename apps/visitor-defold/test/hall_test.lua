@@ -1,5 +1,6 @@
 local Hall = require "lua.hall"
 local Layout = require "lua.layout"
+local C = require "lua.config"
 local Window = require "lua.hall_window"
 
 local function page(epoch, from, n, next_index)
@@ -191,8 +192,10 @@ test("hall: the guest board's computer answers taps over its screen only", funct
 end)
 
 test("hall: the camera reaches past the floor at the entrance, and the door signs are named", function()
-  -- room.ts cameraBounds.minX: lobbyX - max(door width, lobby sign width) / 2 - 0.15.
-  near(Hall.camera_min_x(), -3.6 - 1.977 / 2 - 0.15, 1e-9)
+  -- room.ts cameraBounds.minX was lobbyX - max(door width, lobby sign width) / 2 - 0.15; the member door
+  -- left of that arch moves it to its own left edge, 0.15 past.
+  near(Hall.camera_min_x(), -6.05 - 3.1 * 515 / 813 / 2 - 0.15, 1e-9)
+  ok(Hall.camera_min_x() < -3.6 - 1.977 / 2 - 0.15)
   local h = Hall.new({ { id = "atelier", to = "atelier", x = -3.6, width = 1.958, height = 2.8, under = false } })
   eq(h.door_defs[1].label, "Costume Atelier")
   local pond = Hall.new({ { id = "hall-pond-1", to = "pond", x = 17.3, width = 0.564, height = 0.84, under = true } })
@@ -319,4 +322,40 @@ test("hall: the museum map's spots stand where their parts of the hall are, once
   eq(Hall.spot_move(0.3, l.odysseyX), "walk")
   eq(Hall.spot_move(0.3, l.cafeX), "dip")
   eq(Hall.spot_move(l.cafeX, l.giftShopX), "dip")
+end)
+
+test("hall: the member door stands left of the atelier, locked with a padlock until the visitor is a member", function()
+  local h = Hall.new(DOORS)
+  h:add_page(page(33, 0, 12, 12))
+  local _, items = h:build()
+  local by = {}
+  for _, it in ipairs(items) do by[it.key] = it end
+  local d = by.md
+  eq(d.name, "member-door"); eq(d.to, "home"); ok(d.member_door and d.interactive and d.locked)
+  near(d.x, -6.05, 1e-9); near(d.h, 3.1, 1e-9); near(d.w, 3.1 * 515 / 813, 1e-9)
+  -- Clear of the atelier arch (x -3.6, 1.958 wide) and the floor reaches its foot.
+  ok(d.x + d.w / 2 < -3.6 - 1.958 / 2)
+  near(C.lobby.minX, d.x, 1e-9)
+  ok(Hall.camera_min_x() <= d.x - d.w / 2)
+  -- Its painted foot sits on the arch's: 25 of 1024 px clear under the arch, 4 of 813 under this door.
+  near(d.y - d.h / 2 + 4 / 813 * d.h, Layout.HALL_DOOR_FOOT + 2.8 * 25 / 1024, 0.01)
+  local lock = by.mk
+  eq(lock.name, "member-padlock"); ok(not lock.interactive)
+  ok(lock.z > d.z, "the padlock hangs in front of the door")
+  ok(math.abs(lock.x - d.x) < d.w * 0.1, "at the seam between the leaves")
+  ok(lock.y > d.y - d.h / 2 and lock.y < d.y, "on the lower half, at the handles")
+  eq(d.title, "Your room (locked)")
+  -- A member: the padlock comes off and the same door opens; set_member says when that changed.
+  ok(h:set_member(true)); ok(not h:set_member(true))
+  _, items = h:build()
+  by = {}
+  for _, it in ipairs(items) do by[it.key] = it end
+  ok(by.md and not by.md.locked and by.md.to == "home"); eq(by.md.title, "Your room")
+  eq(by.mk, nil)
+  -- Signed out again: locked again.
+  ok(h:set_member(false))
+  _, items = h:build()
+  local locked = false
+  for _, it in ipairs(items) do if it.key == "mk" then locked = true end end
+  ok(locked)
 end)

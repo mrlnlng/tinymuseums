@@ -77,7 +77,11 @@ test("hall taps: a safe camera move keeps the tap order; crossing a real bound a
   local h = Hall.new({})
   h.random = function() return 0.99 end
   h:add_page(page(8, 8))
-  local _, items = h:build()
+  local _, built = h:build()
+  -- The slots and the lobby's own things; the member door at the lobby's far end (lua/hall.lua
+  -- MEMBER_DOOR) and its padlock would make their leaving the first bound crossed from here.
+  local items = {}
+  for _, it in ipairs(built) do if not it.member_door and it.key ~= "mk" then items[#items + 1] = it end end
   local function taps(cx, half)
     local out = {}
     for _, it in ipairs(Hall.near(items, cx, half)) do out[#out + 1] = it end

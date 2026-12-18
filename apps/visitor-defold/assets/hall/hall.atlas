@@ -56,6 +56,12 @@ images {
   image: "/assets/hall/atelier-column.png"
 }
 images {
+  image: "/assets/hall/member-door.png"
+}
+images {
+  image: "/assets/hall/member-padlock.png"
+}
+images {
   image: "/assets/hall/atelier-pillow-red.png"
 }
 images {

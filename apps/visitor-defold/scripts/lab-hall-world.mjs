@@ -169,7 +169,7 @@ const worldValues = (lines) => {
   return { camera: get(/^TM_WORLD camera (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)$/), item: (key) => get(new RegExp(`^TM_WORLD item ${key} [^ ]+ (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+)$`)), garland: get(/^TM_WORLD garland (\d+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)$/), sign: lines.filter((t) => t.startsWith('TM_WORLD sign ')), signlabel: lines.filter((t) => t.startsWith('TM_WORLD signlabel ')), cat: (key) => get(new RegExp(`^TM_WORLD item ${key} `)), pin: lines.find((t) => t.startsWith('TM_WORLD pin bowtie ')) }
 }
 const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol
-const cameraMin = (vp) => { const fh = Math.max(6.4, 3.6 / (vp.width / vp.height)); const vw = fh * vp.width / vp.height; return -4.7385 + vw / 2 }
+const cameraMin = (vp) => { const fh = Math.max(6.4, 3.6 / (vp.width / vp.height)); const vw = fh * vp.width / vp.height; return -7.1819 + vw / 2 } // the member door's left edge, 0.15 past (lua/hall.lua camera_min_x)
 
 // Static scene checks at all three viewports.
 for (const [name, vp] of Object.entries(VIEWPORTS)) {
@@ -184,8 +184,8 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
   check(!!v.camera, `${name}: the world answers with the camera bounds`)
   if (v.camera) {
     const [minX, floorMin, maxX, viewTop, visitor] = v.camera.slice(1).map(Number)
-    check(near(minX, -4.7385, 1e-3), `${name}: cameraBounds.minX is the web's -4.7385 (got ${minX})`)
-    check(near(floorMin, -3.6, 1e-3), `${name}: the visitor still walks on the floor from -3.6 (got ${floorMin})`)
+    check(near(minX, -7.1819, 1e-3), `${name}: cameraBounds.minX reaches past the member door, -7.1819 (got ${minX})`)
+    check(near(floorMin, -6.05, 1e-3), `${name}: the visitor walks on the floor from the member door, -6.05 (got ${floorMin})`)
     check(maxX > 20, `${name}: the camera's right end is the hall's laid-out length (got ${maxX})`)
     const stats = [...p.lines].reverse().find((l) => /TM_STATS .* camera=/.test(l.t))
     const cam = stats ? Number(/camera=(-?[\d.]+)/.exec(stats.t)[1]) : NaN

@@ -1279,6 +1279,8 @@ function on_input(self, action_id, action)
         elseif inside(self.door, wx, wy) then
           play("click")
           probe("TM_DOOR hall enter")
+          -- Out through the hall's member door (lua/hall.lua MEMBER_DOOR, main/hall.script places the arrival).
+          Session.from = "personal"
           Session.enter("hall")
         end
       end

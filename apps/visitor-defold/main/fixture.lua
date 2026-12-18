@@ -12,7 +12,7 @@ local world = {
   camera_z = 24,              -- cameras.ts:33 (orthographic, near 0.1, far 200: cameras.ts:10)
   floor_y = 0,                -- backdrop.ts:83 the floor plane's top edge sits at y = 0
   start_x = 0,                -- config.ts:115 lobby.startX, where the visitor starts
-  minX = -3.6,                -- config.ts:114 lobby.minX; rooms/hall/room.ts:538 floor strip minX
+  minX = -6.05,               -- the member door's foot (lua/hall.lua MEMBER_DOOR); the web's lobby.minX was -3.6
   lobby_max_x = 6.75,         -- config.ts:113 lobby.length, the entrance room's end (layout.ts:109)
 }
 

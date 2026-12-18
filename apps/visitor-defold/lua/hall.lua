@@ -67,6 +67,41 @@ end
 M.PILLAR = { x = -1.84, h = 225 / 198, aspect = 549 / 629, z = 0.3 }
 M.BOOK = { scale = 0.8, aspect = 502 / 394, lift = 0.08, z = 0.32 }
 
+-- The red double door at the lobby's far end, left of the Costume Atelier (the owner's hall mock): the way
+-- into a member's own room. Its art is the personal room's arch door (assets/hall/member-door.png, the same
+-- drawing as assets/room/room-door.png, 515x813 with 4 px clear at the foot), a little taller than the
+-- gallery arch as in the mock. lift puts its painted foot on the arch's (2.8 * 25 / 1024 above
+-- HALL_DOOR_FOOT). A guest finds it locked: the padlock (assets/hall/member-padlock.png, trimmed 143x196)
+-- hangs on its handles, at the seam, and a tap offers an account. Once the hall knows the visitor is a
+-- member the padlock goes and a tap opens their room (main/hall.script home_door).
+M.MEMBER_DOOR = { x = -6.05, height = 3.1, aspect = 515 / 813, lift = 0.05, z = 0.2, label = "Your room",
+  padlock = { w = 0.36, aspect = 143 / 196, dx = -0.04, foot = 0.21, z = 0.21 } }
+
+-- Whether the hall knows the visitor is a member (GET /api/me named one). Returns true when that changed,
+-- so the caller rebuilds and the padlock comes off (or goes back on after signing out).
+function M:set_member(on)
+  on = on == true
+  if (self.member == true) == on then return false end
+  self.member = on
+  return true
+end
+
+-- The door and, while locked, its padlock.
+function M.member_door_items(items, member)
+  local spec = M.MEMBER_DOOR
+  local h = spec.height
+  local w = h * spec.aspect
+  local foot = Layout.HALL_DOOR_FOOT + spec.lift
+  items[#items + 1] = { key = "md", name = "member-door", x = spec.x, y = foot + h / 2, w = w, h = h, z = spec.z,
+    interactive = true, mask = false, to = "home", member_door = true, locked = not member,
+    title = member and spec.label or (spec.label .. " (locked)") }
+  if member then return end
+  local lock = spec.padlock
+  local lh = lock.w / lock.aspect
+  items[#items + 1] = { key = "mk", name = "member-padlock", x = spec.x + lock.dx, y = foot + lock.foot * h, w = lock.w, h = lh,
+    z = lock.z, interactive = false }
+end
+
 -- lobby-gallery-door.ts createHallDoors: a published door's label is its sign; when GET /api/bootstrap
 -- omits it (it sends only geometry), the museum-as-built's sign is the fallback, as doorName() would give.
 M.DOOR_LABELS = { atelier = "Costume Atelier" }
@@ -156,8 +191,11 @@ end
 -- camera window reaches past it, as cameras.ts boundedCameraX allows.
 M.GALLERY_DOOR = { x = -3.6, height = 2.8, aspect = 1112 / 1590 }
 M.LOBBY_SIGN_WIDTH = 1.977
+-- The member door now stands left of that arch, so the window reaches past its left edge instead.
 function M.camera_min_x()
-  return M.GALLERY_DOOR.x - math.max(M.GALLERY_DOOR.height * M.GALLERY_DOOR.aspect, M.LOBBY_SIGN_WIDTH) / 2 - 0.15
+  local arch = M.GALLERY_DOOR.x - math.max(M.GALLERY_DOOR.height * M.GALLERY_DOOR.aspect, M.LOBBY_SIGN_WIDTH) / 2 - 0.15
+  local d = M.MEMBER_DOOR
+  return math.min(arch, d.x - d.height * d.aspect / 2 - 0.15)
 end
 
 -- room.ts cameraBounds.maxX: the camera may go past the floor's end (the gift shop counter's middle) far
@@ -394,6 +432,7 @@ function M:build()
       interactive = true, mask = false, standalone_art = true, title = M.ODYSSEY_PAINTING.title,
       description = M.ODYSSEY_PAINTING.description, remote = "pieces/scenery-odyssey-painting", placeholder = "frame" }
   end
+  M.member_door_items(items, self.member == true)
   -- The lobby pillar and the rule book on it (lobby-gallery-door.ts createLobbyPillar): local hall art, so
   -- they stand with the lobby and never stream.
   local pillar = M.PILLAR

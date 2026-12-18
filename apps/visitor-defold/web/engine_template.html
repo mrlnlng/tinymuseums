@@ -437,8 +437,8 @@
 	#tm-turn button[hidden] { display: none; }
 
 	/* --- the big cast button (right bar, fishing view) ---------------------------------- */
-	/* Two times the in-scene ring's on-screen size, centred in the bar's usable width and low enough for
-	   the thumb. It is a canvas so the ring, disc, words and marker stay sharp at 3x; the page draws the
+	/* Centred in the sidebar’s usable width and low enough for the thumb. The canvas keeps the painted
+	   control sharp at the device’s resolution. The page draws the
 	   state lua/castbar.lua publishes and records the press/release queue it reads back. */
 	#tm-cast {
 		position: fixed;
@@ -2069,8 +2069,7 @@
 			function clampPx(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
 			// --- the big cast button (fishing view) --------------------------------------------------
-			// Lua publishes the whole picture (label, sub-label, colours, ring segments with alpha, marker
-			// angle, pressed/disabled) and reads the press/release queue in the same call. The page only
+			// Lua publishes the whole picture (label, sub-label, colours, skin, pressed/disabled) and reads the press/release queue in the same call. The page only
 			// paints and records: no game state lives here.
 			function castQueue() {
 				var q = window.__tmCastInput;
@@ -2139,8 +2138,7 @@
 			}
 			// Keep the cast control usable while the art loads.
 			function castIcon(ctx, kind, cx, cy, s, colour, alpha) {
-				var art = kind === 'icon-rod' ? 'reel-wheel' : kind;
-				if (castSprite(ctx, art, cx, cy, s, alpha, true)) return;
+				if (castSprite(ctx, kind, cx, cy, s, alpha, true)) return;
 				ctx.save();
 				ctx.strokeStyle = castColour(colour, alpha);
 				ctx.fillStyle = castColour(colour, alpha);
@@ -2176,31 +2174,9 @@
 				ctx.clearRect(0, 0, backing, backing);
 				ctx.setTransform(backing / S, 0, 0, backing / S, 0, 0);
 
-				// The ring: one annulus, cut into the track and the gauge's exact intervals. 0.25 is the
-				// 3 o'clock start of a Defold pie, which is also canvas's zero angle (y down); 1.0 is top.
-				var rMid = 49 * u, line = 9 * u;
-				ctx.lineCap = 'butt';
-				ctx.lineWidth = line;
-				var segs = st.segments || [];
-				for (var i = 0; i < segs.length; i++) {
-					var seg = segs[i];
-					var a = (seg[0] - 0.25) * Math.PI * 2;
-					var b = (seg[1] - 0.25) * Math.PI * 2;
-					ctx.beginPath();
-					ctx.arc(cx, cy, rMid, a, b, false);
-					ctx.strokeStyle = castColour(seg[2], seg[3]);
-					ctx.stroke();
-				}
-				// The marker dot where the charge/tension is (the same P.arc_point the GUI uses: 0 = top).
-				if (st.marker >= 0) {
-					var ma = -Math.PI / 2 + st.marker * Math.PI * 2;
-					var mx = cx + Math.cos(ma) * rMid, my = cy + Math.sin(ma) * rMid;
-					castCircle(ctx, mx, my, 7 * u, castColour(0x4a1622, 1));
-					castCircle(ctx, mx, my, 4.5 * u, castColour(0xfff8ee, 1));
-				}
-
-				// The painted button lowers when pressed. The solid face underneath is the loading fallback.
 				var dy = st.pressed ? 3 * u : 0;
+				// The balance display is in the game view, clear of this touch target.
+				if (st.wheel && castSprite(ctx, 'reel-wheel', cx, cy + dy, (st.pressed ? 77 : 84) * u, 1, true)) return;
 				var drop = st.pressed ? 1 * u : 4 * u;
 				var aDisc = +st.alpha || 0;
 				var painted = castSprite(ctx, st.skin || 'btn_round_pink', cx, cy + dy, 84 * u, aDisc, false);
@@ -2254,7 +2230,7 @@
 			function castSize() {
 				var shrink = (window.__tmScreen && window.__tmScreen.shrink) || 1;
 				var ring = +window.__tmCastRing || 108;
-				return 2 * ring * shrink;
+				return Math.max(60, 2 * ring * shrink);
 			}
 			function renderCast(vp, r, safe, rightBar) {
 				var size = castSize();

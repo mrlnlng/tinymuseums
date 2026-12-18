@@ -30,7 +30,6 @@ test("pondthumb: the action ring sits 50 px inside the bottom-right safe corner"
   near((H - c.ring.y - c.ring.h) * shrink, 10, 1e-9, "ring bottom")
   near_box(c.button, { c.ring.x + 12 * u, c.ring.y + 12 * u, 84 * u, 84 * u }, 1e-9, "button")
   near(c.button_cx, c.ring.x + c.ring.w / 2, 1e-9)
-  near(c.gauge_r, 49 * u, 1e-9, "the mock's r=49 circle")
 end)
 
 test("pondthumb: safe-area insets push the corners in, not off screen", function()
@@ -55,13 +54,19 @@ test("pondthumb: the left dock's bait button and 44 px rod/net circles", functio
   near(c.toggle.x, c.bait.x + c.bait.w + 10 * u, 1e-9, "10 px gap")
 end)
 
-test("pondthumb: the reeling bar replaces the bait dock at 300 px", function()
-  local u = 2
-  local c = P.layout(1100, 600, { u = u })
-  near(c.reel.w, 300 * u, 1e-9)
-  near(c.reel.track.h, 18 * u, 1e-9)
-  near(c.reel.marker_y, c.reel.track.y + c.reel.track.h / 2, 1e-9)
-  near(c.reel.y + c.reel.h, 600 - 22 * u, 1e-9, "22 px above the bottom")
+test("pondthumb: wide screens put the meter between the controls and portrait puts it above", function()
+  for _, size in ipairs({ { 1366, 768 }, { 844, 390 }, { 390, 844 }, { 320, 680 } }) do
+    local w, h = size[1], size[2]
+    local safe = { left = 8, right = 19, top = 12, bottom = 20 }
+    local c = P.layout(w, h, { safe = safe })
+    local r = P.balance_box(w, safe, c, true)
+    ok(r.x >= safe.left and r.x + r.w <= w - safe.right, "meter stays within the safe area")
+    if w > h then
+      ok(r.x + r.w < c.button.x and r.y + r.h > c.button.y, "meter beside the control")
+    else
+      ok(r.y + r.h < c.button.y, "meter above the thumb")
+    end
+  end
 end)
 
 test("pondthumb: the pouch opens above the bait button with four 100 px cards", function()
@@ -79,7 +84,6 @@ test("pondthumb: a portrait pouch clears the cast button and all bait targets fi
   ok(c.pouch.x >= 16 and c.pouch.x + c.pouch.w <= 363, "the pouch clears both safe edges")
   ok(c.pouch.y + c.pouch.h < c.ring.y, "the pouch clears the cast button")
   ok(c.tiles[4].x + c.tiles[4].w < c.pouch.x + c.pouch.w, "the last tile stays within the pouch")
-  ok(c.reel.x + c.reel.w < c.ring.x, "the reel meter stops short of the cast button")
   local small = P.layout(320, 680, { u = 1, owns_net = true })
   ok(small.toggle.y + small.toggle.h < small.bait.y, "the net and rod sit above the bait when inline tools would collide")
   ok(small.pouch.y + small.pouch.h < small.toggle.y, "the pouch also clears the stacked tools")
@@ -95,48 +99,34 @@ test("pondthumb: the pouch and picker shrink instead of leaving a short screen",
   near(P.PICKER_H * pu * shrink, 258, 1e-6, "the compact picker's 258 design px at the real size")
 end)
 
-test("pondthumb: the cast gauge uses the machine's sweet zone", function()
-  local arcs, knob = P.gauge("charging", 0.7, nil, true)
-  eq(#arcs, 2)
-  near(arcs[1].low, 0, 1e-9); near(arcs[1].high, 0.7, 1e-9); eq(arcs[1].colour, P.COLOUR.fill)
-  near(arcs[2].low, G.SWEET_LOW, 1e-9); near(arcs[2].high, G.SWEET_HIGH, 1e-9)
-  eq(arcs[2].colour, P.COLOUR.gold); eq(arcs[2].width, 11)
-  near(knob, 0.7, 1e-9, "the knob follows the live power")
-  local idle = P.gauge("idle", 0, nil, false)
-  eq(#idle, 1); near(idle[1].low, G.SWEET_LOW, 1e-9); near(idle[1].high, G.SWEET_HIGH, 1e-9)
-  local bite = P.gauge("bite", 0, nil, false)
-  near(bite[1].low, 0, 1e-9); near(bite[1].high, 1, 1e-9)
+test("pondthumb: the cast meter uses the machine's sweet zone and input-specific prompt", function()
+  local cast = { phase = "charging", power = 0.7 }
+  local m = P.balance(cast, false, true, false, true)
+  near(m.value, 0.7, 1e-9)
+  eq(m.low, G.SWEET_LOW); eq(m.high, G.SWEET_HIGH)
+  eq(m.prompt, "Release in the gold")
+  eq(P.balance(cast, false, false, true, true).prompt, "Tap in the gold")
+  eq(P.balance(cast, false, false, true, false).prompt, "Click in the gold")
+  eq(P.balance({ phase = "idle" }), nil)
 end)
 
-test("pondthumb: the reel gauge is the safe band, the danger band and the treasure gold", function()
-  local reel = { tension = 0.6, treasure_revealed = false }
-  local arcs, knob = P.gauge("reeling", 0, reel, true)
-  eq(#arcs, 2)
-  local band = G.safe_band(true)
-  near(arcs[1].low, band.low, 1e-9); near(arcs[1].high, band.high, 1e-9); eq(arcs[1].colour, P.COLOUR.safe)
-  near(arcs[2].low, G.DANGER_TENSION, 1e-9); near(arcs[2].high, 1, 1e-9); eq(arcs[2].colour, P.COLOUR.danger)
-  near(knob, 0.6, 1e-9)
-  local gold = P.gauge("reeling", 0, { tension = 0.5, treasure_revealed = true }, false)
-  eq(#gold, 3); near(gold[3].low, G.GOLD_BAND.low, 1e-9); near(gold[3].high, G.GOLD_BAND.high, 1e-9)
-  local grabbed = P.gauge("reeling", 0, { tension = 0.5, treasure_revealed = true, treasure_grabbed = true }, false)
-  eq(#grabbed, 2)
-  local high = P.gauge("reeling", 0, { tension = 1.2, treasure_revealed = false }, false)
-  near(high and select(2, P.gauge("reeling", 0, { tension = 1.2 }, false)), 1, 1e-9, "the knob clamps to the ring")
-end)
-
-test("pondthumb: arcs start at the top and run clockwise", function()
-  local x, y = P.arc_point(10, 10, 5, 0)
-  near(x, 10, 1e-9); near(y, 5, 1e-9, "t=0 is the top")
-  x, y = P.arc_point(10, 10, 5, 0.25)
-  near(x, 15, 1e-9); near(y, 10, 1e-9, "t=0.25 is the right")
-  x, y = P.arc_point(10, 10, 5, 0.5)
-  near(x, 10, 1e-9); near(y, 15, 1e-9, "t=0.5 is the bottom")
-  local segs = P.arc_segments(50, 50, 49, 0, 0.5, 10, 8)
-  eq(#segs, 10)
-  ok(segs[1].x > 50 and segs[1].y < 50, "the first segment is in the top-right quadrant")
-  ok(segs[10].x > 50 and segs[10].y > 50, "the last segment is in the bottom-right quadrant")
-  ok(segs[1].turn > 0, "clockwise from the top")
-  for _, s in ipairs(segs) do ok(s.w >= 8 and s.h == 8, "each segment is a stroke box") end
+test("pondthumb: reeling calls for a release before the red zone, then tells you when to resume", function()
+  local reel = { tension = G.release_tension(false), progress = 0.55, treasure_revealed = true }
+  local s = { phase = "reeling", reel = reel }
+  local m = P.balance(s, false, true)
+  eq(m.value, reel.tension); eq(m.progress, 0.55)
+  eq(m.danger, G.DANGER_TENSION)
+  ok(m.value < m.danger and m.warning)
+  eq(m.prompt, "Let go")
+  ok(m.treasure)
+  eq(P.balance(s, false, false).prompt, "Let the line ease")
+  reel.tension, reel.treasure_grabbed = 0.45, true
+  eq(P.balance(s, false, false).prompt, "Hold to reel")
+  ok(not P.balance(s, false, true).treasure)
+  eq(P.balance(s, true, true).high, G.safe_band(true).high)
+  s.phase, reel.tension, reel.progress = "landing", 1.1, 1
+  eq(P.balance(s, false, false).prompt, "Landing…")
+  eq(P.balance(s, false, false).value, 1)
 end)
 
 test("pondthumb: the dashed landing marker rings the landing point", function()

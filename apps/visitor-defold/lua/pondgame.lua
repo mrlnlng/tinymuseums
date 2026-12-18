@@ -29,6 +29,11 @@ function M.safe_band(easy)
   return { low = 0.32, high = 0.72 }
 end
 
+-- Signal a release while there is still time to react, even during a hard run.
+function M.release_tension(easy)
+  return math.min(M.safe_band(easy).high, 0.79) - 0.04
+end
+
 function M.new(bait)
   return { phase = "idle", bait = bait or "worm", elapsed = 0, charge_time = 0, power = 0, perfect_cast = false,
     landing = { x = 0.5, y = 0.81 }, shadow = nil, armed = false, wait_elapsed = 0, nibbles_left = 0, nibble_in = 0,
@@ -97,7 +102,7 @@ function M.new_reel(fight, treasure, perfect_hook, random)
   if runs > 0 then run_in = f == 3 and 0.7 + r() * 0.8 or 1.1 + r() * 1.1 end
   return { progress = perfect_hook and 0.2 or 0.12, tension = perfect_hook and 0.5 or 0.44, elapsed = 0, holding = false,
     fight = f, run_active = false, run_remaining = 0, run_in = run_in, run_direction = r() < 0.5 and -1 or 1,
-    run_count = runs, runs_left = runs, puff_in = 0.3 + r() * 0.5, treasure = treasure and true or false,
+    run_count = runs, runs_left = runs, treasure = treasure and true or false,
     treasure_revealed = false, treasure_held = 0, treasure_grabbed = false, late_tell = "none", outcome = nil }
 end
 
@@ -163,7 +168,6 @@ function M.step_reel(reel, holding, easy, dt, random)
       local duration = n.fight == 3 and 0.55 + r() * 0.75 or 0.75 + r() * 0.75
       n.run_active, n.run_remaining, n.run_in, n.runs_left = true, duration, 0, n.runs_left - 1
       n.run_direction = r() < 0.5 and -1 or 1
-      n.puff_in = 0.25 + r() * 0.4
     else
       n.run_in = rin
     end
@@ -172,19 +176,10 @@ function M.step_reel(reel, holding, easy, dt, random)
   local tension = n.tension
   if holding then
     local rate = 0.4
-    if n.run_active then rate = (1.15 + n.fight * 0.1) * run_scale end
+    if n.run_active then rate = (0.65 + n.fight * 0.06) * run_scale end
     tension = tension + rate * dt
   else
-    tension = tension - (n.run_active and 0.9 or 0.62) * dt
-  end
-  if n.run_active and n.fight >= 2 then
-    local pin = n.puff_in - dt
-    if pin <= 0 then
-      tension = tension + (0.12 + n.fight * 0.03) * run_scale
-      n.puff_in = 0.4 + r() * 0.5
-    else
-      n.puff_in = pin
-    end
+    tension = tension - (n.run_active and 0.88 or 0.7) * dt
   end
   tension = clamp(tension, 0, 1.2)
 
@@ -194,8 +189,9 @@ function M.step_reel(reel, holding, easy, dt, random)
     if n.run_active then rate = rate * 0.35 end
     if tension > band.high then rate = rate * 0.45 elseif tension < band.low then rate = rate * 0.5 end
     progress = progress + rate * dt
-  else
-    progress = progress - (n.run_active and 0.15 or 0.05) * dt
+  elseif tension < band.low then
+    -- Releasing a tight line is the intended play. Only a slack line gives ground.
+    progress = progress - (n.run_active and 0.11 or 0.05) * dt
   end
   progress = clamp(progress, 0, 1)
 

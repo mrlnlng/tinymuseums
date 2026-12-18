@@ -121,7 +121,7 @@ if [ "$1" != android ]; then
     # The large sideways cast button belongs to the page and uses the same fishing artwork as the GUI.
     fishing_ui="$out/TinyMuseums/fishing-ui"
     mkdir -p "$fishing_ui"
-    cp -f assets/pond/fishing-ui/{reel-wheel,icon-hook}.png assets/pond/fish-net.png "$fishing_ui/"
+    cp -f assets/pond/fishing-ui/{reel-wheel,icon-hook,icon-rod}.png assets/pond/fish-net.png "$fishing_ui/"
     cp -f assets/dobo/btn_round_{pink,turquoise,yellow}.png "$fishing_ui/"
   fi
   exit

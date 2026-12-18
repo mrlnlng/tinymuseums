@@ -251,7 +251,7 @@ const STEPS = [
   { id: 'release', force: 'charging 0.7', file: 'release' },
   { id: 'wait', force: 'waiting', file: 'wait' },
   { id: 'bite', force: 'bite', file: 'bite' },
-  { id: 'reel', force: 'reeling 0.55 0.6', file: 'reel' },
+  { id: 'reel', force: 'reeling 0.55 0.45', file: 'reel' },
   { id: 'landing', force: 'landing', file: 'landing' },
 ]
 
@@ -267,6 +267,13 @@ for (const size of SIZES) {
   for (const step of STEPS) {
     if (step.id === 'cast') { clearOf(probeTutorialRect(), `${size.id} cast`); continue }
     await force(step.force)
+    if (['release', 'reel', 'landing'].includes(step.id)) {
+      const prompt = { release: 'Release in the gold', reel: 'Hold to reel', landing: 'Landing…' }[step.id]
+      check(!!(await waitLine(`TM_FISH balance ${prompt}`, 2500)), `${size.id}: the balance display teaches ${step.id}`)
+      check(!probeTutorial(), `${size.id}: only the balance display instructs during ${step.id}`)
+      await shot(`${size.id}/${step.file}.png`)
+      continue
+    }
     const t = probeTutorial()
     check(t?.id === step.id, `${size.id}: ${step.id} shows the ${step.id} step (${JSON.stringify(t)})`)
     await shot(`${size.id}/${step.file}.png`)
@@ -281,10 +288,9 @@ for (const size of SIZES) {
   const biteCopy = probeTutorial()
   if (size.touch) check(biteCopy && /Tap/.test(biteCopy.title), `${size.id}: touch bite copy says Tap (${biteCopy?.title})`)
   else check(biteCopy && /Click/.test(biteCopy.title), `${size.id}: pointer bite copy says Click (${biteCopy?.title})`)
-  await force('reeling 0.55 0.6')
-  const reelCopy = probeTutorial()
-  check(reelCopy && /hold/i.test(reelCopy.title) && /green/.test(reelCopy.note) && /red/.test(reelCopy.note),
-    `${size.id}: the reel lesson calls out holding and releasing (${reelCopy?.note})`)
+  await force('reeling 0.55 0.87')
+  check(!!(await waitLine('TM_FISH balance Let the line ease', 2500)),
+    `${size.id}: high tension tells the player to let the line ease`)
 
   if (size.id === '828x309') {
     // A real catch: the pref flips to done and the tutorial never returns.
@@ -297,17 +303,37 @@ for (const size of SIZES) {
     await press(px, py)
     check(!!(await waitLine('TM_FISH cast', 5000)), 'a real second tap casts')
     check(!!(await waitLine('TM_FISH armed', 12000)), 'the cast is armed')
-    await hook('__tmFishAuto', 1)
     await page.mouse.move(px, py)
     check(!!(await waitLine((l) => l === 'TM_FISH bite', 20000)), 'the fish bites')
     await page.mouse.down()
     check(!!(await waitLine('TM_FISH hooked', 4000)), 'the bite is hooked')
-    await page.mouse.up()
+
+    let held = true, cursor = 0, released = 0
+    const end = Date.now() + 18000
+    try {
+      while (Date.now() < end) {
+        const next = lines.slice(cursor)
+        cursor = lines.length
+        if (next.some((l) => /^TM_FISH reel (landed|lost)/.test(l))) break
+        const prompt = next.findLast((l) => l.startsWith('TM_FISH balance '))
+        if (held && prompt === 'TM_FISH balance Let go') {
+          await page.mouse.up()
+          held = false
+          released++
+        } else if (!held && prompt === 'TM_FISH balance Hold to reel') {
+          await page.mouse.down()
+          held = true
+        }
+        await sleep(30)
+      }
+    } finally {
+      if (held) await page.mouse.up()
+    }
+    check(released > 0, 'the release cue leads to a real input release during the catch')
     check(!!(await waitLine('TM_FISH tutorial done', 45000)), 'the first fish is landed and finishes the tutorial')
     check(!!(await waitLine('TM_FISH reveal crab shiny', 5000)), 'the first catch reaches the reveal card')
     await sleep(1200)
     await shot('828x309/after-catch.png')
-    await hook('__tmFishAuto', 0)
     await hook('__tmFishClose', '1')
     await waitLine('TM_FISH closed', 5000)
     lines.length = 0

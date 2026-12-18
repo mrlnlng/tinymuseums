@@ -1,65 +1,17 @@
 -- lua/castbar.lua: the DOM cast button's state string and the page queue parser.
 local C = require "lua.castbar"
 local P = require "lua.pondthumb"
-local G = require "lua.pondgame"
-
-local function covers(segs)
-  near(segs[1].a, 0.25, 1e-9, "starts at the top")
-  near(segs[#segs].b, 1.25, 1e-9, "ends after one turn")
-  for i = 2, #segs do near(segs[i].a, segs[i - 1].b, 1e-9, "no gap or overlap at segment " .. i) end
-end
-
-local function find(segs, colour)
-  for _, s in ipairs(segs) do if s.colour == colour then return s end end
-  return nil
-end
-
-test("castbar: the ring is the GUI's track plus the charging gauge, one exact cover", function()
-  local arcs = P.gauge("charging", 0.7, nil, false)
-  local segs = C.ring(arcs, 1)
-  covers(segs)
-  local gold = find(segs, P.COLOUR.gold)
-  ok(gold, "the gold sweet zone is in the ring")
-  near(gold.a, 0.78, 1e-9, "sweet low")
-  near(gold.b, 0.92, 1e-9, "sweet high")
-  local fill = find(segs, P.COLOUR.fill)
-  ok(fill, "the charge progress is in the ring")
-  near(fill.a, 0.25, 1e-9, "progress starts at the top")
-  near(fill.b, 0.7, 1e-9, "0.7 of a turn after the top (wrapped past 3 o'clock)")
-  ok(find(segs, C.TRACK), "the dark track still shows outside the progress")
-end)
-
-test("castbar: dim multiplies every segment's alpha and nothing else", function()
-  local arcs = P.gauge("waiting", 0, nil, false)
-  local full = C.ring(arcs, 1)
-  local dim = C.ring(arcs, 0.62)
-  eq(#dim, #full)
-  for i = 1, #dim do
-    near(dim[i].a, full[i].a, 1e-9); near(dim[i].b, full[i].b, 1e-9)
-    eq(dim[i].colour, full[i].colour)
-    near(dim[i].alpha, full[i].alpha * 0.62, 1e-9)
-  end
-end)
-
-test("castbar: the reel gauge paints the safe band and the danger tail", function()
-  local reel = { tension = 0.6, progress = 0.55 }
-  local segs = C.ring(P.gauge("reeling", 0, reel, false), 1)
-  covers(segs)
-  local band = G.safe_band(false)
-  ok(find(segs, P.COLOUR.safe), "the safe band is green")
-  ok(find(segs, P.COLOUR.danger), "the red tail is there")
-  local safe = find(segs, P.COLOUR.safe)
-  near(safe.a, band.low, 1e-9); near(safe.b, band.high, 1e-9)
-end)
 
 test("castbar: every action label is the in-scene button's own", function()
   local function action(o) return C.action(o) end
   eq(action({ phase = "idle" }).label, "CAST")
   eq(action({ phase = "idle" }).sub, "")
   eq(action({ phase = "idle" }).icon, "icon-rod")
-  eq(action({ phase = "charging", power = 0.7 }).label, "HOLD")
-  eq(action({ phase = "charging", power = 0.7 }).sub, "70%")
+  eq(action({ phase = "charging", power = 0.7 }).label, "AIM")
+  eq(action({ phase = "charging", power = 0.7 }).sub, "")
   eq(action({ phase = "charging", power = 0.7 }).icon, "")
+  local tap = action({ phase = "charging", tap_cast = true })
+  eq(tap.label, "CAST"); eq(tap.pressed, false)
   ok(action({ phase = "charging", power = 0.7 }).pressed, "charging is pressed in")
   eq(action({ phase = "bite" }).label, "TAP!")
   eq(action({ phase = "bite" }).face, P.COLOUR.gold)
@@ -81,12 +33,12 @@ test("castbar: every action label is the in-scene button's own", function()
   eq(action({ phase = "landing" }).label, "WAIT")
 end)
 
-test("castbar: markers, pressed colours and the modal hidden flag", function()
+test("castbar: wheel, pressed colours and the modal hidden flag", function()
   local charge = C.action({ phase = "charging", power = 0.7 })
-  near(charge.marker, 0.7, 1e-9, "the marker follows the charge")
   eq(charge.face, P.COLOUR.berry_pressed)
-  eq(C.action({ phase = "reeling", reel = { tension = 0.6 } }).marker, 0.6)
-  eq(C.action({ phase = "idle" }).marker, -1, "no marker on the ready button")
+  ok(C.action({ phase = "reeling" }).wheel)
+  ok(not C.action({ phase = "landing" }).wheel)
+  ok(not C.action({ phase = "idle" }).wheel)
   ok(not C.action({ phase = "idle" }).hidden)
   ok(C.action({ phase = "idle", picker_open = true }).hidden, "the wager picker hides it")
   ok(C.action({ phase = "idle", found = true }).hidden, "a keepsake card hides it")
@@ -95,17 +47,14 @@ end)
 test("castbar: the state JSON names every field the page draws", function()
   local st = C.action({ phase = "charging", power = 0.7 })
   local json = C.json(st)
-  ok(json:find('"label":"HOLD"', 1, true), "label")
-  ok(json:find('"sub":"70%"', 1, true), "sub")
+  ok(json:find('"label":"AIM"', 1, true), "label")
+  ok(json:find('"sub":""', 1, true), "sub")
   ok(json:find('"face":' .. P.COLOUR.berry_pressed, 1, true), "face")
   ok(json:find('"pressed":true', 1, true), "pressed")
   ok(json:find('"disabled":false', 1, true), "a full-colour state is enabled")
   ok(C.json(C.action({ phase = "flying" })):find('"disabled":true', 1, true), "a dimmed state is disabled")
-  ok(json:find('"marker":0.7000', 1, true), "marker")
-  ok(json:find('"segments":[[0.2500,', 1, true), "the ring starts at the top")
-  -- The page turns 0xRRGGBB into a CSS colour, so every segment carries an integer colour.
-  ok(json:find("," .. P.COLOUR.fill .. ",", 1, true), "the progress colour is an integer")
-  ok(json:find("," .. P.COLOUR.gold .. ",", 1, true), "the gold colour is an integer")
+  ok(C.json(C.action({ phase = "reeling" })):find('"wheel":true', 1, true), "the reel uses the wheel face")
+  ok(not json:find('"segments"', 1, true), "the button carries no meter")
 end)
 
 test("castbar: strings are JSON-escaped and empty fields stay empty", function()

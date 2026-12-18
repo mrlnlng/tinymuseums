@@ -58,7 +58,6 @@ export interface ReelState {
   runDirection: 1 | -1
   runCount: number
   runsLeft: number
-  puffIn: number
   treasure: boolean
   treasureRevealed: boolean
   treasureHeld: number
@@ -306,7 +305,6 @@ export function createReelState({
     runDirection: random() < 0.5 ? -1 : 1,
     runCount: runs,
     runsLeft: runs,
-    puffIn: 0.3 + random() * 0.5,
     treasure,
     treasureRevealed: false,
     treasureHeld: 0,
@@ -362,7 +360,6 @@ export function stepReel(
         runIn: 0,
         runsLeft: next.runsLeft - 1,
         runDirection: random() < 0.5 ? -1 : 1,
-        puffIn: 0.25 + random() * 0.4,
       }
     } else {
       next = { ...next, runIn }
@@ -372,20 +369,10 @@ export function stepReel(
   let tension = next.tension
   if (input.holding) {
     let rate = 0.4
-    if (next.runActive) rate = (1.15 + next.fight * 0.1) * runScale
+    if (next.runActive) rate = (0.65 + next.fight * 0.06) * runScale
     tension += rate * dt
   } else {
-    tension -= (next.runActive ? 0.9 : 0.62) * dt
-  }
-
-  if (next.runActive && next.fight >= 2) {
-    const puffIn = next.puffIn - dt
-    if (puffIn <= 0) {
-      tension += (0.12 + next.fight * 0.03) * runScale
-      next = { ...next, puffIn: 0.4 + random() * 0.5 }
-    } else {
-      next = { ...next, puffIn }
-    }
+    tension -= (next.runActive ? 0.88 : 0.7) * dt
   }
   tension = Math.max(0, Math.min(1.2, tension))
 
@@ -396,8 +383,9 @@ export function stepReel(
     if (tension > band.high) rate *= 0.45
     else if (tension < band.low) rate *= 0.5
     progress += rate * dt
-  } else {
-    progress -= (next.runActive ? 0.15 : 0.05) * dt
+  } else if (tension < band.low) {
+    // Releasing a tight line is the intended play. Only a slack line gives ground.
+    progress -= (next.runActive ? 0.11 : 0.05) * dt
   }
   progress = Math.max(0, Math.min(1, progress))
 

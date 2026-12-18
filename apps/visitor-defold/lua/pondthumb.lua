@@ -29,8 +29,6 @@ M.ACTION_BOTTOM = 10
 M.TIP_TOP = 12
 M.TIP_H = 28
 M.TIP_PAD_L, M.TIP_PAD_R, M.TIP_DOT, M.TIP_GAP = 10, 14, 12, 8
-M.REEL_W, M.REEL_LABEL_H, M.REEL_GAP, M.REEL_TRACK_H, M.REEL_MARKER = 300, 16, 6, 18, 30
-M.REEL_BOTTOM = 22
 M.POUCH_W = 448
 M.POUCH_PAD = 12
 M.POUCH_HEAD = 22
@@ -78,14 +76,13 @@ function M.layout(W, H, o)
   out.ring = ring
   out.button = { x = ring.x + M.BUTTON_INSET * u, y = ring.y + M.BUTTON_INSET * u, w = M.BUTTON * u, h = M.BUTTON * u }
   out.button_cx, out.button_cy = ring.x + ring.w / 2, ring.y + ring.h / 2
-  out.gauge_r = 49 * u -- the mock's circle r=49 inside a 108 box
-  out.knob = 14 * u
 
   out.bait = { x = sl + M.LEFT * u, y = H - sb - M.BOTTOM * u - M.BAIT * u, w = M.BAIT * u, h = M.BAIT * u }
   out.badge = { x = out.bait.x + out.bait.w - 6 * u - M.BADGE_W * u, y = out.bait.y - 6 * u,
     w = M.BADGE_W * u, h = M.BADGE_H * u }
   out.toggle = { x = out.bait.x + out.bait.w + M.GAP * u, y = H - sb - M.BOTTOM * u - M.TOGGLE_H * u,
     w = M.TOGGLE_W * u, h = M.TOGGLE_H * u }
+  out.owns_net = o.owns_net
   local stack_tools = o.owns_net and out.toggle.x + out.toggle.w > ring.x - 8 * u
   if stack_tools then
     out.toggle.x = out.bait.x
@@ -100,14 +97,6 @@ function M.layout(W, H, o)
   out.name = { x = label_after.x + label_after.w + M.GAP * u, y = label_after.y + label_after.h - 6 * u }
 
   out.tip = { x = W / 2, y = st + M.TIP_TOP * u, h = M.TIP_H * u, w = (o.tip_w or 0) }
-
-  local rb = { x = sl + M.LEFT * u, y = H - sb - M.REEL_BOTTOM * u - (M.REEL_LABEL_H + M.REEL_GAP + M.REEL_TRACK_H) * u,
-    w = math.min(M.REEL_W * u, math.max(80 * u, ring.x - sl - (M.LEFT + 12) * u)),
-    h = (M.REEL_LABEL_H + M.REEL_GAP + M.REEL_TRACK_H) * u }
-  rb.label_y = rb.y + M.REEL_LABEL_H * u / 2
-  rb.track = { x = rb.x, y = rb.y + (M.REEL_LABEL_H + M.REEL_GAP) * u, w = rb.w, h = M.REEL_TRACK_H * u }
-  rb.marker_y = rb.track.y + rb.track.h / 2
-  out.reel = rb
 
   -- Keep the four cards inside both safe edges. On narrow windows the pouch can reach over to the
   -- cast button, so pin it above both controls.
@@ -135,56 +124,36 @@ function M.layout(W, H, o)
   return out
 end
 
--- The gauge's coloured arcs as fractions of the ring (0 at the top, clockwise). Uses pondgame's numbers
--- only: SWEET_LOW..SWEET_HIGH for a cast, safe_band()/DANGER_TENSION/GOLD_BAND for a reel.
-function M.gauge(phase, power, reel, easy)
-  local arcs = {}
-  local p = phase
-  if p == "charging" then
-    arcs[#arcs + 1] = { low = 0, high = clamp(power or 0, 0, 1), colour = M.COLOUR.fill, width = 8, butt = true }
-    arcs[#arcs + 1] = { low = G.SWEET_LOW, high = G.SWEET_HIGH, colour = M.COLOUR.gold, width = 11 }
-  elseif p == "bite" then
-    arcs[#arcs + 1] = { low = 0, high = 1, colour = M.COLOUR.gold, width = 8, butt = true }
-  elseif p == "reeling" or p == "landing" then
-    local band = G.safe_band(easy)
-    arcs[#arcs + 1] = { low = band.low, high = band.high, colour = M.COLOUR.safe, width = 8, butt = true }
-    arcs[#arcs + 1] = { low = G.DANGER_TENSION, high = 1, colour = M.COLOUR.danger, width = 8, butt = true }
-    if reel and reel.treasure_revealed and not reel.treasure_grabbed then
-      arcs[#arcs + 1] = { low = G.GOLD_BAND.low, high = G.GOLD_BAND.high, colour = M.COLOUR.gold, width = 8, butt = true }
-    end
-  else
-    -- idle / waiting / flying / lost: the sweet zone stays visible as the thing to aim for, dimmed by the
-    -- caller when the line is out.
-    arcs[#arcs + 1] = { low = G.SWEET_LOW, high = G.SWEET_HIGH, colour = M.COLOUR.gold, width = 8, alpha = 0.9 }
+-- Cast and reel share the same track. Its labels sit above the input, where a thumb cannot cover them.
+function M.balance(s, easy, holding, tap_cast, touch)
+  if s.phase == "charging" then
+    return { value = s.power, low = G.SWEET_LOW, high = G.SWEET_HIGH,
+      prompt = tap_cast and (touch and "Tap in the gold" or "Click in the gold") or "Release in the gold" }
   end
-  local knob
-  if p == "charging" then knob = clamp(power or 0, 0, 1)
-  elseif p == "reeling" and reel then knob = clamp(reel.tension or 0, 0, 1) end
-  return arcs, knob
+  local reel = s.reel
+  if not reel or (s.phase ~= "reeling" and s.phase ~= "landing") then return nil end
+  local band = G.safe_band(easy)
+  local threshold = G.release_tension(easy) - (holding and 0 or 0.1)
+  local warning = reel.tension >= threshold
+  local prompt = warning and (holding and "Let go" or "Let the line ease") or (holding and "Reeling…" or "Hold to reel")
+  if s.phase == "landing" then prompt, warning = "Landing…", false end
+  return { value = clamp(reel.tension, 0, 1), progress = reel.progress, low = band.low, high = band.high,
+    danger = G.DANGER_TENSION, treasure = reel.treasure_revealed and not reel.treasure_grabbed,
+    warning = warning, prompt = prompt }
 end
 
--- A point on the gauge circle. t = 0 at the top, clockwise. Returns CSS-down x, y and the angle.
-function M.arc_point(cx, cy, r, t)
-  local a = -math.pi / 2 + t * math.pi * 2
-  return cx + r * math.cos(a), cy + r * math.sin(a), a
-end
-
--- Segment centres for an arc: n boxes, each a little longer than its chord so the ring reads as one
--- stroke. Returns { {x,y,turn,w,h}, ... } in CSS px; the GUI turns each by -turn (its y points up).
-function M.arc_segments(cx, cy, r, low, high, n, width)
-  local out = {}
-  n = math.max(1, math.floor(n))
-  local span = (high - low) * math.pi * 2
-  local len = math.max(width or 8, math.abs(span) * r / n) * 1.24
-  for i = 1, n do
-    local t = low + (high - low) * (i - 0.5) / n
-    local x, y = M.arc_point(cx, cy, r, t)
-    out[i] = { x = x, y = y, turn = t * math.pi * 2, w = len, h = width or 8 }
-  end
-  return out
-end
-M.arc_count = function(span, per_turn)
-  return math.max(3, math.ceil(math.abs(span or 0) * (per_turn or 96)))
+function M.balance_box(w, safe, dock, reeling, action, unit)
+  local u = unit or dock.u
+  action = action or dock.button
+  local left, right = safe.left or 0, w - (safe.right or 0)
+  local h = (reeling and 88 or 72) * u
+  local width = math.min(300 * u, right - left - 24 * u)
+  local x = (left + right - width) / 2
+  -- Where there's room between the controls, sit on their row to leave the pond visible.
+  local bait_right = dock.owns_net and dock.toggle.x + dock.toggle.w or dock.bait.x + dock.bait.w
+  local clears_controls = x + width + 20 * u <= action.x and (reeling or x >= bait_right + 12 * dock.u)
+  local bottom = clears_controls and dock.ring.y + dock.ring.h or math.min(dock.ring.y, action.y) - 16 * u
+  return { x = x, y = math.max((safe.top or 0) + 44 * u, bottom - h), w = width, h = h }
 end
 
 -- Dashes around an ellipse (the dashed landing marker). n dashes each covering `cover` of its slice.

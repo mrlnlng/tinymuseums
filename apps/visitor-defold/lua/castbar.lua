@@ -9,65 +9,7 @@ local G = require "lua.pondgame"
 
 local M = {}
 
--- The full ring, in the gauge's turn coordinates: 0.25 is the top (a Defold pie starts at 3 o'clock and
--- the view rotates the pivot by minus a quarter turn), 1.25 is the same point one turn later. The page
--- draws `(t - 0.25) * 2pi - pi/2`, so these numbers stay exactly the ones the GUI uses.
-M.START, M.END = 0.25, 1.25
-M.TRACK, M.TRACK_ALPHA = 0x2b1c16, 0.35
-
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
-M.clamp = clamp
-
-local function norm(t)
-  t = t % 1
-  if t < 0.25 then t = t + 1 end
-  return t
-end
-
--- Split an interval that crosses the top into the two runs the pie can draw.
-local function pieces(low, high)
-  local a = norm(low)
-  local b = a + (high - low)
-  if b > 1.25 then return { { a, 1.25 }, { 0.25, b - 1 } } end
-  return { { a, b } }
-end
-
--- Paint [a,b] over a sorted, non-overlapping segment list, keeping the untouched parts and merging runs
--- of the same colour/alpha. Copied from fishing.gui_script's layout_controls2 so the DOM ring is the same
--- picture as the in-scene ring, including the gold sweet zone that the charge progress paints over.
-local function overlay(segs, a, b, colour, alpha)
-  local out = {}
-  for _, s in ipairs(segs) do
-    if s.b <= a + 1e-9 or s.a >= b - 1e-9 then out[#out + 1] = s else
-      if s.a < a - 1e-9 then out[#out + 1] = { a = s.a, b = a, colour = s.colour, alpha = s.alpha } end
-      if s.b > b + 1e-9 then out[#out + 1] = { a = b, b = s.b, colour = s.colour, alpha = s.alpha } end
-    end
-  end
-  out[#out + 1] = { a = a, b = b, colour = colour, alpha = alpha }
-  table.sort(out, function(x, y) return x.a < y.a end)
-  local merged = {}
-  for _, s in ipairs(out) do
-    local last = merged[#merged]
-    if last and last.colour == s.colour and last.alpha == s.alpha and math.abs(last.b - s.a) < 1e-6 then last.b = s.b
-    else merged[#merged + 1] = s end
-  end
-  return merged
-end
-M.overlay = overlay
-
--- The final ring segments: the dark track, then the gauge's intervals over it, all multiplied by `dim`.
--- Returns { {a=, b=, colour=0xRRGGBB, alpha=}, ... } sorted by `a`, covering 0.25..1.25 exactly once.
-function M.ring(arcs, dim)
-  dim = dim or 1
-  local segs = overlay({}, M.START, M.END, M.TRACK, M.TRACK_ALPHA)
-  for _, arc in ipairs(arcs or {}) do
-    for _, p in ipairs(pieces(arc.low, arc.high)) do
-      segs = overlay(segs, p[1], p[2], arc.colour, arc.alpha or 1)
-    end
-  end
-  for _, s in ipairs(segs) do s.alpha = s.alpha * dim end
-  return segs
-end
 
 local BERRY, EDGE, LOW, CREAM = P.COLOUR.berry, P.COLOUR.berry_edge, P.COLOUR.berry_low, P.COLOUR.cream
 local GOLD, GOLD_EDGE, GOLD_LOW, GOLD_INK = P.COLOUR.gold, 0x4a2a10, 0xb8862a, P.COLOUR.gold_ink
@@ -77,7 +19,7 @@ function M.skin(label, pressed)
   return pressed and "btn_round_turquoise" or "btn_round_pink"
 end
 
--- The button's words, face colours and ring, exactly as fishing.gui_script's layout_controls2 draws them.
+-- Shared action labels and skin for the game canvas and the browser control.
 -- o = { phase, power, reel, easy, holding, unavailable, reveal, net, cooling, net_busy, must_buy,
 --       buy_cost, nibble }
 function M.action(o)
@@ -95,14 +37,14 @@ function M.action(o)
     label, sub, icon = "SCOOP", s.cooling and "settling" or "tap", "fish-net"
     if s.cooling or s.net_busy then a = 0.55 end
   elseif phase == "charging" then
-    label, sub, icon, pressed = "HOLD", ("%d%%"):format(math.floor((s.power or 0) * 100 + 0.5)), nil, true
+    label, sub, icon, pressed = s.tap_cast and "CAST" or "AIM", "", nil, not s.tap_cast
     face, low = P.COLOUR.berry_pressed, 0x7c1430
   elseif phase == "bite" then
     label, sub, icon = "TAP!", "be quick", "icon-hook"
     face, edge, low, ink = GOLD, GOLD_EDGE, GOLD_LOW, GOLD_INK
   elseif phase == "reeling" then
     -- QA F11: while reeling without holding, the button says plainly what to do.
-    if s.holding then label, sub, icon, pressed = "REEL", "holding", "icon-rod", true
+    if s.holding then label, sub, icon, pressed = "REEL", "holding", nil, true
     else label, sub, icon = "HOLD", "to reel", nil end
   elseif phase == "waiting" then
     label, sub, icon, a = "WAIT", s.nibble and "a nibble" or "for the bite", nil, 0.82
@@ -116,19 +58,13 @@ function M.action(o)
     label, sub, icon = "BUY", s.buy_cost and (tostring(s.buy_cost) .. " stamps") or "", nil
   end
   -- QA F10: a first-timer's idle button teaches the cast.
-  if s.tutorial and phase == "idle" and label == "CAST" and sub == "" then label, sub, icon = "TAP", "to cast", nil end
-
-  local arcs, knob = P.gauge(phase, s.power, s.reel, s.easy)
-  local dim = 1
-  if phase == "flying" or phase == "waiting" or phase == "landing" then dim = 0.62 end
-  if phase == "reveal" then dim = 0.5 end
-  if s.net and (s.cooling or s.net_busy) then dim = 0.55 end
+  if s.tutorial and phase == "idle" and label == "CAST" and sub == "" then label, sub, icon = s.touch == false and "HOLD" or "TAP", "to cast", nil end
 
   return {
     label = label, sub = sub, icon = icon or "",
     face = face, edge = edge, low = low, ink = ink,
-    pressed = pressed, disabled = a < 1, alpha = a, marker = knob or -1,
-    segments = M.ring(arcs, dim),
+    pressed = pressed, disabled = a < 1, alpha = a,
+    wheel = phase == "reeling" and not s.reveal and not s.unavailable and not s.net,
     -- A modal picker or a keepsake card owns the screen; the page hides the button but keeps the
     -- ownership flag, so the in-scene button does not flash back underneath.
     hidden = (s.picker_open or s.found) and true or false,
@@ -181,60 +117,6 @@ function M.native_hit_test(S, box, gx, gy)
   return x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
 end
 
--- The tension/zone bar that replaces the ring on the phone: a horizontal bar of the same width as the
--- reel ("fish") bar, directly above it. `reel` is that bar's rect (pondthumb layout's c.reel, y-down) and
--- u its unit. The ring's turns (START..END) become fractions of the width, so the dark track, the gold
--- sweet zone, the green safe band and the red danger zone are the ring's, laid flat.
-M.NATIVE_BAR_H, M.NATIVE_BAR_GAP = 16, 14 -- the gap includes the bar back plate's 2 px pad: 12 px clear
-function M.native_bar(st, reel, u)
-  if not st or not reel then return nil end
-  u = u or 1
-  local h = M.NATIVE_BAR_H * u
-  local bar = { x = reel.x, y = reel.y - math.max(M.NATIVE_BAR_GAP * u, M.NATIVE_BAR_GAP) - h, w = reel.w, h = h }
-  local out = { bar = bar, segs = {}, u = u }
-  -- A ring segment is in turn coordinates T (0.25..1.25); the gauge value is T mod 1 (norm() above), so
-  -- the one that crosses T = 1 (the gauge's 0 at the top) is cut into two runs on the bar.
-  local function put(t0, t1, seg)
-    t0, t1 = clamp(t0, 0, 1), clamp(t1, 0, 1)
-    if t1 - t0 > 1e-9 then
-      out.segs[#out.segs + 1] = { x = bar.x + t0 * bar.w, y = bar.y, w = (t1 - t0) * bar.w, h = h,
-        colour = seg.colour, alpha = seg.alpha }
-    end
-  end
-  for _, seg in ipairs(st.segments or {}) do
-    if seg.a < 1 then put(seg.a, math.min(seg.b, 1), seg) end
-    if seg.b > 1 then put(math.max(seg.a, 1) - 1, seg.b - 1, seg) end
-  end
-  table.sort(out.segs, function(x, y) return x.x < y.x end)
-  if st.marker and st.marker >= 0 then
-    out.marker = { x = bar.x + clamp(st.marker, 0, 1) * bar.w, y = bar.y + h / 2, r_edge = 0.8 * h, r = 0.5 * h }
-  end
-  return out
-end
-
--- A zone's pieces so its ends match the bar's rounded (pill) track ends. Built-in GUI stencils ignore
--- texture alpha (gui.fp has no discard), so a pill-shaped stencil would clip to a plain rectangle; the
--- zones that touch a bar end are drawn rounded there instead. Returns { caps = {rect, ...}, body = rect|nil }:
--- each cap is a rounded (radius h/2) box, body is a square-ended rect. The zones tile the bar without
--- overlap; a cap and its body overlap only inside the cap's inner half (same colour).
-function M.native_seg_pieces(seg, bar)
-  local eps = 1e-6
-  local h, r = bar.h, bar.h / 2
-  local x0, x1 = seg.x, seg.x + seg.w
-  local left, right = x0 <= bar.x + eps, x1 >= bar.x + bar.w - eps
-  local function rect(x, w) return { x = x, y = seg.y, w = w, h = seg.h } end
-  if left and right then return { caps = { rect(x0, seg.w) } } end
-  if left then
-    if seg.w <= h then return { caps = { rect(x0, seg.w) } } end
-    return { caps = { rect(x0, h) }, body = rect(x0 + r, seg.w - r) }
-  end
-  if right then
-    if seg.w <= h then return { caps = { rect(x0, seg.w) } } end
-    return { caps = { rect(x1 - h, h) }, body = rect(x0, seg.w - r) }
-  end
-  return { caps = {}, body = rect(x0, seg.w) }
-end
-
 -- Bottom-right inside the safe area and clear of the native toolbar. The rects are y-down layout px.
 function M.native_box(S, toolbar_h)
   S = S or {}
@@ -258,7 +140,7 @@ function M.native_shown(st, S, toolbar_h)
   return usable_w >= box.w and usable_h >= box.h
 end
 
--- The canvas drawing's measurements as rects in layout px: ring, marker, the three discs, and where the
+-- The canvas drawing’s measurements as rects in layout px: button face and where the
 -- icon and words go. `st` is M.action()'s table, `box` M.native_box()'s. All are y-down.
 function M.native_parts(st, box)
   st = st or {}
@@ -275,15 +157,8 @@ function M.native_parts(st, box)
   local ink = st.ink or P.COLOUR.ink
   local out = {
     u = u, size = size, cx = cx, cy = cy, dy = dy, drop = drop,
-    ring = { cx = cx, cy = cy, radius = 49 * u, line = 9 * u, node = 113 * u },
-    shadow = { x = cx, y = cy + drop, r = 42 * u, colour = st.low or P.COLOUR.berry_low, alpha = 0.9 * a },
     edge = { x = cx, y = cy + dy, r = 42 * u, colour = st.edge or P.COLOUR.berry_edge, alpha = a },
-    face = { x = cx, y = cy + dy + 3 * u, r = 39 * u, colour = st.face or P.COLOUR.berry, alpha = a },
   }
-  if st.marker and st.marker >= 0 then
-    local mx, my = P.arc_point(cx, cy, 49 * u, st.marker)
-    out.marker = { x = mx, y = my, r_edge = 7 * u, r = 4.5 * u }
-  end
   if has_icon then
     out.icon = { image = st.icon, x = cx, y = y + 12 * u, w = 24 * u, h = 24 * u, colour = ink, alpha = a }
     y = y + 26 * u
@@ -304,41 +179,6 @@ function M.native_hit_xy(box, x, y)
   return x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
 end
 
--- --- the pond's two bottom corners ----------------------------------------------------------------
--- c is pondthumb.layout()'s table (bait, badge, toggle, reel; y-down layout px), u its unit. The bottom-left
--- column, from the bottom up: the tray (bait circle, rod/net toggle, badge), the reel bar, then the zone
--- bar, `gap` apart. The tray stays where pondthumb put it. Returns pure rects, no Defold calls:
---   tray, reel, zone (the zone bar with its back plate), button (the drawn cast button), reel_dy (how far
---   the reel bar moved) and fits (everything is inside the safe area).
-M.COLUMN_GAP = 12
-local function union(...)
-  local x0, y0, x1, y1
-  for _, r in ipairs({ ... }) do
-    if r then
-      x0, y0 = math.min(x0 or r.x, r.x), math.min(y0 or r.y, r.y)
-      x1, y1 = math.max(x1 or r.x + r.w, r.x + r.w), math.max(y1 or r.y + r.h, r.y + r.h)
-    end
-  end
-  return { x = x0, y = y0, w = x1 - x0, h = y1 - y0 }
-end
-function M.native_column(c, u, S, toolbar_h)
-  u = u or 1
-  local gap = M.COLUMN_GAP
-  local tray = union(c.bait, c.badge, c.toggle)
-  local reel = { x = c.reel.x, y = tray.y - gap - c.reel.h, w = c.reel.w, h = c.reel.h }
-  local nb = M.native_bar({}, reel, u)
-  local pad = 2 * u
-  local zone = { x = nb.bar.x - pad, y = nb.bar.y - pad, w = nb.bar.w + 2 * pad, h = nb.bar.h + 2 * pad }
-  local out = { tray = tray, reel = reel, zone = zone, reel_dy = reel.y - c.reel.y, button = M.native_box(S, toolbar_h) }
-  local safe = (S and S.safe) or {}
-  out.fits = zone.y >= (safe.top or 0) + gap and tray.y + tray.h <= (S.css_h or 0)
-  return out
-end
-
--- Do two rects overlap (touching edges do not count)?
-function M.rects_overlap(a, b)
-  return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
-end
 
 -- --- finger tracking -------------------------------------------------------------------------------
 -- The button's hold, kept the way main/gui/joystick.gui_script keeps its stick: by the id of the finger that
@@ -398,15 +238,11 @@ local function jnum(v)
 end
 
 function M.json(st)
-  local segs = {}
-  for i, s in ipairs(st.segments or {}) do
-    segs[i] = ("[%s,%s,%d,%s]"):format(jnum(s.a), jnum(s.b), s.colour, jnum(s.alpha))
-  end
   return ("{\"label\":%s,\"sub\":%s,\"icon\":%s,\"skin\":%s,\"face\":%d,\"edge\":%d,\"low\":%d,\"ink\":%d," ..
-    "\"pressed\":%s,\"disabled\":%s,\"alpha\":%s,\"marker\":%s,\"hidden\":%s,\"segments\":[%s]}"):format(
+    "\"pressed\":%s,\"wheel\":%s,\"disabled\":%s,\"alpha\":%s,\"hidden\":%s}"):format(
     jstr(st.label), jstr(st.sub), jstr(st.icon), jstr(M.skin(st.label, st.pressed)), st.face, st.edge, st.low, st.ink,
-    st.pressed and "true" or "false", st.disabled and "true" or "false", jnum(st.alpha), jnum(st.marker),
-    st.hidden and "true" or "false", table.concat(segs, ","))
+    st.pressed and "true" or "false", st.wheel and "true" or "false", st.disabled and "true" or "false", jnum(st.alpha),
+    st.hidden and "true" or "false")
 end
 
 -- The ONE html5.run of a frame: write the draw state, let the page paint it, and return the page's

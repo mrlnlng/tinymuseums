@@ -157,3 +157,40 @@ test("pondgame: a release throws at once and the reply arms the waiting line", f
   s = G.arm(s, { shadow = "big", nibbles = 1, fight = 1, treasure = false }, function() return 0 end)
   eq(s.armed, true); ok(s.nibble_in > 0)
 end)
+
+test("pondgame: a player can follow the release cue with a 300ms reaction time", function()
+  local P = require "lua.pondthumb"
+  for _, easy in ipairs({ false, true }) do
+    for fight = 0, 3 do
+      for seed = 1, 12 do
+        local random = seeded(seed)
+        local reel = G.new_reel(fight, true, false, random)
+        local s = { phase = "reeling", reel = reel }
+        local hold, delay, dt = false, 0.3, 1 / 60
+        for _ = 1, 1500 do
+          local cue = P.balance(s, easy, hold)
+          if cue.warning == hold then
+            delay = delay - dt
+            if delay <= 0 then hold, delay = not hold, 0.3 end
+          else
+            delay = 0.3
+          end
+          reel = G.step_reel(reel, hold, easy, dt, random)
+          s.reel = reel
+          if reel.outcome then break end
+        end
+        eq(reel.outcome, "landed", ("fight %d seed %d easy %s"):format(fight, seed, tostring(easy)))
+      end
+    end
+  end
+end)
+
+test("pondgame: easing a tight line keeps progress, slack loses it", function()
+  local reel = G.new_reel(1, false, false, seeded(11))
+  reel.progress, reel.tension, reel.run_active, reel.run_remaining = 0.5, 0.8, true, 1
+  local eased = G.step_reel(reel, false, false, 0.3, seeded(11))
+  ok(eased.tension < reel.tension)
+  eq(eased.progress, reel.progress)
+  local slack = G.step_reel(eased, false, false, 0.35, seeded(11))
+  ok(slack.progress < eased.progress)
+end)

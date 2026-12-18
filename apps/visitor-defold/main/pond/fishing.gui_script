@@ -160,31 +160,6 @@ local function disc(self, color, image)
   return n
 end
 
--- A pie node for the gauge's intervals: 128 perimeter vertices make the arc smooth, and the atlas's
--- soft annulus image supplies anti-aliased inner and outer edges. The geometry cuts the arc; the
--- texture, not a hard inner radius, makes the ring.
-local function pie(self, color)
-  local n = gui.new_pie_node(vmath.vector3(), vmath.vector3(1, 1, 0))
-  gui.set_texture(n, "fish"); gui.play_flipbook(n, "ring-soft")
-  gui.set_perimeter_vertices(n, 128)
-  gui.set_inner_radius(n, 0)
-  gui.set_color(n, color)
-  self.all[#self.all + 1] = n
-  return n
-end
-
--- One interval under a rotated empty pivot: the pie always starts at 3 o'clock, so the pivot moves the
--- start to the interval's angle and the fill angle cuts exactly its span. Each interval is drawn once;
--- no prefix pie ever paints over an earlier colour (that overlap made the track tan over the gold).
-local function gauge_pie(self, color)
-  local pivot = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
-  gui.set_color(pivot, vmath.vector4(0, 0, 0, 0))
-  self.all[#self.all + 1] = pivot
-  local n = pie(self, color)
-  gui.set_parent(n, pivot)
-  return pivot, n
-end
-
 local function text(self, font, color, pivot, parent)
   local n = gui.new_text_node(vmath.vector3(), "")
   gui.set_font(n, font)
@@ -571,20 +546,7 @@ local function build(self)
   self.action_label = text(self, "ui", rgb(0xffffff), gui.PIVOT_W)
   self.action_sub = text(self, "body", rgb(0xffffff), gui.PIVOT_W)
 
-  -- The thumb dock (PondThumb): one round cast/reel button under the right thumb inside a ring gauge, a
-  -- bait button and rod/net switch under the left, a top-centre tip pill, the reel progress bar and the
-  -- bait pouch. The old tray's nodes above stay hidden; these are the ones the view draws now.
-  -- The gauge is drawn with exact pie intervals over rotated pivots; the 1024 px soft annulus texture
-  -- gives anti-aliased ring edges while the pie fill angle cuts each arc. The button faces use the
-  -- 512 px soft-edged discs, not the 144 px 9-slice, so both stay smooth at 3x.
-  self.gauge_pivots, self.gauge_arcs = {}, {}
-  for i = 1, 12 do
-    local pivot, n = gauge_pie(self, rgb(0xffffff))
-    self.gauge_pivots[i], self.gauge_arcs[i] = pivot, n
-  end
-  self.arc_used = 0
-  self.gauge_knob_edge = disc(self, rgb(0x4a1622))
-  self.gauge_knob = disc(self, rgb(0xfff8ee))
+  -- The action dock and its separate balance display.
   self.d_button = disc(self, rgb(0xc8234f))
   self.d_button_icon = node(self, "fish", "icon-rod")
   self.d_button_label = text(self, "ui", rgb(0xfff8ee))
@@ -604,13 +566,22 @@ local function build(self)
     self.d_tool_active[i] = disc(self, rgb(0x7a2a3a))
     self.d_tool_icons[i] = node(self, "fish", i == 1 and "icon-rod" or "fish-net")
   end
+  self.d_meter_plate = rounded(self, rgb(0xfff4db))
   self.d_reel_track = node(self, "fishing_ui", "balance-frame")
-  self.d_reel_fill = node(self, "fishing_ui", "balance-zone")
+  self.d_meter_danger = node(self)
+  self.d_meter_zone = node(self, "fishing_ui", "balance-zone")
+  self.d_cast_zone = node(self)
+  self.d_meter_treasure = node(self)
+  self.d_marker_outline = rounded(self, rgb(0x603929))
+  self.d_marker_pin = rounded(self, rgb(0xfff9e6))
   self.d_reel_art = node(self, "fishing_ui", "balance-marker")
-  self.d_reel_title = text(self, "body", rgb(0xfff8ee), gui.PIVOT_W)
-  self.d_reel_title_shadow = text(self, "body", rgb(0x2b1c16, 0.65), gui.PIVOT_W)
-  self.d_reel_pct = text(self, "body", rgb(0xfff8ee), gui.PIVOT_E)
-  self.d_reel_pct_shadow = text(self, "body", rgb(0x2b1c16, 0.65), gui.PIVOT_E)
+  self.d_reel_title = text(self, "body", rgb(Dobo.INK), gui.PIVOT_W)
+  self.d_reel_pct = text(self, "body", rgb(Dobo.INK), gui.PIVOT_E)
+  self.d_progress_track = rounded(self, rgb(0xe6cfaa))
+  self.d_progress_fill = rounded(self, rgb(0x4a9e92))
+  self.d_meter_nodes = { self.d_meter_plate, self.d_reel_track, self.d_meter_danger,
+    self.d_meter_zone, self.d_cast_zone, self.d_meter_treasure, self.d_marker_outline, self.d_marker_pin, self.d_reel_art, self.d_reel_title,
+    self.d_reel_pct, self.d_progress_track, self.d_progress_fill }
   self.d_tip = plate(self, rgb(0x8a5a3c), rgb(0x2b1c16, 0.75))
   self.d_notice = node(self, "dobo", Dobo.notice_art("error"))
   self.d_tip_dot = disc(self, rgb(0xffffff))
@@ -618,7 +589,7 @@ local function build(self)
   -- The red flash when the line snaps (full-screen, a few frames).
   self.snap_flash = node(self); gui.set_color(self.snap_flash, rgb(0xe0301f, 0)); gui.set_enabled(self.snap_flash, false)
   -- 1 px offset shadow copies are deliberately on top of their own label; the overlap check skips them.
-  self.text_skip = { [self.d_bait_name_shadow] = true, [self.d_reel_title_shadow] = true, [self.d_reel_pct_shadow] = true }
+  self.text_skip = { [self.d_bait_name_shadow] = true }
   -- The bait pouch: a paper popover with four large cards and the two links.
   self.d_pouch = plate(self, rgb(0x8a5a3c), rgb(0xfff8ee), rgb(0x2b1c16, 0.3))
   self.d_pouch_leaf = node(self, "fishing_icons", "icon-leaf")
@@ -794,28 +765,12 @@ local function build(self)
   gui.move_above(self.card_journal_label, self.card_journal_plate.fill)
   gui.move_above(self.card_journal_icon, self.card_journal_plate.fill)
 
-  -- The installed app's big cast button (web #tm-cast, lua/castbar.lua): the page's canvas drawn with
-  -- GUI nodes in Screen.ui_live layout px. Web builds never enable it; native hides the in-scene action
-  -- button and draws this one instead, with the page's ring, disc, words and marker.
-  -- No ring round the button (the thumb hides it): the zones are a flat bar above the reel bar instead.
-  self.n_bar_back = node(self, "fishing_ui", "balance-frame")
-  self.n_bar_segs = {}
-  for i = 1, 12 do self.n_bar_segs[i] = node(self, nil) end
-  -- Rounded end caps for the zones that touch a pill end (see Castbar.native_seg_pieces): at most one at
-  -- each end. The track's own pill (n_bar_back) is the same shape, so the zone ends line up with it.
-  self.n_bar_caps = { rounded(self, rgb(0xffffff)), rounded(self, rgb(0xffffff)) }
-  self.n_marker = node(self, "fishing_ui", "balance-marker")
+  -- Native counterpart of the browser’s sideways-phone action button.
   self.n_face = node(self, "dobo", "btn_round_pink")
   self.n_icon = node(self, "fish", "icon-rod")
   self.n_label = text(self, "ui", rgb(0xfff8ee))
   self.n_sub = text(self, "body", rgb(0xfff8ee))
-  self.native_cast_nodes = {}
-  for _, n in ipairs(self.n_bar_segs) do self.native_cast_nodes[#self.native_cast_nodes + 1] = n end
-  for _, n in ipairs(self.n_bar_caps) do self.native_cast_nodes[#self.native_cast_nodes + 1] = n end
-  for _, n in ipairs({ self.n_bar_back, self.n_marker, self.n_face,
-    self.n_icon, self.n_label, self.n_sub }) do
-    self.native_cast_nodes[#self.native_cast_nodes + 1] = n
-  end
+  self.native_cast_nodes = { self.n_face, self.n_icon, self.n_label, self.n_sub }
   for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
 end
 
@@ -1502,9 +1457,9 @@ local function layout_controls(self)
   pop_view(self, saved)
 end
 
--- The thumb dock: the right action button and ring gauge, the left bait/tool dock, the reel bar and the
--- top tip pill. All rects and colours come from lua/pondthumb.lua; this function only draws and hit-boxes.
+-- The action and bait docks, with a balance display separate from the touch controls.
 local mode_colour
+local cast_draw_state
 
 local function layout_controls2(self)
   local s = self.s
@@ -1515,16 +1470,7 @@ local function layout_controls2(self)
   local c = P.layout(self.W, self.H, { u = u, safe = self.safe_layout, phase = s.phase, owns_net = owns_net(self),
     member = m, reel = s.reel, easy = self.easy, power = s.power,
     bar_top = Screen.toolbar_top(self.base) })
-  if not html5 then
-    -- Installed app: the tray stays put, the reel bar and the zone bar stack above it with clear gaps.
-    local col = Castbar.native_column(c, u, Screen.ui_live())
-    local dy = col.reel_dy
-    c.reel.y, c.reel.label_y = c.reel.y + dy, c.reel.label_y + dy
-    c.reel.track.y, c.reel.marker_y = c.reel.track.y + dy, c.reel.marker_y + dy
-  end
   self.layout = c
-  -- The native zone bar sits above this reel bar (layout_native_cast), in this same layout space.
-  self.native_reel = (not html5) and { rect = c.reel, u = u } or nil
 
   -- The old tray, meter and picker-of-the-tray never draw in the thumb dock.
   hide({ self.panel_shadow, self.panel_edge, self.panel, self.bar, self.bar_square, self.hint,
@@ -1535,7 +1481,7 @@ local function layout_controls2(self)
     self.action_icon, self.action_label, self.action_sub })
   hide(plate_nodes(self.tip)); hide(plate_nodes(self.pouch)); hide(plate_nodes(self.toggle))
   for _, t in ipairs(self.tools) do hide(plate_nodes(t.plate)); show(t.icon, false); show(t.label, false) end
-  self.boxes.summary, self.boxes.tools, self.toggle_box, self.boxes.reel = nil, nil, nil, nil
+  self.boxes.summary, self.boxes.tools, self.toggle_box, self.boxes.reel, self.boxes.balance = nil, nil, nil, nil, nil
   -- A snapped line: a quick red flash over the scene and a small shake of the button and tip.
   local snap_t = self.snap_at and (self.clock - self.snap_at) or 9
   local shx = 0
@@ -1550,20 +1496,19 @@ local function layout_controls2(self)
   end
   -- The wager picker is modal: hide the thumb dock under it rather than depend on GUI node order.
   if self.picker_open then
-    hide({ self.gauge_knob_edge, self.gauge_knob,
-      self.d_button, self.d_button_icon, self.d_button_label, self.d_button_sub, self.d_bait,
+    hide(self.d_meter_nodes)
+    hide({ self.d_button, self.d_button_icon, self.d_button_label, self.d_button_sub, self.d_bait,
       self.d_bait_art, self.d_bait_badge, self.d_bait_badge_text, self.d_bait_badge_inf,
       self.d_bait_name, self.d_bait_name_shadow, self.d_toggle, self.d_toggle_shadow, self.d_tool_active[1],
-      self.d_tool_active[2], self.d_tool_icons[1], self.d_tool_icons[2], self.d_reel_track, self.d_reel_fill,
-      self.d_reel_art, self.d_reel_title, self.d_reel_title_shadow,
-      self.d_reel_pct, self.d_reel_pct_shadow, self.d_tip.fill, self.d_notice, self.d_tip_dot, self.d_tip_text,
+      self.d_tool_active[2], self.d_tool_icons[1], self.d_tool_icons[2],
+      self.d_tip.fill, self.d_notice, self.d_tip_dot, self.d_tip_text,
       self.tut.fill, self.tut.edge, self.tut.shadow, self.tut_dot, self.tut_title, self.tut_note })
-    hide(self.gauge_pivots); hide(self.gauge_arcs); hide(self.landing_dashes)
+    hide(self.landing_dashes)
     self.boxes.action, self.boxes.bar, self.boxes.tutorial = nil, nil, nil
     return
   end
 
-  -- The tip pill (the old hint bar), above the action button.
+  -- The tip pill appears above the action when the balance display is idle.
   local tip_text, tone
   if self.notice and self.clock < self.notice_until then
     tip_text, tone = V.notice_text(self.notice[1], self.notice[2]), "danger"
@@ -1573,6 +1518,7 @@ local function layout_controls2(self)
       must_buy = must_buy(self) })
   end
   local modal = self.reveal or self.picker_open or self.pouch_open or self.found[1] or self.settings_open
+  local meter = not modal and P.balance(s, self.easy, self.holding, self.tap_cast, self.touch)
   -- The first-time tutorial sits over the casting and reeling control and replaces the tip pill.
   for _, n in ipairs(plate_nodes(self.tut)) do show(n, false) end
   show(self.tut_dot, false); show(self.tut_title, false); show(self.tut_note, false)
@@ -1580,7 +1526,7 @@ local function layout_controls2(self)
   local copy = step and Tutorial.copy(step, self.touch, self.tap_cast) or nil
   -- A real notice (out of bait, a lost fish) wins over the lesson.
   local notice = self.notice and self.clock < self.notice_until
-  local show_tut = copy ~= nil and not modal and not notice
+  local show_tut = copy ~= nil and not modal and not notice and not meter
   self.boxes.tutorial = nil
   if show_tut then
     put_text(self, self.tut_title, copy.title, 0, 0, 14 * u)
@@ -1617,7 +1563,7 @@ local function layout_controls2(self)
   else
     self.tut_key = nil
   end
-  local show_tip = not modal and not show_tut
+  local show_tip = not modal and not show_tut and (not meter or notice)
   for _, n in ipairs(plate_nodes(self.d_tip)) do show(n, false) end
   show(self.d_notice, false)
   show(self.d_tip_dot, false); show(self.d_tip_text, false)
@@ -1647,154 +1593,53 @@ local function layout_controls2(self)
     self.boxes.bar = pill
   end
 
-  -- The ring gauge: smooth pie annuli, not rotated box segments. A Defold pie always fills clockwise from
-  -- 3 o'clock and ignores the node's rotation, so the ring is split into its coloured intervals and drawn
-  -- as stacked pies: the last interval full, then each earlier interval over its own prefix. This also
-  -- gives a uniform 9 px stroke across track, sweet zone, charge and tension bands.
-  local arcs, knob = P.gauge(s.phase, s.power, s.reel, self.easy)
-  local dim = 1
-  if s.phase == "flying" or s.phase == "waiting" or s.phase == "landing" then dim = 0.62 end
-  if s.phase == "reveal" then dim = 0.5 end
-  if net and (cooling(self) or s.phase ~= "idle") then dim = 0.55 end
-  local function norm(t) t = t % 1; if t < 0.25 then t = t + 1 end; return t end
-  local function pieces(low, high)
-    local a, b = norm(low), 0
-    b = a + (high - low)
-    if b > 1.25 then return { { a, 1.25 }, { 0.25, b - 1 } } end
-    return { { a, b } }
-  end
-  local function overlay(segs, a, b, colour, alpha)
-    local out = {}
-    for _, s in ipairs(segs) do
-      if s.b <= a + 1e-9 or s.a >= b - 1e-9 then out[#out + 1] = s else
-        if s.a < a - 1e-9 then out[#out + 1] = { a = s.a, b = a, colour = s.colour, alpha = s.alpha } end
-        if s.b > b + 1e-9 then out[#out + 1] = { a = b, b = s.b, colour = s.colour, alpha = s.alpha } end
-      end
-    end
-    out[#out + 1] = { a = a, b = b, colour = colour, alpha = alpha }
-    table.sort(out, function(x, y) return x.a < y.a end)
-    local merged = {}
-    for _, s in ipairs(out) do
-      local last = merged[#merged]
-      if last and last.colour == s.colour and last.alpha == s.alpha and math.abs(last.b - s.a) < 1e-6 then last.b = s.b
-      else merged[#merged + 1] = s end
-    end
-    return merged
-  end
-  local segs = overlay({}, 0.25, 1.25, 0x2b1c16, 0.35)
-  for _, arc in ipairs(arcs) do
-    for _, p in ipairs(pieces(arc.low, arc.high)) do
-      segs = overlay(segs, p[1], p[2], arc.colour, arc.alpha or 1)
-    end
-  end
-  local outer = c.gauge_r + 4.5 * u
-  local pad = 3 * u
-  local half = outer + pad
-  local px, py = self.ox + c.button_cx * self.scale, self.oy + (self.H - c.button_cy) * self.scale
-  self.arc_used = 0
-  for i = 1, #segs do
-    local seg = segs[i]
-    self.arc_used = self.arc_used + 1
-    local pivot = self.gauge_pivots[self.arc_used]
-    local node = self.gauge_arcs[self.arc_used]
-    if pivot and node then
-      gui.set_position(pivot, vmath.vector3(px, py, 0))
-      gui.set_rotation(pivot, vmath.vector3(0, 0, -(seg.a - 0.25) * 360))
-      gui.set_position(node, vmath.vector3(0, 0, 0))
-      gui.set_size(node, vmath.vector3(half * 2 * self.scale, half * 2 * self.scale, 0))
-      gui.set_fill_angle(node, -(seg.b - seg.a) * 360)
-      gui.set_color(node, rgb(seg.colour, seg.alpha * dim))
-      show(pivot, true); show(node, true)
-    end
-  end
-  for i = self.arc_used + 1, #self.gauge_arcs do
-    show(self.gauge_pivots[i], false); show(self.gauge_arcs[i], false)
-  end
-  if self.arc_used > 0 then
-    probe_image(self, "ring", "ring-soft", { x = c.button_cx - half, y = c.button_cy - half, w = half * 2, h = half * 2 })
-  end
-  if Session.hooks then
-    local sig = ("%d %d"):format(self.arc_used, 128)
-    if sig ~= self.ring_probe then self.ring_probe = sig; probe(("TM_FISH ring 128 pie pieces=%d"):format(self.arc_used)) end
-  end
-  show(self.gauge_knob_edge, knob ~= nil); show(self.gauge_knob, knob ~= nil)
-  if knob then
-    local kx, ky = P.arc_point(c.button_cx, c.button_cy, c.gauge_r, knob)
-    local kd = c.knob
-    place(self, self.gauge_knob_edge, { x = kx - kd / 2, y = ky - kd / 2, w = kd, h = kd })
-    place(self, self.gauge_knob, { x = kx - kd / 2 + 2.5 * u, y = ky - kd / 2 + 2.5 * u, w = kd - 5 * u, h = kd - 5 * u })
-    gui.set_color(self.gauge_knob_edge, rgb(0x4a1622)); gui.set_color(self.gauge_knob, rgb(0xfff8ee))
-  end
-
   -- The action button: face and words per phase.
+  local st = cast_draw_state(self)
+  local label, sub, icon = st.label, st.sub, st.icon ~= "" and st.icon or nil
+  local a, pressed = st.alpha, st.pressed
+  local pulse = self.tutorial and s.phase == "idle" and not self.unavailable and not self.reveal and not net and not must_buy(self)
   local ink = Dobo.INK
-  local label, sub, icon = "CAST", "", "icon-rod"
-  local a, pressed = 1, false
-  if self.unavailable then label, sub, icon = "BACK", "to bank", nil
-  elseif self.reveal then label, sub, icon, a = "CAUGHT", "tap the card", nil, 0.55
-  elseif net then
-    label, sub, icon = "SCOOP", cooling(self) and "settling" or "tap", "fish-net"
-    if cooling(self) or s.phase ~= "idle" then a = 0.55 end
-  elseif s.phase == "charging" then
-    label, sub, icon, pressed = "HOLD", ("%d%%"):format(math.floor(s.power * 100 + 0.5)), nil, true
-  elseif s.phase == "bite" then
-    label, sub, icon = "TAP!", "be quick", "icon-hook"
-  elseif s.phase == "reeling" then
-    label, sub, icon, pressed = "REEL", self.holding and "holding" or "hold", "icon-rod", self.holding
-  elseif s.phase == "waiting" then
-    label, sub, icon, a = "WAIT", s.nibble_active and "a nibble" or "for the bite", nil, 0.82
-  elseif s.phase == "flying" then
-    label, sub, icon, a = "WAIT", "casting…", nil, 0.58
-  elseif s.phase == "landing" then
-    label, sub, icon, a = "WAIT", "landing…", nil, 0.58
-  elseif s.phase == "lost" then
-    label, sub = "CAST", "again"
-  elseif must_buy(self) then
-    local row = T.BAIT_BY_ID[self.bait]
-    label, sub, icon = "BUY", row and row.cost .. " stamps" or "", nil
-  end
-  -- The button teaches: until the first catch it pulses with "TAP / to cast" (idle) and, in any reel,
-  -- "HOLD / to reel" until the player is holding.
-  local pulse = 0
-  if not self.unavailable and not self.reveal and not net then
-    if self.tutorial and s.phase == "idle" and not must_buy(self) then
-      label, sub, icon = self.touch and "TAP" or "HOLD", "to cast", nil
-      pulse = 1
-    elseif s.phase == "reeling" and not self.holding then
-      label, sub, icon = "HOLD", "to reel", nil
-      pulse = 1
-    end
-  end
-  local grow = (pulse > 0 and not still(self)) and (0.5 + 0.5 * math.sin(self.clock * 7)) * 5 * u or 0
+  local grow = (pulse and not still(self)) and (0.5 + 0.5 * math.sin(self.clock * 7)) * 5 * u or 0
   local b = { x = c.button.x - grow + shx, y = c.button.y - grow, w = c.button.w + grow * 2, h = c.button.h + grow * 2 }
   local dy = pressed and 3 * u or 0
-  local face_rect = { x = b.x, y = b.y + dy, w = b.w, h = b.h }
-  local face_art = Castbar.skin(label, pressed)
-  skin(self, self.d_button, face_art, face_rect, false, a)
-  probe_image(self, "action.face", face_art, face_rect, "dobo")
-  local cx, cy = c.button_cx + shx, c.button_cy + dy - 4 * u
-  local has_icon, has_sub = icon ~= nil, sub ~= ""
-  local stack = (has_icon and 26 * u or 0) + 16 * u + (has_sub and 13 * u or 0)
-  local y = cy - stack / 2
-  if has_icon then
-    local wheel = icon == "icon-rod"
-    gui.set_texture(self.d_button_icon, wheel and "fishing_ui" or icon == "icon-hook" and "fishing_icons" or "fish")
-    place_art(self, self.d_button_icon, wheel and "reel-wheel" or icon, cx, y + 12 * u, 24 * u, 24 * u)
-    gui.set_color(self.d_button_icon, rgb(0xffffff, a))
-    y = y + 26 * u
+  if st.wheel then
+    local size = b.w * (pressed and 0.92 or 1)
+    gui.set_texture(self.d_button_icon, "fishing_ui")
+    place_art(self, self.d_button_icon, "reel-wheel", c.button_cx + shx, c.button_cy + dy, size, size)
+    gui.set_color(self.d_button_icon, rgb(0xffffff))
+    hide({ self.d_button, self.d_button_label, self.d_button_sub })
+    probe_image(self, "action.reel", "reel-wheel", b, "fishing_ui")
   else
-    show(self.d_button_icon, false)
+    local face_rect = { x = b.x, y = b.y + dy, w = b.w, h = b.h }
+    local face_art = Castbar.skin(label, pressed)
+    skin(self, self.d_button, face_art, face_rect, false, a)
+    probe_image(self, "action.face", face_art, face_rect, "dobo")
+    local cx, cy = c.button_cx + shx, c.button_cy + dy - 4 * u
+    local has_icon, has_sub = icon ~= nil, sub ~= ""
+    local stack = (has_icon and 26 * u or 0) + 16 * u + (has_sub and 13 * u or 0)
+    local y = cy - stack / 2
+    if has_icon then
+      gui.set_texture(self.d_button_icon, icon == "fish-net" and "fish" or "fishing_icons")
+      place_art(self, self.d_button_icon, icon, cx, y + 12 * u, 24 * u, 24 * u)
+      gui.set_color(self.d_button_icon, rgb(0xffffff, a))
+      y = y + 26 * u
+    else
+      show(self.d_button_icon, false)
+    end
+    local lpx = (#label > 5) and 13 * u or 16 * u
+    put_text(self, self.d_button_label, label, cx, y + 8 * u, lpx)
+    gui.set_color(self.d_button_label, rgb(ink, a)); gui.set_pivot(self.d_button_label, gui.PIVOT_CENTER); show(self.d_button_label, true)
+    if has_sub then
+      put_text(self, self.d_button_sub, sub, cx, y + 16 * u + 2 * u + 5.5 * u, 11 * u)
+      gui.set_color(self.d_button_sub, rgb(ink, 0.9 * a)); gui.set_pivot(self.d_button_sub, gui.PIVOT_CENTER); show(self.d_button_sub, true)
+    else
+      show(self.d_button_sub, false)
+    end
   end
-  local lpx = (#label > 5) and 13 * u or 16 * u
-  put_text(self, self.d_button_label, label, cx, y + 8 * u, lpx)
-  gui.set_color(self.d_button_label, rgb(ink, a)); gui.set_pivot(self.d_button_label, gui.PIVOT_CENTER); show(self.d_button_label, true)
-  if has_sub then
-    put_text(self, self.d_button_sub, sub, cx, y + 16 * u + 2 * u + 5.5 * u, 11 * u)
-    gui.set_color(self.d_button_sub, rgb(ink, 0.9 * a)); gui.set_pivot(self.d_button_sub, gui.PIVOT_CENTER); show(self.d_button_sub, true)
-  else
-    show(self.d_button_sub, false)
-  end
-  self.boxes.action = c.button
+  local css_per_layout = self.base.dpr / self.base.page_dpr
+  local target = self.touch and math.max(c.button.w, 44 / css_per_layout) or c.button.w
+  local hit_pad = (target - c.button.w) / 2
+  self.boxes.action = { x = c.button.x - hit_pad, y = c.button.y - hit_pad, w = target, h = target }
 
   -- The left thumb dock: bait button, count badge and (when owned) the rod/net switch. It fades while a
   -- cast is out, as the web's BaitTray does, and the reel bar replaces it while reeling.
@@ -1861,35 +1706,73 @@ local function layout_controls2(self)
     end
   end
 
-  -- The reeling progress bar, replacing the bait dock while the fish is coming in. The catch card covers
-  -- it, so leave the bar (and its bright marker) out once the reveal is up.
-  local show_reel = s.reel and (s.phase == "reeling" or s.phase == "landing") and not self.reveal
-  for _, n in ipairs({ self.d_reel_track, self.d_reel_fill, self.d_reel_art,
-    self.d_reel_title, self.d_reel_title_shadow, self.d_reel_pct, self.d_reel_pct_shadow }) do show(n, false) end
-  if show_reel then
-    local r = c.reel
-    local progress = math.max(0, math.min(1, s.reel.progress or 0))
-    put_text(self, self.d_reel_title_shadow, "Reel it in", r.x + 1 * u, r.label_y + 1 * u, 12 * u)
-    gui.set_color(self.d_reel_title_shadow, rgb(0x2b1c16, 0.65)); gui.set_pivot(self.d_reel_title_shadow, gui.PIVOT_W)
-    put_text(self, self.d_reel_title, "Reel it in", r.x, r.label_y, 12 * u)
-    gui.set_color(self.d_reel_title, rgb(0xfff8ee)); gui.set_pivot(self.d_reel_title, gui.PIVOT_W)
-    local pct = ("%d%%"):format(math.floor(progress * 100 + 0.5))
-    put_text(self, self.d_reel_pct_shadow, pct, r.x + r.w + 1 * u, r.label_y + 1 * u, 12 * u)
-    gui.set_color(self.d_reel_pct_shadow, rgb(0x2b1c16, 0.65)); gui.set_pivot(self.d_reel_pct_shadow, gui.PIVOT_E)
-    put_text(self, self.d_reel_pct, pct, r.x + r.w, r.label_y, 12 * u)
-    gui.set_color(self.d_reel_pct, rgb(0xfff8ee)); gui.set_pivot(self.d_reel_pct, gui.PIVOT_E)
-    local track = { x = r.track.x, y = r.marker_y - 9 * u, w = r.track.w, h = 18 * u }
-    local inset = 7 * u
-    balance_frame(self, self.d_reel_track, track)
-    local inside_w = track.w - 2 * inset
-    local mx = track.x + inset + progress * inside_w
-    if progress > 0 then
-      place(self, self.d_reel_fill, { x = track.x + inset, y = r.marker_y - 3.5 * u, w = inside_w * progress, h = 7 * u })
-      show(self.d_reel_fill, true)
+  hide(self.d_meter_nodes)
+  if meter then
+    local action = self.boxes.action
+    if not html5 then
+      local screen = Screen.ui_live()
+      local hit = Castbar.native_hit(Castbar.native_box(screen))
+      action = { x = (screen.left + hit.x * screen.css - self.ox) / self.scale,
+        y = self.H - (screen.top - hit.y * screen.css - self.oy) / self.scale }
     end
-    place_art(self, self.d_reel_art, "balance-marker", mx, r.marker_y, 14 * u, 30 * u)
-    probe_image(self, "reel.track", "balance-frame", track, "fishing_ui")
-    self.boxes.reel = { x = r.x, y = r.y, w = r.w, h = r.h }
+    -- The browser scales the whole game down on sideways phones. Keep this readout legible.
+    local u = math.max(u, 0.9 / css_per_layout)
+    local r = P.balance_box(self.W, self.safe_layout, c, meter.progress ~= nil, action, u)
+    local frame = { x = r.x + 10 * u, y = r.y + 29 * u, w = r.w - 20 * u, h = 34 * u }
+    place_round(self, self.d_meter_plate, r, 13 * u)
+    show(self.d_meter_plate, true)
+    balance_frame(self, self.d_reel_track, frame)
+    local rail = { x = frame.x + 9 * u, y = frame.y + 7 * u, w = frame.w - 18 * u, h = 19 * u }
+    local function band(n, lo, hi)
+      place(self, n, { x = rail.x + lo * rail.w, y = rail.y, w = (hi - lo) * rail.w, h = rail.h })
+      show(n, true)
+    end
+    if meter.danger then
+      band(self.d_meter_danger, meter.danger, 1)
+      gui.set_color(self.d_meter_danger, rgb(0xb63242, 0.92))
+    end
+    if meter.progress then
+      band(self.d_meter_zone, meter.low, meter.high)
+    else
+      band(self.d_cast_zone, meter.low, meter.high)
+      gui.set_color(self.d_cast_zone, rgb(0xffce60))
+    end
+    if meter.treasure then
+      band(self.d_meter_treasure, G.GOLD_BAND.low, G.GOLD_BAND.high)
+      gui.set_color(self.d_meter_treasure, rgb(0xffcc5c))
+    end
+    local mx = rail.x + meter.value * rail.w
+    local my = rail.y + rail.h / 2
+    place_round(self, self.d_marker_outline, { x = mx - 3 * u, y = my - 17 * u, w = 6 * u, h = 34 * u }, 3 * u)
+    place_round(self, self.d_marker_pin, { x = mx - 1.5 * u, y = my - 15.5 * u, w = 3 * u, h = 31 * u }, 1.5 * u)
+    show(self.d_marker_outline, true)
+    show(self.d_marker_pin, true)
+    place_art(self, self.d_reel_art, "balance-marker", mx, my, 16 * u, 34 * u)
+    put_text(self, self.d_reel_title, meter.prompt, frame.x, r.y + 16 * u, 15 * u)
+    gui.set_color(self.d_reel_title, rgb(meter.warning and 0x9b2935 or Dobo.INK))
+    show(self.d_reel_title, true)
+    if meter.progress then
+      local p = { x = frame.x + 1 * u, y = r.y + 72 * u, w = frame.w - 52 * u, h = 8 * u }
+      place_round(self, self.d_progress_track, p, 4 * u)
+      show(self.d_progress_track, true)
+      if meter.progress > 0 then
+        place_round(self, self.d_progress_fill, { x = p.x, y = p.y, w = p.w * meter.progress, h = p.h }, 4 * u)
+        show(self.d_progress_fill, true)
+      end
+      put_text(self, self.d_reel_pct, ("%d%%"):format(math.floor(meter.progress * 100)),
+        frame.x + frame.w, p.y + p.h / 2, 13 * u)
+      show(self.d_reel_pct, true)
+      self.boxes.reel = r
+    end
+    probe_image(self, "reel.track", "balance-frame", frame, "fishing_ui")
+    self.boxes.balance = r
+    if Session.hooks and self.balance_prompt ~= meter.prompt then
+      self.balance_prompt = meter.prompt
+      probe("TM_FISH balance " .. meter.prompt)
+      probe(("TM_FISH rect balance %.1f %.1f %.1f %.1f"):format(r.x, r.y, r.w, r.h))
+    end
+  else
+    self.boxes.balance, self.balance_prompt = nil, nil
   end
 
   -- The dashed landing marker on the water while charging.
@@ -1909,11 +1792,9 @@ local function layout_controls2(self)
   end
 
   -- The page owns the cast button on a sideways phone; the installed app draws the big native one
-  -- (layout_native_cast). Either way hide the in-scene action button and its ring so there is exactly
+  -- (layout_native_cast). Either way hide the in-scene action button so there is exactly
   -- one button, and drop its hit box so a touch where it used to be cannot target it.
   if self.dom_cast or not html5 then
-    hide(self.gauge_pivots); hide(self.gauge_arcs)
-    show(self.gauge_knob_edge, false); show(self.gauge_knob, false)
     hide({ self.d_button, self.d_button_icon,
       self.d_button_label, self.d_button_sub })
     self.boxes.action = nil
@@ -1924,7 +1805,7 @@ local function layout_controls2(self)
     if key ~= self.thumb_key then
       self.thumb_key = key
       probe(("TM_FISH layout phase=%s touch=%s bar=%d w=%.1f panel_y=%.1f panel_h=%.1f meter_y=%.1f meter_h=%.1f"):format(
-        s.phase, tostring(self.touch), show_tip and 1 or 0, self.W, c.ring.y, c.ring.h, c.reel.y, c.reel.h))
+        s.phase, tostring(self.touch), show_tip and 1 or 0, self.W, c.ring.y, c.ring.h, self.boxes.balance and self.boxes.balance.y or 0, self.boxes.balance and self.boxes.balance.h or 0))
       probe(("TM_FISH thumb phase=%s u=%.3f shrink=%.4f ring=%.1f,%.1f,%.1f,%.1f button=%.1f,%.1f,%.1f,%.1f bait=%.1f,%.1f,%.1f,%.1f pouch=%d"):format(
         s.phase, u, (self.base and self.base.shrink) or 1, c.ring.x, c.ring.y, c.ring.w, c.ring.h,
         c.button.x, c.button.y, c.button.w, c.button.h, c.bait.x, c.bait.y, c.bait.w, c.bait.h, show_tip and 1 or 0))
@@ -3473,14 +3354,15 @@ end
 -- sideways phone writes the draw state and reads the page's press/release queue; exactly the handlers
 -- above run, so charging and the release-in-gold timing are the in-scene button's. Off a sideways phone
 -- nothing is called at all, so tablets, computers and upright phones stay pixel-identical.
-local function cast_draw_state(self)
+cast_draw_state = function(self)
   local s = self.s
   local row = T.BAIT_BY_ID[self.bait]
   return Castbar.action({
     phase = s.phase, power = s.power, reel = s.reel, easy = self.easy, holding = self.holding,
     unavailable = self.unavailable, reveal = self.reveal, net = net_mode(self), cooling = cooling(self),
     net_busy = s.phase ~= "idle", must_buy = must_buy(self), buy_cost = row and row.cost,
-    nibble = s.nibble_active, picker_open = self.picker_open,
+    nibble = s.nibble_active, picker_open = self.picker_open or self.settings_open or self.pouch_open,
+    tap_cast = self.tap_cast, touch = self.touch,
     tutorial = self.tutorial and true or false,
     found = self.found and self.found[1] and true or false,
   })
@@ -3526,40 +3408,12 @@ local function layout_native_cast(self)
   self.native_cast_box, self.native_cast_on = box, shown
   if not shown then hide(self.native_cast_nodes); return end
   local p = Castbar.native_parts(st, box)
-  -- The zones, flat: a bar the reel bar's width directly above it, in the view's own layout space.
-  local nb = self.native_reel and Castbar.native_bar(st, self.native_reel.rect, self.native_reel.u) or nil
-  local cap_i = 0
-  for _, c in ipairs(self.n_bar_caps) do show(c, false) end
-  for i, n in ipairs(self.n_bar_segs) do
-    local seg = nb and nb.segs[i]
-    local pieces = seg and Castbar.native_seg_pieces(seg, nb.bar)
-    if pieces and pieces.body then
-      place(self, n, pieces.body)
-      gui.set_color(n, rgb(seg.colour, seg.alpha))
-    end
-    show(n, pieces ~= nil and pieces.body ~= nil)
-    for _, r in ipairs(pieces and pieces.caps or {}) do
-      cap_i = cap_i + 1
-      local c = self.n_bar_caps[cap_i]
-      if c then
-        place_round(self, c, r, r.h / 2)
-        gui.set_color(c, rgb(seg.colour, seg.alpha))
-        show(c, true)
-      end
-    end
-  end
-  if nb then
-    local pad = 2 * nb.u
-    balance_frame(self, self.n_bar_back,
-      { x = nb.bar.x - pad, y = nb.bar.y - pad, w = nb.bar.w + 2 * pad, h = nb.bar.h + 2 * pad })
-  else
-    show(self.n_bar_back, false)
-  end
-  if nb and nb.marker then
-    local m = nb.marker
-    place_art(self, self.n_marker, "balance-marker", m.x, m.y, 12 * nb.u, 26 * nb.u)
-  else
-    show(self.n_marker, false)
+  if st.wheel then
+    local size = p.edge.r * 2 * (st.pressed and 0.92 or 1)
+    gui.set_texture(self.n_icon, "fishing_ui")
+    native_art(self, S, self.n_icon, "reel-wheel", p.cx, p.cy + p.dy, size, size, 0xffffff, 1)
+    hide({ self.n_face, self.n_label, self.n_sub })
+    return
   end
   local size = p.edge.r * 2
   native_place(S, self.n_face, p.edge.x - p.edge.r, p.edge.y - p.edge.r, size, size)
@@ -3568,9 +3422,8 @@ local function layout_native_cast(self)
   show(self.n_face, true)
   local lift = 4 * p.u
   if p.icon then
-    local wheel = p.icon.image == "icon-rod"
-    gui.set_texture(self.n_icon, wheel and "fishing_ui" or p.icon.image == "icon-hook" and "fishing_icons" or "fish")
-    native_art(self, S, self.n_icon, wheel and "reel-wheel" or p.icon.image, p.icon.x, p.icon.y - lift,
+    gui.set_texture(self.n_icon, p.icon.image == "fish-net" and "fish" or "fishing_icons")
+    native_art(self, S, self.n_icon, p.icon.image, p.icon.x, p.icon.y - lift,
       p.icon.h, p.icon.w, 0xffffff, p.icon.alpha)
   else
     show(self.n_icon, false)

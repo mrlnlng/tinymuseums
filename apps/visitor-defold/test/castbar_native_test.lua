@@ -3,7 +3,6 @@
 -- runs through the same consumer as the page's parsed reply.
 local C = require "lua.castbar"
 local P = require "lua.pondthumb"
-local G = require "lua.pondgame"
 
 -- A Screen.ui_live() shape (layout px, y down) as the installed app sees it: native scale 2 of a
 -- 1024x576 desktop stage, with the notched phone's safe inset halved into that space.
@@ -49,34 +48,16 @@ test("castbar native: bottom-right inside the safe area and above the toolbar", 
   near(higher.y - box.y, C.NATIVE_TOOLBAR - 40, 1e-9, "the toolbar height is the only variable")
 end)
 
-test("castbar native: the label, sub-label, marker and ring come from the action state", function()
+test("castbar native: command labels and icons come from the action state", function()
   local S = screen()
   local box = C.native_box(S)
   local charge = C.action({ phase = "charging", power = 0.7 })
   local p = C.native_parts(charge, box)
-  eq(p.label.text, "HOLD")
-  eq(p.sub.text, "70%")
+  eq(p.label.text, "AIM")
+  eq(p.sub, nil)
   eq(p.label.px, 16 * p.u, "a short label is the page's 16 px")
-  eq(p.sub.px, 11 * p.u, "the sub-label is 11 px")
   near(p.label.x, p.cx, 1e-9, "centred on the disc")
-  near(p.marker.x, p.cx + 49 * p.u * math.cos(-math.pi / 2 + 0.7 * math.pi * 2), 1e-9, "marker angle")
-  near(p.marker.y, p.cy + 49 * p.u * math.sin(-math.pi / 2 + 0.7 * math.pi * 2), 1e-9, "marker angle")
-  near(p.ring.radius, 49 * p.u, 1e-9, "the canvas's 49 px ring")
-  near(p.ring.line, 9 * p.u, 1e-9, "the canvas's 9 px stroke")
-  eq(p.face.r, 39 * p.u, "the canvas's 39 px face")
   ok(p.icon == nil, "charging has no icon")
-  eq(p.face.colour, P.COLOUR.berry_pressed)
-
-  -- The ring is the same exact cover the page strokes, gold sweet zone included.
-  local segs = charge.segments
-  near(segs[1].a, 0.25, 1e-9)
-  near(segs[#segs].b, 1.25, 1e-9)
-  local gold
-  for _, s in ipairs(segs) do
-    if s.colour == P.COLOUR.gold then gold = s end
-    ok(s.alpha > 0 and s.alpha <= 1, "every segment carries its alpha")
-  end
-  ok(gold, "the gold sweet zone is in the native ring")
 
   -- A long word shrinks to the page's 13 px, and an icon pushes the words down.
   local caught = C.native_parts(C.action({ phase = "idle", reveal = {} }), box)
@@ -168,63 +149,6 @@ test("castbar native: a press ON the button hits; one beside it does not", funct
   ok(not C.native_hit_test(S, nil, 0, 0), "no button, no hit")
 end)
 
-test("castbar native: the zones are a flat bar directly above the reel bar, same width, no ring", function()
-  local reel = { x = 40, y = 200, w = 300, h = 40 }
-  local u = 1.5
-  local charge = C.action({ phase = "charging", power = 0.7 })
-  local nb = C.native_bar(charge, reel, u)
-  near(nb.bar.x, reel.x, 1e-9); near(nb.bar.w, reel.w, 1e-9, "the reel bar's width")
-  near(nb.bar.y + nb.bar.h + C.NATIVE_BAR_GAP * u, reel.y, 1e-9, "sits directly above the reel bar")
-  ok(nb.bar.y + nb.bar.h < reel.y, "above, not overlapping")
-  near(nb.marker.x, reel.x + 0.7 * reel.w, 1e-9, "the marker is the power along the bar")
-  local gold
-  for _, sg in ipairs(nb.segs) do
-    ok(sg.x >= reel.x - 1e-9 and sg.x + sg.w <= reel.x + reel.w + 1e-9, "every zone is inside the bar")
-    if sg.colour == P.COLOUR.gold then gold = sg end
-  end
-  ok(gold, "the gold sweet zone is on the bar")
-  near(gold.x, reel.x + G.SWEET_LOW * reel.w, 1e-6, "gold starts at the sweet zone's low edge")
-  near(gold.w, (G.SWEET_HIGH - G.SWEET_LOW) * reel.w, 1e-6, "and spans the sweet zone")
-
-  local rl = C.action({ phase = "reeling", holding = true, reel = { tension = 0.4, progress = 0.2 } })
-  local rb = C.native_bar(rl, reel, u)
-  local green
-  for _, sg in ipairs(rb.segs) do if sg.colour == P.COLOUR.safe then green = sg end end
-  ok(green, "the green safe band is on the bar while reeling")
-  near(rb.marker.x, reel.x + 0.4 * reel.w, 1e-9, "the marker follows tension")
-  ok(C.native_bar(nil, reel, u) == nil and C.native_bar(rl, nil, u) == nil, "nothing without a state or a reel bar")
-  ok(C.native_bar(C.action({ phase = "idle" }), reel, u).marker == nil, "no marker when idle")
-end)
-
-test("castbar native: zones touching a bar end get rounded caps, so no square end pokes past the pill", function()
-  local reel = { x = 40, y = 200, w = 300, h = 40 }
-  local nb = C.native_bar(C.action({ phase = "reeling", holding = true, reel = { tension = 0.4, progress = 0.2 } }), reel, 1)
-  local h = nb.bar.h
-  local ncaps, left, right = 0, 0, 0
-  for _, sg in ipairs(nb.segs) do
-    local pc = C.native_seg_pieces(sg, nb.bar)
-    ncaps = ncaps + #pc.caps
-    for _, cp in ipairs(pc.caps) do
-      if math.abs(cp.x - nb.bar.x) < 1e-6 then left = left + 1 end
-      if math.abs(cp.x + cp.w - (nb.bar.x + nb.bar.w)) < 1e-6 then right = right + 1 end
-    end
-    local lo, hi = sg.x, sg.x + sg.w
-    local function span(r) lo, hi = math.min(lo, r.x), math.max(hi, r.x + r.w) end
-    if pc.body then span(pc.body) end
-    for _, cp in ipairs(pc.caps) do span(cp) end
-    ok(lo >= sg.x - 1e-6 and hi <= sg.x + sg.w + 1e-6, "pieces stay inside the zone")
-  end
-  ok(left == 1 and right == 1, "exactly one cap at each end")
-  local whole = C.native_seg_pieces({ x = 40, y = 1, w = 300, h = h }, nb.bar)
-  ok(#whole.caps == 1 and whole.body == nil, "a zone spanning the bar is one rounded cap")
-  local mid = C.native_seg_pieces({ x = 100, y = 1, w = 50, h = h }, nb.bar)
-  ok(#mid.caps == 0 and mid.body.w == 50, "an interior zone stays square-ended")
-  local lft = C.native_seg_pieces({ x = 40, y = 1, w = 100, h = h }, nb.bar)
-  ok(#lft.caps == 1 and lft.caps[1].w == h and lft.body.x == 40 + h / 2 and lft.body.x + lft.body.w == 140, "left zone: round cap plus square body")
-  local tiny = C.native_seg_pieces({ x = 40, y = 1, w = 5, h = h }, nb.bar)
-  ok(tiny.body == nil and tiny.caps[1].w == 5, "a sliver narrower than the bar's height is just a cap, never past its end")
-end)
-
 -- --- finger tracking ---------------------------------------------------------------------------------
 local function on_button(x, y) return x >= 400 and x <= 460 and y >= 200 and y <= 260 end
 local function kinds(list)
@@ -289,37 +213,16 @@ test("castbar finger: an emptied list cancels, blur ends once, a press off the b
   eq(#C.finger_track(st, {}, on_button, 10), 0, "the fallback hold waits for its own release")
 end)
 
--- --- the pond's corners --------------------------------------------------------------------------------
-local function column_for(w, h, safe)
-  local S = { css_w = w, css_h = h, visible_w = w, visible_h = h, safe = safe }
-  local u = P.unit(w, h)
-  local c = P.layout(w, h, { u = u, safe = safe, phase = "reeling", reel = {}, owns_net = true })
-  return S, c, u, C.native_column(c, u, S)
-end
-
-test("castbar layout: tray, reel bar, zone bar and cast button never overlap and keep 12 px", function()
-  for _, dim in ipairs({ { 512, 288 }, { 600, 270 }, { 660, 300 }, { 844, 390 } }) do
+test("castbar native: the balance panel and thumb hit area stay separate", function()
+  for _, dim in ipairs({ { 512, 288 }, { 600, 270 }, { 660, 300 }, { 844, 390 }, { 320, 680 } }) do
+    local w, h = dim[1], dim[2]
     local safe = { top = 0, right = 34, bottom = 12, left = 24 }
-    local S, c, u, col = column_for(dim[1], dim[2], safe)
-    local rects = { tray = col.tray, reel = col.reel, zone = col.zone, button = col.button }
-    local names = { "tray", "reel", "zone", "button" }
-    for i = 1, #names do
-      local r = rects[names[i]]
-      ok(r.x >= safe.left and r.x + r.w <= S.css_w - (safe.right or 0) + 1e-9, names[i] .. " inside the safe width @" .. dim[1])
-      ok(r.y >= 0 and r.y + r.h <= S.css_h - safe.bottom + 1e-9, names[i] .. " inside the safe height @" .. dim[1])
-      for j = i + 1, #names do
-        local o = rects[names[j]]
-        ok(not C.rects_overlap(r, o), names[i] .. " does not overlap " .. names[j] .. " @" .. dim[1])
-      end
-    end
-    ok(col.tray.y - (col.reel.y + col.reel.h) >= C.COLUMN_GAP - 1e-9, "tray to reel gap")
-    ok(col.reel.y - (col.zone.y + col.zone.h) >= C.COLUMN_GAP - 1e-9, "reel to zone gap")
-    ok(col.button.x - (col.tray.x + col.tray.w) >= C.COLUMN_GAP, "button clear of the tray sideways")
-    ok(col.button.w + 2 * C.NATIVE_HIT_PAD >= C.NATIVE_HIT_MIN, "touch target >= 44")
-    -- Order bottom up: tray, reel, zone.
-    ok(col.zone.y < col.reel.y and col.reel.y < col.tray.y, "zone above reel above tray")
-    -- The zone bar the GUI draws (native_bar over the shifted reel) is the rect tested.
-    local nb = C.native_bar(C.action({ phase = "idle" }), col.reel, u)
-    near(nb.bar.y - 2 * u, col.zone.y, 1e-9, "the zone rect is the drawn bar plus its plate")
+    local s = screen({ w = w, h = h, safe = safe })
+    local dock = P.layout(w, h, { safe = safe, owns_net = true })
+    local hit = C.native_hit(C.native_box(s))
+    local r = P.balance_box(w, safe, dock, true, hit)
+    ok(r.x >= safe.left and r.x + r.w <= w - safe.right, "meter inside the safe width")
+    ok(r.y + r.h < hit.y or r.x + r.w < hit.x, "meter clear of the thumb target")
+    ok(hit.w >= 44 and hit.h >= 44, "finger-sized touch target")
   end
 end)

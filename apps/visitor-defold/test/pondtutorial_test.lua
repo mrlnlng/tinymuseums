@@ -99,7 +99,7 @@ test("pondtutorial: the bubble never covers the bobber, signs, reel bar or butto
     ok(not overlap(bubble, V.box(world, V.SCORE)), s.id .. ": the count sign is clear")
     ok(not overlap(bubble, V.box(world, V.bunny_box())), s.id .. ": the angler is clear")
     ok(not overlap(bubble, bobber), s.id .. ": the bobber is clear")
-    ok(not overlap(bubble, controls.reel), s.id .. ": the reel bar is clear")
+    ok(not overlap(bubble, P.balance_box(s.W, {}, controls, true)), s.id .. ": the reel bar is clear")
     ok(not overlap(bubble, controls.button), s.id .. ": the action button is clear")
     ok(not overlap(bubble, controls.bait), s.id .. ": the bait button is clear")
   end

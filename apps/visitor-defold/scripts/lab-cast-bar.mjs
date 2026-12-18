@@ -250,6 +250,31 @@ async function fullCast(outside = false) {
 }
 
 // --- sheet: the approved mock (bottom image) next to our 844x280 ready and charging ----------------
+async function holdReel() {
+  await force('reeling 0.45 0.45')
+  const r = await domRect()
+  check(r.on && r.w >= 44, `${size.id}: the reel has a reachable touch target`)
+  const stage = await canvasRect()
+  const width = layoutW()
+  const prompt = [...lines].reverse().find((line) => line.startsWith('TM_FISH text ') && line.includes('"Hold to reel"'))
+  const promptPx = Number(prompt?.split(' ').at(-1)) * stage.w / width
+  check(promptPx >= 13, `${size.id}: the reel instruction is readable in CSS pixels (${promptPx.toFixed(1)}px)`)
+  const meter = [...lines].reverse().find((line) => line.startsWith('TM_FISH rect balance '))
+  const [x, , w] = meter?.split(' ').slice(3).map(Number) ?? []
+  check(Number.isFinite(x) && stage.x + (x + w) * stage.w / width + 20 < r.x,
+    `${size.id}: the held thumb stays clear of the separate meter`)
+  const pointer = { x: r.x + r.w / 2, y: r.y + r.h / 2, id: 1, radiusX: 14, radiusY: 14 }
+  const cdp = await ctx.newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pointer] })
+  const drewPressed = () => window.__tmCast?.wheel && window.__tmCast.pressed
+  const waitState = (fn) => page.waitForFunction(fn, null, { timeout: 2500 }).then(() => true).catch(() => false)
+  check(await waitState(drewPressed), `${size.id}: the wheel responds immediately to a real touch hold`)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...pointer, x: r.x - 10 }] })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  check(await waitState(() => window.__tmCast?.wheel && !window.__tmCast.pressed),
+    `${size.id}: releasing outside the wheel eases the tension`)
+}
+
 async function buildSheet(shots) {
   const mock = await sharp(mockSheet).extract({ left: 0, top: 430, width: 1266, height: 430 }).resize(844, 280, { fit: 'cover' }).png().toBuffer()
   const files = [['owner mock — 2x', mock], ['ready', await sharp(shots.ready).resize(844, 280).png().toBuffer()], ['charging 70%', await sharp(shots.charging).resize(844, 280).png().toBuffer()]]
@@ -287,7 +312,10 @@ for (const s of SIZES) {
   shotsBySize[s.id] = files
   if (s.dom) {
     await fullCast()
-    if (s.id === '844x280') await fullCast(true)
+    if (s.id === '844x280') {
+      await fullCast(true)
+      await holdReel()
+    }
   }
   else {
     check(!domUp, `${s.id}: no page button`)

@@ -28,6 +28,9 @@ export interface HallPieceDto {
     thumbhash?: string
     width: number
     height: number
+    /** The piece's small artwork JPEG (the image worker's 320 px derivative), drawn inside the slot's own
+     * frame while the framed PNG downloads. Absent for a record without one. */
+    preview?: { url: string; width: number; height: number }
   }
 }
 

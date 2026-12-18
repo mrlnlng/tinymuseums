@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Derivative } from '../types.ts'
-import { imageVariants, pickDerivative } from './derivatives.ts'
+import { imageVariants, pickDerivative, previewDerivative } from './derivatives.ts'
 
 const jpg = (width: number, bytes = width * 100): Derivative => ({
   variant: `w${width}`,
@@ -33,4 +33,13 @@ test('imageUrl keeps its old choice: the smallest tier at least 1600 wide, else 
 test('a piece with no derivatives offers no widths', () => {
   assert.deepEqual(imageVariants([]), [])
   assert.deepEqual(imageVariants([webp(640)]), [])
+})
+
+test('a hall slot previews the smallest JPEG at least 320 wide, and nothing without one', () => {
+  assert.equal(previewDerivative([jpg(1080), webp(320), jpg(640), jpg(320), jpg(2400)])?.width, 320)
+  assert.equal(previewDerivative([jpg(1080), jpg(640)])?.width, 640)
+  assert.equal(previewDerivative([webp(320)]), null)
+  assert.equal(previewDerivative([]), null)
+  assert.equal(previewDerivative(null), null)
+  assert.equal(previewDerivative([{ ...jpg(320), height: 0 }]), null)
 })

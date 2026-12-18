@@ -230,3 +230,17 @@ test("viewer zoom: double-tap toggles 1x and 2.5x; the tap area is the frame's o
   eq(v.url, "b", "largest within the texture limit")
   eq(Viewer.image_largest(nil, 4096), nil); eq(Viewer.image_largest({}, 4096), nil)
 end)
+
+test("viewer: a piece opened on the wall's picture is sharpened only when that is worth a download", function()
+  local art = { kind = "art", width = 320, height = 457 }
+  eq(Viewer.needs_sharper(art, { width = 640, height = 914 }), true)
+  eq(Viewer.needs_sharper(art, { width = 320, height = 457 }), false, "the frame wants no more than it has")
+  eq(Viewer.needs_sharper({ kind = "framed", width = 453, height = 640 }, { width = 320, height = 457 }), true,
+    "a framed wall picture gives way to the wall's own JPEG in the frame ornament")
+  -- No artist wall (The Odyssey Dash's painting): the frame's long edge in device pixels decides.
+  local framed = { kind = "framed", width = 453, height = 640 }
+  eq(Viewer.needs_sharper(framed, nil, 600), false)
+  eq(Viewer.needs_sharper(framed, nil, 1100), true)
+  eq(Viewer.needs_sharper(framed, nil, nil), false)
+  eq(Viewer.needs_sharper(nil, nil, 600), true, "nothing on screen yet")
+end)

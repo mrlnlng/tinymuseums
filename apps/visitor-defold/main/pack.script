@@ -5,6 +5,7 @@ local Pack = require "lua.pack"
 local Driver = require "main.pack_driver"
 local Session = require "main.session"
 local Here = require "main.presence.here"
+local Gate = require "lua.fetch_gate"
 
 -- The hall is idle for the prefetch when no pointer/key/wheel event has happened for INPUT seconds, the
 -- streamed art has been quiet for ART seconds, the hall has been shown for HALL seconds, and its camera
@@ -72,8 +73,10 @@ function update(self, dt)
     self.cam_x, self.cam_still = nil, 0
     return
   end
-  -- While the dialog is open, its own requests come first; no prefetch starts behind them.
-  if Driver.viewer_busy() then
+  -- While the dialog is open, its own requests come first; no prefetch starts behind them. The same
+  -- holds while the hall is waiting for a painting (lua/fetch_gate.lua): the art-quiet test below only
+  -- sees finished /pieces/ transfers, so a wall still downloading its first painting looked quiet.
+  if Driver.viewer_busy() or not Gate.background_ok(socket.gettime()) then
     self.cam_x, self.cam_still = nil, 0
     return
   end

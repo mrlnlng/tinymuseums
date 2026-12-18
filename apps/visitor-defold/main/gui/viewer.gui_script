@@ -9,6 +9,8 @@ local Overlays = require "lua.overlays"
 local Screen = require "lua.screen"
 local Session = require "main.session"
 local Cursor = require "lua.cursor"
+local ArtCache = require "lua.art_cache"
+local Gate = require "lua.fetch_gate"
 
 local AUDIO = "bootstrap:/audio#audio"
 local CREAM = vmath.vector4(0xfd / 255, 0xeb / 255, 0xc8 / 255, 1) -- --hall-ink
@@ -303,6 +305,10 @@ local function maybe_request_art(self)
   if not html5 or self.art_started then return end
   if not self.art_armed then return end
   if not Viewer.art_ready(self.open, self.painting_started, self.neighbours_started) then return end
+  -- A 1.9 MB convenience: never while the hall's wall or the open painting is still waiting for its
+  -- picture (lua/fetch_gate.lua), never before the open painting is drawn.
+  if not Gate.background_ok(socket.gettime()) then return end
+  if self.open and not (self.slot and self.textures[self.slot]) then return end
   self.art_started = true
   local S = Screen.ui_live()
   -- Fetch the backdrop this window would draw first; layout() asks for the other if it changes shape.
@@ -432,8 +438,10 @@ local function layout(self)
   -- The column, the rope and the buttons belong to the piece, so layout() must not turn them back on
   -- while set_content() is holding the dialog on its loading line.
   local shown = self.content_on ~= false
-  gui.set_enabled(self.prev, shown and not p.standalone)
-  gui.set_enabled(self.next, shown and not p.standalone)
+  -- The arrows wait for the artist's wall: a painting shown before it lands has nowhere to step to yet.
+  local arrows = shown and not p.standalone and self.wall ~= nil
+  gui.set_enabled(self.prev, arrows)
+  gui.set_enabled(self.next, arrows)
   gui.set_enabled(self.column, shown and L.column ~= nil)
   if L.column then place(self, self.column, L.column) end
   -- .wt-rope: the wide frame's velvet rope (::before, 80.37% of the rope's width, aspect 1.2427).
@@ -648,6 +656,7 @@ local function upload_image(self, gen, img, slot)
   end
   self.textures[slot] = name
   self.image_aspect = img.height > 0 and img.width / img.height or nil
+  self.image_size = { w = img.width, h = img.height }
   gui.set_texture(self.frames[slot], name)
   gui.set_enabled(self.frames[slot], true)
   if not self.ornament then
@@ -875,6 +884,80 @@ local function slide_in(self, old_slot, dir, gen)
   end
 end
 
+-- Walkthrough.tsx:130 fetches the neighbours as soon as the piece mounts. On a slow connection that
+-- raced the open painting itself, so they start once the open piece has its picture (its sharp one, or
+-- the one it keeps when the sharp one cannot be had); only then may the 2x backdrop take a connection.
+-- A step right after the open still starts on a painted frame when its neighbour has landed (H2-39).
+local function after_shown(self, gen)
+  if gen ~= self.gen or self.after_done == gen then return end
+  self.after_done = gen
+  prefetch(self)
+  self.neighbours_started = true
+  maybe_request_art(self)
+end
+
+-- Swap a sharper picture into the open slot in one frame, so the painting never blinks; ornament says
+-- whether it is the bare artwork (the frame drawn apart) or a framed picture.
+local function swap_in(self, gen, slot, body, ornament, url)
+  if gen ~= self.gen or slot ~= self.slot or not body then return false end
+  local img = image.load(body, { premultiply_alpha = true })
+  if not img then return false end
+  local name = "piece-" .. gen .. "-" .. slot .. "-hd"
+  if not gui.new_texture(name, img.width, img.height, img.type, img.buffer, false) then return false end
+  local old = self.textures[slot]
+  self.textures[slot] = name
+  self.image_aspect = img.height > 0 and img.width / img.height or nil
+  self.image_size = { w = img.width, h = img.height }
+  self.ornament = ornament == true
+  gui.set_texture(self.frames[slot], name)
+  gui.set_enabled(self.frames[slot], true)
+  if not self.ornament then for _, n in ipairs(self.shadows[slot]) do gui.set_texture(n, name) end end
+  if self.L and not self.old_slot and not self.zoom_on then place_frame(self, slot) end
+  if old and old ~= name then gui.delete_texture(old) end
+  self.shown_url = url
+  probe(("TM_VIEWER sharp %s %dx%d %.0fms"):format(self.piece and self.piece.id or "?", img.width, img.height,
+    (socket.gettime() - (self.shown_at or socket.gettime())) * 1000))
+  return true
+end
+
+-- The piece was opened on the wall's picture: ask for the picture its frame really wants, only if that
+-- is sharper, and keep the wall's picture if it cannot be had.
+local function sharpen(self, gen)
+  if gen ~= self.gen then return end
+  -- The first picture is still on its way: its answer calls back here, so the two never share the line.
+  if self.first_inflight == gen then return end
+  local p = self.piece
+  if not p then return end
+  local variant = p.imageVariants and (self.L and Viewer.image_choice(p.imageVariants, self.L.frame, aspect_of(p), self.device_dpr or 1))
+  local url = piece_url(self, p)
+  local need_long = self.L and self.L.frame and math.max(self.L.frame.w, self.L.frame.h) * (self.device_dpr or 1) or nil
+  if not url or (self.textures[self.slot] and not Viewer.needs_sharper(self.first, variant, need_long)) then
+    probe("TM_VIEWER sharp skip " .. tostring(p.id))
+    return after_shown(self, gen)
+  end
+  if url == self.image_url or url == self.shown_url then return end
+  local slot = self.slot
+  if self.prefetches[url] then pcall(http.cancel, url); self.prefetches[url] = nil end
+  self.image_url = url
+  if Session.hooks then probe("TM_VIEWER image source " .. url) end
+  -- The bare artwork (an artist wall's imageUrl/variants) is drawn in the frame ornament; a piece
+  -- with no wall (The Odyssey Dash's painting) keeps its framed picture.
+  local ornament = p.ornament == true
+  http.request(url, "GET", function(_, _, r)
+    if self.image_url == url then self.image_url = nil end
+    if gen ~= self.gen then return end
+    local ok = r.status == 200 and r.response and true or false
+    if ok and not self.textures[slot] then
+      self.ornament = ornament
+      show_image(self, gen, r.response, slot)
+      self.shown_url = url
+    elseif not (ok and swap_in(self, gen, slot, r.response, ornament, url)) then
+      probe(("TM_VIEWER sharp kept %s %s"):format(tostring(p.id), tostring(r.status)))
+    end
+    after_shown(self, gen)
+  end)
+end
+
 local function show(self, p, dir)
   if self.old_slot then finish_slide(self); snap_active(self) end
   local old_slot = self.slot
@@ -883,6 +966,8 @@ local function show(self, p, dir)
   self.piece, self.scroll, self.gen, self.loading = p, 0, (self.gen or 0) + 1, false
   self.shown_at = socket.gettime()
   self.image_aspect, self.ornament = nil, p.ornament == true
+  -- The wall's framed PNG already holds its frame; only the bare artwork is drawn in the ornament.
+  if p.first and p.first.kind then self.ornament = p.first.kind == "art" end
   -- Walkthrough.tsx only holds its own `!piece` state while the artist's wall is in flight; the
   -- painting's imageUrl is a background image that paints whenever the browser has it. The frame
   -- ornament comes from the bundle, so the dialog (frame included) appears with the wall answer.
@@ -914,27 +999,53 @@ local function show(self, p, dir)
     #SHADOW_LAYERS, SHADOW_LAYERS[1].alpha))
   local gen = self.gen
   local url = piece_url(self, p)
-  self.shown_url, self.sharp_url = url, nil
-  if url then
-    local slot = self.slot
+  self.shown_url, self.sharp_url, self.first = url, nil, nil
+  self.after_done = nil
+  local slot = self.slot
+  local pre = url and take_preload(self, url)
+  if pre then
+    -- The prefetch decoded this neighbour after the previous piece appeared: upload it before the
+    -- slide, as the web's image cache has it (NEW 9).
     if Session.hooks then probe("TM_VIEWER image source " .. url) end
-    local pre = take_preload(self, url)
-    if pre then
-      -- The prefetch decoded this neighbour after the previous piece appeared: upload it before the
-      -- slide, as the web's image cache has it (NEW 9).
-      upload_image(self, gen, pre.img, slot)
-      if image.release then pcall(image.release, pre.img) end
-    else
-      -- One request per picture: a prefetch that is still in flight for the piece now on screen is
-      -- replaced by this one, and a request for the previous piece is cancelled before it can land.
-      if self.image_url then pcall(http.cancel, self.image_url) end
-      if self.prefetches[url] then pcall(http.cancel, url); self.prefetches[url] = nil end
-      self.image_url = url
-      http.request(url, "GET", function(_, _, r)
-        if self.image_url == url then self.image_url = nil end
-        show_image(self, gen, r.status == 200 and r.response or nil, slot)
-      end)
-    end
+    upload_image(self, gen, pre.img, slot)
+    if image.release then pcall(image.release, pre.img) end
+  elseif p.first and p.first.body then
+    -- The picture the wall is already drawing: shown now, sharpened once the frame's own size is known.
+    self.first, self.shown_url = p.first, nil
+    probe(("TM_VIEWER first wall %s %s %dx%d"):format(tostring(p.id), tostring(p.first.kind), p.first.width or 0, p.first.height or 0))
+    show_image(self, gen, p.first.body, slot)
+  elseif p.first and p.first.url then
+    -- The wall is still blank: the piece's smallest picture, asked for at once.
+    self.first, self.shown_url = p.first, nil
+    if self.image_url then pcall(http.cancel, self.image_url) end
+    local first_url = p.first.url
+    self.image_url = first_url
+    self.first_inflight = gen
+    probe(("TM_VIEWER first request %s %s"):format(tostring(p.id), tostring(p.first.kind)))
+    http.request(first_url, "GET", function(_, _, r)
+      if self.image_url == first_url then self.image_url = nil end
+      if self.first_inflight == gen then self.first_inflight = nil end
+      if gen ~= self.gen then return end
+      if r.status == 200 and r.response then
+        show_image(self, gen, r.response, slot)
+        if self.textures[slot] and self.image_size then
+          self.first = { kind = p.first.kind, width = self.image_size.w, height = self.image_size.h }
+        end
+      end
+      if self.wall_known then sharpen(self, gen) end
+    end)
+  elseif url then
+    if Session.hooks then probe("TM_VIEWER image source " .. url) end
+    -- One request per picture: a prefetch that is still in flight for the piece now on screen is
+    -- replaced by this one, and a request for the previous piece is cancelled before it can land.
+    if self.image_url then pcall(http.cancel, self.image_url) end
+    if self.prefetches[url] then pcall(http.cancel, url); self.prefetches[url] = nil end
+    self.image_url = url
+    http.request(url, "GET", function(_, _, r)
+      if self.image_url == url then self.image_url = nil end
+      show_image(self, gen, r.status == 200 and r.response or nil, slot)
+      after_shown(self, gen)
+    end)
   end
   if slide then
     -- 1 when the neighbour's picture is already uploaded (the prefetch), so the slide starts on a
@@ -959,17 +1070,31 @@ local function show(self, p, dir)
   -- A bundled work loads where the http answer would land, after the frame is placed.
   if p.resource then show_image(self, gen, sys.load_resource(p.resource), self.slot) end
   report(self, p)
-  -- Walkthrough.tsx:130 starts the neighbours' fetches as soon as the piece and index mount; there is
-  -- no delay. Issue them only now, after the open piece's own request above, and only then let the 2x
-  -- backdrop (a 1.4 MB convenience, never a gate) take a connection. A step right after the open still
-  -- starts on a painted frame (H2-39).
   self.painting_started = true
-  prefetch(self)
-  self.neighbours_started = true
-  maybe_request_art(self)
+  -- A piece shown from the wall's picture sharpens once its wall (and so its sized JPEGs) is known; any
+  -- other piece is already on its own picture (or its request is the only one in flight).
+  if p.first and p.first.body and self.wall_known then sharpen(self, gen)
+  elseif pre or p.resource then after_shown(self, gen) end
   announce(self, Viewer.announcement(p))
   if Session.hooks then probe(("TM_VIEWER frame ornament=%d"):format(self.ornament and 1 or 0)) end
   probe("TM_VIEWER show " .. tostring(p.id))
+end
+
+-- The artist's wall landed for the piece already on screen: its text and links as the wall has them,
+-- and its sized JPEGs for sharpen(), without touching the picture or the slot.
+local function refresh_details(self, p)
+  local cur = self.piece
+  if not cur then return end
+  p.first = cur.first
+  self.piece = p
+  local function collapse(s) return (tostring(s or ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")) end
+  self.title_text = collapse(p.title)
+  gui.set_text(self.body, collapse(p.description))
+  self.links = {}
+  if type(p.shopUrl) == "string" and p.shopUrl ~= "" then self.links[#self.links + 1] = { label = "Shop print", url = p.shopUrl, secondary = true, hit = "shop" } end
+  if type(p.wallpaperUrl) == "string" and p.wallpaperUrl ~= "" then self.links[#self.links + 1] = { label = "Get wallpaper", url = p.wallpaperUrl, hit = "wallpaper" } end
+  layout(self)
+  if self.slot then place_frame(self, self.slot) end
 end
 
 local function from_api(p, artist_id)
@@ -1289,32 +1414,68 @@ local function open(self, m)
     probe(("TM_VIEWER works %d index=%d"):format(#m.works, self.index))
     return
   end
-  local tapped = { id = m.piece_id, title = m.title, description = m.description, url = m.url,
+  -- The picture the wall is already drawing for this piece (lua/art_cache.lua), else the piece's smallest
+  -- picture to ask for at once: the viewer opens on the tapped painting, never on an empty frame.
+  local cached = m.cache_key and ArtCache.get(m.cache_key) or nil
+  local first = cached and { body = cached.body, kind = cached.kind, width = cached.width, height = cached.height }
+    or (m.preview_url and { url = m.preview_url, kind = m.preview_kind or "framed" }) or nil
+  self.wall_known = false
+  local tapped = { id = m.piece_id, title = m.title, description = m.description,
+    -- With an artist wall to come, the sharp picture is the wall's own JPEG (sharpen, once it lands).
+    url = (not (self.base and m.slug)) and m.url or nil, first = first,
     aspect = m.aspect or 821 / 1160, artist_id = m.artist_id, ornament = false, standalone = m.standalone }
-  if not (self.base and m.slug) then show(self, tapped) return end
-  -- pieces.ts caches an artist's wall for 60 s; a second open does not fetch or show the loading line.
-  local cached = self.walls[m.slug]
-  if cached and socket.gettime() - cached.at < 60 and #cached.list > 0 then
-    self.wall = cached.list
-    self.index = Viewer.find(cached.list, m.piece_id) or 1
-    show(self, from_api(self.wall[self.index], m.artist_id))
+  if not (self.base and m.slug) then
+    self.wall_known = true
+    show(self, tapped)
     return
   end
-  show_loading(self)
+  -- pieces.ts caches an artist's wall for 60 s; a second open does not fetch or show the loading line.
+  local cached_wall = self.walls[m.slug]
+  if cached_wall and socket.gettime() - cached_wall.at < 60 and #cached_wall.list > 0 then
+    self.wall = cached_wall.list
+    self.index = Viewer.find(cached_wall.list, m.piece_id) or 1
+    self.wall_known = true
+    local p = from_api(self.wall[self.index], m.artist_id)
+    if p.id == m.piece_id then p.first = first end
+    show(self, p)
+    return
+  end
+  -- The tapped painting shows at once, on the wall's picture (or its smallest one); the artist's wall,
+  -- which only the arrows and the sharp picture need, is asked for at the same time.
+  if first then
+    show(self, tapped)
+  else
+    show_loading(self) -- an older server with no small picture to ask for: the web's loading line
+  end
   local gen = self.gen
+  probe("TM_VIEWER wall request " .. tostring(m.slug))
   http.request(self.base .. "api/artists/" .. m.slug .. "/pieces", "GET", function(_, _, r)
     if not self.open or gen ~= self.gen then return end
     local ok, data = pcall(json.decode, r.response or "")
     local list = r.status == 200 and ok and type(data) == "table" and Viewer.ordered(data.pieces) or {}
     if #list == 0 then
-      -- pieces.ts throws and Walkthrough.tsx leaves `pieces` null: the web keeps the loading line.
+      -- pieces.ts throws and Walkthrough.tsx leaves `pieces` null: the web keeps the loading line. A
+      -- painting already on screen stays, sharpened to its framed PNG if the frame wants more.
       probe("TM_VIEWER wall waiting")
+      if first and m.url then
+        self.wall_known = true
+        self.piece.url, self.piece.ornament = m.url, false
+        sharpen(self, gen)
+      end
       return
     end
     self.wall = list
     self.index = Viewer.find(list, m.piece_id) or 1
     self.walls[m.slug] = { at = socket.gettime(), list = list }
-    show(self, from_api(list[self.index], m.artist_id))
+    self.wall_known = true
+    local p = from_api(list[self.index], m.artist_id)
+    if first and p.id == m.piece_id then
+      -- Same piece: keep the picture on screen and fill in what the wall adds (links, the sized JPEGs).
+      refresh_details(self, p)
+      sharpen(self, gen)
+    else
+      show(self, p)
+    end
     probe(("TM_VIEWER wall %d"):format(#list))
   end)
 end
@@ -1478,6 +1639,13 @@ end
 
 function update(self, dt)
   update_anim(self, dt)
+  -- An open painting with no picture yet, or with its own picture still on the way, holds optional
+  -- downloads, as the wall does (lua/fetch_gate.lua).
+  local waiting = self.open and (not (self.slot and self.textures[self.slot]) or self.image_url ~= nil) and 1 or 0
+  if waiting ~= (self.gate_waiting or 0) then
+    self.gate_waiting = waiting
+    Gate.wait("viewer", waiting, socket.gettime())
+  end
   -- After the hall has had time to settle, the web pulls the 2x backdrops in behind the visitor's
   -- back; the viewer never waits for them. While the viewer is open, show() starts the request only
   -- after the open painting and its neighbours, so the timer must not jump that queue.

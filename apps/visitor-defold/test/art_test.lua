@@ -67,7 +67,7 @@ test("queue: one decode or upload per frame, uploads first, none on a press fram
   eq(j[1].decode_ms, 12); eq(j[1].upload_ms, 3)
 end)
 
-test("queue: failures are terminal and never retried", function()
+test("queue: a missing or broken picture is terminal; a dropped connection is asked again", function()
   local q = Art.queue(CFG)
   local j = jobs(q, { 1, 2 })
   q:frame(0, 0, false)
@@ -80,8 +80,45 @@ test("queue: failures are terminal and never retried", function()
   ok(q:settled())
   local f = q:frame(1, 0, false)
   eq(#f.fetch + #f.step, 0)
+  -- Status 0 (offline, aborted) and server errors are transient: the piece waits, then asks again.
+  for _, status in ipairs({ 0, 408, 429, 500, 503 }) do ok(Art.transient(status), "transient " .. status) end
+  for _, status in ipairs({ 400, 403, 404, 410 }) do ok(not Art.transient(status), "terminal " .. status) end
+  local r = jobs(q, { 3 })[1]
+  q:frame(2, 0, false)
+  eq(r.attempt, 1)
+  q:fetched(r, q.gen, 2.1, 0, 0, 1)
+  eq(r.state, "backoff"); eq(r.why, "http 0")
+  ok(not q:settled(), "a piece waiting out a backoff is not settled")
+  eq(#q:frame(2.5, 0, false).fetch, 0) -- the first wait is a second
+  local again = q:frame(3.2, 0, false).fetch
+  eq(again[1], r); eq(r.attempt, 2)
+  q:fetched(r, q.gen, 3.3, 503, 0, 2)
+  eq(r.state, "backoff")
+  eq(#q:frame(4.5, 0, false).fetch, 0) -- the second wait is two seconds
+  eq(q:frame(5.4, 0, false).fetch[1], r); eq(r.attempt, 3)
+  q:fetched(r, q.gen, 5.5, 200, 10, 3)
+  eq(r.state, "fetched")
 end)
 
+test("queue: backoff is bounded and keeps asking while the piece is on screen", function()
+  local q = Art.queue(CFG)
+  local j = jobs(q, { 1 })[1]
+  local t = 0
+  for attempt = 1, 8 do
+    local f = q:frame(t, 0, false)
+    eq(f.fetch[1], j, "attempt " .. attempt); eq(j.attempt, attempt)
+    q:fetched(j, q.gen, t, 0, 0, attempt)
+    eq(j.state, "backoff")
+    local wait = j.retry_at - t
+    ok(wait <= 8, "wait " .. wait .. " is bounded")
+    t = j.retry_at
+  end
+  -- A connection that comes back skips the rest of the wait.
+  q:frame(t, 0, false) -- attempt 9 in flight
+  q:fetched(j, q.gen, t, 0, 0, 9)
+  eq(q:retry_now(t + 0.1), 1)
+  eq(q:frame(t + 0.1, 0, false).fetch[1], j)
+end)
 test("queue: a response over the byte cap drops to the next smaller tier, then fails", function()
   local q = Art.queue(CFG)
   local j = jobs(q, { 1 })[1]
@@ -94,14 +131,46 @@ test("queue: a response over the byte cap drops to the next smaller tier, then f
   eq(j.state, "failed"); eq(j.why, "too big")
 end)
 
-test("queue: an unfinished job fails at the timeout and a late response is dropped", function()
-  local q = Art.queue(CFG)
+test("queue: a slow transfer still receiving bytes is never given up; a stalled one is retried", function()
+  local cfg = setmetatable({ stall = 10, first_byte = 20, min_rate = 25000, max_wait = 90 }, { __index = CFG })
+  local q = Art.queue(cfg)
   local j = jobs(q, { 1 })[1]
   q:frame(0, 0, false)
-  local f = q:frame(5.1, 0, false)
-  eq(f.timed_out[1], j); eq(j.why, "timeout")
-  eq(q:fetched(j, q.gen, 6, 200, 10), false)
-  ok(q:settled())
+  -- 60 s of a trickle: a byte count that keeps rising keeps the request alive.
+  for t = 5, 60, 5 do
+    ok(q:progress(j, q.gen, t, t * 1000, 1))
+    local f = q:frame(t + 0.1, 0, false)
+    eq(#f.abort, 0, "alive at " .. t); eq(j.state, "fetching")
+  end
+  -- Then nothing for longer than `stall`: given up, cancelled by the caller, and asked again.
+  local f = q:frame(70.2, 0, false)
+  eq(#f.abort, 1); eq(f.abort[1].job, j); eq(f.abort[1].attempt, 1); eq(j.state, "backoff"); eq(j.why, "stall")
+  eq(q:frame(71.3, 0, false).fetch[1], j); eq(j.attempt, 2)
+  -- The given-up attempt's late answer and progress are dropped; the new attempt's answer counts.
+  eq(q:progress(j, q.gen, 71.5, 999999, 1), false)
+  eq(q:fetched(j, q.gen, 71.6, 200, 10, 1), false)
+  eq(j.state, "fetching")
+  eq(q:fetched(j, q.gen, 72, 200, 10, 2), true)
+  eq(j.state, "fetched")
+end)
+
+test("queue: with no progress reports, a request gets a deadline sized for the file", function()
+  local cfg = setmetatable({ stall = 10, first_byte = 20, min_rate = 25000, max_wait = 90, max_job_bytes = 1200000 }, { __index = CFG })
+  local q = Art.queue(cfg)
+  -- A 1024 tier may be 1.2 MB: 48 s at 200 kbit/s, not 20.
+  local j = q:add({ name = "big", x = 1, need_px = 900, aspect = 0.7 }, 0)
+  eq(j.tier, 2)
+  q:frame(0, 0, false)
+  eq(#q:frame(30, 0, false).abort, 0)
+  eq(#q:frame(47, 0, false).abort, 0)
+  local f = q:frame(48.5, 0, false)
+  eq(#f.abort, 1); eq(f.timed_out[1], j)
+  -- The next attempt doubles it.
+  q:frame(50, 0, false)
+  eq(j.attempt, 2)
+  eq(#q:frame(50 + 90, 0, false).abort, 0)
+  eq(#q:frame(50 + 90.5, 0, false).abort, 1) -- capped at max_wait
+  ok(not q:settled())
 end)
 
 test("queue: leaving cancels pending jobs; reports from before re-entering are dropped", function()
@@ -299,4 +368,159 @@ test("the card's popover sits above the painting, or below when the top is crowd
   eq(edge.x, 12); eq(edge.arrow_x, 40)
   local narrow = Art.popover(300, 600, { x = 40, y = 250, w = 200, h = 150 }, 298, 126)
   eq(narrow.w, 276)
+end)
+
+-- Order and holds across the wall: the tapped piece, then what is on screen, then the next one ahead.
+local VIEW = { half = 2, dir = 1 }
+
+local function pieces(q, list)
+  local out = {}
+  for i, p in ipairs(list) do
+    out[i] = q:add({ name = p[2] or ("p" .. i), x = p[1], w = 1, kind = p[3] or "painting", need_px = 500, aspect = 0.7 }, 0)
+  end
+  return out
+end
+
+test("queue: on-screen paintings start first and off-screen ones wait for their first picture", function()
+  local cfg = setmetatable({ max_inflight = 4 }, { __index = CFG })
+  local q = Art.queue(cfg)
+  -- Camera at 0, view +/-2: "on" is on screen, "ahead" is the nearest off screen, the rest wait.
+  local j = pieces(q, { { 1, "on" }, { 4, "ahead" }, { 9, "far" }, { -9, "behind" }, { 6, "cafe", "scenery" } })
+  local f = q:frame(0, 0, false, false, false, VIEW)
+  eq(#f.fetch, 2); eq(f.fetch[1], j[1]); eq(f.fetch[2], j[2])
+  eq(j[1].rank, 1); eq(j[2].rank, 3); eq(j[3].rank, 4); eq(j[5].rank, 5)
+  eq(q:waiting(), 2)
+  -- The on-screen piece draws: the one ahead still waits, so the rest still hold.
+  q:fetched(j[1], q.gen, 0.1, 200, 10); q:frame(0.2, 0, false, false, false, VIEW)
+  q:decoded(j[1], q.gen, 0.2, true, 1); q:frame(0.3, 0, false, false, false, VIEW)
+  q:uploaded(j[1], q.gen, 0.3, true, 1)
+  eq(#q:frame(0.4, 0, false, false, false, VIEW).fetch, 0)
+  eq(q:waiting(), 1)
+  q:fetched(j[2], q.gen, 0.5, 200, 10); q:frame(0.6, 0, false, false, false, VIEW)
+  q:decoded(j[2], q.gen, 0.6, true, 1); q:frame(0.7, 0, false, false, false, VIEW)
+  q:uploaded(j[2], q.gen, 0.7, true, 1)
+  eq(q:waiting(), 0)
+  eq(q:waiting(true), 0, "both are at their own tier")
+  -- Now the other paintings, and scenery only after every painting has its picture.
+  -- One at a time, nearest first (the one ahead wins a tie), so each lands as soon as it can.
+  f = q:frame(0.8, 0, false, false, false, VIEW)
+  eq(#f.fetch, 1); eq(f.fetch[1], j[3]); eq(j[3].rank, 3)
+  eq(j[5].state, "queued")
+end)
+
+test("queue: the tapped piece jumps every queue", function()
+  local q = Art.queue(CFG) -- two in flight
+  local j = pieces(q, { { 1, "a" }, { 1.5, "b" }, { 8, "tapped" } })
+  q:tap(j[3])
+  local f = q:frame(0, 0, false, false, false, VIEW)
+  eq(f.fetch[1], j[3]); eq(j[3].rank, 0); eq(f.fetch[2], j[1])
+  eq(q:waiting(), 3)
+end)
+
+test("queue: a failed retry of a piece off screen waits until it is wanted again", function()
+  local q = Art.queue(CFG)
+  local j = pieces(q, { { 1, "on" } })[1]
+  q:frame(0, 0, false, false, false, VIEW)
+  q:fetched(j, q.gen, 0.1, 0, 0, 1)
+  eq(j.state, "backoff")
+  -- The visitor walked away: it is behind other pieces now, not asked for.
+  local far = { half = 2, dir = 1 }
+  local more = pieces(q, { { 30, "next" }, { 33, "after" } })
+  local other = more[1]
+  eq(#q:frame(5, 30, false, false, false, far).fetch, 2); eq(other.state, "fetching"); eq(more[2].state, "fetching")
+  eq(j.state, "backoff")
+  q:fetched(other, q.gen, 5.1, 200, 10)
+  eq(j.state, "backoff")
+  -- Back in front of it, it is asked again.
+  eq(q:frame(6, 1, false, false, false, VIEW).fetch[1], j)
+end)
+
+test("queue: the small artwork JPEG comes first on every device, then the sharp tier", function()
+  local q = Art.queue(HOLD)
+  local j = q:add({ name = "p", x = 1, need_px = 500, aspect = 0.7, preview_url = "a@320.jpg", preview_w = 320, preview_h = 457 }, 0, 1)
+  eq(j.tier, 0); eq(j.target_tier, 1); eq(j.preview, true); eq(j.est_bytes, 320 * 457 * 4)
+  walk_round(q, j, 0)
+  q:uploaded(j, q.gen, 0.4, true, 2, 320 * 457 * 3)
+  eq(j.display_tier, 0); ok(j.displayed)
+  -- Recognizable now, but an on-screen piece still sharpening keeps optional downloads waiting.
+  eq(q:waiting(), 0); eq(q:waiting(true), 1)
+  q:frame(0.5, 0, false, true)
+  eq(j.state, "queued"); eq(j.tier, 1); eq(j.round, 2)
+  -- The sharp tier fails for good: the artwork stays on the wall, nothing more is asked.
+  q:frame(0.6, 0, false, false)
+  q:fetched(j, q.gen, 0.7, 404, 0, j.attempt)
+  eq(j.state, "uploaded"); eq(j.display_tier, 0); eq(j.target_tier, 0)
+  ok(q:settled())
+end)
+
+test("queue: a sharp tier that keeps dropping out is retried and the artwork stays meanwhile", function()
+  local q = Art.queue(HOLD)
+  local j = q:add({ name = "p", x = 1, need_px = 500, aspect = 0.7, preview_url = "a@320.jpg" }, 0, 3)
+  walk_round(q, j, 0)
+  q:uploaded(j, q.gen, 0.4, true, 2, 1000)
+  q:frame(0.5, 0, false, true)
+  q:frame(0.6, 0, false, false)
+  q:fetched(j, q.gen, 0.7, 0, 0, j.attempt)
+  eq(j.state, "backoff"); eq(j.display_tier, 0); ok(j.displayed)
+  eq(q:frame(2, 0, false, false).fetch[1], j); eq(j.tier, 1)
+end)
+
+test("queue: a preview that cannot be had falls through to the piece's own tier", function()
+  local q = Art.queue(HOLD)
+  local j = q:add({ name = "p", x = 1, need_px = 900, aspect = 0.7, preview_url = "a@320.jpg" }, 0, 1)
+  q:frame(0, 0, false)
+  q:fetched(j, q.gen, 0.1, 404, 0, 1)
+  eq(j.state, "queued"); eq(j.tier, 2); eq(j.preview, false)
+  eq(q:frame(0.2, 0, false).fetch[1], j)
+end)
+
+test("an artwork preview sits where the image worker composes it in the frame", function()
+  -- A portrait slot 2 x 2.826 at (10, 3): the window grown by 1.2 and centred on it.
+  local rect, crop = Art.preview_rect(10, 3, 2, 2.826, 320, 457)
+  local win = Art.FRAME_WINDOW.portrait
+  near(rect.w, 2 * win.w * 1.2, 1e-9); near(rect.h, 2.826 * win.h * 1.2, 1e-9)
+  near(rect.x, 10 - 1 + 2 * (win.x + win.w / 2), 1e-9)
+  near(rect.y, 3 + 2.826 / 2 - 2.826 * (win.y + win.h / 2), 1e-9)
+  -- Cover fit: the crop has the box's aspect and is centred.
+  near(crop.w / crop.h, rect.w / rect.h, 1e-9)
+  ok(crop.w <= 320 + 1e-9 and crop.h <= 457 + 1e-9)
+  near(crop.x * 2 + crop.w, 320, 1e-9); near(crop.y * 2 + crop.h, 457, 1e-9)
+  -- A landscape slot uses the landscape window.
+  local lr = Art.preview_rect(0, 0, 2.826, 2, 457, 320)
+  near(lr.w, 2.826 * Art.FRAME_WINDOW.landscape.w * 1.2, 1e-9)
+  -- The cropped atlas shows only that part of the texture.
+  local a = Art.atlas("p", "/t", 320, 457, { x = 10, y = 20, w = 300, h = 400 })
+  eq(a.animations[1].width, 300); eq(a.geometries[1].uvs[1], 10); eq(a.geometries[1].uvs[4], 420)
+  eq(a.geometries[1].vertices[5], 300)
+end)
+
+test("queue: while the viewer is open only the tapped piece's wall picture may start", function()
+  local q = Art.queue(CFG)
+  local j = pieces(q, { { 1, "on" }, { 8, "tapped" } })
+  q:tap(j[2])
+  local f = q:frame(0, 0, false, true, false, { half = 2, dir = 1, hold = true })
+  eq(#f.fetch, 1); eq(f.fetch[1], j[2])
+  -- A piece off screen already downloading when the viewer opens gives the connection back at once.
+  local q2 = Art.queue(CFG)
+  local k = pieces(q2, { { 1, "on" }, { 6, "ahead" } })
+  eq(#q2:frame(0, 0, false, false, false, { half = 2, dir = 1 }).fetch, 2)
+  local g = q2:frame(1, 0, false, false, false, { half = 2, dir = 1, hold = true })
+  eq(#g.abort, 1); eq(g.abort[1].job, k[2]); eq(k[2].state, "queued")
+  eq(q2:fetched(k[2], q2.gen, 1.1, 200, 10, 1), false, "its old answer is dropped")
+  eq(q2:frame(2, 0, false, false, false, { half = 2, dir = 1 }).fetch[1], k[2])
+  eq(k[2].attempt, 2)
+end)
+
+test("queue: a piece off screen still loading does not hold back the sharp tier of the one on screen", function()
+  local q = Art.queue(HOLD)
+  local on = q:add({ name = "on", x = 0, w = 1, need_px = 900, aspect = 0.7, preview_url = "a.jpg" }, 0, 3)
+  local ahead = q:add({ name = "ahead", x = 6, w = 1, need_px = 900, aspect = 0.7 }, 0, 3)
+  local v = { half = 2, dir = 1 }
+  q:frame(0, 0, false, false, false, v)
+  q:fetched(on, q.gen, 0.1, 200, 10, 1); q:frame(0.2, 0, false, false, false, v)
+  q:decoded(on, q.gen, 0.2, true, 1); q:frame(0.3, 0, false, false, false, v)
+  q:uploaded(on, q.gen, 0.3, true, 1)
+  eq(ahead.state, "fetching")
+  q:frame(1, 0, false, true, false, v)
+  eq(on.round, 2); eq(on.state, "queued")
 end)

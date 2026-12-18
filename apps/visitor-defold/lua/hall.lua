@@ -154,6 +154,17 @@ end
 function M:find_coin() if self.coin then self.coin.found = true end end
 function M:coin_gone() if self.coin then self.coin.found, self.coin.gone = true, true end end
 
+-- GET /api/hall image.preview: the piece's small artwork JPEG (the 320 px derivative the image worker
+-- already makes), drawn inside the slot's frame until the framed PNG arrives. An older record or server
+-- has none; the slot then starts on its PNG tier as before.
+function M.preview_of(image)
+  local p = type(image) == "table" and image.preview or nil
+  if type(p) ~= "table" or type(p.url) ~= "string" or p.url == "" then return nil end
+  local w, h = tonumber(p.width), tonumber(p.height)
+  if not (w and h and w > 0 and h > 0) then return nil end
+  return { url = p.url, width = w, height = h }
+end
+
 -- The live doors (GET /api/bootstrap) replacing the bundled ones; build() lays the hall out again.
 function M:set_doors(doors)
   self.doors, self.door_defs = spans_of(doors), normalize_doors(doors)
@@ -337,7 +348,8 @@ function M:build()
       items[#items + 1] = { key = "p" .. i, name = name, x = x, y = lift + C.displayBottomY + h / 2, w = w, h = h, z = 0,
         interactive = true, mask = false, piece_id = d.pieceId, title = d.title, artist = d.artistName, slot = s.index,
         slug = d.slug, artist_id = d.artistId, description = d.description,
-        remote = "pieces/" .. name, urls = d.image and d.image.pngUrls, placeholder = w > h and "frame-landscape" or "frame" }
+        remote = "pieces/" .. name, urls = d.image and d.image.pngUrls, placeholder = w > h and "frame-landscape" or "frame",
+        preview = M.preview_of(d.image) }
       if self.coin and not self.coin.gone and self.coin.index == s.index then
         self:coin_items(items, layout, x, lift, w, h)
       end

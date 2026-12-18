@@ -7,6 +7,7 @@ local Layer = require "lua.npc_layer"
 local Places = require "lua.npc_places"
 local Camera = require "lua.camera"
 local Art = require "lua.art"
+local Gate = require "lua.fetch_gate"
 local Motion = require "lua.motion"
 local Connection = require "lua.connection"
 local Atelier = require "lua.atelier"
@@ -59,27 +60,39 @@ local function sheet_atlas(texture, count)
   return { texture = texture, animations = animations, geometries = geometries }
 end
 
-local function load_sheets(self, v)
+-- One sheet ("idle" or "walk") of one NPC, once. The idle sheet is what a standing NPC on screen needs;
+-- the walk sheet and any warm-up ahead of the view are optional and wait while the visitor is waiting
+-- for a painting (lua/fetch_gate.lua), unless the visitor is talking to that NPC.
+local function load_sheet(self, v, sheet)
+  v.asked = v.asked or {}
+  if v.asked[sheet] then return end
+  v.asked[sheet] = true
   v.loading = true
   local room_gen = Session.gen
-  for _, sheet in ipairs({ "walk", "idle" }) do
-    http.request(Art.url(self.art_base, ("pieces/npc-%s-%s.png"):format(v.id, sheet)), "GET", function(_, _, r)
-      if room_gen ~= Session.gen or not self.views then return end
-      local img = r.status == 200 and image.load_buffer(r.response, { flip_vertically = true, premultiply_alpha = true })
-      if not img then return probe(("TM_NPC_FAIL %s %s %s"):format(v.id, sheet, tostring(r.status))) end
-      local path = ("/npcs/%s-%s.texturec"):format(v.id, sheet)
-      local ok, err = pcall(function()
-        resource.create_texture(path, { width = img.width, height = img.height, type = graphics.TEXTURE_TYPE_2D,
-          format = graphics.TEXTURE_FORMAT_RGBA }, img.buffer)
-        local atlas = ("/npcs/%s-%s.texturesetc"):format(v.id, sheet)
-        v[sheet] = resource.create_atlas(atlas, sheet_atlas(path, math.floor(img.width / Cast.FRAME.width)))
-        v.paths[#v.paths + 1] = atlas
-        v.paths[#v.paths + 1] = path
-      end)
-      if not ok then return probe(("TM_NPC_FAIL %s %s %s"):format(v.id, sheet, tostring(err))) end
-      if v.walk and v.idle then v.ready = true; probe("TM_NPC ready " .. v.id) end
+  probe(("TM_NPC_LOAD %s %s gate=%d"):format(v.id, sheet, Gate.busy() and 1 or 0))
+  http.request(Art.url(self.art_base, ("pieces/npc-%s-%s.png"):format(v.id, sheet)), "GET", function(_, _, r)
+    if room_gen ~= Session.gen or not self.views then return end
+    local img = r.status == 200 and image.load_buffer(r.response, { flip_vertically = true, premultiply_alpha = true })
+    -- A sheet that did not arrive may be asked for again when it is next wanted.
+    if not img then v.asked[sheet] = nil; return probe(("TM_NPC_FAIL %s %s %s"):format(v.id, sheet, tostring(r.status))) end
+    local path = ("/npcs/%s-%s.texturec"):format(v.id, sheet)
+    local ok, err = pcall(function()
+      resource.create_texture(path, { width = img.width, height = img.height, type = graphics.TEXTURE_TYPE_2D,
+        format = graphics.TEXTURE_FORMAT_RGBA }, img.buffer)
+      local atlas = ("/npcs/%s-%s.texturesetc"):format(v.id, sheet)
+      v[sheet] = resource.create_atlas(atlas, sheet_atlas(path, math.floor(img.width / Cast.FRAME.width)))
+      v.paths[#v.paths + 1] = atlas
+      v.paths[#v.paths + 1] = path
     end)
-  end
+    if not ok then return probe(("TM_NPC_FAIL %s %s %s"):format(v.id, sheet, tostring(err))) end
+    if v.walk and v.idle then v.ready = true; probe("TM_NPC ready " .. v.id) end
+    if sheet == "idle" then probe("TM_NPC idle " .. v.id) end
+  end)
+end
+
+local function load_sheets(self, v)
+  load_sheet(self, v, "idle")
+  if Gate.background_ok(socket.gettime()) then load_sheet(self, v, "walk") end
 end
 
 local function view_of(self, id)
@@ -118,21 +131,34 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S)
   local reach = math.max(Cast.member(d.id).anchorX, Cast.FRAME.width - Cast.member(d.id).anchorX) * WPP * scale
   local dx = d.x - cam_x
   -- Warm the sheets a screen ahead of the sprite in either direction; on a slow or metered connection
-  -- that optional warm-up waits until the sprite is on screen (connection.ts deferPrefetch).
-  local ahead = self.defer_prefetch and 0 or 1.5 * vw
+  -- that optional warm-up waits until the sprite is on screen (connection.ts deferPrefetch). While the
+  -- visitor waits for a painting only an NPC on screen loads, and only its idle sheet (load_sheets).
+  local now = socket.gettime()
+  local quiet = Gate.background_ok(now)
+  local ahead = (self.defer_prefetch or not quiet) and 0 or 1.5 * vw
   local bundled = d.id == "button"
-  if not bundled and not v.loading and self.art_base and math.abs(dx) - reach <= ahead then load_sheets(self, v) end
-  if not (bundled or v.ready) or math.abs(dx) - reach > vw / 2 then return hide(v) end
+  local on_screen = math.abs(dx) - reach <= vw / 2
+  if not bundled and self.art_base and math.abs(dx) - reach <= ahead then
+    load_sheet(self, v, "idle")
+    -- Talking to this NPC promotes the sheet it will need; otherwise the walk waits for the wall.
+    if quiet or self.talking == d.id then load_sheet(self, v, "walk") end
+  end
+  -- Drawn on whatever sheet has arrived: a walking NPC whose walk sheet is still deferred stands on its
+  -- idle sheet's first cel rather than vanishing.
+  local sheet = d.sheet
+  if not bundled and not v[sheet] and v.idle then sheet = "idle" end
+  if not (bundled or v[sheet]) or not on_screen then return hide(v) end
 
-  local anim = d.sheet .. d.cel
-  if not bundled and v.sheet ~= d.sheet then
-    v.sheet = d.sheet
-    go.set(v.body.url, "image", v[d.sheet])
+  local cel = sheet == d.sheet and d.cel or 0
+  local anim = sheet .. cel
+  if not bundled and v.sheet ~= sheet then
+    v.sheet = sheet
+    go.set(v.body.url, "image", v[sheet])
     v.anim = nil
   end
   if v.anim ~= anim then
     v.anim = anim
-    sprite.play_flipbook(v.body.url, bundled and ("juno-" .. d.sheet .. "-" .. d.cel) or ("c" .. d.cel))
+    sprite.play_flipbook(v.body.url, bundled and ("juno-" .. d.sheet .. "-" .. d.cel) or ("c" .. cel))
   end
   if v.facing ~= d.facing then v.facing = d.facing; sprite.set_hflip(v.body.url, d.facing < 0) end
   go.set(v.body.url, "size", vmath.vector3(cel_w, cel_h, 0))
@@ -317,10 +343,11 @@ function update(self, dt)
   -- A door's guide is a fixed character, not a wanderer: the web loads its idle sheet with the page, so
   -- load it as soon as the doors are known. Drawing it only when it is first on screen made Moss pop in
   -- late (or never, when prefetch was deferred), while the web already shows him by the pond door (H2-8).
-  if self.art_base and self.guide_spots then
+  -- While the visitor waits for a painting, a guide off screen waits too (draw() loads it once seen).
+  if self.art_base and self.guide_spots and Gate.background_ok(socket.gettime()) then
     for _, s in ipairs(self.guide_spots) do
       local v = view_of(self, s.npc)
-      if not v.loading and not v.ready then load_sheets(self, v) end
+      if not v.ready then load_sheets(self, v) end
     end
   end
   -- A device can change its motion setting while a room is open; poll it about once a second.

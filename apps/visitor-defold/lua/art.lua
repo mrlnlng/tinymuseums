@@ -16,7 +16,18 @@ M.CONFIG = {
   max_total_bytes = 29360128, -- resident texture bytes (RGBA) the queue will keep uploaded; uploads wait past this
   preview_dpr = 3,           -- at or above this devicePixelRatio a slot previews the smallest tier...
   max_placeholder = 2.0,     -- ...and no visible slot waits longer than this (s) of an ongoing drag/fling for its first picture
-  timeout = 20,              -- seconds from first request to a terminal state
+  -- A slow transfer is not a failed one. A request that has started receiving bytes is only given up
+  -- once no new byte has come for `stall` seconds; one that never reports progress (no first byte, or a
+  -- platform whose progress callbacks are not reliable) gets `first_byte` seconds, stretched for a big
+  -- file to its expected size at `min_rate` bytes a second, doubling per attempt up to `max_wait`. A
+  -- given-up or transiently failed request waits `backoff[attempt]` seconds (the last value repeats) and
+  -- is asked again while its piece is on screen or the next one the visitor walks to.
+  stall = 10,
+  first_byte = 20,
+  min_rate = 25000,          -- bytes/s: 200 kbit/s, under the 400 kbit/s the slow lab runs at
+  max_wait = 90,
+  backoff = { 1, 2, 4, 8 },
+  preview_bytes = 80000,     -- a 320 px artwork JPEG, for the no-progress deadline
 }
 
 -- base: a URL ending in "/" (the page's directory on the web, tiny.art_base on native).
@@ -43,37 +54,100 @@ function M.tier(need_px, aspect, cfg)
   return fits > 0 and fits or nil
 end
 
--- resource.create_atlas data for a whole w x h image shown as one frame named `name`.
-function M.atlas(name, texture_path, w, h)
+-- resource.create_atlas data for a whole w x h image shown as one frame named `name`. `crop` (optional,
+-- texture pixels { x, y, w, h }) shows only that part of the texture, as a frame of crop.w x crop.h.
+function M.atlas(name, texture_path, w, h, crop)
+  local x0, y0, cw, ch = 0, 0, w, h
+  if crop then x0, y0, cw, ch = crop.x, crop.y, crop.w, crop.h end
   return {
     texture = texture_path,
-    animations = { { id = name, width = w, height = h, frames = { 1 } } },
+    animations = { { id = name, width = cw, height = ch, frames = { 1 } } },
     geometries = { {
-      id = name, width = w, height = h, pivot_x = 0.5, pivot_y = 0.5,
-      vertices = { 0, 0, 0, h, w, h, w, 0 },
-      uvs = { 0, 0, 0, h, w, h, w, 0 },
+      id = name, width = cw, height = ch, pivot_x = 0.5, pivot_y = 0.5,
+      vertices = { 0, 0, 0, ch, cw, ch, cw, 0 },
+      uvs = { x0, y0, x0, y0 + ch, x0 + cw, y0 + ch, x0 + cw, y0 },
       indices = { 0, 1, 2, 0, 2, 3 },
     } },
   }
 end
 
+-- The framed PNG the image worker renders (packages/core/src/media/collage.ts renderSinglePieceFrame)
+-- is the bundled frame ornament over the artwork, which is cover-fitted into the frame's window grown by
+-- ARTWORK_OVERSCAN and centred on it. The hall's placeholder is that same ornament at the slot's size, so
+-- a raw artwork JPEG drawn behind it at this rect, cropped as the worker crops, looks like the framed
+-- PNG before the PNG has arrived. Windows are the manifest's (packages/core/assets/manifest.json).
+M.FRAME_WINDOW = {
+  portrait = { x = 0.1993, y = 0.1554, w = 0.5899, h = 0.659 },
+  landscape = { x = 0.1856, y = 0.1993, w = 0.659, h = 0.5899 },
+}
+M.ARTWORK_OVERSCAN = 1.2
+
+-- Where a raw artwork goes in a slot drawn at centre (x, y), w x h world units (y up), and which part of
+-- an img_w x img_h image shows there. Returns { x, y, w, h } in world units and a crop in image pixels.
+function M.preview_rect(x, y, w, h, img_w, img_h)
+  local win = w > h and M.FRAME_WINDOW.landscape or M.FRAME_WINDOW.portrait
+  local ww, wh = w * win.w, h * win.h
+  local dw, dh = ww * M.ARTWORK_OVERSCAN, wh * M.ARTWORK_OVERSCAN
+  -- The worker clamps the grown box inside the canvas; at these windows it always fits.
+  local left = math.max(0, math.min(w - dw, w * win.x - (dw - ww) / 2))
+  local top = math.max(0, math.min(h - dh, h * win.y - (dh - wh) / 2))
+  local rect = { x = x - w / 2 + left + dw / 2, y = y + h / 2 - top - dh / 2, w = dw, h = dh }
+  -- sharp's fit: cover, position: centre.
+  local box = dw / dh
+  local cw, ch = img_w, img_h
+  if img_w / img_h > box then cw = img_h * box else ch = img_w / box end
+  local crop = { x = (img_w - cw) / 2, y = (img_h - ch) / 2, w = cw, h = ch }
+  return rect, crop
+end
+
+-- A failed request worth asking again: no answer at all (offline, a dropped connection, an aborted
+-- stalled transfer), a timeout or rate limit, or a server error. A 404 or a 403 will not change.
+function M.transient(status)
+  status = tonumber(status) or 0
+  return status == 0 or status == 408 or status == 425 or status == 429 or status >= 500
+end
+
 -- RGBA bytes a tier/aspect texture will hold. The estimate is an upper bound (an RGB PNG is 3/4 of
 -- it), used before the actual image dimensions are known to keep the resident total under the cap.
-local function estimate(cfg, tier, aspect)
+-- Tier 0 is the piece's small artwork JPEG (job.preview_w x job.preview_h, 320 px wide).
+local function estimate(cfg, tier, aspect, job)
+  if tier == 0 then
+    local w = job and job.preview_w or 320
+    local h = job and job.preview_h or math.floor(320 / math.max(aspect, 0.01) + 0.5)
+    return w * h * 4
+  end
   local long = cfg.tiers[tier]
   local short = math.max(1, math.floor(long * aspect + 0.5))
   return long * short * 4
+end
+
+-- Encoded bytes a tier's response is expected to be, for the deadline of a request that reports no
+-- progress: the preview's own size, else the per-decode byte cap scaled by the tier's area.
+local function expected_bytes(cfg, tier)
+  if tier == 0 then return cfg.preview_bytes or 80000 end
+  local top = cfg.tiers[#cfg.tiers]
+  local t = cfg.tiers[tier] or top
+  return math.floor((cfg.max_job_bytes or 1200000) * (t * t) / (top * top))
 end
 
 -- The art queue. A job walks queued -> fetching -> fetched -> decoded -> uploaded, or ends failed or
 -- cancelled. The caller does the work each `frame` returns and reports back; every report carries the
 -- generation the job started in, and a report from an older generation is dropped.
 --
--- At a high DPR a job first fetches the smallest tier ("preview") and draws it; once the hall is at
--- rest the queue queues the needed tier as a second round (round == 2) with a fresh resource path and
--- uid. The old texture stays until the caller has switched the sprite and reported the new one, then it
--- is released (released bytes are reported back with Queue:released). A late report from the preview
--- round is dropped by gen/state, so it can never replace the upgrade.
+-- A job with a preview (job.preview_url: the piece's 320 px artwork JPEG) first fetches that (tier 0)
+-- and draws it inside the slot's frame; at a high DPR a job without one first fetches the smallest
+-- tier. Once the hall is at rest the queue queues the needed tier as a second round (round == 2) with a
+-- fresh resource path and uid. The old texture stays until the caller has switched the sprite and
+-- reported the new one, then it is released (released bytes are reported back with Queue:released). A
+-- late report from the preview round is dropped by gen/state, so it can never replace the upgrade.
+--
+-- Order: the tapped piece, then pieces on screen, then the nearest piece the visitor is walking to, then
+-- the rest. While a piece the visitor is waiting for has no picture yet, pieces off screen wait.
+--
+-- A request that stalls or fails transiently is asked again with bounded backoff (cfg.backoff) while
+-- its piece is wanted (rank 3 or better); every request carries an attempt number, and an answer for
+-- an older attempt is dropped, so a retry can never show two answers or attach one to another piece.
+-- A sharper tier that fails for good leaves the picture already drawn in place.
 local Queue = {}
 Queue.__index = Queue
 
@@ -81,18 +155,24 @@ function M.queue(cfg)
   return setmetatable({ cfg = cfg, gen = 1, jobs = {}, uid = 0, resident = 0, peak = 0, longest_placeholder = 0 }, Queue)
 end
 
--- job: { name, x, need_px, aspect }. `dpr` (optional) turns on the 640-first preview at the config's
--- preview_dpr. Returns the job, or nil when no tier fits the caps.
+-- job: { name, x, need_px, aspect, [w], [kind], [preview_url, preview_w, preview_h] }. `dpr` (optional)
+-- turns on the 640-first preview at the config's preview_dpr for a piece without a preview_url.
+-- Returns the job, or nil when no tier fits the caps.
 function Queue:add(job, now, dpr)
   job.target_tier = M.tier(job.need_px, job.aspect, self.cfg)
   if not job.target_tier then return nil end
   job.tier = job.target_tier
-  if dpr and self.cfg.preview_dpr and dpr >= self.cfg.preview_dpr and job.target_tier > 1 then job.tier = 1 end
+  if job.preview_url then
+    job.tier = 0
+  elseif dpr and self.cfg.preview_dpr and dpr >= self.cfg.preview_dpr and job.target_tier > 1 then
+    job.tier = 1
+  end
   job.preview = job.tier < job.target_tier
   job.round = 1
+  job.attempt = 0
   job.displayed = false
   job.gen, job.state, job.added = self.gen, "queued", now
-  job.est_bytes = estimate(self.cfg, job.tier, job.aspect)
+  job.est_bytes = estimate(self.cfg, job.tier, job.aspect, job)
   self.uid = self.uid + 1
   job.uid = self.uid
   self.jobs[#self.jobs + 1] = job
@@ -109,14 +189,34 @@ local function live(job)
   return true
 end
 
--- Only a call that is actually holding the main thread times out; a decoded job waiting for room
--- under the total cap is not halfway through a request.
-local function in_flight(job)
-  return job.state == "fetching" or job.state == "decoding" or job.state == "uploading"
-end
-
 local function fail(job, why, now)
   job.state, job.why, job.ended = "failed", why, now
+end
+
+-- A sharper tier that cannot be had: keep the picture on screen and stop asking for more.
+local function keep_shown(job, why, now)
+  job.state, job.why, job.ended = "uploaded", why, now
+  job.tier, job.target_tier = job.display_tier, job.display_tier
+end
+
+-- Give up on this attempt for good (`terminal`) or for now (wait and ask again).
+local function give_up(self, job, why, now, terminal)
+  if terminal then
+    if job.displayed then return keep_shown(job, why, now) end
+    -- A preview that cannot be had is skipped: the piece's own tier is still worth asking for.
+    if job.tier == 0 then
+      job.tier, job.state, job.why = job.target_tier, "queued", why
+      job.preview = false
+      job.est_bytes = estimate(self.cfg, job.tier, job.aspect, job)
+      return
+    end
+    return fail(job, why, now)
+  end
+  local waits = self.cfg.backoff or { 1, 2, 4, 8 }
+  local n = math.max(1, job.attempt or 1)
+  job.state, job.why = "backoff", why
+  job.retry_at = now + (waits[n] or waits[#waits])
+  job.retries = (job.retries or 0) + 1
 end
 
 -- A slot leaving the window: its job, if unfinished, is cancelled; a late report for it is dropped.
@@ -124,6 +224,7 @@ function Queue:cancel(job, now)
   if not live(job) then return false end
   job.state, job.ended = "cancelled", now
   for i, j in ipairs(self.jobs) do if j == job then table.remove(self.jobs, i) break end end
+  if self.tapped == job then self.tapped = nil end
   return true
 end
 
@@ -138,7 +239,22 @@ function Queue:cancel_all(now)
     end
   end
   self.jobs = {}
+  self.tapped = nil
   return cancelled
+end
+
+-- The visitor tapped this piece: it goes first, ahead of everything on screen.
+function Queue:tap(job)
+  self.tapped = job
+end
+
+-- The connection came back: every piece waiting out a backoff is asked again on the next frame.
+function Queue:retry_now(now)
+  local n = 0
+  for _, job in ipairs(self.jobs) do
+    if job.state == "backoff" then job.retry_at = now; n = n + 1 end
+  end
+  return n
 end
 
 -- The caller released a texture it had reported: resident bytes go down. Peak keeps the high-water mark.
@@ -159,20 +275,79 @@ local function fits(self, job)
   return bytes <= cap and (self.resident or 0) + bytes <= cap
 end
 
+-- Rank: 0 the tapped piece, 1 a painting on screen, 2 scenery on screen, 3 the nearest painting off
+-- screen (the one the visitor is walking to), 4 any other painting, 5 any other scenery. With no view
+-- (a caller that does not say what is on screen) everything counts as on screen.
+local function on_screen(job, cx, half)
+  return math.abs(job.x - cx) - (job.w or 0) / 2 < half
+end
+
+local function painting(job) return job.kind ~= "scenery" end
+
+local function rank_all(self, cx, view)
+  local half = view and view.half
+  local nearest, nd
+  for _, job in ipairs(self.jobs) do
+    if job == self.tapped then
+      job.rank = 0
+    elseif not half or on_screen(job, cx, half) then
+      job.rank = painting(job) and 1 or 2
+    else
+      job.rank = painting(job) and 4 or 5
+      if painting(job) and not job.displayed and live(job) then
+        local d = math.abs(job.x - cx)
+        -- The one ahead wins a tie: it is the one the visitor is walking to.
+        if not nd or d < nd or (d == nd and view.dir and (job.x - cx) * view.dir > 0) then nearest, nd = job, d end
+      end
+    end
+  end
+  if nearest then nearest.rank = 3 end
+end
+
+-- The lowest rank among live jobs that still have no picture, or nil.
+local function first_waiting(self, below)
+  local best
+  for _, job in ipairs(self.jobs) do
+    if live(job) and not job.displayed and job.rank and job.rank < below and (not best or job.rank < best) then best = job.rank end
+  end
+  return best
+end
+
+-- May a job of this rank start a request now? A piece off screen waits while a piece the visitor is
+-- waiting for (rank 3 or better) has no picture; scenery off screen also waits for every painting.
+local function may_start(self, job, view)
+  local r = job.rank or 1
+  -- The painting viewer is open over the hall: its pictures own the connection, and only the tapped
+  -- piece's own wall picture may still start.
+  if view and view.hold and r > 0 then return false end
+  if r <= 3 then return true end
+  if first_waiting(self, 4) then return false end
+  if r >= 5 and first_waiting(self, 5) then return false end
+  return true
+end
+
+local function better(a, b, x)
+  if not b then return true end
+  local ra, rb = a.rank or 1, b.rank or 1
+  if ra ~= rb then return ra < rb end
+  return math.abs(a.x - x) < math.abs(b.x - x)
+end
+
 local function pick(jobs, state, x, oldest, ok)
   local best
   for _, job in ipairs(jobs) do
     if job.state == state and (not ok or ok(job)) then
-      if not best or (oldest and job.added < best.added)
-        or (not oldest and math.abs(job.x - x) < math.abs(best.x - x)) then best = job end
+      if oldest then
+        if not best or job.added < best.added then best = job end
+      elseif better(job, best, x) then
+        best = job
+      end
     end
   end
   return best
 end
 
-local function nearest(jobs, state, x) return pick(jobs, state, x, false) end
-
--- A preview step is the cheap first 640 texture: `job.preview` was set at add() and it has not drawn yet.
+-- A preview step is the cheap first texture: `job.preview` was set at add() and it has not drawn yet.
 local function is_preview(job)
   return job.preview and not job.displayed and (job.round or 1) == 1
 end
@@ -181,7 +356,7 @@ end
 -- The total cap gates only the upload (creating the texture); a decode below it is cheap and lets the
 -- slot be ready the moment resident bytes fall. `oldest` makes the fairness path serve the slot that
 -- has waited longest instead of the nearest one. `preview_only` is the post-release fling path: the
--- 640 preview may go, every full-size/upgrade step waits.
+-- preview may go, every full-size/upgrade step waits.
 local function step_job(self, x, oldest, preview_only)
   local ok = preview_only and is_preview or nil
   local job = pick(self.jobs, "decoded", x, oldest, ok)
@@ -193,56 +368,91 @@ end
 local function nearest_upgrade(jobs, x)
   local best
   for _, job in ipairs(jobs) do
-    if upgrade_pending(job) and (not best or math.abs(job.x - x) < math.abs(best.x - x)) then best = job end
+    if upgrade_pending(job) and better(job, best, x) then best = job end
   end
   return best
 end
 
--- One frame's work, nearest the camera first: { fetch = {...}, step = {...}, timed_out = {...} }.
--- `step` jobs are "fetched" (decode them) or "decoded" (upload them).
+-- How long a request may go without any progress before it is given up and asked again.
+local function deadline(cfg, job)
+  local base = math.max(cfg.first_byte or 20, expected_bytes(cfg, job.tier) / (cfg.min_rate or 25000))
+  return math.min(cfg.max_wait or 90, base * 2 ^ math.max(0, (job.attempt or 1) - 1))
+end
+
+-- One frame's work, best rank and then nearest the camera first:
+-- { fetch = {...}, step = {...}, timed_out = {...}, abort = {...} }.
+-- `step` jobs are "fetched" (decode them) or "decoded" (upload them). `abort` lists requests given up
+-- this frame (a stalled transfer): the caller cancels them so a retry never runs beside the old one.
+-- `timed_out` is kept for the probes: the same given-up jobs.
 -- busy (a touch is down or a fling is fast): decode and upload wait, but fetches keep starting. Under
 -- the finger (touch=true) the exception is fairness: once a slot has shown its placeholder through
 -- cfg.max_placeholder seconds of *this* gesture, one step a frame goes to the slot that waited longest,
--- so a long slow drag cannot starve it. Once the finger is up (touch=false) the cheap 640 previews
--- decode at once even while a fling still runs; full-size work and upgrades keep waiting.
+-- so a long slow drag cannot starve it. Once the finger is up (touch=false) the cheap previews decode at
+-- once even while a fling still runs; full-size work and upgrades keep waiting.
 -- rest (finger up, camera still for a while): a displayed preview queues its target tier.
-function Queue:frame(now, camera_x, busy, rest, touch)
+-- view (optional): { half = half the view's width in world units, dir = -1/1 the way the visitor faces,
+-- hold = true while the painting viewer is open over the hall }.
+function Queue:frame(now, camera_x, busy, rest, touch, view)
   if touch == nil then touch = busy end
-  local out = { fetch = {}, step = {}, timed_out = {} }
+  local out = { fetch = {}, step = {}, timed_out = {}, abort = {} }
   -- Finished jobs leave the queue; their reports would be dropped as stale anyway.
   for i = #self.jobs, 1, -1 do
     if not live(self.jobs[i]) then table.remove(self.jobs, i) end
   end
+  rank_all(self, camera_x, view)
   local inflight = 0
   for _, job in ipairs(self.jobs) do
-    if live(job) and in_flight(job) and now - (job.requested or job.added) > self.cfg.timeout then
-      fail(job, "timeout", now)
-      out.timed_out[#out.timed_out + 1] = job
+    if job.state == "fetching" and view and view.hold and (job.rank or 1) >= 2 and not job.held_back then
+      -- The viewer just opened over the hall: a piece off screen gives its share of the connection back
+      -- to the tapped painting and asks again (no backoff) once the viewer closes.
+      out.abort[#out.abort + 1] = { job = job, attempt = job.attempt, tier = job.tier }
+      job.state, job.why, job.held_back = "queued", "viewer", true
     elseif job.state == "fetching" then
-      inflight = inflight + 1
+      -- Bytes still arriving: a slow transfer is never given up. No byte for `stall` seconds after
+      -- some came, or none at all by the deadline, is a stall.
+      local stalled
+      if job.progress_at then
+        stalled = now - job.progress_at > (self.cfg.stall or 10)
+      else
+        stalled = now - (job.sent_at or job.requested or job.added) > deadline(self.cfg, job)
+      end
+      if stalled then
+        out.abort[#out.abort + 1] = { job = job, attempt = job.attempt, tier = job.tier }
+        out.timed_out[#out.timed_out + 1] = job
+        give_up(self, job, "stall", now, false)
+      else
+        inflight = inflight + 1
+      end
+    elseif job.state == "backoff" and now >= (job.retry_at or 0) and (job.rank or 1) <= 3 then
+      -- Only a piece the visitor wants is asked again; the rest wait until they are on screen.
+      job.state, job.retry_at = "queued", nil
     end
   end
   while inflight < self.cfg.max_inflight do
-    local job = nearest(self.jobs, "queued", camera_x)
-    if not job then break end
-    job.state, job.requested = "fetching", job.requested or now
-    out.fetch[#out.fetch + 1] = job
+    local best
+    for _, job in ipairs(self.jobs) do
+      if job.state == "queued" and may_start(self, job, view) and better(job, best, camera_x) then best = job end
+    end
+    if not best then break end
+    best.state, best.requested, best.held_back = "fetching", best.requested or now, nil
+    best.attempt = (best.attempt or 0) + 1
+    best.sent_at, best.progress_at, best.received = now, nil, nil
+    out.fetch[#out.fetch + 1] = best
     inflight = inflight + 1
   end
-  -- Preview first: upgrade only once every visible picture has its first texture, and one upgrade at
-  -- a time, so the 1024 decodes that follow do not land in one burst on an otherwise still hall.
-  if rest then
-    local waiting_first, upgrading = false, false
+  -- Preview first: upgrade only once every piece on screen (and the tapped one) has its first texture,
+  -- and one upgrade at a time, so the full-size decodes that follow do not land in one burst on an
+  -- otherwise still hall. A piece off screen still waiting does not hold the one in front of the visitor.
+  if rest and not (view and view.hold) then
+    local waiting_first, upgrading = first_waiting(self, 2) ~= nil, false
     for _, job in ipairs(self.jobs) do
-      if live(job) then
-        if not job.displayed then waiting_first = true end
-        if (job.round or 1) > 1 then upgrading = true end
-      end
+      if live(job) and (job.round or 1) > 1 and job.state ~= "uploaded" then upgrading = true end
     end
     local job = not waiting_first and not upgrading and nearest_upgrade(self.jobs, camera_x) or nil
     if job then
       job.state, job.round, job.tier = "queued", (job.round or 1) + 1, job.target_tier
-      job.est_bytes, job.requested = estimate(self.cfg, job.tier, job.aspect), nil
+      job.est_bytes, job.requested = estimate(self.cfg, job.tier, job.aspect, job), nil
+      job.attempt = 0
       self.uid = self.uid + 1
       job.uid = self.uid
     end
@@ -271,24 +481,57 @@ function Queue:frame(now, camera_x, busy, rest, touch)
   return out
 end
 
-local function current(self, job, gen, state)
+-- Paintings the visitor is waiting for, as of the last frame: those with no picture yet (the tapped one,
+-- those on screen and the nearest one ahead) and, with `sharp`, those on screen still showing a preview
+-- below their sharp tier. lua/fetch_gate.lua holds optional downloads behind them, so a sharp tier is not
+-- shared with an NPC's walk sheet or a room pack.
+function Queue:waiting(sharp)
+  local n = 0
+  for _, job in ipairs(self.jobs) do
+    if live(job) and painting(job) then
+      local r = job.rank or 1
+      if not job.displayed and r <= 3 then n = n + 1
+      elseif sharp and job.displayed and r <= 1 then n = n + 1 end
+    end
+  end
+  return n
+end
+
+local function current(self, job, gen, state, attempt)
+  if attempt ~= nil and attempt ~= job.attempt then return false end
   return gen == self.gen and job.gen == gen and job.state == state
 end
 
--- The response for a fetch. Returns false when the report is stale and was dropped.
-function Queue:fetched(job, gen, now, status, bytes)
-  if not current(self, job, gen, "fetching") then return false end
+-- Bytes arriving for the request in flight (report_progress). Returns false for a stale report.
+function Queue:progress(job, gen, now, received, attempt)
+  if not current(self, job, gen, "fetching", attempt) then return false end
+  if received == nil or received > (job.received or -1) then
+    job.received = received
+    job.progress_at = now
+  end
+  return true
+end
+
+-- The response for a fetch. Returns false when the report is stale and was dropped. attempt (optional):
+-- the attempt the request was made for; an answer to an older attempt is dropped.
+function Queue:fetched(job, gen, now, status, bytes, attempt)
+  if not current(self, job, gen, "fetching", attempt) then return false end
   job.responded = now
   if status ~= 200 then
-    fail(job, "http " .. tostring(status), now)
-  elseif bytes > self.cfg.max_job_bytes then
+    give_up(self, job, "http " .. tostring(status), now, not M.transient(status))
+  elseif job.tier > 0 and bytes > self.cfg.max_job_bytes then
     if job.tier > 1 then
       -- Dropping below the target also drops the target, so a too-big upgrade is not retried forever.
       if job.target_tier and job.tier >= job.target_tier then job.target_tier = job.tier - 1 end
-      job.tier, job.state = job.tier - 1, "queued"
-      job.est_bytes = estimate(self.cfg, job.tier, job.aspect)
+      if job.displayed and job.display_tier and job.display_tier >= job.target_tier then
+        keep_shown(job, "too big", now)
+      else
+        job.tier, job.state = job.tier - 1, "queued"
+        job.attempt = 0
+        job.est_bytes = estimate(self.cfg, job.tier, job.aspect, job)
+      end
     else
-      fail(job, "too big", now)
+      give_up(self, job, "too big", now, true)
     end
   else
     job.state = "fetched"
@@ -299,7 +542,7 @@ end
 function Queue:decoded(job, gen, now, ok, ms)
   if not current(self, job, gen, "decoding") then return false end
   job.decode_ms = ms
-  if ok then job.state = "decoded" else fail(job, "decode", now) end
+  if ok then job.state = "decoded" else give_up(self, job, "decode", now, true) end
   return true
 end
 
@@ -309,7 +552,7 @@ function Queue:uploaded(job, gen, now, ok, ms, bytes, why)
   if not current(self, job, gen, "uploading") then return false end
   job.upload_ms = ms
   if not ok then
-    fail(job, why or "upload", now)
+    give_up(self, job, why or "upload", now, true)
     return true
   end
   if type(bytes) == "number" and bytes > 0 then

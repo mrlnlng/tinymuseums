@@ -359,3 +359,12 @@ test("hall: the member door stands left of the atelier, locked with a padlock un
   for _, it in ipairs(items) do if it.key == "mk" then locked = true end end
   ok(locked)
 end)
+
+test("hall: a slot carries its piece's small artwork JPEG when the page names one", function()
+  eq(Hall.preview_of(nil), nil)
+  eq(Hall.preview_of({ pngUrls = {} }), nil)
+  eq(Hall.preview_of({ preview = { url = "", width = 320, height = 457 } }), nil)
+  eq(Hall.preview_of({ preview = { url = "a.jpg", width = 0, height = 457 } }), nil)
+  local p = Hall.preview_of({ preview = { url = "a.jpg", width = 320, height = 457 } })
+  eq(p.url, "a.jpg"); eq(p.width, 320); eq(p.height, 457)
+end)

@@ -7,6 +7,8 @@ local Traversal = require "lua.traversal"
 local Joystick = require "lua.joystick"
 local Quality = require "lua.quality"
 local Art = require "lua.art"
+local ArtCache = require "lua.art_cache"
+local Gate = require "lua.fetch_gate"
 local Hall = require "lua.hall"
 local Window = require "lua.hall_window"
 local Pointer = require "lua.pointer"
@@ -162,21 +164,42 @@ local function release_art(self, slot)
   end
 end
 
+-- The URL a job's current tier is fetched from: tier 0 is the piece's small artwork JPEG (GET /api/hall
+-- image.preview); a live hall page names each PNG tier (image.pngUrls); the bundled pages do neither.
+local function job_url(self, job)
+  local it = job.it
+  if job.tier == 0 and it.preview then return Site.media_url(it.preview.url, self.api_base or self.art_base) end
+  local tier = Art.CONFIG.tiers[job.tier] or Art.CONFIG.tiers[1]
+  local url = it.urls and it.urls[tostring(tier)] or Art.url(self.art_base, Art.tier_path(it.remote, tier))
+  return Site.media_url(url, self.api_base or self.art_base)
+end
+
+-- One request per attempt. report_progress tells a slow transfer (bytes still arriving) from a stalled
+-- one (lua/art.lua Queue:frame); every answer names its attempt, so an answer to a request the queue has
+-- given up on, or to a piece that has left the window, is dropped and never drawn.
 local function fetch(self, job)
-  local gen, room_gen = job.gen, Session.gen
-  local tier = Art.CONFIG.tiers[job.tier]
-  -- A live hall page names each tier's PNG (GET /api/hall image.pngUrls); the bundled pages do not.
-  local url = job.it.urls and job.it.urls[tostring(tier)] or Art.url(self.art_base, Art.tier_path(job.it.remote, tier))
-  url = Site.media_url(url, self.api_base or self.art_base)
-  http.request(url, "GET", function(_, _, response)
+  local gen, room_gen, attempt = job.gen, Session.gen, job.attempt
+  local url = job_url(self, job)
+  job.url = url
+  if (job.retries or 0) > 0 then probe(("TM_ART_RETRY %s %d %s"):format(job.name, attempt, tostring(job.why))) end
+  local ok = pcall(http.request, url, "GET", function(_, _, response)
     if room_gen ~= Session.gen then return end -- this room was left; the queue is gone with it
-    local body = response.status == 200 and response.response or ""
-    if not self.art:fetched(job, gen, self.clock.now(), response.status, #body) then
+    local status = response.status
+    -- A progress answer carries byte counts and no body or final status (main/pack_driver.lua).
+    if status ~= 200 and not response.error and (status == nil or status == 0) and response.response == nil
+      and (response.bytes_received ~= nil or response.bytes_total ~= nil) then
+      self.art:progress(job, gen, self.clock.now(), response.bytes_received or 0, attempt)
+      return
+    end
+    local body = status == 200 and response.response or ""
+    if not self.art:fetched(job, gen, self.clock.now(), status or 0, #body, attempt) then
       return probe("TM_ART_STALE " .. job.name)
     end
     if job.state == "fetched" then job.body = body end
+    if job.state == "backoff" then probe(("TM_ART_WAIT %s %s"):format(job.name, job.why)) end
     if job.state == "failed" then probe("TM_ART_FAIL " .. job.name .. " " .. job.why) end
-  end)
+  end, nil, nil, { report_progress = true })
+  if not ok then self.art:fetched(job, gen, self.clock.now(), 0, 0, attempt) end
 end
 
 local function art_step(self, job)
@@ -186,6 +209,7 @@ local function art_step(self, job)
     -- Flipped: the decoded rows run top-down, a texture's bottom-up. Premultiplied, as the sprite
     -- material blends and as bob prepares atlas art; straight alpha left a bright halo on soft edges.
     local img = image.load_buffer(job.body, { flip_vertically = true, premultiply_alpha = true })
+    job.encoded = img and job.body or nil
     job.body, job.img = nil, img
     self.art:decoded(job, job.gen, self.clock.now(), img ~= nil, ms(t0, self.clock.now()))
   else
@@ -193,22 +217,38 @@ local function art_step(self, job)
     job.img = nil
     -- Tier-qualified, per-round resource paths: a preview and its upgrade never share a path, so the
     -- old atlas keeps drawing until the sprite has switched to the new one (atomic upgrade).
-    local stem = ("/pieces/%s@%d-%d"):format(it.name, Art.CONFIG.tiers[job.tier], job.uid or 0)
+    local tier_px = Art.CONFIG.tiers[job.tier] or 0
+    local stem = ("/pieces/%s@%d-%d"):format(it.name, tier_px, job.uid or 0)
     local path, atlas_path = stem .. ".texturec", stem .. ".texturesetc"
     local new, ok, err
+    -- Tier 0 is the raw artwork: it goes behind the slot's frame placeholder, cropped and placed as the
+    -- image worker composes the framed PNG, so the wall shows the real painting in its real frame while
+    -- the PNG is on its way. Any PNG tier is the whole framed picture at the slot's own rect.
+    local art_only = job.tier == 0 and slot.placeholder_url ~= nil
     ok, err = pcall(function()
       local rgb = img.type == image.TYPE_RGB
       resource.create_texture(path, {
         width = img.width, height = img.height, type = graphics.TEXTURE_TYPE_2D,
         format = rgb and graphics.TEXTURE_FORMAT_RGB or graphics.TEXTURE_FORMAT_RGBA,
       }, img.buffer)
-      new = { path = path, atlas = atlas_path, bytes = img.width * img.height * (rgb and 3 or 4), tier = Art.CONFIG.tiers[job.tier] }
-      local atlas = resource.create_atlas(atlas_path, Art.atlas(it.name, path, img.width, img.height))
+      new = { path = path, atlas = atlas_path, bytes = img.width * img.height * (rgb and 3 or 4), tier = tier_px }
+      local rect, crop
+      if art_only then rect, crop = Art.preview_rect(it.x, it.y, it.w, it.h, img.width, img.height) end
+      local atlas = resource.create_atlas(atlas_path, Art.atlas(it.name, path, img.width, img.height, crop))
       go.set(slot.url, "image", atlas)
       sprite.play_flipbook(slot.url, it.name)
+      if art_only then
+        go.set_position(vmath.vector3(rect.x, rect.y, it.z - 0.002), slot.id)
+        go.set(slot.url, "size", vmath.vector3(rect.w, rect.h, 0))
+      elseif slot.art_only then
+        go.set_position(vmath.vector3(it.x, it.y, it.z), slot.id)
+        go.set(slot.url, "size", vmath.vector3(it.w, it.h, 0))
+      end
+      slot.art_only = art_only
       if not (it.cat_frame and it.cat_frame > 1) then msg.post(slot.url, "enable") end
-      -- Its soft frame edge would show the placeholder's edge through it.
-      if slot.placeholder_url then msg.post(slot.placeholder_url, "disable") end
+      -- Its soft frame edge would show the placeholder's edge through it. The artwork preview keeps it:
+      -- the placeholder is the frame it hangs in.
+      if slot.placeholder_url then msg.post(slot.placeholder_url, art_only and "enable" or "disable") end
     end)
     local old = slot.texture
     if ok then
@@ -222,12 +262,20 @@ local function art_step(self, job)
       invalidate(self, "art")
       drop_texture(self, old)
       job.size = img.width .. "x" .. img.height
+      -- The viewer opens on this same picture when the piece is tapped (lua/art_cache.lua).
+      local key = it.piece_id or (it.standalone_art and it.name) or nil
+      if key and job.encoded then
+        ArtCache.put(key, { body = job.encoded, kind = art_only and "art" or "framed", width = img.width, height = img.height,
+          tier = tier_px })
+      end
+      job.encoded = nil
       self.shown[#self.shown + 1] = job -- logged from the next update, the frame it is first drawn in
     else
       if new then
         resource.release(new.atlas)
         resource.release(new.path)
       end
+      job.encoded = nil
       self.art:uploaded(job, job.gen, self.clock.now(), false, ms(t0, self.clock.now()), nil, tostring(err))
     end
   end
@@ -487,7 +535,10 @@ local function refresh_window(self, cx)
     local slot = self.spawned[key]
     if slot and it.remote and not slot.job and not slot.art_failed and self.art_base and source_ready then
       local dpr = page_dpr()
-      slot.job = self.art:add({ key = key, name = it.name, x = it.x, it = it,
+      local pv = it.preview
+      slot.job = self.art:add({ key = key, name = it.name, x = it.x, w = it.w, it = it,
+        kind = (it.piece_id or it.standalone_art) and "painting" or "scenery",
+        preview_url = pv and pv.url, preview_w = pv and pv.width, preview_h = pv and pv.height,
         need_px = math.max(it.w, it.h) * px_per_unit, aspect = math.min(it.w, it.h) / math.max(it.w, it.h) },
         self.clock.now(), dpr)
       if not slot.job then
@@ -702,7 +753,16 @@ local function load_member(self)
   -- not drop this answer as stale — that lost TM_BOOT and the live doors (H2-31).
   self.net:request({ path = "api/bootstrap", keep = true, done = function(r)
     local boot = r.outcome == "ok" and decode(r.body) or nil
-    if type(boot) ~= "table" or boot.v ~= 1 or type(boot.doors) ~= "table" then return probe("TM_BOOT none") end
+    if type(boot) ~= "table" or boot.v ~= 1 or type(boot.doors) ~= "table" then
+      if self.web_doors_wanted == "unknown" then self.web_doors_wanted = "yes" end
+      return probe("TM_BOOT none")
+    end
+    -- A server that sends each door's sign and guide (a label field on every door) leaves nothing for
+    -- the /museum page to add; an older one still needs it, after the wall (hall_art_frame).
+    local labelled = true
+    for _, d in ipairs(boot.doors) do if type(d.label) ~= "string" then labelled = false end end
+    if self.web_doors_wanted == "unknown" then self.web_doors_wanted = labelled and "no" or "yes" end
+    probe("TM_BOOT labels " .. (labelled and "bootstrap" or "page"))
     self.hall:set_doors(boot.doors)
     -- The page's published doors may have arrived first; put their signs and guides back on the new table.
     if self.web_doors then merge_web_doors(self, self.web_doors) end
@@ -1279,6 +1339,8 @@ local function start(self)
   end
   self.spawned, self.tiles, self.shown = {}, {}, {}
   self.art = Art.queue(Art.CONFIG)
+  -- The wall's paintings come first: until the first page names them, optional downloads wait.
+  Gate.expect("hall", true, socket.gettime())
   self.hooks = html5 and Session.hooks
   -- A screenshot can keep the probes but hide the debug read-out the test build paints over the scene.
   self.no_debug_text = self.hooks and html5 and html5.run("new URLSearchParams(location.search).has('nodebug')?'1':''") == "1"
@@ -1457,12 +1519,31 @@ local function guide_tap(self, item)
   return probe("TM_GUIDE talk " .. item.guide.npc .. " " .. item.to)
 end
 
+-- The viewer opens at once on the picture the wall is already drawing (lua/art_cache.lua), or, while the
+-- wall is still blank, asks for the piece's smallest image itself; the tapped piece also jumps the wall's
+-- own queue. `url` is the sharp picture for a piece with no artist wall to choose from (The Odyssey Dash's
+-- painting): the viewer asks for it only if the wall's picture is too small for its frame.
 local function open_painting(self, item)
   local url = item.urls and (item.urls["1024"] or item.urls["640"])
     or (self.art_base and Art.url(self.art_base, Art.tier_path(item.remote, 1024)))
   url = Site.media_url(url, self.api_base or self.art_base)
+  local slot = item.key and self.spawned[item.key]
+  if slot and slot.job then self.art:tap(slot.job) end
+  local cached = ArtCache.get(item.piece_id or (item.standalone_art and item.name) or nil)
+  -- Nothing on the wall yet: the smallest picture there is, the artwork JPEG, else the 640 framed PNG.
+  local preview_url, preview_kind = nil, nil
+  if item.preview then
+    preview_url, preview_kind = Site.media_url(item.preview.url, self.api_base or self.art_base), "art"
+  elseif item.urls and item.urls["640"] then
+    preview_url, preview_kind = Site.media_url(item.urls["640"], self.api_base or self.art_base), "framed"
+  elseif item.standalone_art and self.art_base then
+    preview_url = Site.media_url(Art.url(self.art_base, Art.tier_path(item.remote, Art.CONFIG.tiers[1])), self.api_base or self.art_base)
+    preview_kind = "framed"
+  end
+  probe(("TM_TAP_ART %s cached=%s"):format(tostring(item.piece_id or item.name), cached and cached.kind or "none"))
   msg.post("bootstrap:/viewer#viewer", "open", { slug = item.slug, artist_id = item.artist_id, piece_id = item.piece_id,
-    title = item.title, description = item.description, url = url, aspect = item.w / item.h, standalone = item.standalone_art })
+    title = item.title, description = item.description, url = url, aspect = item.w / item.h, standalone = item.standalone_art,
+    cache_key = item.piece_id or (item.standalone_art and item.name) or nil, preview_url = preview_url, preview_kind = preview_kind })
 end
 
 -- Enter on a focused link or button, Space on a focused button: what a tap on it does.
@@ -1574,8 +1655,46 @@ function final(self)
   Cursor.stops("hall", nil, nil)
   if self.failed then return end
   msg.post("bootstrap:/swipehint#swipehint", "hide")
+  Gate.forget("hall", socket.gettime())
   for key in pairs(self.spawned) do release_art(self, self.spawned[key]) end
   probe(("TM_STATS final texture_bytes=%d"):format(self.stats.texture_bytes))
+end
+
+-- One frame of the wall's downloads, kept out of update (LuaJIT's 60-upvalue limit): the queue's order
+-- for what is on screen, the requests it gave up on, and the priority every other download waits behind
+-- (lua/fetch_gate.lua). A visitor who regains signal while standing still is asked for again at once.
+function hall_art_frame(self, now, cx, vw, busy, rest)
+  local work = self.art:frame(now, cx, busy, rest, self.pointer.down,
+    { half = vw / 2, dir = self.facing, hold = Overlays.open.viewer == true })
+  for _, a in ipairs(work.abort) do
+    -- A stalled transfer is cancelled before its retry, so the two never share the connection.
+    if a.job.url and http.cancel then pcall(http.cancel, a.job.url) end
+    probe(("TM_ART_STALL %s attempt=%d"):format(a.job.name, a.attempt or 0))
+  end
+  for _, job in ipairs(work.fetch) do fetch(self, job) end
+  for _, job in ipairs(work.step) do art_step(self, job) end
+  Gate.expect("hall", self.api_base ~= nil and self.first_page ~= "live", now)
+  local waiting = self.art:waiting(true)
+  Gate.wait("hall", waiting, now)
+  if waiting ~= self.gate_probe then
+    self.gate_probe = waiting
+    probe(("TM_GATE hall waiting=%d"):format(waiting))
+  end
+  -- The page's online flag, about once a second: a connection that comes back retries what waits.
+  if html5 and now - (self.online_at or 0) >= 1 then
+    self.online_at = now
+    local okjs, on = pcall(html5.run, "navigator.onLine?'1':'0'")
+    local online = not okjs or on ~= "0"
+    if online and self.online == false then
+      probe(("TM_ART_ONLINE retry=%d"):format(self.art:retry_now(now)))
+      self.first_retry_at, self.page_retry_at = 0, 0
+    end
+    self.online = online
+  end
+  if self.web_doors_wanted == "yes" and Gate.background_ok(now) then
+    self.web_doors_wanted = "asked"
+    load_web_doors(self)
+  end
 end
 
 -- After the opening walk: ask the account whether Peanut's welcome is due (lua/first_visit.lua), each
@@ -1612,7 +1731,9 @@ function update(self, dt)
     if not self.art_base then probe("TM_ART_FAIL all no art base") end
     if self.api_base then
       load_member(self)
-      load_web_doors(self)
+      -- The door signs and guides now come with /api/bootstrap; the /museum page is only read when an
+      -- older server's bootstrap leaves them out, and then only once the wall is not waiting (art_frame).
+      self.web_doors_wanted = "unknown"
     end
   end
   -- A failed first page must not end paging for the visit: its own backoff guard rate-limits this.
@@ -1622,7 +1743,7 @@ function update(self, dt)
   for i = #self.shown, 1, -1 do
     local j = table.remove(self.shown, i)
     probe(("TM_ART %s %d fetch=%d decode=%d upload=%d present=%d tier=%d size=%s queued=%d placeholder=%d"):format(j.name, ms(j.added, now),
-      ms(j.requested, j.responded), j.decode_ms, j.upload_ms, ms(j.ended, now), Art.CONFIG.tiers[j.tier], j.size, ms(j.added, j.requested), j.placeholder_ms or -1))
+      ms(j.requested, j.responded), j.decode_ms, j.upload_ms, ms(j.ended, now), Art.CONFIG.tiers[j.tier] or 0, j.size, ms(j.added, j.requested), j.placeholder_ms or -1))
   end
   -- One line a second in every build (the handoff's release bundle has no test hooks): resident and
   -- peak texture bytes and the longest placeholder seen, for the first-swipe lab.
@@ -1770,10 +1891,7 @@ function update(self, dt)
       self.art_busy = busy
       probe(("TM_ART_BUSY %d down=%d fling=%.1f"):format(busy and 1 or 0, self.pointer.down and 1 or 0, math.abs(self.t.velocity)))
     end
-    local work = self.art:frame(now, cx, busy, rest, self.pointer.down)
-    for _, job in ipairs(work.timed_out) do probe("TM_ART_FAIL " .. job.name .. " timeout") end
-    for _, job in ipairs(work.fetch) do fetch(self, job) end
-    for _, job in ipairs(work.step) do art_step(self, job) end
+    hall_art_frame(self, now, cx, vw, busy, rest)
   end
 
   local velocity = dt > 0 and (t.x - self.last_x) / dt or 0

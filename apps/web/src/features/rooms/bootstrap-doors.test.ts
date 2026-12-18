@@ -15,3 +15,14 @@ test('bootstrapDoors keeps one room\'s doors with their size in world units', ()
   assert.ok(back.width > 0)
   assert.deepEqual(bootstrapDoors(DEFAULT_DOORS, 'hall').map((d) => d.id), ['atelier'])
 })
+
+test('bootstrapDoors carries each door\'s sign and guide, so the player needs no /museum page for them', () => {
+  const guided = DEFAULT_DOORS.map((door, i) => (i === 0 ? { ...door, label: 'The Atelier', guide: { npc: 'moss', lines: ['Hello'] } } : door))
+  const [atelier] = bootstrapDoors(guided, 'hall')
+  assert.equal(atelier.label, 'The Atelier')
+  assert.deepEqual(atelier.guide, { npc: 'moss', lines: ['Hello'] })
+  // A door with no sign still says so (an empty label), and a door with no guide carries none.
+  const plain = bootstrapDoors(DEFAULT_DOORS.map((door) => ({ ...door, label: '', guide: null })), 'hall')
+  assert.equal(plain[0].label, '')
+  assert.equal('guide' in plain[0], false)
+})

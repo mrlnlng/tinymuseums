@@ -23,3 +23,16 @@ export function pickDerivative(
   }
   return suitable ?? largest
 }
+
+/** The artwork derivative a hall slot can draw first, inside its own frame, before the framed PNG has
+ * downloaded: the smallest JPEG at least `minWidth` wide (the image worker's 320 px tier). Null for a
+ * record without one, which then starts on its PNG tier. */
+export function previewDerivative(derivatives: Derivative[] | null | undefined, minWidth = 320): Derivative | null {
+  let best: Derivative | null = null
+  for (const derivative of derivatives ?? []) {
+    if (derivative.format !== 'jpg' || !(derivative.width > 0) || !(derivative.height > 0)) continue
+    if (derivative.width < minWidth) continue
+    if (!best || derivative.width < best.width) best = derivative
+  }
+  return best
+}

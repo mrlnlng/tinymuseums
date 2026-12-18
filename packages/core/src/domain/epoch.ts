@@ -1,10 +1,11 @@
 import { env } from '../infra/env.ts'
 import { query, queryOne, transaction } from '../infra/db.ts'
 import { FRAME_AVIF_SINCE, framePngUrls, framePxPerUnit } from '../media/collage.ts'
+import { previewDerivative } from '../media/derivatives.ts'
 import { frameAvifKey, getStorage } from '../media/storage.ts'
 import { orderedPaintings, parsePlacements } from '../rooms/placements.ts'
 import { MAX_STANDS } from './gallery.ts'
-import type { HallPieceDto, HallSliceDto, HallSlotDto, HallWithdrawnSlotDto, StableHallSliceDto } from '../types.ts'
+import type { Derivative, HallPieceDto, HallSliceDto, HallSlotDto, HallWithdrawnSlotDto, StableHallSliceDto } from '../types.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -117,10 +118,12 @@ interface SliceRow {
   flattened_height: number
   flattened_version: number
   flattened_thumbhash: string | null
+  derivatives: Derivative[] | null
 }
 
 /** One visible slot as GET /api/hall returns it. */
 function slotOf(row: SliceRow, storage: ReturnType<typeof getStorage>): HallSlotDto {
+  const preview = previewDerivative(row.derivatives)
   const display: HallPieceDto = {
     pieceId: row.piece_id,
     artistId: row.artist_id,
@@ -143,6 +146,9 @@ function slotOf(row: SliceRow, storage: ReturnType<typeof getStorage>): HallSlot
       thumbhash: row.flattened_thumbhash ?? undefined,
       width: row.flattened_width,
       height: row.flattened_height,
+      preview: preview
+        ? { url: storage.urlFor(preview.key), width: preview.width, height: preview.height }
+        : undefined,
     },
   }
   return { index: row.index, display }
@@ -170,10 +176,12 @@ export async function getHallSlice(
               p.flattened_width,
               p.flattened_height,
               p.flattened_version,
-              p.flattened_thumbhash
+              p.flattened_thumbhash,
+              asset.derivatives
          from epoch_slots s
          join pieces   p on p.id = s.piece_id
          join artists  a on a.id = p.artist_id
+         left join assets asset on asset.id = p.asset_id
         where s.epoch_id = $1
           and a.status = 'live'
           and p.flattened_key is not null
@@ -248,6 +256,7 @@ export async function getStableHallSlice(epoch: EpochRow, fromIndex: number, lim
               p.flattened_height,
               p.flattened_version,
               p.flattened_thumbhash,
+              asset.derivatives,
               (a.status = 'live' and p.flattened_key is not null and not exists (
                  select 1 from suppressions sup
                   where (sup.subject_type = 'artist' and sup.subject_id = a.id)
@@ -256,6 +265,7 @@ export async function getStableHallSlice(epoch: EpochRow, fromIndex: number, lim
          from epoch_slots s
          join pieces   p on p.id = s.piece_id
          join artists  a on a.id = p.artist_id
+         left join assets asset on asset.id = p.asset_id
         where s.epoch_id = $1
      )
      select * from slots where index >= $2 order by index limit $3`,

@@ -242,6 +242,23 @@ function M.image_choice(variants, frame, aspect, dpr)
   return best or largest
 end
 
+-- The picture the viewer opened on (the wall's own, or the piece's smallest) is w x h. Is a sharper one
+-- worth a download? `variant` is the sized JPEG image_choice picked for the frame (nil for a piece with
+-- no artist wall); `need_long` is the frame's long edge in device pixels, for such a piece. A framed
+-- wall picture is always replaced by the wall's own JPEG once it is known (the frame ornament is then
+-- drawn apart, as for every other piece).
+function M.needs_sharper(first, variant, need_long)
+  if type(first) ~= "table" then return true end
+  local fw, fh = tonumber(first.width) or 0, tonumber(first.height) or 0
+  if variant then
+    if first.kind == "framed" then return true end
+    local vw, vh = tonumber(variant.width) or 0, tonumber(variant.height) or 0
+    return vw > fw or vh > fh
+  end
+  if not need_long then return false end
+  return math.max(fw, fh) < need_long * 0.9
+end
+
 -- The widest sized JPEG the wall offers (zoom wants every pixel), nil when there is none. max_side keeps
 -- a variant inside the engine's texture limit.
 function M.image_largest(variants, max_side)

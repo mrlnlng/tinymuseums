@@ -1,0 +1,20 @@
+images {
+  image: "/assets/pond/fishing-ui/card-green.png"
+}
+images {
+  image: "/assets/pond/fishing-ui/card-wood.png"
+}
+images {
+  image: "/assets/pond/fishing-ui/reel-wheel.png"
+}
+images {
+  image: "/assets/pond/fishing-ui/balance-frame.png"
+}
+images {
+  image: "/assets/pond/fishing-ui/balance-zone.png"
+}
+images {
+  image: "/assets/pond/fishing-ui/balance-marker.png"
+}
+extrude_borders: 2
+inner_padding: 2

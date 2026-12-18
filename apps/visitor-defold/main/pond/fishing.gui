@@ -36,6 +36,18 @@ textures {
   texture: "/assets/dobo/dobo.atlas"
 }
 textures {
+  name: "fishing_ui"
+  texture: "/assets/pond/fishing-ui/controls.atlas"
+}
+textures {
+  name: "fishing_icons"
+  texture: "/assets/pond/fishing-ui/icons.atlas"
+}
+textures {
+  name: "fishing_water"
+  texture: "/assets/pond/fishing-ui/water.atlas"
+}
+textures {
   name: "angler"
   texture: "/assets/pond/pond_angler.atlas"
 }

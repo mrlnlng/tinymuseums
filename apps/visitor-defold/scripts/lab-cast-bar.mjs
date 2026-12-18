@@ -20,7 +20,7 @@ import { bootstrap, hallPage } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5-hooks-fish/TinyMuseums')
-const outRoot = join(app, 'out/cast-bar')
+const outRoot = process.argv[3] ?? join(app, 'out/cast-bar')
 const mockSheet = '/home/shan/tiny-museum/.omc/handoffs/fish-button/sheet.png'
 
 // Phone rows: every one is a coarse touch device. The owner's exact game area carries the notch/home-bar
@@ -126,7 +126,7 @@ async function openSize(s) {
     const text = m.text().trim()
     if (process.env.ALL) console.log('  >', text)
     if (text.startsWith('TM_')) lines.push(text)
-    else if (/ERROR|SCRIPT|lua/i.test(text)) pageErrors.push(text)
+    else if (/^ERROR:(SCRIPT|GUI)/.test(text)) pageErrors.push(text)
     if (text.startsWith('TM_FISH thumb ')) lastThumb = text
   })
   const query = '?tm=1&nodebug=1' + (s.insets ? `&insets=${s.insets}` : '')
@@ -170,18 +170,17 @@ async function inSceneCentre() {
   const k = stage.w / lw
   return { x: stage.x + (b.x + b.w / 2) * k, y: stage.y + (b.y + b.h / 2) * k, r: (b.w / 2) * k }
 }
-// Sample the screenshot at the in-scene face centre: berry means it is still drawn, green/blue means the
-// page has hidden it (or this size never had it). The canvas screenshot is in device pixels.
+// Sample the pink face above and beside its label. When it is hidden this pixel belongs to the scene.
 async function inSceneVisible(file) {
   const c = await inSceneCentre()
   if (!c) return false
   const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true })
-  const x = Math.max(0, Math.min(info.width - 1, Math.round(c.x * size.dpr)))
-  const y = Math.max(0, Math.min(info.height - 1, Math.round(c.y * size.dpr)))
+  const x = Math.max(0, Math.min(info.width - 1, Math.round((c.x + c.r * 0.38) * size.dpr)))
+  const y = Math.max(0, Math.min(info.height - 1, Math.round((c.y - c.r * 0.30) * size.dpr)))
   const i = (y * info.width + x) * info.channels
   const r = data[i], g = data[i + 1], b = data[i + 2]
   if (process.env.ALL) console.log(`  pixel ${x},${y} rgb(${r},${g},${b})`)
-  return r > 130 && g < 100 && b < 135
+  return r > 160 && r > g + 35 && b > g + 12
 }
 
 async function captureStates() {

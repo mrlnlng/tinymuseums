@@ -1,6 +1,4 @@
-// Fishing-polish lab: opens the fishing view through the test hooks, forces a cast in the water and a
-// catch reveal, and screenshots both at the three brief sizes. The TM_FISH image/cutout probes are the
-// real check that the bait on the line is the shop's bait art and the reveal's fish plate is rounded.
+// Verify the cast, reel, bait pouch and catch reveal at desktop and phone sizes.
 //
 // Usage (through the shared browser gate):
 //   bash .omc/gate/gate.sh node scripts/lab-fishing-polish.mjs [bundle-dir] [out-dir]
@@ -57,7 +55,7 @@ const server = createServer(async (req, res) => {
     if (path.startsWith('/api/')) {
       const chunks = []; for await (const c of req) chunks.push(c)
       let body = null; try { body = JSON.parse(Buffer.concat(chunks).toString()) } catch {}
-      if (req.headers['x-tm-member'] !== 'm-1') return json(res, 401, { error: 'signed_out' })
+      if (path !== '/api/me' && req.headers['x-tm-member'] !== 'm-1') return json(res, 401, { error: 'signed_out' })
       const a = answer(req.method, path, new URL(req.url, 'http://x').searchParams, body)
       return a ? json(res, a.status ?? 200, a.json ?? {}) : json(res, 404, {})
     }
@@ -80,7 +78,10 @@ for (const size of SIZES) {
     hasTouch: size.touch, isMobile: size.touch })
   const page = await ctx.newPage()
   const lines = [], all = []
-  page.on('console', (m) => { const t = m.text().trim(); if (t.startsWith('TM_')) { lines.push(t); all.push(t) } })
+  page.on('console', (m) => {
+    const t = m.text().trim()
+    if (/^(TM_|ERROR:(SCRIPT|GUI))/.test(t)) { lines.push(t); all.push(t) }
+  })
   page.on('pageerror', (e) => { lines.push('PAGEERR ' + e.message); all.push('PAGEERR ' + e.message) })
   const waitLine = async (test, ms = 30000) => {
     const end = Date.now() + ms
@@ -102,6 +103,7 @@ for (const size of SIZES) {
   if (!await waitLine('TM_ROOM enter hall', 40000)) throw new Error(`${size.id}: hall did not load`)
   await page.evaluate(() => { window.__tmRoom = 'pond' })
   if (!await waitLine('TM_POND loaded', 40000)) throw new Error(`${size.id}: pond did not load`)
+  if (!await waitLine('TM_POND state 230', 15000)) throw new Error(`${size.id}: the member's bait inventory did not load`)
   await page.waitForTimeout(1200)
   lines.length = 0
   await page.evaluate(() => { window.__tmPond = 'spot 1' })
@@ -115,14 +117,23 @@ for (const size of SIZES) {
   check(!!sign && sign.includes('fish-count-sign'), `${size.id}: the tally sign is the fish-count-sign art (${sign ?? 'no probe'})`)
   await page.screenshot({ path: join(out, `mid-cast-${size.id}.png`) })
 
+  await force('reeling 0.55 0.6')
+  check(lines.some((l) => l.startsWith('TM_FISH image reel.track fishing_ui balance-frame ')),
+    `${size.id}: the reeling meter uses the fishing pack's painted track`)
+  await page.screenshot({ path: join(out, `reeling-${size.id}.png`) })
+
+  await force('pouch')
+  check(!!(await waitLine('TM_FISH rect tile1 ', 3000)), `${size.id}: bait slots still have tap targets`)
+  await page.screenshot({ path: join(out, `bait-pouch-${size.id}.png`) })
+
   await force('reveal crab uncommon shiny 14.2 no 7')
   await page.waitForTimeout(300)
-  const cut = [...lines].reverse().find((l) => l.startsWith('TM_FISH cutout '))
-  const m = cut?.match(/([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) radius=([\d.]+)/)
-  check(!!m && Number(m[5]) > 0 && Number(m[5]) <= Number(m[3]) / 2,
-    `${size.id}: the catch reveal's fish cutout is rounded (${cut ?? 'no cutout probe'})`)
+  check(lines.some((l) => l.startsWith('TM_FISH image catch.frame fishing_ui card-wood ')),
+    `${size.id}: the catch is shown in the fishing pack's pinned frame`)
   check(!!(await waitLine('TM_FISH card ', 3000)), `${size.id}: the catch reveal card is up`)
   await page.screenshot({ path: join(out, `catch-reveal-${size.id}.png`) })
+  const errors = all.filter((line) => /^(TM_FISH err|ERROR:(SCRIPT|GUI)|PAGEERR)/.test(line))
+  check(errors.length === 0, `${size.id}: no fishing layout errors${errors.length ? ` (${errors[0]})` : ''}`)
   await ctx.close()
   console.log(`captured ${size.id}`)
 }

@@ -72,6 +72,11 @@ end
 local BERRY, EDGE, LOW, CREAM = P.COLOUR.berry, P.COLOUR.berry_edge, P.COLOUR.berry_low, P.COLOUR.cream
 local GOLD, GOLD_EDGE, GOLD_LOW, GOLD_INK = P.COLOUR.gold, 0x4a2a10, 0xb8862a, P.COLOUR.gold_ink
 
+function M.skin(label, pressed)
+  if label == "TAP!" then return "btn_round_yellow" end
+  return pressed and "btn_round_turquoise" or "btn_round_pink"
+end
+
 -- The button's words, face colours and ring, exactly as fishing.gui_script's layout_controls2 draws them.
 -- o = { phase, power, reel, easy, holding, unavailable, reveal, net, cooling, net_busy, must_buy,
 --       buy_cost, nibble }
@@ -93,7 +98,7 @@ function M.action(o)
     label, sub, icon, pressed = "HOLD", ("%d%%"):format(math.floor((s.power or 0) * 100 + 0.5)), nil, true
     face, low = P.COLOUR.berry_pressed, 0x7c1430
   elseif phase == "bite" then
-    label, sub, icon = "TAP!", "be quick", nil
+    label, sub, icon = "TAP!", "be quick", "icon-hook"
     face, edge, low, ink = GOLD, GOLD_EDGE, GOLD_LOW, GOLD_INK
   elseif phase == "reeling" then
     -- QA F11: while reeling without holding, the button says plainly what to do.
@@ -397,9 +402,9 @@ function M.json(st)
   for i, s in ipairs(st.segments or {}) do
     segs[i] = ("[%s,%s,%d,%s]"):format(jnum(s.a), jnum(s.b), s.colour, jnum(s.alpha))
   end
-  return ("{\"label\":%s,\"sub\":%s,\"icon\":%s,\"face\":%d,\"edge\":%d,\"low\":%d,\"ink\":%d," ..
+  return ("{\"label\":%s,\"sub\":%s,\"icon\":%s,\"skin\":%s,\"face\":%d,\"edge\":%d,\"low\":%d,\"ink\":%d," ..
     "\"pressed\":%s,\"disabled\":%s,\"alpha\":%s,\"marker\":%s,\"hidden\":%s,\"segments\":[%s]}"):format(
-    jstr(st.label), jstr(st.sub), jstr(st.icon), st.face, st.edge, st.low, st.ink,
+    jstr(st.label), jstr(st.sub), jstr(st.icon), jstr(M.skin(st.label, st.pressed)), st.face, st.edge, st.low, st.ink,
     st.pressed and "true" or "false", st.disabled and "true" or "false", jnum(st.alpha), jnum(st.marker),
     st.hidden and "true" or "false", table.concat(segs, ","))
 end

@@ -2119,9 +2119,28 @@
 			function castCircle(ctx, x, y, r, fill) {
 				ctx.beginPath(); ctx.arc(x, y, Math.max(0.01, r), 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill();
 			}
-			// The rod and net silhouettes from the in-scene atlas, small enough (about 22 CSS px) that a
-			// clean vector reads the same at 3x without shipping the atlas page to the DOM.
+			var castSprites = {};
+			function castSprite(ctx, name, x, y, size, alpha, contain) {
+				var sprite = castSprites[name];
+				if (!sprite) {
+					sprite = castSprites[name] = new Image();
+					sprite.onload = function () { if (window.__tmCast) drawCast(window.__tmCast); };
+					sprite.src = new URL('fishing-ui/' + name + '.png', window.__tmBundleBase || document.baseURI);
+				}
+				if (!sprite.complete || !sprite.naturalWidth) return false;
+				var aspect = sprite.naturalWidth / sprite.naturalHeight;
+				var w = contain ? size * Math.min(1, aspect) : size;
+				var h = contain ? size * Math.min(1, 1 / aspect) : size;
+				ctx.save();
+				ctx.globalAlpha = alpha;
+				ctx.drawImage(sprite, x - w / 2, y - h / 2, w, h);
+				ctx.restore();
+				return true;
+			}
+			// Keep the cast control usable while the art loads.
 			function castIcon(ctx, kind, cx, cy, s, colour, alpha) {
+				var art = kind === 'icon-rod' ? 'reel-wheel' : kind;
+				if (castSprite(ctx, art, cx, cy, s, alpha, true)) return;
 				ctx.save();
 				ctx.strokeStyle = castColour(colour, alpha);
 				ctx.fillStyle = castColour(colour, alpha);
@@ -2180,27 +2199,31 @@
 					castCircle(ctx, mx, my, 4.5 * u, castColour(0xfff8ee, 1));
 				}
 
-				// The disc: shadow (berry-low), edge, face, with the pressed 3 px drop of the GUI.
+				// The painted button lowers when pressed. The solid face underneath is the loading fallback.
 				var dy = st.pressed ? 3 * u : 0;
 				var drop = st.pressed ? 1 * u : 4 * u;
 				var aDisc = +st.alpha || 0;
-				castCircle(ctx, cx, cy + drop, 42 * u, castColour(st.low, 0.9 * aDisc));
-				castCircle(ctx, cx, cy + dy, 42 * u, castColour(st.edge, aDisc));
-				castCircle(ctx, cx, cy + dy + 3 * u, 39 * u, castColour(st.face, aDisc));
+				var painted = castSprite(ctx, st.skin || 'btn_round_pink', cx, cy + dy, 84 * u, aDisc, false);
+				if (!painted) {
+					castCircle(ctx, cx, cy + drop, 42 * u, castColour(st.low, 0.9 * aDisc));
+					castCircle(ctx, cx, cy + dy, 42 * u, castColour(st.edge, aDisc));
+					castCircle(ctx, cx, cy + dy + 3 * u, 39 * u, castColour(st.face, aDisc));
+				}
+				var ink = painted ? 0x502d27 : st.ink;
 
 				var hasIcon = !!st.icon;
 				var hasSub = !!st.sub;
 				var stack = (hasIcon ? 26 : 0) * u + 16 * u + (hasSub ? 13 : 0) * u;
-				var y = cy + dy - stack / 2;
-				if (hasIcon) { castIcon(ctx, st.icon, cx, y + 12 * u, 24 * u, st.ink, aDisc); y += 26 * u; }
+				var y = cy + dy - stack / 2 - (painted ? 4 * u : 0);
+				if (hasIcon) { castIcon(ctx, st.icon, cx, y + 12 * u, 24 * u, ink, aDisc); y += 26 * u; }
 				var family = 'Sniglet, Inspiratiq, ui-rounded, system-ui, sans-serif';
 				ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-				ctx.fillStyle = castColour(st.ink, aDisc);
+				ctx.fillStyle = castColour(ink, aDisc);
 				var lpx = (st.label && st.label.length > 5 ? 13 : 16) * u;
 				ctx.font = '600 ' + lpx + 'px ' + family;
 				ctx.fillText(st.label || '', cx, y + 8 * u);
 				if (hasSub) {
-					ctx.fillStyle = castColour(st.ink, 0.9 * aDisc);
+					ctx.fillStyle = castColour(ink, 0.9 * aDisc);
 					ctx.font = '400 ' + 11 * u + 'px ' + family;
 					ctx.fillText(st.sub, cx, y + 23.5 * u);
 				}

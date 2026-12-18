@@ -57,7 +57,7 @@ end)
 
 test("pondthumb: the reeling bar replaces the bait dock at 300 px", function()
   local u = 2
-  local c = P.layout(900, 600, { u = u })
+  local c = P.layout(1100, 600, { u = u })
   near(c.reel.w, 300 * u, 1e-9)
   near(c.reel.track.h, 18 * u, 1e-9)
   near(c.reel.marker_y, c.reel.track.y + c.reel.track.h / 2, 1e-9)
@@ -66,12 +66,23 @@ end)
 
 test("pondthumb: the pouch opens above the bait button with four 100 px cards", function()
   local u = 2
-  local c = P.layout(1000, 600, { u = u })
+  local c = P.layout(1450, 600, { u = u })
   ok(c.pouch.y + c.pouch.h <= c.bait.y, "the pouch sits above the bait button")
   near(c.pouch.y + c.pouch.h, c.bait.y - 12 * u, 1e-9, "12 px gap")
   near(c.tiles[1].w, 100 * u, 1e-9)
   near(c.tiles[4].x + c.tiles[4].w, c.pouch.x + c.pouch.w - c.pouch.pad, 1e-9, "the fourth card ends at the padding")
   eq(#c.tiles, 4)
+end)
+
+test("pondthumb: a portrait pouch clears the cast button and all bait targets fit the safe area", function()
+  local c = P.layout(390, 844, { u = 1, safe = { left = 8, right = 19, bottom = 20 } })
+  ok(c.pouch.x >= 16 and c.pouch.x + c.pouch.w <= 363, "the pouch clears both safe edges")
+  ok(c.pouch.y + c.pouch.h < c.ring.y, "the pouch clears the cast button")
+  ok(c.tiles[4].x + c.tiles[4].w < c.pouch.x + c.pouch.w, "the last tile stays within the pouch")
+  ok(c.reel.x + c.reel.w < c.ring.x, "the reel meter stops short of the cast button")
+  local small = P.layout(320, 680, { u = 1, owns_net = true })
+  ok(small.toggle.y + small.toggle.h < small.bait.y, "the net and rod sit above the bait when inline tools would collide")
+  ok(small.pouch.y + small.pouch.h < small.toggle.y, "the pouch also clears the stacked tools")
 end)
 
 test("pondthumb: the pouch and picker shrink instead of leaving a short screen", function()

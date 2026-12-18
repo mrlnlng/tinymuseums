@@ -86,34 +86,41 @@ function M.layout(W, H, o)
     w = M.BADGE_W * u, h = M.BADGE_H * u }
   out.toggle = { x = out.bait.x + out.bait.w + M.GAP * u, y = H - sb - M.BOTTOM * u - M.TOGGLE_H * u,
     w = M.TOGGLE_W * u, h = M.TOGGLE_H * u }
+  local stack_tools = o.owns_net and out.toggle.x + out.toggle.w > ring.x - 8 * u
+  if stack_tools then
+    out.toggle.x = out.bait.x
+    out.toggle.y = out.bait.y - 8 * u - out.toggle.h
+  end
   out.tools = {}
   for i = 1, 2 do
     out.tools[i] = { x = out.toggle.x + (M.TOGGLE_PAD + (i - 1) * (M.TOOL + M.TOGGLE_GAP)) * u,
       y = out.toggle.y + M.TOGGLE_PAD * u, w = M.TOOL * u, h = M.TOOL * u }
   end
-  out.name = { x = out.toggle.x + out.toggle.w + M.GAP * u, y = out.toggle.y + out.toggle.h - 6 * u }
+  local label_after = o.owns_net and not stack_tools and out.toggle or out.bait
+  out.name = { x = label_after.x + label_after.w + M.GAP * u, y = label_after.y + label_after.h - 6 * u }
 
   out.tip = { x = W / 2, y = st + M.TIP_TOP * u, h = M.TIP_H * u, w = (o.tip_w or 0) }
 
   local rb = { x = sl + M.LEFT * u, y = H - sb - M.REEL_BOTTOM * u - (M.REEL_LABEL_H + M.REEL_GAP + M.REEL_TRACK_H) * u,
-    w = M.REEL_W * u, h = (M.REEL_LABEL_H + M.REEL_GAP + M.REEL_TRACK_H) * u }
+    w = math.min(M.REEL_W * u, math.max(80 * u, ring.x - sl - (M.LEFT + 12) * u)),
+    h = (M.REEL_LABEL_H + M.REEL_GAP + M.REEL_TRACK_H) * u }
   rb.label_y = rb.y + M.REEL_LABEL_H * u / 2
   rb.track = { x = rb.x, y = rb.y + (M.REEL_LABEL_H + M.REEL_GAP) * u, w = rb.w, h = M.REEL_TRACK_H * u }
   rb.marker_y = rb.track.y + rb.track.h / 2
   out.reel = rb
 
-  -- The pouch opens above the bait button: a header row then four large cards. Shrink it when a short
-  -- screen (or a big safe inset) would push it off the top.
-  local pw = math.min(M.POUCH_W * u, W - 2 * (sl + 8 * u))
-  local fit = math.min(1, pw / (M.POUCH_W * u))
+  -- Keep the four cards inside both safe edges. On narrow windows the pouch can reach over to the
+  -- cast button, so pin it above both controls.
+  local left, right = sl + 8 * u, W - sr - 8 * u
+  local fit = math.min(1, (right - left) / (M.POUCH_W * u))
+  local function anchor(w) return math.min(out.bait.x, right - w) end
+  local pw = M.POUCH_W * u * fit
+  local dock_top = stack_tools and out.toggle.y or out.bait.y
+  local bottom = (anchor(pw) + pw > ring.x and math.min(dock_top, ring.y) or dock_top) - 12 * u
+  fit = math.min(fit, math.max(0.1, (bottom - st - 4 * u) / (M.POUCH_H * u)))
+  pw = M.POUCH_W * u * fit
   local ph = M.POUCH_H * u * fit
-  local py = out.bait.y - 12 * u - ph
-  if py < st + 4 * u then
-    local k = math.max(0.6, (out.bait.y - 12 * u - st - 4 * u) / ph)
-    fit, ph = fit * k, ph * k
-    py = out.bait.y - 12 * u - ph
-  end
-  out.pouch = { x = out.bait.x, y = py, w = pw, h = ph, pad = M.POUCH_PAD * u * fit, head = M.POUCH_HEAD * u * fit,
+  out.pouch = { x = anchor(pw), y = bottom - ph, w = pw, h = ph, pad = M.POUCH_PAD * u * fit, head = M.POUCH_HEAD * u * fit,
     card_w = M.POUCH_CARD_W * u * fit, card_h = M.POUCH_CARD_H * u * fit, gap = M.POUCH_CARD_GAP * u * fit }
   out.tiles = {}
   local p = out.pouch

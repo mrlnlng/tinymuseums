@@ -118,6 +118,11 @@ if [ "$1" != android ]; then
     for name in box_pink btn_rect_cream btn_rect_pink btn_round_cream btn_round_pink i_home i_gear i_mail; do
       cp -f "assets/dobo/$name.png" "$toolbar/"
     done
+    # The large sideways cast button belongs to the page and uses the same fishing artwork as the GUI.
+    fishing_ui="$out/TinyMuseums/fishing-ui"
+    mkdir -p "$fishing_ui"
+    cp -f assets/pond/fishing-ui/{reel-wheel,icon-hook}.png assets/pond/fish-net.png "$fishing_ui/"
+    cp -f assets/dobo/btn_round_{pink,turquoise,yellow}.png "$fishing_ui/"
   fi
   exit
 fi

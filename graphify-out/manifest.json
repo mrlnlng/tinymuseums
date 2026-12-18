@@ -4982,9 +4982,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/build.sh": {
-    "mtime": 1797232401.8770137,
-    "seen": 1797232650.4296277,
-    "ast_hash": "7054b5bc051e5932a727a9e13cde11d4",
+    "mtime": 1797530934.320578,
+    "seen": 1797532197.5780623,
+    "ast_hash": "47c1f99081b72a4b255c078153d27b10",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/smoke-html5.mjs": {
@@ -5324,8 +5324,8 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/layout.lua": {
-    "mtime": 1797494083.4336462,
-    "seen": 1797495792.7710872,
+    "mtime": 1797501718.9796252,
+    "seen": 1797532197.5778606,
     "ast_hash": "bd3c05077657a9231c9cb44a814febe9",
     "semantic_hash": ""
   },
@@ -10214,8 +10214,8 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/pondpanels.lua": {
-    "mtime": 1797494195.575426,
-    "seen": 1797495792.7711437,
+    "mtime": 1797501723.0989096,
+    "seen": 1797532197.5778964,
     "ast_hash": "7025798e7b945e1eff3012c9e85f3abc",
     "semantic_hash": ""
   },
@@ -10376,9 +10376,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/hall_sockets.lua": {
-    "mtime": 1797492194.836824,
-    "seen": 1797495792.7710733,
-    "ast_hash": "85878064819c0b1756fb130ae4422ac4",
+    "mtime": 1797501917.1690543,
+    "seen": 1797532197.5778494,
+    "ast_hash": "1f9109d56a3a0576cffce506e24f6adc",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/hall_view.lua": {
@@ -12554,9 +12554,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/web/engine_template.html": {
-    "mtime": 1797492251.4859574,
-    "seen": 1797495792.772425,
-    "ast_hash": "a7da29b1c9facaa4410c90a92792642a",
+    "mtime": 1797530958.4899619,
+    "seen": 1797532197.5789886,
+    "ast_hash": "e9fdacaa3514c7b0c847e7fa6f988ae6",
     "semantic_hash": ""
   },
   "apps/web/src/app/api/studio/README.md": {
@@ -13256,9 +13256,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/castbar.lua": {
-    "mtime": 1797492004.6055968,
-    "seen": 1797495792.7703576,
-    "ast_hash": "b0cf5fc84fb4402ab31eb882e1c73f93",
+    "mtime": 1797530934.3195782,
+    "seen": 1797532197.5775268,
+    "ast_hash": "620c9c5a287367dcb7198356a4d36f24",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/hall_window.lua": {
@@ -13292,9 +13292,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/pondthumb.lua": {
-    "mtime": 1797109329.331507,
-    "seen": 1797111901.6601393,
-    "ast_hash": "f7ab3234b40bb99df961a4629e105149",
+    "mtime": 1797531386.5077555,
+    "seen": 1797532197.5779,
+    "ast_hash": "b458d60a4af6abba455db617d1acd9af",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/screen_scale.lua": {
@@ -13382,9 +13382,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-cast-bar.mjs": {
-    "mtime": 1796597720.6475546,
-    "seen": 1796891837.176123,
-    "ast_hash": "e5d59e97466db45809c7cde02e71ce35",
+    "mtime": 1797531188.33961,
+    "seen": 1797532197.5780864,
+    "ast_hash": "d1e9d8f2e8ecda9b21de8c4737046910",
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-closet-smoke.mjs": {
@@ -13556,9 +13556,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/pondthumb_test.lua": {
-    "mtime": 1797109329.3383403,
-    "seen": 1797111901.660512,
-    "ast_hash": "85445c3776dbb3ab8ea70b3a7c2479f7",
+    "mtime": 1797531386.5087557,
+    "seen": 1797532197.5782804,
+    "ast_hash": "becf0bf10a22d40f780500f7a0c93420",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/screen_scale_test.lua": {
@@ -14492,9 +14492,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-fishing-polish.mjs": {
-    "mtime": 1796719544.6369252,
-    "seen": 1796891837.1761358,
-    "ast_hash": "034d257a2f75e4bca02e23a384f94185",
+    "mtime": 1797531188.33961,
+    "seen": 1797532197.5780995,
+    "ast_hash": "5166c8cc7958c08087f123497ec21fef",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/map/museum-map.svg": {
@@ -17156,9 +17156,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/seasonal.lua": {
-    "mtime": 1797492248.1816308,
-    "seen": 1797495792.771177,
-    "ast_hash": "5f0462b41e6e0897d97714efcab033b7",
+    "mtime": 1797501974.8530166,
+    "seen": 1797532197.5779228,
+    "ast_hash": "628cd4e0bc230d85d7f54e521333a3d9",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/gui/letter.go": {
@@ -26930,9 +26930,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/castbar_native_test.lua": {
-    "mtime": 1797203010.3072665,
-    "seen": 1797207078.4067662,
-    "ast_hash": "7777b8f82b8577ec165513b9bbcd7426",
+    "mtime": 1797531047.2983716,
+    "seen": 1797532197.5782173,
+    "ast_hash": "063daa375073cd363f4b53a9c34d619b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/clipboard_code_test.lua": {
@@ -63733,12 +63733,6 @@
     "ast_hash": "494f0771429bad2f475733a48206bdef",
     "semantic_hash": ""
   },
-  "apps/visitor-defold/scripts/_b3-shot.mjs": {
-    "mtime": 1797492256.8634355,
-    "seen": 1797495792.7713404,
-    "ast_hash": "f4f102867485774fc40e2720b7c0b484",
-    "semantic_hash": ""
-  },
   "apps/visitor-defold/test/paint_designer_test.lua": {
     "mtime": 1797487521.631492,
     "seen": 1797495792.7715738,
@@ -64367,6 +64361,90 @@
     "mtime": 1797491795.734334,
     "seen": 1797495792.77822,
     "ast_hash": "1afabb59cf79b5f1c33e02c1f11a0b71",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/fishing-ui/developerNote_dobo_ui.txt": {
+    "mtime": 1797530712.7763422,
+    "seen": 1797532197.5789802,
+    "ast_hash": "3430ae711b17549d728a4f7881010dfe",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/fishing-ui/balance-frame.png": {
+    "mtime": 1797530712.7759418,
+    "seen": 1797532197.583711,
+    "ast_hash": "f95be7ac84b38da64f80404f7db5318b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/fishing-ui/balance-marker.png": {
+    "mtime": 1797530712.776028,
+    "seen": 1797532197.5837123,
+    "ast_hash": "0b464f93573805957e19ff5dac457414",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/fishing-ui/balance-zone.png": {
+    "mtime": 1797530712.775988,
+    "seen": 1797532197.583713,
+    "ast_hash": "542aa0e9cf30ea42cd38eeaa2f39870c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/fishing-ui/card-green.png": {
+    "mtime": 1797530712.7757723,
+    "seen": 1797532197.5837135,
+    "ast_hash": "a0ea9be3dd3c52acf2f2e08779645e8c",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/fishing-ui/card-wood.png": {
+    "mtime": 1797530712.7758276,
+    "seen": 1797532197.5837142,
+    "ast_hash": "efbea3f483c99a18cbfd096a117ac550",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/fishing-ui/icon-chest.png": {
+    "mtime": 1797530712.7762544,
+    "seen": 1797532197.5837147,
+    "ast_hash": "92d3247844a5dba93393dc4f9048dbda",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/fishing-ui/icon-fish.png": {
+    "mtime": 1797530712.7760696,
+    "seen": 1797532197.5837154,
+    "ast_hash": "df95d22a629a5f9394b722ec95595e00",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/fishing-ui/icon-hook.png": {
+    "mtime": 1797530712.7762127,
+    "seen": 1797532197.5837162,
+    "ast_hash": "a253e8e1912ed5144dc926c8a96c3ba6",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/fishing-ui/icon-koi.png": {
+    "mtime": 1797530712.7761142,
+    "seen": 1797532197.5837169,
+    "ast_hash": "240eff6f97aad09a495199132cde12a6",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/fishing-ui/icon-leaf.png": {
+    "mtime": 1797530712.776298,
+    "seen": 1797532197.5837173,
+    "ast_hash": "ad24df65207307287a06a953bc85447b",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/fishing-ui/icon-rod.png": {
+    "mtime": 1797530712.7761698,
+    "seen": 1797532197.583718,
+    "ast_hash": "c78bc398fdc4e469804486860526b754",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/fishing-ui/reel-wheel.png": {
+    "mtime": 1797530712.7758782,
+    "seen": 1797532197.5837185,
+    "ast_hash": "1bd2be8f58ae676b6d68e0d75a048409",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/assets/pond/fishing-ui/water.png": {
+    "mtime": 1797530712.7756987,
+    "seen": 1797532197.5837195,
+    "ast_hash": "0053471653edbc4395fdba63269ffb78",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

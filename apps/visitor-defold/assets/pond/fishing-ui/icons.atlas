@@ -1,0 +1,20 @@
+images {
+  image: "/assets/pond/fishing-ui/icon-fish.png"
+}
+images {
+  image: "/assets/pond/fishing-ui/icon-koi.png"
+}
+images {
+  image: "/assets/pond/fishing-ui/icon-rod.png"
+}
+images {
+  image: "/assets/pond/fishing-ui/icon-hook.png"
+}
+images {
+  image: "/assets/pond/fishing-ui/icon-chest.png"
+}
+images {
+  image: "/assets/pond/fishing-ui/icon-leaf.png"
+}
+extrude_borders: 2
+inner_padding: 2

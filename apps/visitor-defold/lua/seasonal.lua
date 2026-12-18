@@ -18,14 +18,14 @@ local MIN_TAP = 44
 function M.hall_items()
   return {
     -- On the wall just left of the tree's top, the red bow in front of its right side.
-    { id = "wreath", x = 1.6, y = 1.55, w = 0.62, h = 0.62, z = 0.25,
-      hit = { x = 1.5, y = 1.55, w = 0.3, h = 0.4 } },
+    { id = "wreath", x = 1.3, y = 1.55, w = 0.62, h = 0.62, z = 0.25,
+      hit = { x = 1.2, y = 1.55, w = 0.3, h = 0.4 } },
     -- On the floor behind the tree skirt's right edge.
-    { id = "star", x = 3.08, y = -0.1, w = 0.5, h = 0.5, z = 0.25,
-      hit = { x = 3.2, y = -0.1, w = 0.25, h = 0.3 } },
+    { id = "star", x = 3.0, y = -0.1, w = 0.5, h = 0.5, z = 0.25,
+      hit = { x = 3.14, y = -0.1, w = 0.25, h = 0.3 } },
     -- Behind the book stand's right edge, between the stand and the door.
-    { id = "tree", x = -1.3, y = 0.17, w = 0.8, h = 0.8, z = 0.25,
-      hit = { x = -1.22, y = 0.2, w = 0.25, h = 0.5 } },
+    { id = "tree", x = -1.55, y = 0.17, w = 0.8, h = 0.8, z = 0.25,
+      hit = { x = -1.4, y = 0.2, w = 0.25, h = 0.5 } },
   }
 end
 -- The Costume Gallery keeps none: its little tree stood openly on the floor.

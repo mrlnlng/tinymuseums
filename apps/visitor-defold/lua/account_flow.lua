@@ -127,7 +127,7 @@ function M.revive(s)
   return s
 end
 
-local function title(text, size, fixed) return { kind = "title", text = text, size = size, fixed = fixed } end
+local function title(text, size, fixed, plain) return { kind = "title", text = text, size = size, fixed = fixed, plain = plain } end
 local function note(text, size, align) return { kind = "note", text = text, size = size or 16, align = align or "center" } end
 local function note_runs(runs, size, align) return { kind = "note_runs", runs = runs, size = size or 16, align = align or "center" } end
 local function small(text, align) return { kind = "note", text = text, size = 13, align = align or "center" } end
@@ -232,22 +232,24 @@ local function email_text(s)
 end
 
 local function member_line(s)
-  local parts = {}
   local since = M.member_since(s.member and s.member.memberSince)
-  if since then parts[#parts + 1] = "Member since " .. since end
-  if type(s.balance) == "number" then
-    parts[#parts + 1] = s.balance == 1 and "1 stamp" or (s.balance .. " stamps")
-  end
-  return #parts > 0 and table.concat(parts, " \194\183 ") or nil
+  return since and ("Exploring Tiny Museum since " .. since) or nil
+end
+
+-- "2026-12-08" -> "Dec 2026" for the pass's first-visit tile.
+local function since_short(s)
+  local full = M.member_since(s.member and s.member.memberSince)
+  return full and (full:match("^(%a%a%a)") .. " " .. full:match("(%d+)$")) or nil
 end
 
 local function pass(s)
   return { kind = "pass", name = s.name or "Your name", line = member_line(s),
-    confirmed = s.member and s.member.emailVerified == true, action = "view_name" }
+    confirmed = s.member and s.member.emailVerified == true, action = "view_name",
+    stamps = type(s.balance) == "number" and s.balance or nil, first_visit = since_short(s) }
 end
 
-local function row(title_text, desc, action)
-  return { kind = "row", title = title_text, desc = desc, action = action }
+local function row(title_text, desc, action, icon)
+  return { kind = "row", title = title_text, desc = desc, action = action, icon = icon }
 end
 
 local function toggle_row(title_text, desc, on, action, disabled)
@@ -374,15 +376,15 @@ end
 -- The member's screens ---------------------------------------------------------------------------------
 
 local function menu_items(s)
-  local items = { title("Your account", 28, true) }
+  local items = { title("Your account", 28, true, true) }
   -- A success note lives just under the title, where it is visible without scrolling (the UX review:
   -- "success note can be below the fold").
   if s.notice then items[#items + 1] = note(s.notice, 14) end
   items[#items + 1] = pass(s)
-  items[#items + 1] = { kind = "stack", gap = 10, items = {
-    row("Email", s.member.email, "open_details"),
-    row("Emails from us", "Museum news is " .. (s.member.news and "on" or "off"), "open_emails"),
-    row("Your data", "Download or delete", "open_data"),
+  items[#items + 1] = { kind = "stack", gap = 8, items = {
+    row("Email", s.member.email, "open_details", "i_mail"),
+    row("Emails from us", "Museum news is " .. (s.member.news and "on" or "off"), "open_emails", "i_bell"),
+    row("Your data", "Download or delete", "open_data", "i_lock"),
   } }
   if s.error then items[#items + 1] = error(s.error) end
   items[#items + 1] = button(action_label(s, "sign_out", "Sign out"), "sign_out", "quiet", s.busy)

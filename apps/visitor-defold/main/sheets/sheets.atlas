@@ -23,6 +23,9 @@ images {
   image: "/assets/sheets/input.png"
 }
 images {
+  image: "/assets/sheets/pass-arch.png"
+}
+images {
   image: "/assets/sheets/input-focus.png"
 }
 images {

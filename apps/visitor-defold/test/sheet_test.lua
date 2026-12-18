@@ -126,7 +126,8 @@ test("sheet: the member's rows, pass and delete card use the redesign's blocks",
   local items = Flow.items(s)
   local pass = items[2]
   eq(pass.kind, "pass"); eq(pass.name, "Mossy Duckling")
-  eq(pass.line, "Member since December 2026 \194\183 7 stamps")
+  eq(pass.line, "Exploring Tiny Museum since December 2026")
+  eq(pass.stamps, 7); eq(pass.first_visit, "Dec 2026")
   eq(pass.confirmed, false)
   local rows = items[3]
   eq(rows.kind, "stack"); eq(#rows.items, 3)

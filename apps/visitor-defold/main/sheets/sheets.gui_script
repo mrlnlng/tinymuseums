@@ -344,6 +344,7 @@ local BUTTON_INK = vmath.vector4(92 / 255, 52 / 255, 36 / 255, 1)
 local DANGER_DARK = vmath.vector4(168 / 255, 67 / 255, 44 / 255, 1)
 local NUDGE_TINT = vmath.vector4(255 / 255, 230 / 255, 238 / 255, 1)
 local GREEN = vmath.vector4(47 / 255, 107 / 255, 69 / 255, 1)
+local PLUM = vmath.vector4(122 / 255, 28 / 255, 66 / 255, 1)
 local PROGRESS_BG = vmath.vector4(236 / 255, 213 / 255, 181 / 255, 1)
 local PEEKS = { bunny = { anim = "peek-bunny", h = 112 }, cat = { anim = "peek-cat", h = 120 }, percy = { anim = "peek-percy", h = 128 } }
 
@@ -395,7 +396,7 @@ local function measure_account(self, items, w)
   for _, it in ipairs(items) do
     if it.kind == "title" then
       it.px = self.short and 24 or it.size or 30
-      it.lines = wrap_text(self, "ui", it.text, it.px, w)
+      it.lines = wrap_text(self, it.plain and "body" or "ui", it.text, it.px, w)
       it.h = #it.lines * it.px * 1.1
     elseif it.kind == "note" or it.kind == "error" then
       it.px = it.size or 16
@@ -427,26 +428,25 @@ local function measure_account(self, items, w)
       it.h = it.label_h + 6 + it.input_h + (it.error and (8 + it.error_h) or 0)
     elseif it.kind == "row" or it.kind == "toggle_row" then
       it.title_h = 17 * 1.2
-      local room = w - 32 - (it.kind == "toggle_row" and 66 or 30)
+      it.icon_w = it.icon and 46 or 0
+      local room = w - 32 - it.icon_w - (it.kind == "toggle_row" and 66 or 30)
       it.desc_lines = wrap_text(self, "body", it.desc, 13, room)
-      it.h = math.max(44, 28 + it.title_h + 2 + #it.desc_lines * 13 * 1.4)
+      it.h = math.max(it.icon and 54 or 44, (it.icon and 14 or 28) + it.title_h + 2 + #it.desc_lines * 13 * 1.4)
     elseif it.kind == "cardbox" then
       it.label_h = 13 * 1.2
       it.value_h = 17 * 1.2
       it.status_h = it.status and 13 * 1.2 or 0
       it.h = 28 + it.label_h + 4 + it.value_h + (it.status and (4 + it.status_h) or 0)
     elseif it.kind == "pass" then
-      local name_w = math.max(80, w - 32 - 72 - 14 - 24)
-      it.name_font = it.name:find("_", 1, true) and "body" or "ui"
-      it.name_px = 21
-      if it.name_font == "body" then
-        it.name_px = 21 * math.min(1, name_w / math.max(1, text_width(self, it.name_font, it.name, 21)))
-      end
-      it.name_lines = wrap_text(self, it.name_font, it.name, it.name_px, name_w)
-      it.line_lines = it.line and wrap_text(self, "body", it.line, 13, name_w) or {}
-      it.confirmed_h = it.confirmed and 18 or 0
-      local text_h = #it.name_lines * it.name_px * 1.1 + (#it.line_lines > 0 and (4 + #it.line_lines * 13 * 1.4) or 0) + (it.confirmed and (4 + 17) or 0)
-      it.h = 32 + 16 + math.max(72, text_h) + 16
+      local name_w = math.max(80, w - 32 - 84 - 14 - 28)
+      it.name_font = "body"
+      it.name_px = 24 * math.min(1, name_w / math.max(1, text_width(self, "body", it.name, 24)))
+      it.name_lines = wrap_text(self, "body", it.name, it.name_px, name_w)
+      it.line_lines = it.line and wrap_text(self, "body", it.line, 13, name_w + 28) or {}
+      it.text_w = name_w
+      it.body_h = 100
+      it.tiles = it.stamps ~= nil or it.first_visit ~= nil
+      it.h = 28 + 10 + it.body_h + (it.tiles and (8 + 46) or 0) + 10
     elseif it.kind == "nudge" then
       it.title_h = 15 * 1.2
       it.body_lines = wrap_text(self, "body", it.body, 13, math.max(90, w - 24 - 40 - 12 - 12 - text_width(self, "body", it.link, 14)))
@@ -612,11 +612,18 @@ end
 local function draw_button_account(self, r, b)
   local style = b.style or "pink"
   local h = r.h
-  local n = cozy(self, r, BUTTON_ART[style] or "btn_rect_cream", true)
+  local n
+  if b.action == "sign_out" then
+    sliced(self, r, "input", 18, PLUM)
+    n = sliced(self, { x = r.x + 2, y = r.y + 2, w = r.w - 4, h = r.h - 4 }, "input", 16, vmath.vector4(1, 0.99, 0.96, 1))
+  else
+    n = cozy(self, r, BUTTON_ART[style] or "btn_rect_cream", true)
+  end
   local color = style == "danger" and vmath.vector4(0.19, 0.09, 0.07, 1)
     or style == "quiet_danger" and DANGER_DARK or BUTTON_INK
-  local t = label(self, b.label, "ui", 18, color, r.x + r.w / 2, r.y + h * 0.43, gui.PIVOT_CENTER)
-  gui.set_tracking(t, 0.03)
+  local sign_out = b.action == "sign_out"
+  local t = label(self, sign_out and b.label:upper() or b.label, "ui", 18, color, r.x + r.w / 2, r.y + h * 0.43, gui.PIVOT_CENTER)
+  gui.set_tracking(t, sign_out and 0.12 or 0.03)
   if Session.hooks then
     probe(("TM_SHEET buttonlabel %s %s%s"):format(tostring(b.action), b.label, b.disabled and " disabled" or ""))
   end
@@ -640,14 +647,23 @@ end
 local function draw_row_account(self, it, toggle)
   local r = it.box
   sliced(self, r, "input", 16)
-  local tx = r.x + 16
-  local ty = r.y + 14
+  local tx = r.x + 16 + (it.icon_w or 0)
+  local text_h = it.title_h + 2 + #it.desc_lines * 13 * 1.4
+  local ty = it.icon and (r.y + (r.h - text_h) / 2) or r.y + 14
+  if it.icon then
+    local a = DoboArt.icons[it.icon]
+    local ih = 30
+    local iw = ih * a.w / a.h
+    dobo_piece(self, { x = r.x + 16 + (34 - iw) / 2, y = r.y + (r.h - ih) / 2, w = iw, h = ih }, it.icon, "doboicons")
+  end
   label(self, it.title, "body", 17, INK, tx, ty, gui.PIVOT_NW)
-  draw_text_lines(self, it.desc_lines, "body", 13, SOFT, { x = tx, y = ty + it.title_h + 2, w = r.w - 32 }, 13 * 1.4, "left")
+  draw_text_lines(self, it.desc_lines, "body", 13, SOFT, { x = tx, y = ty + it.title_h + 2, w = r.w - 32 - (it.icon_w or 0) }, 13 * 1.4, "left")
   if toggle then
     draw_switch(self, r.x + r.w - 16 - 54, r.y + (r.h - 32) / 2, it.on, 54, 32)
   else
-    label(self, ">", "body", 22, SCRIPT, r.x + r.w - 20, r.y + r.h / 2, gui.PIVOT_CENTER)
+    local ar = DoboArt.art.arrow_right_cream
+    local ah = 26
+    dobo_piece(self, { x = r.x + r.w - 14 - ah * ar.w / ar.h, y = r.y + (r.h - ah) / 2, w = ah * ar.w / ar.h, h = ah }, "arrow_right_cream")
   end
   if not it.disabled then hit(self, r, it.action) end
   if Session.hooks then
@@ -672,34 +688,81 @@ local function draw_cardbox(self, it)
   end
 end
 
+local TILE = vmath.vector4(255 / 255, 244 / 255, 214 / 255, 1)
+
+local RASPBERRY = vmath.vector4(176 / 255, 38 / 255, 72 / 255, 1)
+local PASS_BODY = vmath.vector4(255 / 255, 252 / 255, 244 / 255, 1)
+
+local function draw_pass_tile(self, r, icon_anim, texture, icon_w, icon_h, big, small_text)
+  sliced(self, r, "input", 16, TILE)
+  local ih = math.min(r.h - 16, icon_h, 30 * icon_h / icon_w)
+  local iw = ih * icon_w / icon_h
+  picture(self, { x = r.x + 10 + (30 - iw) / 2, y = r.y + (r.h - ih) / 2, w = iw, h = ih }, texture, icon_anim)
+  local tx = r.x + 10 + 30 + 6
+  label(self, big, "body", 19, INK, tx, r.y + r.h * 0.36, gui.PIVOT_W)
+  label(self, small_text, "body", 12, SOFT, tx, r.y + r.h * 0.74, gui.PIVOT_W)
+end
+
 local function draw_pass(self, it)
   local r = it.box
-  dobo_panel(self, r, "box_cream")
-  local head = { x = r.x + 8, y = r.y + 2, w = r.w - 16, h = 30 }
-  dobo_strip(self, head, "header_red")
-  local t = label(self, "MUSEUM PASS", "ui", 15, HELP_WHITE, head.x + head.w / 2, head.y + head.h * 0.46, gui.PIVOT_CENTER)
-  gui.set_tracking(t, 0.12)
-  local star = DoboArt.icons.i_star
-  local sh = head.h * 0.6
-  dobo_piece(self, { x = head.x + head.w - 34 - sh * star.w / star.h, y = head.y + head.h * 0.46 - sh / 2, w = sh * star.w / star.h, h = sh }, "i_star", "doboicons")
-  local cx, cy = r.x + 16 + 36, r.y + 32 + 16 + 36
-  dobo_piece(self, { x = cx - 36, y = cy - 36, w = 72, h = 72 }, "btn_round_pink")
-  picture(self, { x = cx - 30, y = cy - 30, w = 60, h = 67 }, "sheets", "peek-bunny")
-  local tx = r.x + 16 + 72 + 14
-  local y = r.y + 48
-  local name_line = it.name_px * 1.1
-  draw_text_lines(self, it.name_lines, it.name_font, it.name_px, INK, { x = tx, y = y, w = r.w - 102 - 24 }, name_line, "left")
-  local name_h = #it.name_lines * name_line
-  dobo_piece(self, { x = r.x + r.w - 38, y = y - 1, w = 22, h = 22 }, "i_pencil", "doboicons")
-  hit(self, { x = r.x + r.w - 48, y = y - 12, w = 44, h = 44 }, it.action)
-  local ly = y + name_h + 4
-  if #it.line_lines > 0 then
-    draw_text_lines(self, it.line_lines, "body", 13, SOFT, { x = tx, y = ly, w = r.w - 102 - 16 }, 13 * 1.4, "left")
-    ly = ly + #it.line_lines * 13 * 1.4 + 4
+  -- A plum outline, a cream body and a flat raspberry band with rounded top corners.
+  sliced(self, r, "input", 18, PLUM)
+  sliced(self, { x = r.x + 2, y = r.y + 2, w = r.w - 4, h = r.h - 4 }, "input", 16, PASS_BODY)
+  local hx, hy, hw = r.x + 2, r.y + 2, r.w - 4
+  sliced(self, { x = hx, y = hy, w = hw, h = 28 }, "input", 14, RASPBERRY)
+  rect(self, { x = hx, y = hy + 14, w = hw, h = 14 }, "dot", RASPBERRY)
+  local t = label(self, "MUSEUM PASS", "body", 14, HELP_WHITE, hx + 16, hy + 14, gui.PIVOT_W)
+  gui.set_tracking(t, 0.18)
+  picture(self, { x = hx + hw - 14 - 15, y = hy + 14 - 8.5, w = 15, h = 17 }, "economy", "stamp")
+  -- The player's character standing in a plum-outlined arch.
+  local px, py = r.x + 16, r.y + 28 + 10
+  picture(self, { x = px, y = py, w = 76, h = 100 }, "sheets", "pass-arch")
+  local kind = Here.self and Here.self.look and Here.self.look.kind
+  if kind == nil or kind == "bunny" then
+    picture(self, { x = px + 3, y = py + 100 - 8 - 82, w = 70, h = 82 }, "sheets", "peek-bunny")
+  else
+    local av = ({ cat = true, otter = true, bruce = true })[kind] and kind or "bunny"
+    picture(self, { x = px + 5, y = py + 30, w = 66, h = 66 }, "toolbar", "avatar-" .. av)
   end
+  local tx = px + 76 + 14
+  local y = py + 6
+  local name_line = it.name_px * 1.15
+  local tw = it.text_w
+  draw_text_lines(self, it.name_lines, "body", it.name_px, PLUM, { x = tx, y = y, w = tw }, name_line, "left")
+  local name_h = #it.name_lines * name_line
+  local last = it.name_lines[#it.name_lines]
+  local nw = text_width(self, "body", last, it.name_px)
+  local pencil_x = math.min(tx + nw + 8, r.x + r.w - 16 - 22)
+  dobo_piece(self, { x = pencil_x, y = y + (name_line - 22) / 2, w = 22, h = 22 }, "i_pencil", "doboicons")
+  hit(self, { x = pencil_x - 12, y = y + name_line / 2 - 22, w = 46, h = 44 }, it.action)
+  local ly = y + name_h + 6
+  if #it.line_lines > 0 then
+    draw_text_lines(self, it.line_lines, "body", 13, INK, { x = tx, y = ly, w = tw + 28 }, 13 * 1.4, "left")
+    ly = ly + #it.line_lines * 13 * 1.4
+  end
+  ly = ly + 4
   if it.confirmed then
-    check_mark(self, tx + 5, ly + 7, GREEN, 0.9)
-    label(self, "Email confirmed", "body", 13, GREEN, tx + 14, ly, gui.PIVOT_NW)
+    local tick = dobo_piece(self, { x = tx, y = ly + 1, w = 15, h = 15 }, "i_tick", "doboicons")
+    gui.set_color(tick, GREEN)
+    label(self, "Email confirmed", "body", 13, GREEN, tx + 20, ly, gui.PIVOT_NW)
+  else
+    label(self, "Email not confirmed yet", "body", 13, SOFT, tx, ly, gui.PIVOT_NW)
+  end
+  if it.tiles then
+    local ty = py + it.body_h + 8
+    local tw2 = (r.w - 32 - 8) / 2
+    if it.stamps ~= nil then
+      draw_pass_tile(self, { x = r.x + 16, y = ty, w = tw2, h = 46 }, "stamp", "economy", 68, 78, tostring(it.stamps), it.stamps == 1 and "stamp collected" or "stamps collected")
+    end
+    if it.first_visit then
+      local cx = r.x + 16 + tw2 + 8
+      sliced(self, { x = cx, y = ty, w = tw2, h = 46 }, "input", 16, TILE)
+      local ca = DoboArt.icons.i_calendar
+      local ih = 28
+      dobo_piece(self, { x = cx + 10 + (30 - ih * ca.w / ca.h) / 2, y = ty + 9, w = ih * ca.w / ca.h, h = ih }, "i_calendar", "doboicons")
+      label(self, it.first_visit, "body", 19, INK, cx + 10 + 30 + 6, ty + 46 * 0.36, gui.PIVOT_W)
+      label(self, "first visit", "body", 12, SOFT, cx + 10 + 30 + 6, ty + 46 * 0.74, gui.PIVOT_W)
+    end
   end
   if Session.hooks then
     probe(("TM_SHEET pass %s %s %s"):format(it.name, tostring(it.line), it.confirmed and "confirmed" or "unconfirmed"))
@@ -871,7 +934,7 @@ local function draw_account_item(self, it)
   local r = it.box
   if it.kind == "title" then
     local before, after = it.text:match("^(.-)%s*&%s*(.*)$")
-    if before and #it.lines == 1 then
+    if before and #it.lines == 1 and not it.plain then
       -- Inspiratiq leaves "&" blank; the body face draws it, as the help desk mixes its "·" and ">".
       local parts = { { text = before .. " ", font = "ui" }, { text = "&", font = "body" }, { text = " " .. after, font = "ui" } }
       local total = 0
@@ -882,11 +945,11 @@ local function draw_account_item(self, it)
         x = x + p.w
       end
     else
-      draw_text_lines(self, it.lines, "ui", it.px, SCRIPT, r, it.px * 1.1, "center")
+      draw_text_lines(self, it.lines, it.plain and "body" or "ui", it.px, it.plain and PLUM or SCRIPT, r, it.px * 1.1, "center")
     end
     if Session.hooks then
       probe("TM_SHEET title " .. it.text)
-      probe("TM_FONT account.title ui")
+      probe("TM_FONT account.title " .. (it.plain and "body" or "ui"))
     end
   elseif it.kind == "note" or it.kind == "error" then
     local color = it.kind == "error" and BAD or (it.px <= 13 and SOFT or INK)

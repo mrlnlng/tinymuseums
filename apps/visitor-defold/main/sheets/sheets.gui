@@ -32,6 +32,10 @@ textures {
   texture: "/main/sheets/sheets.atlas"
 }
 textures {
+  name: "toolbar"
+  texture: "/main/gui/toolbar.atlas"
+}
+textures {
   name: "presence"
   texture: "/main/presence/presence.atlas"
 }

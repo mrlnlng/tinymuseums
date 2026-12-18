@@ -394,7 +394,9 @@ local function layout(self)
   if self.covered then return end
   local W, H = self.W, self.H
   local rows = PondNet.member ~= nil and P.gadget_rows(PondNet.wallet) or {}
-  local available = #rows > 0 and not self.room_busy
+  -- The round gadget (tool) button above the toolbar is retired (owner, 2026-12-18): it peeked out over
+  -- the bottom bar on phones. Without it the gadget menu never opens.
+  local available = false
   self.hits = {}
   if self.music and PondNet.member then
     local d = P.dock(W, H)

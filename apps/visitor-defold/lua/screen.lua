@@ -504,6 +504,18 @@ function M.toolbar_mail()
   return tonumber(r), tonumber(b)
 end
 
+-- The toolbar's top-right corner (the pill, and the chat panel or its bubble under it) as fractions of
+-- the frame: its left edge / frame width, its bottom edge / frame height. nil while the bar is hidden.
+-- A scene keeps its own top-right controls out of it (main/pond/fishing.gui_script).
+function M.toolbar_corner()
+  if not html5 then return nil end
+  local ok, v = pcall(html5.run, "window.__tmToolbarCorner||''")
+  if not ok or type(v) ~= "string" then return nil end
+  local l, b = v:match("^([%d.]+) ([%d.]+)$")
+  if not l then return nil end
+  return tonumber(l), tonumber(b)
+end
+
 -- The press in GUI design units, from action.screen_x/screen_y. Falls back to the stretched
 -- action.x/action.y when the engine does not send screen coordinates.
 function M.press(action, screen)

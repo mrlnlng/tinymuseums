@@ -358,7 +358,7 @@ function update(self, dt)
       -- Two other visitors for the settings' people rows (the settings mutes one by pid). Rewritten
       -- every frame so the room's own presence update cannot clear the fake list before the strip draws.
       if not self.strip_people then
-        self.strip_people = { { pid = "pid-ada", name = "Ada" }, { pid = "pid-bo", name = "Bo" } }
+        self.strip_people = { { pid = "pid-ada", name = "Ada", kind = "cat", home = "ada" }, { pid = "pid-bo", name = "Bo", kind = "otter" } }
         probe("TM_CHAT strip people " .. #self.strip_people)
       end
       Here.people = self.strip_people
@@ -382,6 +382,22 @@ function update(self, dt)
       html5.run("window.__tmChat=''")
     elseif not strip_active then
       drop_test_say(self)
+    end
+  end
+  -- The chat panel's Online tab asked to visit someone (main/presence/chat.lua, event v): a visitor in
+  -- view gets their card over their head, exactly as a tap on them does; one out of view (or behind
+  -- the scenery) has no card to show, so their door is asked directly and opens if it is open.
+  local ask = Here.card_request
+  if ask then
+    Here.card_request = nil
+    local hit
+    for _, h in ipairs(hits) do if h.pid == ask then hit = h end end
+    if hit then
+      if Card.shown_for(self.card) ~= ask then Card.toggle(self.card, hit.pid, hit.label, hit.home, self.clock) end
+    else
+      for _, v in ipairs(Here.visitors or {}) do
+        if v.pid == ask and v.home then Card.visit(self.card, v.pid, v.label, v.home) end
+      end
     end
   end
   Card.update(self.card, dt, card_at, self.left, self.right, self.H, self.clock)

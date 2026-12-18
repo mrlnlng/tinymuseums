@@ -1,4 +1,4 @@
--- The native bottom toolbar: lua/toolbar.lua's state -> control mapping and main/presence/chat.lua's
+-- The native toolbar pill (top right): lua/toolbar.lua's state -> control mapping and main/presence/chat.lua's
 -- one press dispatch. Both are pure/plain-Lua enough to exercise here; the GUI itself is Defold-only.
 local T = require "lua.toolbar"
 
@@ -12,11 +12,12 @@ test("toolbar native: the state maps to Percy's mail and the bar's controls", fu
   local st = T.build({ joined = true, status = "open", balance = 12, unopened = 2 })
   local list = T.buttons(st)
   eq(#list, 7)
-  eq(ids(list), "mail,map,home,chat,backpack,camera,settings")
+  eq(ids(list), "mail,map,home,backpack,camera,settings,stamps", "the owner's pill order: five buttons, then the stamps")
   eq(list[1].slot, "corner"); eq(list[1].kind, "mail")
   eq(list[1].badge, true, "an unopened letter shows the badge")
   eq(list[1].count, 2)
-  eq(list[4].kind, "placeholder", "chat is still the later pill/typing task")
+  eq(list[7].kind, "chip", "the stamp count closes the pill")
+  for i = 2, 6 do eq(list[i].kind, "button", list[i].id) end
   for i = 2, 7 do
     eq(list[i].slot, "bar", list[i].id)
     eq(list[i].on, true, list[i].id)
@@ -108,7 +109,7 @@ test("toolbar native: presses take the page's one dispatch", function()
     p = press("signin")
     eq(#p, 1); eq(p[1].url, "bootstrap:/sheets#sheets"); eq(p[1].id, "open")
     eq(p[1].data.sheet, "account"); eq(p[1].data.mode, "sign-in")
-    eq(#press("chat"), 0, "the chat placeholder is not interactive yet")
+    eq(#press("chat"), 0, "chat is the panel under the pill, not a bar press")
 
     Here.covered = true
     eq(#press("map"), 0, "a press after the bar stood down goes nowhere")
@@ -145,5 +146,32 @@ test("toolbar native: the native frame posts the same state and only when it cha
     Session.room = "landing"
     eq(Chat.toolbar_hidden(), true, "the landing page owns the stage")
     Session.room = "hall"
+  end)
+end)
+
+test("toolbar native: the chat tab marks lines read without freezing the room; focus does; a house asks for the card", function()
+  with_chat(function(Chat, Here, Session, Overlays, posts)
+    Here.covered, Here.joined, Here.room, Here.status = false, false, nil, "idle"
+    Here.here, Here.people = 1, {}
+    Session.room, Session.landing, Session.room_slug = "hall", false, "hall"
+    local c = { chat_muted = false, muted = {}, chat_expanded = false, chat_focused = false,
+      strip_ack = 0, strip_note_id = 0 }
+    Here.strip_chat = c
+    Overlays.set_chat(false)
+    Chat.queue_strip_event({ kind = "e" })
+    Chat.update_strip(c)
+    eq(c.chat_expanded, true, "the Chat tab is showing")
+    eq(Overlays.chat, nil, "an open panel keeps the visitor walking")
+    Chat.queue_strip_event({ kind = "f", focus = true })
+    Chat.update_strip(c)
+    eq(Overlays.chat, true, "typing holds the room's keys")
+    Chat.queue_strip_event({ kind = "f", focus = false })
+    Chat.queue_strip_event({ kind = "c" })
+    Chat.update_strip(c)
+    eq(Overlays.chat, nil); eq(c.chat_expanded, false)
+    Chat.queue_strip_event({ kind = "v", arg = "pid-a" })
+    Chat.update_strip(c)
+    eq(Here.card_request, "pid-a", "presence.gui_script shows that visitor's card")
+    Here.card_request, Here.strip_chat = nil, nil
   end)
 end)

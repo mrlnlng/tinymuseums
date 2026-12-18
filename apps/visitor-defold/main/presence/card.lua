@@ -83,6 +83,26 @@ function M.toggle(k, pid, name, home, clock)
   end })
 end
 
+-- visit(pid, name, home): the chat panel's house for a visitor out of view. There is no card to
+-- show over them, so ask their door directly and go in when it is open (the card's door rule).
+function M.visit(k, pid, name, home)
+  probe("TM_CARD ask " .. name .. " " .. home)
+  if not k.net then return end
+  k.list_ask = (k.list_ask or 0) + 1
+  local mine = k.list_ask
+  k.net:set_member(Account.member and Account.member.id or nil, Account.token)
+  k.net:request({ path = "api/rooms/" .. home, done = function(r)
+    if mine ~= k.list_ask then return end
+    local ok, body = pcall(json.decode, r.body or "")
+    local door = Card.door(r.status, ok and body or nil)
+    probe("TM_CARD door " .. Card.door_label(door, name))
+    if door.open then
+      probe("TM_CARD visit " .. home)
+      if Session.visit then Session.visit(home) end
+    end
+  end })
+end
+
 local function name_size(k, label, px)
   local font = gui.get_font_resource(gui.get_font(k.name))
   local s = px / FONT_PX

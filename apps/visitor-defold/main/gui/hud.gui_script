@@ -225,6 +225,9 @@ local function layout(self)
   local safe_right_css = (S.safe and S.safe.right) or 0
   local visible_w, visible_h = S.visible_w or S.css_w, S.visible_h or S.css_h
   local panel_top_css = MARGIN + size_css + 14 + safe_top_css
+  -- The page toolbar's pill sits in the same top-right corner: the panel opens just under it.
+  local _, corner_b = Screen.toolbar_corner()
+  if corner_b then panel_top_css = math.max(panel_top_css, corner_b * visible_h + 6) end
   -- The panel keeps the bottom toolbar clear: the web lets it scroll, the one-piece GUI panel fits
   -- into the height above the bar instead.
   -- shortcut: a sideways phone keeps the fixed 58 (toolbar_top is not in visible_h's units there) and

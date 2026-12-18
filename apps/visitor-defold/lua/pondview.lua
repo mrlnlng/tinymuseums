@@ -287,7 +287,9 @@ function M.hud(W, member, stamp_w, chips, target, safe)
   local gap = target > 64 and math.floor(target / 5) or (target >= 44 and 14 or 8) -- a big touch target keeps a finger of room
   local left = 10 + sl
   local max_w = W - 20 - 2 * target - gap - sl - sr
-  local gear = { x = W - inset - target - sr, y = inset + st, w = target, h = target }
+  -- safe.corner: how far down the page toolbar's top-right corner reaches (lua/screen.lua toolbar_corner);
+  -- the gear and the X start under it instead of under the pill.
+  local gear = { x = W - inset - target - sr, y = math.max(inset + st, (safe.corner or 0) + 8), w = target, h = target }
   local close = { x = gear.x - gap - target, y = gear.y, w = target, h = target }
   local out = { chips = {}, gear = gear, close = close }
   local x, y, row_w = left, (member and 50 or 10) + st, 0

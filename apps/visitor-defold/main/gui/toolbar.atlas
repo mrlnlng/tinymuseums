@@ -1,4 +1,22 @@
 images {
+  image: "/assets/toolbar/chat-bubbles.png"
+}
+images {
+  image: "/assets/toolbar/chat-minimize.png"
+}
+images {
+  image: "/assets/toolbar/avatar-bunny.png"
+}
+images {
+  image: "/assets/toolbar/avatar-cat.png"
+}
+images {
+  image: "/assets/toolbar/avatar-otter.png"
+}
+images {
+  image: "/assets/toolbar/avatar-bruce.png"
+}
+images {
   image: "/assets/toolbar/map@3x.png"
 }
 images {

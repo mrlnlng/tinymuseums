@@ -3,8 +3,8 @@
 // focusing a field brings the keyboard up and Safari scrolls the page to reveal the field. In iOS 26
 // the layout viewport (innerHeight, the box position: fixed counts from) also shrinks to the strip
 // above the keyboard; older iOS keeps it. Either way the game must stay where it was, the page must
-// not stay scrolled, and the toolbar must sit just above the keyboard; closing the keyboard puts
-// everything back. Usage: node test/keyboard_viewport_test.mjs
+// not stay scrolled, the toolbar pill stays at the frame's top and the chat panel's field ends above
+// the keyboard; closing the keyboard puts everything back. Usage: node test/keyboard_viewport_test.mjs
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
@@ -61,9 +61,11 @@ function page({ w = 390, h = 750, ios26 = true, coarse = true } = {}) {
       const a = byId['app-container'].style
       return box(parseFloat(a.left) || 0, (parseFloat(a.top) || 0) - s.scrollY, parseFloat(a.width) || s.w, parseFloat(a.height) || s.h)
     }
-    if (e.id === 'tm-toolbar') {
-      const hh = 56, bottom = parseFloat(st.bottom) || 0
-      return box(parseFloat(st.left) || 0, icb - bottom - hh - s.scrollY, (parseFloat(st.width) || 300), hh)
+    // position: fixed boxes laid out by top/right (the pill, the panel and its bubble).
+    if (e.id === 'tm-toolbar' || e.id === 'tm-chat' || e.id === 'tm-chat-open') {
+      const bw = e.id === 'tm-toolbar' ? 300 : (parseFloat(st.width) || 64)
+      const bh = e.id === 'tm-toolbar' ? 56 : (parseFloat(st.height) || 60)
+      return box(s.w - (parseFloat(st.right) || 0) - bw, (parseFloat(st.top) || 0) - s.scrollY, bw, bh)
     }
     return box(0, 0, 40, 40)
   }
@@ -136,8 +138,16 @@ function page({ w = 390, h = 750, ios26 = true, coarse = true } = {}) {
     s, win, doc, settle,
     stageH: () => parseFloat(byId['app-container'].style.height),
     stageW: () => parseFloat(byId['app-container'].style.width),
-    // The toolbar's lower edge on screen (visual viewport px from the top).
-    barBottomOnScreen: () => rect(byId['tm-toolbar']).bottom,
+    // The pill's top and the open chat panel's lower edge on screen (visual viewport px from the top).
+    barTopOnScreen: () => rect(byId['tm-toolbar']).top,
+    panelBottomOnScreen: () => rect(byId['tm-chat']).bottom,
+    panelOpen: () => byId['tm-chat'].classList.contains('tm-on'),
+    bubbleShown: () => byId['tm-chat-open'].classList.contains('tm-on'),
+    // Tap the minimized chat bubble (a phone starts with the panel minimized).
+    openPanel() {
+      fire('el:tm-chat-open', 'click', { preventDefault() {}, stopPropagation() {} })
+      settle(200)
+    },
     // Tap the chat box: focus, the keyboard slides up, then Safari scrolls to the field.
     typeInChat(kb = 340) {
       input.focus()
@@ -165,19 +175,23 @@ function page({ w = 390, h = 750, ios26 = true, coarse = true } = {}) {
 for (const ios26 of [true, false]) {
   const tag = ios26 ? 'iOS 26' : 'older iOS'
   const p = page({ ios26 })
-  const gap = 4 * (390 / 460) // the 4 px bottom gutter at the upright phone toolbar scale
+  const inset = 8 // the pill's inset from the frame's top on a phone-sized frame
   check(`${tag}: phone stage fills the window`, near(p.stageH(), 750) && near(p.stageW(), 390), `${p.stageW()}x${p.stageH()}`)
-  check(`${tag}: toolbar on the game's bottom edge`, near(p.barBottomOnScreen(), 750 - 34 - gap, 1), p.barBottomOnScreen())
+  check(`${tag}: toolbar pill at the frame's top`, near(p.barTopOnScreen(), inset, 1), p.barTopOnScreen())
+  check(`${tag}: a phone starts with the chat minimized`, !p.panelOpen() && p.bubbleShown())
+  p.openPanel()
+  check(`${tag}: the bubble opens the panel`, p.panelOpen() && !p.bubbleShown())
+  check(`${tag}: the open panel ends inside the frame`, p.panelBottomOnScreen() <= 750 - 34, p.panelBottomOnScreen())
 
   p.typeInChat(340)
   check(`${tag}: page is scrolled back to the top`, p.s.scrollY === 0 && p.s.vvTop === 0, `scrollY ${p.s.scrollY} offsetTop ${p.s.vvTop}`)
   check(`${tag}: stage keeps its height while typing`, near(p.stageH(), 750), p.stageH())
   check(`${tag}: visible strip ends at the keyboard`, near(p.win.__tmView.visBottom, 410), p.win.__tmView.visBottom)
-  check(`${tag}: toolbar sits just above the keyboard`, near(p.barBottomOnScreen(), 410 - gap, 1), p.barBottomOnScreen())
+  check(`${tag}: the panel's field ends above the keyboard`, p.panelBottomOnScreen() <= 410, p.panelBottomOnScreen())
 
   p.closeKeyboard()
   check(`${tag}: stage back to full height after the keyboard`, near(p.stageH(), 750), p.stageH())
-  check(`${tag}: toolbar back on the bottom edge`, near(p.barBottomOnScreen(), 750 - 34 - gap, 1), p.barBottomOnScreen())
+  check(`${tag}: toolbar pill still at the frame's top`, near(p.barTopOnScreen(), inset, 1), p.barTopOnScreen())
 
   // Turn sideways and back with the keyboard closed: the stage follows the window.
   p.turn(750, 390)
@@ -185,14 +199,14 @@ for (const ios26 of [true, false]) {
   p.turn(390, 750)
   check(`${tag}: upright again after the turn`, near(p.stageH(), 750) && near(p.stageW(), 390), `${p.stageW()}x${p.stageH()}`)
   p.typeInChat(340)
-  check(`${tag}: after a turn, typing still keeps the game in place`, near(p.stageH(), 750) && p.s.scrollY === 0 && near(p.barBottomOnScreen(), 410 - gap, 1),
-    `${p.stageH()} ${p.s.scrollY} ${p.barBottomOnScreen()}`)
+  check(`${tag}: after a turn, typing still keeps the game in place`, near(p.stageH(), 750) && p.s.scrollY === 0 && p.panelBottomOnScreen() <= 410,
+    `${p.stageH()} ${p.s.scrollY} ${p.panelBottomOnScreen()}`)
   // Turning with the keyboard up is a new width: the stage refits to it, never stays upright.
   p.turn(750, 390, 200)
   check(`${tag}: turning while typing refits to the new width at its full height`, p.stageW() > 390 && near(p.win.__tmView.stageH, 390), `${p.stageW()} ${p.win.__tmView.stageH}`)
   p.closeKeyboard()
   p.turn(390, 750)
-  check(`${tag}: closing the keyboard after the turn puts the toolbar back`, near(p.barBottomOnScreen(), 750 - 34 - gap, 1), p.barBottomOnScreen())
+  check(`${tag}: closing the keyboard after the turn keeps the pill at the top`, near(p.barTopOnScreen(), inset, 1) && p.panelOpen(), p.barTopOnScreen())
 }
 
 // A pinch zoom (Safari reports the zoomed box as innerWidth/innerHeight): the stage must not shrink

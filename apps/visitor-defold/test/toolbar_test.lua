@@ -66,9 +66,25 @@ test("toolbar: the signature changes with the balance, mail and chat unread", fu
   eq(T.build({ joined = true, status = "open", balance = 1, unopened = 0, unread = 0 }).sig, a.sig)
 end)
 
+test("toolbar: the Online tab gets each visitor's avatar and house, and the visitor's own kind", function()
+  local st = T.build({ joined = true, status = "open", room = "hall", here = 3, me_kind = "otter",
+    people = { { pid = "pid-a", name = "Ada", kind = "cat", home = "ada" }, { pid = "pid-b", name = "Bo" } } })
+  local json = T.json(st)
+  ok(json:find('{"pid":"pid-a","name":"Ada","muted":false,"kind":"cat","home":true}', 1, true), json)
+  ok(json:find('{"pid":"pid-b","name":"Bo","muted":false,"kind":"","home":false}', 1, true), "no room, no house")
+  ok(json:find('"me":{"kind":"otter"}', 1, true))
+  ok(json:find('"quiet":false', 1, true))
+  local moved = T.build({ joined = true, status = "open", room = "hall", here = 3, me_kind = "otter",
+    people = { { pid = "pid-a", name = "Ada", kind = "bunny", home = "ada" }, { pid = "pid-b", name = "Bo" } } })
+  ok(moved.sig ~= st.sig, "a changed look repaints the row")
+  ok(T.build({ joined = true, status = "open", quiet = true }).sig ~= T.build({ joined = true, status = "open" }).sig,
+    "a panel over the room hides the chat panel")
+end)
+
 test("toolbar: reply parsing decodes buttons, sends, focus and settings", function()
-  local q = T.parse_reply("7|1|1:b:home|2:s:hi%20there|3:f:1|4:c|5:m|6:a|7:p:pid-a")
-  eq(q.seq, 7); eq(q.shown, true); eq(#q.events, 7)
+  local q = T.parse_reply("8|1|1:b:home|2:s:hi%20there|3:f:1|4:c|5:m|6:a|7:p:pid-a|8:v:pid%2Db")
+  eq(q.seq, 8); eq(q.shown, true); eq(#q.events, 8)
+  eq(q.events[8].kind, "v", "the Online tab's house asks to visit"); eq(q.events[8].arg, "pid-b")
   eq(q.events[1].kind, "b"); eq(q.events[1].arg, "home")
   eq(q.events[2].kind, "s"); eq(q.events[2].arg, "hi there")
   eq(q.events[3].kind, "f"); eq(q.events[3].focus, true)

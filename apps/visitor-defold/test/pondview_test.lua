@@ -138,6 +138,10 @@ test("pondview: the HUD chips wrap under the stamps (Hud.tsx)", function()
   local big = V.hud(1920, true, 72, { 55, 81 })
   box_near(big.gear, { 1876, 12, 32, 32 }, 0.05, "desktop gear target")
   box_near(big.close, { 1836, 12, 32, 32 }, 0.05, "desktop close target")
+  -- The page toolbar's pill (and the chat under it) owns the top-right corner: gear and X start below it.
+  local under = V.hud(1920, true, 72, { 55, 81 }, 32, { corner = 140 })
+  box_near(under.gear, { 1876, 148, 32, 32 }, 0.05, "gear under the toolbar corner")
+  eq(under.close.y, 148); eq(under.settings.y, 148 + 32 + 14)
 end)
 
 test("pondview: a sideways phone keeps finger-sized targets", function()

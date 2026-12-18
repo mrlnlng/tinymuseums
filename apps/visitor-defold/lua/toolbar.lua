@@ -1,5 +1,6 @@
--- The one bottom toolbar every room shares (web/engine_template.html #tm-toolbar): the stamp chip,
--- map/home, chat, backpack/camera/settings, and Percy's mail button at the top-left of the frame.
+-- The one toolbar every room shares (web/engine_template.html #tm-toolbar): a pink pill at the top
+-- right with map/home/backpack/camera/settings and the stamp chip, the chat panel under it (Online and
+-- Chat tabs, the "Say hi..." field), and Percy's mail button at the top-left of the frame.
 -- This module is pure (no Defold calls): it turns the room's wallet, letters and chat into the JSON
 -- the page paints, and parses the page's one-frame queue. main/presence/chat.lua makes the single
 -- html5.run per frame, because every room with presence already owns that beat.
@@ -11,15 +12,15 @@ local M = {}
 -- installed app's GUI so the two surfaces read the same.
 M.CHAT_PLACEHOLDER = "Say hi…"
 
--- The dock's fixed controls, in the owner's left-to-right order. Chat sits between home and backpack
--- in the markup; it is not a probe button: the page owns its input/expansion.
+-- The pill's round buttons, in the owner's left-to-right order (the stamp chip follows them).
 M.ICONS = { "map", "home", "backpack", "camera", "settings" }
 M.PROBES = { map = true, home = true, backpack = true, camera = true, settings = true, mail = true }
-M.CHAT_EVENTS = { e = true, c = true, f = true, m = true, a = true, p = true }
+M.CHAT_EVENTS = { e = true, c = true, f = true, m = true, a = true, p = true, v = true }
 
--- The bar's controls in the owner's left-to-right order. Chat is the pill the installed app's GUI
--- makes interactive (the page's pill owns its own input); Percy's mail is a corner control outside it.
-M.BAR_ORDER = { "map", "home", "chat", "backpack", "camera", "settings" }
+-- The pill's controls in the owner's left-to-right order (mock 2026-12-17): five round buttons, then
+-- the stamp count. Chat is no longer in the bar: it is the panel (or its minimized bubble) under it.
+-- Percy's mail is a corner control outside it.
+M.BAR_ORDER = { "map", "home", "backpack", "camera", "settings", "stamps" }
 
 -- The state-to-controls mapping the native GUI paints: each control says whether the state shows it,
 -- where it sits and (for mail) the unread badge. Pure, so the GUI and its test share one answer.
@@ -32,7 +33,7 @@ function M.buttons(st)
       count = st.mail and st.mail.count or 0 },
   }
   for _, id in ipairs(M.BAR_ORDER) do
-    out[#out + 1] = { id = id, kind = id == "chat" and "placeholder" or "button", slot = "bar", on = on }
+    out[#out + 1] = { id = id, kind = id == "stamps" and "chip" or "button", slot = "bar", on = on }
   end
   return out
 end
@@ -130,7 +131,7 @@ function M.chat_lines(chat, max)
   local first = math.max(1, #list - (max or 4) + 1)
   for i = first, #list do
     local l = list[i] or {}
-    out[#out + 1] = { text = line_text(l), me = l.me == true, pid = l.pid, name = l.name }
+    out[#out + 1] = { text = line_text(l), me = l.me == true, pid = l.pid, name = l.name, body = tostring(l.text or "") }
   end
   return out
 end
@@ -148,6 +149,11 @@ function M.build(o)
     room = o.room or "", scene = o.scene or "",
     -- The page uses this to keep the settings panel off the bar on short windows.
     narrow = o.narrow == true,
+    -- A panel or sheet is up under the bar: the chat panel and its bubble step aside so they do not
+    -- cover it (the pill itself stays).
+    quiet = o.quiet == true,
+    -- The visitor's own character, for the "You" row's avatar.
+    me_kind = o.me_kind and tostring(o.me_kind) or "",
   }
   st.sig = M.signature(st)
   return st
@@ -164,6 +170,7 @@ function M.signature(st)
   h = mix(h, st.on and "1" or "0")
   h = mix(h, st.stamps); h = mix(h, st.room); h = mix(h, st.scene)
   h = mix(h, st.narrow and "1" or "0")
+  h = mix(h, st.quiet and "1" or "0"); h = mix(h, st.me_kind or "")
   h = mix(h, st.mail and st.mail.count or 0)
   local c = st.chat or {}
   h = mix(h, c.sig); h = mix(h, c.unread or 0); h = mix(h, c.expanded and "1" or "0")
@@ -197,8 +204,8 @@ function M.json(st)
   end
   local people = {}
   for i, p in ipairs(chat.people) do
-    people[i] = ('{"pid":%s,"name":%s,"muted":%s}'):format(
-      jstr(p.pid), jstr(p.name), p.muted and "true" or "false")
+    people[i] = ('{"pid":%s,"name":%s,"muted":%s,"kind":%s,"home":%s}'):format(
+      jstr(p.pid), jstr(p.name), p.muted and "true" or "false", jstr(p.kind), p.home and "true" or "false")
   end
   local chat_json = ('{"on":%s,"ready":%s,"guest":%s,"state":%s,"notice":%s,"here":%d,"unread":%d,'
     .. '"chat_muted":%s,"alone":%s,"sig":%s,"ack":%d,"refused":%d,"note":%s,'
@@ -209,10 +216,10 @@ function M.json(st)
     chat.expanded and "true" or "false", chat.focused and "true" or "false", jstr(chat.draft),
     table.concat(people, ","), table.concat(lines, ","))
   return ('{"on":%s,"stamps":%s,"mail":{"count":%d,"show":%s},"sig":%s,'
-    .. '"room":%s,"scene":%s,"narrow":%s,"chat":%s}'):format(
+    .. '"room":%s,"scene":%s,"narrow":%s,"quiet":%s,"me":{"kind":%s},"chat":%s}'):format(
     st.on and "true" or "false", jstr(st.stamps), (st.mail and st.mail.count) or 0,
     st.mail and st.mail.show and "true" or "false", jstr(st.sig), jstr(st.room), jstr(st.scene),
-    st.narrow and "true" or "false", chat_json)
+    st.narrow and "true" or "false", st.quiet and "true" or "false", jstr(st.me_kind), chat_json)
 end
 
 function M.unescape(s)
@@ -220,8 +227,8 @@ function M.unescape(s)
 end
 
 -- "seq|shown|id:kind:arg|..." with kinds:
---   b button (home/mail/settings/...), s send, e/c expand/collapse, f focus, m mute all,
---   a visit alone, p mute one visitor (pid in the argument).
+--   b button (home/mail/settings/...), s send, e/c the Chat tab shown/left (marks lines read), f focus,
+--   m mute all, a visit alone, p mute one visitor, v ask to visit one visitor (pid in the argument).
 function M.parse_reply(reply)
   local out = { seq = 0, shown = false, events = {} }
   if type(reply) ~= "string" then return out end
@@ -233,7 +240,7 @@ function M.parse_reply(reply)
     local id, kind, arg = part:match("^(%d+):([a-z]):?(.*)$")
     if id then
       local ev = { id = tonumber(id), kind = kind }
-      if kind == "b" or kind == "s" or kind == "p" then ev.arg = M.unescape(arg)
+      if kind == "b" or kind == "s" or kind == "p" or kind == "v" then ev.arg = M.unescape(arg)
       elseif kind == "f" then ev.focus = arg == "1" end
       out.events[#out.events + 1] = ev
     end

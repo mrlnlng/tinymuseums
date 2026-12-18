@@ -184,7 +184,8 @@ function update(self, dt)
   local all = p:visitors()
   Here.here = #all + 1
   local people = {}
-  for i, v in ipairs(all) do people[i] = { pid = v.pid, name = v.name } end
+  -- kind and home feed the chat panel's Online tab (its avatar and the house that asks to visit).
+  for i, v in ipairs(all) do people[i] = { pid = v.pid, name = v.name, kind = v.look and v.look.kind, home = v.home } end
   Here.people = people
   local self_x = me and me.x or 0
   table.sort(all, function(a, c)

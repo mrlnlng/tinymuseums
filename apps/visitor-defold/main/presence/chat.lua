@@ -738,7 +738,17 @@ local function toolbar_hidden()
   if o.viewer then return true end
   if o.letters and h < 620 then return true end -- the letter scrolls to the bottom edge
   if o.minigames and h < 620 then return true end
-  if o.hud_panel and h < 620 then return true end
+  -- The settings card shares the pill's top-right corner; on a short frame it runs the full height and
+  -- its own close button sits under the pill, so the bar stands down while it is open.
+  if (o.hud_panel or Overlays.hud_panel) and h < 620 then return true end
+  return false
+end
+
+-- A panel, sheet or the settings card is up: the chat panel under the pill (and its minimized bubble)
+-- steps aside so it never covers that panel's own controls.
+local function chat_quiet()
+  if Overlays.hud_panel then return true end
+  for _, on in pairs(Overlays.open or {}) do if on then return true end end
   return false
 end
 
@@ -771,6 +781,7 @@ local function strip_state(c)
     hidden = toolbar_hidden(),
     expanded = c.chat_expanded == true, focused = c.chat_focused == true,
     unread = unread, draft = c.value or "",
+    quiet = chat_quiet(), me_kind = Here.self and Here.self.look and Here.self.look.kind,
   })
   return st, last_at
 end
@@ -833,16 +844,16 @@ local function apply_strip_event(c, ev, st, last_at)
   elseif ev.kind == "b" then
     press_button(ev.arg or "")
   elseif ev.kind == "e" then
+    -- The Chat tab is showing on the open panel: its lines count as read. The panel stays open while
+    -- the visitor walks, so only the field's focus (below) holds the room's keys.
     c.chat_expanded = true
-    Overlays.set_chat(c.chat_focused or c.chat_expanded)
     probe("TM_TOOLBAR chat expand")
   elseif ev.kind == "c" then
     c.chat_expanded = false
-    Overlays.set_chat(c.chat_focused or c.chat_expanded) -- else the flag stays set and the joystick never returns
     probe("TM_TOOLBAR chat collapse")
   elseif ev.kind == "f" then
     c.chat_focused = ev.focus == true
-    Overlays.set_chat(c.chat_focused or c.chat_expanded)
+    Overlays.set_chat(c.chat_focused) -- else the flag stays set and the joystick never returns
     probe("TM_TOOLBAR chat focus " .. (ev.focus and "on" or "off"))
   elseif ev.kind == "m" then
     c.chat_muted = not c.chat_muted
@@ -852,6 +863,14 @@ local function apply_strip_event(c, ev, st, last_at)
     Here.alone = not Here.alone
     save(c)
     probe("TM_TOOLBAR chat alone " .. (Here.alone and "on" or "off"))
+  elseif ev.kind == "v" then
+    -- The Online tab's house (or row): what tapping that visitor in the room does
+    -- (main/presence/presence.gui_script shows their card, whose door visits).
+    local pid = ev.arg
+    if pid and pid ~= "" then
+      Here.card_request = pid
+      probe("TM_TOOLBAR chat visit " .. pid)
+    end
   elseif ev.kind == "p" then
     local pid = ev.arg
     if pid and pid ~= "" then

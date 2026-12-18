@@ -83,6 +83,7 @@ function M.signature(st)
   h = mix(h, #(st.people or {}))
   for _, p in ipairs(st.people or {}) do
     h = mix(h, p.pid); h = mix(h, p.name or ""); h = mix(h, p.muted and "1" or "0")
+    h = mix(h, p.kind or ""); h = mix(h, p.home or "")
   end
   h = mix(h, st.ack or 0)
   h = mix(h, st.refused or 0)
@@ -102,7 +103,8 @@ function M.build(o)
   local people = {}
   for i, p in ipairs(o.people or {}) do
     if type(p) == "table" and p.pid ~= nil then
-      people[i] = { pid = tostring(p.pid), name = tostring(p.name or ""), muted = muted[p.pid] == true }
+      people[i] = { pid = tostring(p.pid), name = tostring(p.name or ""), muted = muted[p.pid] == true,
+        kind = p.kind and tostring(p.kind) or nil, home = p.home and tostring(p.home) or nil }
     end
   end
   local st = {

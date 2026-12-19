@@ -92,11 +92,12 @@ function M.rate()
 end
 
 -- May a speculative download of `bytes` start? Only when nothing waits (background_ok) and the link
--- is known to be fast enough to finish it soon; an unmeasured link is not guessed at.
+-- has been measured fast enough to finish it soon. A link nothing has been timed on (a hall with no
+-- streamed paintings) keeps the plain idle rule: every real hall times its paintings before it idles.
 function M.speculate_ok(bytes, now)
   if not M.background_ok(now) then return false end
   local r = M.rate()
-  if not r then return false end
+  if not r then return true end
   return (bytes or 0) / r <= M.SPECULATE_SECONDS
 end
 

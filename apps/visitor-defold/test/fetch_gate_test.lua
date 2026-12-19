@@ -49,7 +49,7 @@ end)
 
 test("gate: a speculative pack waits for a measured link fast enough to bring it soon", function()
   Gate.reset()
-  ok(not Gate.speculate_ok(15e6, 10), "an unmeasured link is not guessed at")
+  ok(Gate.speculate_ok(15e6, 10), "nothing timed yet (a hall with no streamed paintings): the idle rule decides")
   Gate.sample(1000, 0.01) -- too small to say anything about bandwidth
   eq(Gate.rate(), nil)
   Gate.sample(1e6, 5.4) -- a framed PNG at 1.5 Mbit/s

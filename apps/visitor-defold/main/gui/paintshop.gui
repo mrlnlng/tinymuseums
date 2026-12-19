@@ -45,7 +45,7 @@ textures {
 }
 textures {
   name: "room"
-  texture: "/main/room/room.atlas"
+  texture: "/main/gui/room_icons.atlas"
 }
 textures {
   name: "artstore"

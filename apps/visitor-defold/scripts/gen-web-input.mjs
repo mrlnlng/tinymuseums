@@ -52,9 +52,31 @@ const rooms = readFileSync(join(app, 'main/rooms.go'), 'utf8')
 const bootstrap = readFileSync(join(app, 'main/bootstrap.collection'), 'utf8')
 if (!bootstrap.includes('/main/rooms.go')) throw new Error('bootstrap.collection does not load main/rooms.go')
 
+// The tracks the page plays as audio/music/<track>.ogg (main/audio/music_web.lua) are never played from
+// a sound component on the web (main/audio/audio.script plays them as page audio), but their components
+// kept each .ogg in the archive every first visit downloads before Start (6.6 MB). The web's audio game
+// object leaves those components out; native keeps main/audio/audio.go and plays them offline.
+function audioFile(source, webTracks) {
+  const blocks = source.split('components {')
+  const kept = [blocks[0]]
+  const dropped = []
+  for (const block of blocks.slice(1)) {
+    const id = block.match(/\n  id: "([^"]+)"/)?.[1]
+    if (id && webTracks.includes(id.replace(/^music-/, '')) && id.startsWith('music-')) { dropped.push(id); continue }
+    kept.push(block)
+  }
+  if (dropped.length !== webTracks.length) throw new Error(`audio.go: dropped ${dropped.join(', ')}, expected music-${webTracks.join(', music-')}`)
+  return kept.join('components {')
+}
+const webTracks = [...readFileSync(join(app, 'main/audio/music_web.lua'), 'utf8').matchAll(/"([^"]+)"/g)].map((m) => m[1])
+const audio = readFileSync(join(app, 'main/audio/audio.go'), 'utf8')
+if (!bootstrap.includes('/main/audio/audio.go')) throw new Error('bootstrap.collection does not load main/audio/audio.go')
+
 mkdirSync(out, { recursive: true })
 writeFileSync(join(out, 'rooms_web.go'), roomsFile(rooms))
-writeFileSync(join(out, 'bootstrap.collection'), bootstrap.replace('/main/rooms.go', '/web-input/rooms_web.go'))
+writeFileSync(join(out, 'audio_web.go'), audioFile(audio, webTracks))
+writeFileSync(join(out, 'bootstrap.collection'),
+  bootstrap.replace('/main/rooms.go', '/web-input/rooms_web.go').replace('/main/audio/audio.go', '/web-input/audio_web.go'))
 writeFileSync(join(out, 'bootstrap.settings'), '[bootstrap]\nmain_collection = /web-input/bootstrap.collectionc\n')
 
 const names = Object.keys(PACKS)

@@ -117,6 +117,58 @@ if (MODE === 'mail') for (const [id, w, h, touch] of SIZES) {
   await shot(page, `${id}-mail-open`)
   await ctx.close()
 }
+if (MODE === 'send') for (const [id, w, h, touch] of SIZES.slice(0, 1).concat(SIZES.slice(2))) {
+  // Chromium emulation only: simulated key/IME/form events on the real page, no network, no chat posted.
+  const { ctx, page } = await open(w, h, touch)
+  await page.evaluate(() => { window.__tmChatPreview([], 3); window.__tmChatPanel(true, 'chat') })
+  await sleep(500)
+  const sends = () => page.evaluate(() => (window.__tmToolbarEventLog || []).filter((e) => /^\d+:s:/.test(e)).length)
+  const val = () => page.evaluate(() => document.getElementById('tm-toolbar-text').value)
+  const fill = (t) => page.evaluate((t) => { const i = document.getElementById('tm-toolbar-text'); i.value = t; i.dispatchEvent(new Event('input', { bubbles: true })) }, t)
+  const ev = (name, type, init = {}) => page.evaluate(([name, type, init]) => {
+    const i = document.getElementById('tm-toolbar-text'); const f = document.getElementById('tm-toolbar-form')
+    if (name === 'submit') return f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    const E = type === 'keydown' ? KeyboardEvent : type === 'beforeinput' ? InputEvent : CompositionEvent
+    return i.dispatchEvent(new E(type, { bubbles: true, cancelable: true, ...init }))
+  }, [name, type, init])
+  const reset = async () => { await page.evaluate(() => { window.__tmToolbarEventLog = [] }); await sleep(450) }
+  const base0 = await sends()
+  // empty input
+  await fill(''); await ev('k', 'keydown', { key: 'Enter', keyCode: 13 })
+  check((await sends()) === base0, `${id}: empty input sends nothing`)
+  // keyboard Enter
+  await fill('hello 🌸'); const a0 = await sends()
+  await ev('k', 'keydown', { key: 'Enter', keyCode: 13 })
+  check((await sends()) === a0 + 1, `${id}: Enter keydown sends once (emoji text)`)
+  check((await val()) === 'hello 🌸', `${id}: draft stays until the room confirms`)
+  // the same press also raising beforeinput + submit: still once
+  await ev('b', 'beforeinput', { inputType: 'insertLineBreak' }); await ev('submit', 'submit')
+  check((await sends()) === a0 + 1, `${id}: keydown + beforeinput + submit of one press = one send`)
+  // on-screen Send while pending: ignored
+  await page.evaluate(() => document.getElementById('tm-toolbar-send').click())
+  check((await sends()) === a0 + 1, `${id}: Send tapped while one is pending does not double-send`)
+  // retry after a send that never got confirmed (connection failure): allowed after the timeout, draft kept
+  await sleep(6300)
+  await page.evaluate(() => document.getElementById('tm-toolbar-send').click())
+  check((await sends()) === a0 + 2 && (await val()) === 'hello 🌸', `${id}: retry after an unconfirmed send re-sends the preserved draft`)
+  // IME candidate selection: Enter during composition must not send and must keep the text
+  await sleep(6300); await fill('にほ')
+  const c0 = await sends()
+  await ev('cs', 'compositionstart'); await ev('k', 'keydown', { key: 'Enter', keyCode: 229, isComposing: true })
+  await ev('b', 'beforeinput', { inputType: 'insertLineBreak', isComposing: true })
+  check((await sends()) === c0 && (await val()) === 'にほ', `${id}: IME candidate Enter (composing) sends nothing, text kept`)
+  await ev('k', 'keydown', { key: 'Process', keyCode: 229 })
+  check((await sends()) === c0, `${id}: keyCode 229 keydown outside composition events sends nothing`)
+  await ev('ce', 'compositionend'); await sleep(450)
+  await ev('k', 'keydown', { key: 'Enter', keyCode: 13 })
+  check((await sends()) === c0 + 1, `${id}: Enter after the composition ends sends`)
+  // form submit only (iOS Go/Send)
+  await sleep(6300); await fill('second'); const d0 = await sends()
+  await ev('submit', 'submit')
+  check((await sends()) === d0 + 1, `${id}: form submit alone (iOS Send key) sends once`)
+  await shot(page, `${id}-send`)
+  await ctx.close()
+}
 if (MODE === 'chat') for (const [id, w, h, touch] of SIZES) {
   const { ctx, page } = await open(w, h, touch)
   await page.evaluate(() => window.__tmChatPreview && window.__tmChatPreview([{ pid: 'p1', name: 'Mira', text: 'hi', colour: 0x2f7f8a, me: false, at: 1 }], 3))

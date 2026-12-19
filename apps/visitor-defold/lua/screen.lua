@@ -383,15 +383,16 @@ end
 function M.tap_live() local S = M.live(); return M.boosted(S, S.boost) end
 function M.panel_live() return ui_scaled(M.live()) end
 
--- A panel that lays itself out from css_w/css_h and scrolls its own content (the pond's shop and
--- journal, the decor drawer): on a sideways phone draw it at the real CSS size, one layout px = one
--- screen px, so 44 px controls stay 44 px and the card is measured against the real 309/390 px
--- height. Everywhere else this is panel_live(). The web's boost stays the target only for panels
--- with a fixed size; those shrink with panel_fit instead of clipping.
+-- Reflow scrollable panels such as the backpack and pond shop towards the browser's CSS size.
+-- A very short landscape frame keeps a minimum layout height for the fixed header and scrolling area.
+-- Everywhere else use the normal panel scale.
 function M.panel_fit_live()
   local S = M.live()
-  if S.mode == "phone_landscape" and S.shrink and S.shrink > 0 then
-    S = M.boosted(S, 1 / S.shrink)
+  if S.sideways then
+    -- The scene reports desktop mode after the shell applies its landscape shrink.
+    -- Keep scrollable panels readable while retaining room for their header and scroll area.
+    local factor = math.min(S.page_dpr / S.dpr, S.css_h / 310)
+    S = M.boosted(S, math.max(1, factor))
     S.ui = true
   else
     S = ui_scaled(S)
@@ -502,6 +503,13 @@ function M.toolbar_mail()
   local r, b = v:match("^([%d.]+) ([%d.]+)$")
   if not r then return nil end
   return tonumber(r), tonumber(b)
+end
+
+-- The height occupied by the toolbar, mail and goal, as a fraction of the game frame.
+function M.toolbar_header()
+  if not html5 then return 0 end
+  local ok, value = pcall(html5.run, "String(window.__tmToolbarHeader||0)")
+  return ok and (tonumber(value) or 0) or 0
 end
 
 -- The toolbar's top-right corner (the pill, and the chat panel or its bubble under it) as fractions of

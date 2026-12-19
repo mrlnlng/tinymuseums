@@ -164,6 +164,9 @@ for (const size of SIZES) {
   const dir = join(out, size.label)
   mkdirSync(dir, { recursive: true })
   const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: size.dpr, hasTouch: size.touch, isMobile: size.touch })
+  if (size.touch && size.w > size.h) {
+    await ctx.addInitScript(() => sessionStorage.setItem('tiny-museum:keep-sideways', '1'))
+  }
   const page = await ctx.newPage()
   const P = { size, ctx, page, dir, lines: [] }
   page.on('console', (m) => P.lines.push(m.text()))

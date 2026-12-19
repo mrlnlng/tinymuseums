@@ -232,6 +232,10 @@ test("screen: a sideways phone reports the desktop stage, not a boosted phone la
     -- Desktop chrome sizes and the shared fit rule agree with a 1024x576 computer window.
     eq(Fresh.corner_px(S, 32, 48), 32)
     eq(Fresh.panel_fit(S, 250, 299), 1)
+    local panel = Fresh.panel_fit_live()
+    near(panel.css_h, 310, 1e-6, "enough layout height for the header and scrolling content")
+    ok(panel.css_w < S.css_w, "scrolling panels use larger, readable controls")
+    near(panel.css_h * panel.css, S.css_h * S.css, 1e-6, "the panel still covers exactly the visible game frame")
   end)
   _G.html5, _G.window = had_html5, had_window
   if not ok then error(err, 0) end

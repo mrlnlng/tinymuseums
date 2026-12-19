@@ -537,6 +537,40 @@
 	#tm-toolbar.tm-narrow .tm-tb-btn img.tm-tb-illustration { width: 25px; height: 25px; }
 	.tm-tb-btn.tm-off { opacity: 0.5; filter: grayscale(0.4); }
 
+	/* Compact chrome on touch screens. The round art sits inside consecutive 44 px hit boxes. */
+	#tm-toolbar {
+		max-width: var(--tm-toolbar-max, calc(100vw - 16px));
+	}
+	#tm-toolbar-bar { max-width: 100%; }
+	#tm-toolbar.tm-compact #tm-toolbar-bar {
+		height: auto;
+		min-height: 42px;
+		flex-wrap: wrap;
+		row-gap: 4px;
+		column-gap: 0;
+		padding: 0 3px;
+		border-width: 2px;
+	}
+	#tm-toolbar.tm-compact .tm-tb-btn {
+		width: 44px;
+		height: 40px;
+		border: 0;
+		background-size: 31px 31px;
+		padding: 0 0 2px;
+	}
+	#tm-toolbar.tm-compact .tm-tb-btn::after { inset: -2px 0; border-radius: 0; }
+	#tm-toolbar.tm-compact .tm-tb-btn .tm-tb-glyph { width: 18px; height: 18px; }
+	#tm-toolbar.tm-compact .tm-tb-btn .tm-tb-illustration { width: 21px; height: 21px; }
+	#tm-toolbar.tm-compact #tm-toolbar-stamps {
+		height: 29px;
+		gap: 3px;
+		padding: 0 5px;
+		font-size: 13px;
+		font-variant-numeric: tabular-nums;
+	}
+	#tm-toolbar.tm-compact #tm-toolbar-stamps img { width: 13px; height: 16px; }
+	#tm-toolbar-stamp-count { max-width: 7ch; overflow: hidden; text-overflow: ellipsis; }
+
 	/* --- the chat panel under the pill: Online / Chat folder tabs and a dark card --------- */
 	/* Above Percy and the goal pill: on a narrow frame the open panel may cover them. */
 	#tm-chat {
@@ -801,11 +835,12 @@
 	#tm-chat.tm-guest #tm-toolbar-form { display: none; }
 	#tm-chat.tm-guest #tm-toolbar-signin { display: block; }
 	/* Small frames (sideways phones): a tighter card that still keeps 44 px rows and field. */
-	#tm-chat.tm-compact #tm-chat-tabs { height: 40px; padding-left: 8px; gap: 6px; }
-	#tm-chat.tm-compact .tm-chat-tab { height: 34px; font-size: 15px; padding: 0 12px 2px 9px; }
-	#tm-chat.tm-compact .tm-chat-tab[aria-selected="true"] { height: 40px; }
+	#tm-chat.tm-compact #tm-chat-tabs { height: 44px; padding-left: 8px; gap: 6px; }
+	#tm-chat.tm-compact .tm-chat-tab { height: 38px; font-size: 15px; padding: 0 12px 2px 9px; }
+	#tm-chat.tm-compact .tm-chat-tab[aria-selected="true"] { height: 44px; }
 	#tm-chat.tm-compact .tm-chat-tab img, #tm-chat.tm-compact .tm-chat-tab svg { width: 22px; height: 21px; }
-	#tm-chat.tm-compact #tm-chat-min { width: 38px; height: 40px; }
+	#tm-chat.tm-compact #tm-chat-min { width: 44px; height: 44px; margin-bottom: 0; background-size: 32px 32px; }
+	#tm-chat.tm-compact .tm-chat-tab::after { content: ""; position: absolute; inset: -6px 0 0; }
 	#tm-chat.tm-compact #tm-chat-body { padding: 8px; gap: 6px; }
 	#tm-chat.tm-compact #tm-chat-online-head { display: none; }
 	/* The minimized panel: the owner's two-bubble icon under the pill, with the unread count. */
@@ -865,6 +900,11 @@
 	}
 	#tm-toolbar-mail.tm-on { display: block; }
 	#tm-toolbar-mail.tm-narrow { width: 58px; height: 48px; }
+	#tm-toolbar-mail.tm-compact { width: 44px; height: 44px; }
+	#tm-toolbar-mail.tm-compact .tm-mail-envelope { width: 38px; height: 32px; left: 1px; top: 8px; }
+	#tm-toolbar-mail.tm-compact .tm-mail-badge { top: 1px; right: 0; }
+	#tm-chat-open.tm-compact { background-size: 36px 36px; }
+
 	#tm-toolbar-mail:active { transform: translateY(1px) scale(0.97); }
 	#tm-toolbar-mail:focus-visible { outline: 3px solid #fdebc8; outline-offset: 3px; border-radius: 16px; }
 	#tm-toolbar-mail .tm-mail-envelope { position: absolute; left: 4px; top: 8px; z-index: 0; width: 66px; height: 54px; object-fit: contain; pointer-events: none; transform: rotate(-6deg); transform-origin: 50% 100%; filter: drop-shadow(0 2px 2px rgba(42, 19, 12, 0.3)); }
@@ -931,6 +971,17 @@
 	#tm-quest-pill.tm-on { display: flex; }
 	#tm-quest-pill.tm-covered { visibility: hidden; }
 	#tm-quest-pill.tm-narrow { font-size: 13px; }
+	#tm-quest-pill.tm-compact { min-width: 44px; height: 36px; padding: 0 9px; font-size: 13px; }
+	#tm-quest-pill.tm-compact::after { content: ""; position: absolute; inset: -4px 0; }
+	#tm-quest-pill.tm-compact .tm-quest-icon { width: 18px; height: 18px; }
+
+	#tm-quest-pill.tm-compact .tm-quest-text {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		white-space: normal;
+	}
+
 	#tm-quest-pill:active { transform: translateY(1px) scale(0.97); }
 	#tm-quest-pill:focus-visible { outline: 3px solid #fdebc8; outline-offset: 3px; }
 	#tm-quest-pill .tm-quest-icon { flex: none; width: 22px; height: 22px; pointer-events: none; }
@@ -2566,54 +2617,54 @@
 				var safe = safeArea();
 				var r = app.getBoundingClientRect();
 				if (!r.width || !r.height) return;
-				narrow = r.width < 480 || r.height < 420;
-				bar.classList.toggle('tm-narrow', narrow);
-				mail.classList.toggle('tm-narrow', narrow);
-				// Percy shrinks with a small frame, as before; the pill keeps its 36-38 px buttons.
-				var sc = Math.max(0.6, Math.min(1, r.height / 420, r.width / 640));
-				if (r.height > r.width) sc = Math.max(0.8, Math.min(1, r.width / 460));
+				var frameLeft = Math.max(r.left, safe.left), frameRight = Math.min(r.right, vp.w - safe.right);
+				var frameTop = Math.max(r.top, safe.top);
+				var frameBottom = Math.min(r.bottom, vp.visBottom, vp.h - safe.bottom);
+				var available = frameRight - frameLeft;
+				narrow = available < 480 || r.height < 420;
+				var compactChrome = narrow && (coarseQuery.matches || r.height < 420);
 				var inset = narrow ? 8 : 12;
-				var frameTop = Math.max(r.top, safe.top), frameRight = Math.min(r.right, vp.w - safe.right);
-				var frameBottom = Math.min(r.bottom, vp.visBottom);
-				var key = [r.left, r.top, r.width, r.height, vp.w, vp.visTop, vp.visBottom, vp.keyboard,
-					safe.top, safe.right, panelOpen, quiet, focused, window.__tmToolbarOn === true].join('|');
+				var key = [frameLeft, frameTop, frameRight, frameBottom, r.left, r.top, r.width, r.height, vp.w, vp.visTop, vp.keyboard,
+					pill.classList.contains('tm-on'),
+					compactChrome, stampCount.textContent, panelOpen, quiet, focused, window.__tmToolbarOn === true].join('|');
 				if (!force && key === lastLayout) return;
 				lastLayout = key;
+				bar.classList.toggle('tm-narrow', narrow);
+				mail.classList.toggle('tm-narrow', narrow);
+				pill.classList.toggle('tm-narrow', narrow);
+				[bar, mail, pill, openEl].forEach(function (el) { el.classList.toggle('tm-compact', compactChrome); });
 				var barTop = frameTop + inset;
+				bar.style.setProperty('--tm-toolbar-max', Math.max(0, available - 2 * inset) + 'px');
 				bar.style.top = barTop + 'px';
 				bar.style.right = Math.max(0, vp.w - frameRight + inset) + 'px';
-				bar.style.left = '';
-				bar.style.bottom = '';
 				var br = bar.getBoundingClientRect();
-				if (!br.width) br = { left: frameRight - inset - 320, right: frameRight - inset, top: barTop, bottom: barTop + 56, width: 320, height: 56 };
 
-				mail.style.left = (r.left + 18 * sc) + 'px';
-				mail.style.top = (r.top + 18 * sc) + 'px';
-				mail.style.transformOrigin = '0 0';
-				mail.style.scale = sc < 1 ? String(sc) : '';
-				var mailW = narrow ? 58 : 76, mailH = narrow ? 48 : 62;
-				var pillLeft = r.left + (18 + mailW) * sc + 6;
-				var pillTop = r.top + (18 + mailH / 2) * sc - 22;
-				var room = br.left - 8 - pillLeft;
-				var maxW;
-				if (room >= 110) {
-					maxW = Math.min(320, room);
-				} else {
-					pillLeft = r.left + 12;
-					pillTop = Math.max(br.bottom, r.top + (18 + mailH) * sc) + 6;
-					maxW = Math.min(320, r.width - 24);
+				// On narrow portrait frames mail and the goal get their own row.
+				var mailLeft = frameLeft + inset;
+				var mailW = mail.offsetWidth, mailH = mail.offsetHeight;
+				var separateMail = mailLeft + mailW + 6 > br.left;
+				var mailTop = separateMail ? br.bottom + 8 : barTop + Math.max(0, (br.height - mailH) / 2);
+				mail.style.left = mailLeft + 'px';
+				mail.style.top = mailTop + 'px';
+				var pillLeft = mailLeft + mailW + 6;
+				var pillHeight = compactChrome ? 36 : 44;
+				var pillTop = mailTop + (mailH - pillHeight) / 2;
+				var room = (separateMail ? frameRight - inset : br.left - 8) - pillLeft;
+				if (room < 116 && !separateMail) {
+					pillLeft = mailLeft;
+					pillTop = Math.max(br.bottom, mailTop + mailH) + 8;
+					room = frameRight - inset - pillLeft;
 				}
 				pill.style.left = pillLeft + 'px';
 				pill.style.top = pillTop + 'px';
-				pill.style.maxWidth = Math.max(110, maxW) + 'px';
-				pill.classList.toggle('tm-narrow', narrow);
+				pill.style.maxWidth = Math.max(44, Math.min(320, room)) + 'px';
 
 				// The panel: as wide as the mock's (340) where the frame allows, from 8 px under the pill
 				// down to the visible bottom (the phone keyboard's top while typing).
 				var on = window.__tmToolbarOn === true && !quiet;
 				var compact = r.height < 520;
 				chatEl.classList.toggle('tm-compact', compact);
-				var w = Math.min(344, r.width - 2 * inset);
+				var w = Math.min(344, available - 2 * inset);
 				var top = br.bottom + 8;
 				// The mock's card on a computer; an upright phone has the height for a longer history.
 				var maxH = compact ? 330 : (r.height > r.width ? 420 : 352);
@@ -2623,7 +2674,7 @@
 					top = Math.max(vp.visTop, frameTop) + 6;
 					h = Math.min(maxH, frameBottom - 6 - top);
 				}
-				h = Math.max(120, h);
+				h = Math.max(0, h);
 				chatEl.style.width = w + 'px';
 				chatEl.style.height = h + 'px';
 				chatEl.style.top = top + 'px';
@@ -2631,10 +2682,12 @@
 				var showPanel = on && panelOpen;
 				chatEl.classList.toggle('tm-on', showPanel);
 				chatEl.setAttribute('aria-hidden', showPanel ? 'false' : 'true');
-				var bubble = narrow ? 54 : 64;
+				var bubble = compactChrome ? 44 : 64;
+				var bubbleH = compactChrome ? 44 : Math.round(bubble * 0.92);
+				var bubbleTop = (separateMail ? mailTop + mailH : br.bottom) + 8;
 				openEl.style.width = bubble + 'px';
-				openEl.style.height = Math.round(bubble * 0.92) + 'px';
-				openEl.style.top = (br.bottom + 8) + 'px';
+				openEl.style.height = bubbleH + 'px';
+				openEl.style.top = bubbleTop + 'px';
 				openEl.style.right = Math.max(0, vp.w - br.right + 4) + 'px';
 				openEl.classList.toggle('tm-on', on && !panelOpen);
 				sync();
@@ -2642,7 +2695,7 @@
 				// overlap instead of leaving half of it showing under the tabs.
 				if (pill) {
 					var pr = pill.getBoundingClientRect(), cr = chatEl.getBoundingClientRect();
-					var tabsTop = cr.top - 48;
+					var tabsTop = cr.top - 10;
 					var covered = showPanel && pr.width > 0 && pr.right > cr.left && pr.bottom > tabsTop && pr.top < cr.bottom;
 					pill.classList.toggle('tm-covered', covered);
 				}
@@ -2652,8 +2705,13 @@
 				// The top-right corner the bar's controls take (the pill and the chat bubble under it), as
 				// fractions of the frame: left edge / width, bottom edge / height. A scene keeps its own
 				// top-right controls out of it (main/pond/fishing.gui_script via lua/screen.lua).
-				var cornerBottom = showPanel ? top + h : (on ? br.bottom + 8 + bubble * 0.92 : br.bottom);
-				window.__tmToolbarCorner = ((br.left - r.left) / r.width).toFixed(4) + ' ' + ((cornerBottom - r.top) / r.height).toFixed(4);
+				var cornerBottom = showPanel ? top + h : (on ? bubbleTop + bubbleH : br.bottom);
+				var shown = window.__tmToolbarOn === true;
+				window.__tmToolbarCorner = shown
+					? ((br.left - r.left) / r.width).toFixed(4) + ' ' + ((cornerBottom - r.top) / r.height).toFixed(4) : '';
+				var headerBottom = Math.max(br.bottom, mailTop + mailH,
+					pill.classList.contains('tm-on') ? pillTop + pillHeight : 0);
+				window.__tmToolbarHeader = shown ? Math.max(0, (headerBottom - r.top) / r.height) : 0;
 				if (!prev || Math.abs(prev.top - br.top) > 0.5 || Math.abs(prev.left - br.left) > 0.5) {
 					if (window.__tmSidebarsRefresh) window.__tmSidebarsRefresh();
 				}
@@ -2673,7 +2731,11 @@
 					pill.classList.add('tm-pop');
 				}
 			}
-			window.__tmQuestPillDraw = function () { if (window.__tmToolbar) drawPill(); };
+			window.__tmQuestPillDraw = function () {
+				if (!window.__tmToolbar) return;
+				drawPill();
+				layout(false);
+			};
 			pill.addEventListener('click', function (e) {
 				e.preventDefault(); e.stopPropagation();
 				queue('b', 'mail');
@@ -2686,6 +2748,7 @@
 				window.__tmToolbarStageTop = 0;
 				window.__tmToolbarMailBox = '';
 				window.__tmToolbarCorner = '';
+				window.__tmToolbarHeader = 0;
 				lastLayout = ''; // so the next shown frame lays them out again
 			}
 
@@ -2723,7 +2786,10 @@
 				}
 				if (quiet !== (st.quiet === true)) { quiet = st.quiet === true; lastLayout = ''; }
 				if (quiet && focused) { try { input.blur(); } catch (e) {} }
-				stampCount.textContent = st.stamps || '...';
+				var total = st.stamps == null ? '...' : String(st.stamps);
+				stampCount.textContent = total;
+				stampCount.parentElement.title = total + ' stamps';
+				stampCount.parentElement.setAttribute('aria-label', total + ' stamps');
 				var count = st.mail && st.mail.count ? st.mail.count : 0;
 				mailBadge.textContent = String(count);
 				mailBadge.hidden = !(st.mail && st.mail.show);
@@ -2912,6 +2978,10 @@
 				});
 			}
 			window.addEventListener('orientationchange', relayoutSoon, { passive: true });
+			// The shell can resize its canvas after the viewport resize event.
+			if (typeof ResizeObserver === 'function') {
+				new ResizeObserver(function () { layout(false); }).observe(app);
+			}
 			// The keyboard opens and closes with a field's focus, sometimes with no viewport event at all.
 			document.addEventListener('focusin', relayoutSoon, true);
 			document.addEventListener('focusout', relayoutSoon, true);

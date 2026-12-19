@@ -122,7 +122,8 @@ function checkCards(stem, lines, bounds, vp) {
   for (const c of cards) {
     if (!c.rect) { reasons.push(`${c.id}: no cardrect probe`); continue }
     const parts = PARTS.filter((k) => c.parts[k]).map((k) => [k, c.parts[k]])
-    const missing = PARTS.filter((k) => k !== 'button' && k !== 'note' && !c.parts[k])
+    // Phone cards keep the bait family and omit the redundant “Best for” label.
+    const missing = PARTS.filter((k) => k !== 'button' && k !== 'note' && !(vp.mobile && k === 'best') && !c.parts[k])
     if (missing.length) reasons.push(`${c.id}: missing ${missing.join(',')} probe`)
     if (!c.parts.button && !c.parts.note) reasons.push(`${c.id}: no Buy or never-runs-out row`)
     for (const [k, r] of parts) {

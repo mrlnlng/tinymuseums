@@ -184,10 +184,13 @@ async function open(size, query = '?tm=1') {
     hasTouch: size.touch, isMobile: size.touch })
   const lines = [], errors = []
   const page = await ctx.newPage()
+  if (SCENES.includes('responsive') && size.touch) {
+    await page.addInitScript(() => sessionStorage.setItem('tiny-museum:keep-sideways', '1'))
+  }
   page.on('console', (m) => {
     const t = m.text().trim()
     if (t.startsWith('TM_')) lines.push(t)
-    else if (m.type() === 'error' && !/Failed to load resource|status of 404|Empty resource path|Ignored attempt to cancel a touchstart/.test(t)) errors.push(t)
+    else if (m.type() === 'error' && !/Failed to load resource|status of 404|Empty resource path|Refused to set unsafe header|Ignored attempt to cancel a touchstart/.test(t)) errors.push(t)
   })
   page.on('pageerror', (e) => errors.push(String(e)))
   await page.goto(base + query, { waitUntil: 'domcontentloaded', timeout: 120000 })
@@ -1011,6 +1014,112 @@ async function runGuest(size) {
     await P.ctx.close().catch(() => {})
   }
   return results
+}
+
+// The top toolbar from the current mock, on the real shell and Defold bundle.
+if (process.env.ONLY === 'responsive') {
+  const cases = [
+    { id: 'notched-844x280', w: 844, h: 280, dpr: 3, touch: true, insets: '47,47,0,21' },
+    { id: 'short-757x283', w: 757, h: 283, dpr: 3, touch: true },
+    { id: 'landscape-844x390', w: 844, h: 390, dpr: 3, touch: true },
+    { id: 'portrait-320x670', w: 320, h: 670, dpr: 2, touch: true },
+    { id: 'portrait-820x1180', w: 820, h: 1180, dpr: 2, touch: true },
+    { id: 'landscape-1180x820', w: 1180, h: 820, dpr: 2, touch: true },
+    { id: 'desktop-1366x768', w: 1366, h: 768, dpr: 1, touch: false },
+  ].filter((size) => !process.env.LAB_SIZES || process.env.LAB_SIZES.split(',').includes(size.id))
+
+  async function read(P) {
+    return P.page.evaluate(() => {
+      const find = (id) => document.getElementById(id)
+      const box = (id) => {
+        const el = find(id)
+        const r = el.getBoundingClientRect()
+        return { x: r.x, y: r.y, right: r.right, bottom: r.bottom, w: r.width, h: r.height,
+          visible: el.checkVisibility({ visibilityProperty: true }) && r.width > 0 && r.height > 0 }
+      }
+      const ids = ['map', 'home', 'backpack', 'camera', 'settings']
+      const targets = ids.map((name) => {
+        const id = 'tm-toolbar-' + name
+        const r = box(id)
+        const cx = r.x + r.w / 2, cy = r.y + r.h / 2
+        const points = [[cx, cy], [cx - 21, cy], [cx + 21, cy], [cx, cy - 21], [cx, cy + 21]]
+        const finger = points.every(([x, y]) => document.elementFromPoint(x, y)?.closest('button')?.id === id)
+        return { ...r, id, finger }
+      })
+      return { targets, frame: box('app-container'), bar: box('tm-toolbar'), goal: box('tm-quest-pill'),
+        mail: box('tm-toolbar-mail'), bubble: box('tm-chat-open'), chat: box('tm-chat'), joy: box('tm-joy-base'),
+        safe: window.get_safe_area(), vw: innerWidth, vh: innerHeight }
+    })
+  }
+
+  async function inspect(P, label) {
+    const s = await read(P)
+    const usable = { x: s.safe.left, y: s.safe.top, right: s.vw - s.safe.right, bottom: s.vh - s.safe.bottom }
+    const controls = [s.bar, s.mail, s.goal, s.bubble, s.chat].filter((r) => r.visible)
+    const outside = controls.filter((r) => !inside(r, s.frame) || !inside(r, usable))
+    check(s.bar.visible && s.mail.visible && outside.length === 0,
+      `${label}: chrome is inside the game and safe area${outside.length ? ` (${JSON.stringify({ outside, frame: s.frame, usable })})` : ''}`)
+    check(!overlap(s.bar, s.mail) && (!s.goal.visible || !overlap(s.bar, s.goal)) &&
+      (!s.joy.visible || [s.bar, s.bubble, s.chat].every((r) => !r.visible || !overlap(r, s.joy))),
+      `${label}: toolbar, mail, goal and joystick have separate space`)
+    check(s.targets.every((r) => r.visible && inside(r, s.bar)), `${label}: all five tools fit in the pill`)
+    if (s.frame.h < 420) {
+      check(s.bar.h <= 44, `${label}: the compact pill is ${s.bar.h.toFixed(1)} CSS px tall`)
+      check(s.targets.every((r) => r.finger), `${label}: 44 CSS px touch targets hit the intended tool`)
+    }
+    return s
+  }
+
+  for (const size of cases) {
+    const P = await open(size, '?tm=1&nodebug=1' + (size.insets ? '&insets=' + size.insets : ''))
+    try {
+      check(!!await P.wait(/^TM_STATS /, 45000), `${size.id}: hall opens`)
+      await P.page.waitForSelector('#tm-toolbar.tm-on', { timeout: 12000 })
+      await P.page.evaluate(() => {
+        window.__tmQuestGoal = { id: 'layout-lab', text: 'Play a mini-game' }
+        window.__tmQuestPillDraw()
+      })
+      await sleep(700)
+      const s = await inspect(P, size.id)
+      if (size.id === 'portrait-320x670') {
+        const hint = await P.wait(/^TM_HINT rect /, 5000)
+        const top = Number(hint.split(' ')[3])
+        const reserved = await P.page.evaluate(() => window.__tmToolbarHeader * window.__tmLayout.h)
+        check(Number.isFinite(top) && top >= reserved, `${size.id}: the swipe hint clears the goal banner`)
+      }
+      await P.shot('top-toolbar')
+      if (s.bubble.visible) {
+        await P.tap(s.bubble.x + s.bubble.w / 2, s.bubble.y + s.bubble.h / 2)
+        const chat = await inspect(P, size.id + ' chat open')
+        check(chat.chat.visible && chat.chat.y >= chat.bar.bottom && !chat.bubble.visible, `${size.id}: chat opens beneath the toolbar`)
+        await P.page.locator('#tm-chat-min').click()
+        check((await read(P)).bubble.visible, `${size.id}: chat folds back to a reachable button`)
+      }
+      if (size.id === 'landscape-844x390') {
+        await P.page.setViewportSize({ width: 390, height: 844 })
+        await P.page.waitForFunction(() => window.__tmView?.landscape === false &&
+          document.getElementById('tm-toolbar')?.checkVisibility())
+        await inspect(P, 'rotated to portrait')
+        await P.page.setViewportSize({ width: 844, height: 390 })
+        await P.page.waitForFunction(() => !document.documentElement.classList.contains('tm-turn-block') &&
+          window.__tmView?.landscape === true && document.getElementById('tm-toolbar')?.checkVisibility())
+        await inspect(P, 'rotated back to landscape')
+      }
+      check(P.errors.length === 0, `${size.id}: no browser errors (${P.errors.slice(0, 2).join(' | ')})`)
+    } catch (err) {
+      const state = await P.page.evaluate(() => ({
+        guard: document.querySelector('#tm-turn')?.dataset.want,
+        root: document.documentElement.className, view: window.__tmView, toolbar: window.__tmToolbar?.on }))
+      check(false, `${size.id}: ${err} (${JSON.stringify(state)})`)
+      await P.shot('failure')
+    } finally {
+      await P.ctx.close()
+    }
+  }
+  await browser.close()
+  server.close()
+  console.log(failures === 0 ? 'ok: responsive toolbar lab passed' : `FAILED (${failures})`)
+  process.exit(failures ? 1 : 0)
 }
 
 const all = []

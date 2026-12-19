@@ -480,9 +480,9 @@ test("queue: a late answer for an older attempt of the sharp JPEG is dropped and
   eq(q:fetched(j, q.gen - 1, 1.1 + 204, 200, 10, j.attempt), false)
 end)
 
-test("queue: at most two sharper rounds are in flight, on screen or left behind", function()
+test("queue: a sharper round for a piece left behind is paused when the one in front needs it", function()
   local q = Art.queue(setmetatable({ max_inflight = 8 }, { __index = CFG }))
-  local j = pieces(q, { { 0, "a" }, { 4, "b" }, { 8, "c" } })
+  local j = pieces(q, { { 0, "a" }, { 8, "b" } })
   for _, x in ipairs(j) do x.preview_url, x.preview, x.tier = "p.jpg", true, 0 end
   local function show(job, cx, t)
     q:frame(t, cx, false, false, false, VIEW)
@@ -491,11 +491,13 @@ test("queue: at most two sharper rounds are in flight, on screen or left behind"
     q:uploaded(job, q.gen, t + 0.03, true, 1)
   end
   show(j[1], 0, 0); q:frame(1, 0, false, true, false, VIEW); q:frame(1.1, 0, false, true, false, VIEW)
-  eq(j[1].round, 2, "a sharpens in front of the visitor")
-  show(j[2], 4, 2); q:frame(3, 4, false, true, false, VIEW); q:frame(3.1, 4, false, true, false, VIEW)
-  eq(j[2].round, 2, "a, left behind, no longer holds the slot")
-  show(j[3], 8, 4); q:frame(5, 8, false, true, false, VIEW); q:frame(5.1, 8, false, true, false, VIEW)
-  eq(j[3].round, 1, "but a third waits while two are still downloading")
+  eq(j[1].round, 2); eq(j[1].state, "fetching", "a sharpens in front of the visitor")
+  show(j[2], 8, 2)
+  local out = q:frame(3, 8, false, true, false, VIEW)
+  eq(j[2].round, 2, "b, now in front, sharpens")
+  eq(j[1].state, "uploaded", "a is paused"); eq(j[1].round, 1); eq(j[1].display_tier, 0, "a keeps its preview")
+  eq(#out.abort, 1); ok(out.abort[1].job == j[1], "a's request is cancelled")
+  eq(q:fetched(j[1], q.gen, 3.1, 200, 10, j[1].attempt), false, "a late answer for a is dropped")
 end)
 
 test("queue: scenery on screen waits while a painting on screen has no picture", function()

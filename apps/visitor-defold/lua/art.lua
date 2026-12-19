@@ -28,7 +28,6 @@ M.CONFIG = {
   max_wait = 90,
   backoff = { 1, 2, 4, 8 },
   preview_bytes = 80000,     -- a 320 px artwork JPEG, for the no-progress deadline
-  max_upgrades = 2,          -- sharper rounds in flight at once, on screen or left behind
 }
 
 -- base: a URL ending in "/" (the page's directory on the web, tiny.art_base on native).
@@ -493,20 +492,23 @@ function Queue:frame(now, camera_x, busy, rest, touch, view)
   -- otherwise still hall. A piece off screen still waiting does not hold the one in front of the visitor.
   if rest and not (view and view.hold) then
     local waiting_first, upgrading = first_waiting(self, 2) ~= nil, false
-    -- An upgrade for a piece the visitor has walked away from no longer holds the slot: it finishes on
-    -- its own, and the piece now in front of them starts beside it.
-    -- At most MAX_UPGRADES in flight in all: four 1 MB framed tiers for pieces already passed (an older
-    -- server, with no artwork JPEGs) shared a slow link with the one in front and all landed late.
-    local in_flight = 0
     for _, job in ipairs(self.jobs) do
-      if live(job) and (job.round or 1) > 1 and job.state ~= "uploaded" then
-        in_flight = in_flight + 1
-        if (job.rank or 1) <= 2 then upgrading = true end
-      end
+      if live(job) and (job.round or 1) > 1 and job.state ~= "uploaded" and (job.rank or 1) <= 2 then upgrading = true end
     end
-    if in_flight >= (self.cfg.max_upgrades or 2) then upgrading = true end
     local job = not waiting_first and not upgrading and nearest_upgrade(self.jobs, camera_x) or nil
     if job then
+      -- A sharper picture for a piece the visitor has walked away from gives the connection back to the
+      -- one in front: it is paused, its preview stays, and it is asked again once on screen. (An older
+      -- server has only 1 MB framed tiers: three of them shared a slow link and all landed late.)
+      for _, other in ipairs(self.jobs) do
+        if other ~= job and (other.round or 1) > 1 and (other.rank or 1) > 2 and other.displayed
+          and (other.state == "fetching" or other.state == "queued" or other.state == "backoff") then
+          if other.state == "fetching" then
+            out.abort[#out.abort + 1] = { job = other, attempt = other.attempt, tier = other.tier }
+          end
+          other.state, other.tier, other.round, other.why = "uploaded", other.display_tier, other.round - 1, "paused"
+        end
+      end
       job.state, job.round, job.tier = "queued", (job.round or 1) + 1, job.target_tier
       job.est_bytes, job.requested = estimate(self.cfg, job.tier, job.aspect, job), nil
       job.attempt = 0

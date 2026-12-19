@@ -2670,8 +2670,8 @@
 				var separateMail = mailLeft + mailW + 6 > br.left;
 				// Sharing the toolbar's row, mail and goal pill centre on the toolbar's own measured centre.
 				var rowMid = br.top + br.height / 2;
-				// QA 2026-12-19: keep the mail icon its own corner padding (the frame's inset) on narrow screens.
-				var mailTop = separateMail ? br.bottom + 8 : Math.max(frameTop + inset, rowMid - mailH / 2);
+				// QA 2026-12-19: the mail icon keeps at least 8 px from the viewport's top edge (a frame flush with the screen left it at 2 px).
+				var mailTop = separateMail ? br.bottom + 8 : Math.max(frameTop + 2, 8, rowMid - mailH / 2);
 				mail.style.left = mailLeft + 'px';
 				mail.style.top = mailTop + 'px';
 				var pillLeft = mailLeft + mailW + 6;

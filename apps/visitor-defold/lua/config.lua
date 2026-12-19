@@ -18,6 +18,7 @@ return {
   pedestal = { frequency = 0.55 },
   cafe = { lead = 3.4, trail = 3.4 },
   guestBoard = { lead = 1.775, trail = 2.8 },
+  funZone = { after = 2 }, -- not in the web: the Fun Zone follows the third painting (the web built it behind the cafe)
   giftShop = { length = 2.25 },
   galleryRoom = { maxWidth = 16 },
 }

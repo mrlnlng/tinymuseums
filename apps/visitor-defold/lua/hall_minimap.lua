@@ -48,7 +48,7 @@ M.ATELIER_DOORS = { { id = "gallery", x = -3.1, to = "hall" } }
 -- room.ts mapLabel.
 function M.label(room)
   if room.kind == "gallery" then return "Gallery " .. room.key:sub(#"gallery-" + 1) end
-  return ({ entrance = "The entrance", cafe = "The café", giftShop = "The gift shop" })[room.kind]
+  return ({ entrance = "The entrance", cafe = "The café", funZone = "The Fun Zone", giftShop = "The gift shop" })[room.kind]
 end
 
 -- doors.ts doorDefs: { id -> { x, clearX, to } }.

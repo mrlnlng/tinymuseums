@@ -57,16 +57,26 @@ function M.compute(widths, is_complete, doors)
   local cafeX, guestBoardX
   local spans = { { kind = "entrance", startX = C.lobby.minX, endX = C.lobby.length } }
   local function place_cafe(from)
-    local start = clear(from, C.cafe.lead + C.cafe.trail + C.guestBoard.lead + C.guestBoard.trail)
+    local start = clear(from, C.cafe.lead + C.cafe.trail)
     cafeX = start + C.cafe.lead
-    guestBoardX = cafeX + C.cafe.trail + C.guestBoard.lead
-    local e = guestBoardX + C.guestBoard.trail
+    local e = cafeX + C.cafe.trail
     spans[#spans + 1] = { kind = "cafe", startX = start, endX = e }
+    return e
+  end
+  -- The Fun Zone (the guest board and its computer) stands on its own, early in the hall, no longer
+  -- behind the cafe (the web built the two as one stretch after the fifth painting).
+  local function place_fun_zone(from)
+    local start = clear(from, C.guestBoard.lead + C.guestBoard.trail)
+    guestBoardX = start + C.guestBoard.lead
+    local e = guestBoardX + C.guestBoard.trail
+    spans[#spans + 1] = { kind = "funZone", startX = start, endX = e }
     return e
   end
   local n = #widths
   local after -- 0-based index the cafe follows, as cafeAfterIndex
   if n > 5 then after = 4 elseif is_complete then after = n - 1 end
+  local fun_after -- 0-based index the Fun Zone follows; before the cafe when both follow the same painting
+  if n > C.funZone.after + 1 then fun_after = C.funZone.after elseif is_complete then fun_after = n - 1 end
   local cursor = C.lobby.length
   for k, w in ipairs(widths) do
     local i = k - 1
@@ -75,9 +85,10 @@ function M.compute(widths, is_complete, doors)
     spans[#spans + 1] = { kind = "gallery", startX = cursor, endX = cursor + w }
     cursor = cursor + w
     if i < n - 1 then
-      if after == i then
-        cursor = place_cafe(cursor)
-      else
+      local placed = false
+      if fun_after == i then cursor = place_fun_zone(cursor); placed = true end
+      if after == i then cursor = place_cafe(cursor); placed = true end
+      if not placed then
         local pedestal = cursor + C.piece.gap / 2
         local free = true
         for _, d in ipairs(doors) do
@@ -88,6 +99,7 @@ function M.compute(widths, is_complete, doors)
       end
     end
   end
+  if is_complete and fun_after == n - 1 then cursor = place_fun_zone(cursor) end
   if is_complete and after == n - 1 then cursor = place_cafe(cursor) end
   if is_complete then cursor = clear(cursor, C.giftShop.length * 2) end
   local giftShopX = is_complete and cursor + C.giftShop.length or nil

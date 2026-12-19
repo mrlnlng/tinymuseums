@@ -22,6 +22,8 @@ import { createServer, request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { createHash } from 'node:crypto'
 import { readFile, writeFile, stat } from 'node:fs/promises'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { extname, join, normalize, resolve } from 'node:path'
 import { outDir } from '../out-dir.mjs'
 import { link } from './shaped-link.mjs'
@@ -173,11 +175,16 @@ function kindOf(url) {
   return 'other'
 }
 
-async function open(browser, bundle, L = null) {
+async function open(browser, bundle, L = null, persistent = false) {
   const server = await serve(resolve(bundle), L)
   const [VW, VH] = (process.env.VIEWPORT ?? '390x844').split('x').map(Number)
-  const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, hasTouch: true, isMobile: true })
-  const page = await ctx.newPage()
+  // Cold start needs a real disk cache for its reload (an in-memory context keeps too little): a fresh
+  // on-disk profile per visit.
+  const ctx = persistent
+    ? await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'walk4-')), { args: LAUNCH_ARGS,
+      viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, hasTouch: true, isMobile: true })
+    : await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, hasTouch: true, isMobile: true })
+  const page = persistent ? ctx.pages()[0] ?? await ctx.newPage() : await ctx.newPage()
   const cdp = await ctx.newCDPSession(page)
   await cdp.send('Network.enable')
   const reqs = new Map()
@@ -208,7 +215,7 @@ function bytesBy(reqs, from, to = Infinity) {
 }
 
 async function cold(browser, side, bundle, runName) {
-  const v = await open(browser, bundle)
+  const v = await open(browser, bundle, null, true)
   await v.throttle(PROFILES[runName])
   const t0 = Date.now()
   // The site root with no harness switch: a release build opens on the landing (Start), as visitors see it.
@@ -430,7 +437,8 @@ async function rooms(browser, side, bundle, runName, n) {
     packLines: tm.filter((x) => /^TM_PACK/.test(x.line)).map((x) => x.line) }
 }
 
-const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', ...(process.env.TM_GPU ? ['--use-angle=gl-egl'] : [])] })
+const LAUNCH_ARGS = ['--autoplay-policy=no-user-gesture-required', ...(process.env.TM_GPU ? ['--use-angle=gl-egl'] : [])]
+const browser = await chromium.launch({ args: LAUNCH_ARGS })
 const results = []
 for (const run of RUNS) {
   for (let n = 1; n <= (MODE === 'cold' ? 1 : REPEAT); n++) {

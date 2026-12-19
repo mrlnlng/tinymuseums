@@ -91,6 +91,17 @@ function M.rate()
   return best
 end
 
+-- The middle of the recent samples (the lower middle of an even count), nil before any: one lucky
+-- transfer (a cache hit, a burst) does not make a slow link fast, as it does for M.rate().
+function M.typical_rate()
+  local n = #M.samples
+  if n == 0 then return nil end
+  local s = {}
+  for i = 1, n do s[i] = M.samples[i] end
+  table.sort(s)
+  return s[math.ceil(n / 2)]
+end
+
 -- May a speculative download of `bytes` start? Only when nothing waits (background_ok) and the link
 -- has been measured fast enough to finish it soon. A link nothing has been timed on (a hall with no
 -- streamed paintings) keeps the plain idle rule: every real hall times its paintings before it idles.

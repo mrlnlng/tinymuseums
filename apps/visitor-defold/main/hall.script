@@ -1647,7 +1647,7 @@ local function open_painting(self, item)
   msg.post(VIEWER_URL, "open", { slug = item.slug, artist_id = item.artist_id, piece_id = item.piece_id,
     title = item.title, description = item.description, url = url, aspect = item.w / item.h, standalone = item.standalone_art,
     cache_key = cache_key, preview_url = preview_url, preview_kind = preview_kind,
-    join = join, framed_url = framed_url, item_key = item.key })
+    join = join, framed_url = framed_url, item_key = item.key, variants = item.variants })
 end
 
 -- Enter on a focused link or button, Space on a focused button: what a tap on it does.

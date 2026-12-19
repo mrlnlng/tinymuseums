@@ -302,6 +302,22 @@ function M.image_largest(variants, max_side)
   return best
 end
 
+-- The variant a zoom asks for: the smallest JPEG that is at least `need_px` wide (the painting's width
+-- on screen at the current zoom, in device pixels), else the widest. A link measured at `fast` bytes a
+-- second or better takes the widest at once rather than a transfer for each step. nil without variants.
+function M.zoom_choice(variants, need_px, max_side, rate, fast)
+  local widest = M.image_largest(variants, max_side)
+  if not widest then return nil end
+  if rate and fast and rate >= fast then return widest end
+  local best
+  for _, v in ipairs(variants) do
+    local w, h = tonumber(v.width), tonumber(v.height)
+    if w and h and w > 0 and math.max(w, h) <= (max_side or math.huge) and type(v.url) == "string" and v.url ~= ""
+      and w >= (need_px or 0) and (not best or w < tonumber(best.width)) then best = v end
+  end
+  return best or widest
+end
+
 -- Tap-to-zoom: the painting fills the screen (contain), then pinch / wheel / double-tap zoom it from
 -- ZOOM_MIN to ZOOM_MAX times that, and a drag pans it. Pan is the painting centre's offset from the
 -- screen centre in CSS px.

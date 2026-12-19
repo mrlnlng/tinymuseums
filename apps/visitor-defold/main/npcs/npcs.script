@@ -24,6 +24,10 @@ local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
 local RoomShared = require "main.room.shared"
 local emotes = require "main.npcs.emotes"
+local NpcSprite = require "lua.npc_sprite"
+
+-- The bundled atlas (Juno, the small walk cels): a body back from a downloaded sheet plays it again.
+go.property("npcs_atlas", resource.atlas("/main/npcs/npcs.atlas"))
 
 local WPP = Cast.WORLD_PER_PX
 local CEL_W, CEL_H = Cast.FRAME.width * WPP, Cast.FRAME.height * WPP
@@ -65,16 +69,29 @@ end
 -- for a painting (lua/fetch_gate.lua), unless the visitor is talking to that NPC.
 local function load_sheet(self, v, sheet)
   v.asked = v.asked or {}
-  if v.asked[sheet] then return end
+  v.retry_at = v.retry_at or {}
+  if v.asked[sheet] or (v.retry_at[sheet] or 0) > socket.gettime() then return end
   v.asked[sheet] = true
   v.loading = true
   local room_gen = Session.gen
   probe(("TM_NPC_LOAD %s %s gate=%d"):format(v.id, sheet, Gate.busy() and 1 or 0))
   http.request(Art.url(self.art_base, ("pieces/npc-%s-%s.png"):format(v.id, sheet)), "GET", function(_, _, r)
+    -- Free the on-screen walk slot (draw) whatever became of this request.
+    if self.walk_urgent == v and sheet == "walk" then self.walk_urgent = nil end
     if room_gen ~= Session.gen or not self.views then return end
     local img = r.status == 200 and image.load_buffer(r.response, { flip_vertically = true, premultiply_alpha = true })
-    -- A sheet that did not arrive may be asked for again when it is next wanted.
-    if not img then v.asked[sheet] = nil; return probe(("TM_NPC_FAIL %s %s %s"):format(v.id, sheet, tostring(r.status))) end
+    -- A sheet that did not arrive may be asked for again when it is next wanted, after a growing pause
+    -- (draw asks every frame); a 4xx answer will not change this visit, so that sheet is not asked again.
+    if not img then
+      local permanent = r.status >= 400 and r.status < 500 and r.status ~= 408 and r.status ~= 429
+      v.fails = v.fails or {}
+      v.fails[sheet] = (v.fails[sheet] or 0) + 1
+      if not permanent then
+        v.asked[sheet] = nil
+        v.retry_at[sheet] = socket.gettime() + math.min(2 ^ v.fails[sheet], 30)
+      end
+      return probe(("TM_NPC_FAIL %s %s %s"):format(v.id, sheet, tostring(r.status)))
+    end
     local path = ("/npcs/%s-%s.texturec"):format(v.id, sheet)
     local ok, err = pcall(function()
       resource.create_texture(path, { width = img.width, height = img.height, type = graphics.TEXTURE_TYPE_2D,
@@ -143,25 +160,29 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S)
     -- Talking to this NPC promotes the sheet it will need; otherwise the walk waits for the wall.
     if quiet or self.talking == d.id then load_sheet(self, v, "walk") end
   end
-  -- Drawn on whatever sheet has arrived: a walking NPC whose walk sheet is still deferred stands on its
-  -- idle sheet's first cel rather than vanishing.
-  local sheet = d.sheet
-  if not bundled and not v[sheet] and v.idle then sheet = "idle" end
-  if not (bundled or v[sheet]) or not on_screen then return hide(v) end
-
-  local cel = sheet == d.sheet and d.cel or 0
-  local anim = sheet .. cel
-  if not bundled and v.sheet ~= sheet then
-    v.sheet = sheet
-    go.set(v.body.url, "image", v[sheet])
+  -- An NPC walking on screen needs its walk sheet now, wall or not, but only one such request at a time
+  -- so the paintings in view keep the bandwidth (load_sheet's callback frees the slot).
+  if not bundled and self.art_base and on_screen and d.sheet == "walk" and not self.walk_urgent
+    and not (v.asked and v.asked.walk) then
+    self.walk_urgent = v
+    load_sheet(self, v, "walk")
+  end
+  -- Drawn on whatever has arrived (lua/npc_sprite.lua): a walking NPC whose walk sheet is still on its
+  -- way plays the small bundled walk cels at the full cel's size, never one still cel.
+  if not on_screen then return hide(v) end
+  local pick = NpcSprite.pick(d.id, d.sheet, d.cel, { walk = v.walk ~= nil, idle = v.idle ~= nil })
+  if pick.src ~= "bundle" and not v[pick.src] then return hide(v) end
+  if v.sheet ~= pick.src then
+    v.sheet = pick.src
+    go.set(v.body.url, "image", pick.src == "bundle" and self.npcs_atlas or v[pick.src])
     v.anim = nil
   end
-  if v.anim ~= anim then
-    v.anim = anim
-    sprite.play_flipbook(v.body.url, bundled and ("juno-" .. d.sheet .. "-" .. d.cel) or ("c" .. cel))
+  if v.anim ~= pick.anim then
+    v.anim = pick.anim
+    sprite.play_flipbook(v.body.url, pick.anim)
   end
   if v.facing ~= d.facing then v.facing = d.facing; sprite.set_hflip(v.body.url, d.facing < 0) end
-  go.set(v.body.url, "size", vmath.vector3(cel_w, cel_h, 0))
+  go.set(v.body.url, "size", vmath.vector3(cel_w * pick.w, cel_h * pick.h, 0))
   -- The sheet's anchor (feet) stands at x; mirroring about the cel's centre moves it, so move back.
   local floor = (d.floor_y or FLOOR_Y) + (d.lift or 0)
   -- A guide is an HTML button over the canvas on the web: above the scene, below NPCs and the visitor.

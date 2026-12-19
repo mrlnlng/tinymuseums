@@ -103,3 +103,123 @@ images {
 images {
   image: "/assets/npcs/juno-idle-3.png"
 }
+images {
+  image: "/assets/npcs/walklo/bram-walklo-0.png"
+}
+images {
+  image: "/assets/npcs/walklo/bram-walklo-1.png"
+}
+images {
+  image: "/assets/npcs/walklo/bram-walklo-2.png"
+}
+images {
+  image: "/assets/npcs/walklo/bram-walklo-3.png"
+}
+images {
+  image: "/assets/npcs/walklo/bun-walklo-0.png"
+}
+images {
+  image: "/assets/npcs/walklo/bun-walklo-1.png"
+}
+images {
+  image: "/assets/npcs/walklo/bun-walklo-2.png"
+}
+images {
+  image: "/assets/npcs/walklo/bun-walklo-3.png"
+}
+images {
+  image: "/assets/npcs/walklo/kip-walklo-0.png"
+}
+images {
+  image: "/assets/npcs/walklo/kip-walklo-1.png"
+}
+images {
+  image: "/assets/npcs/walklo/kip-walklo-2.png"
+}
+images {
+  image: "/assets/npcs/walklo/kip-walklo-3.png"
+}
+images {
+  image: "/assets/npcs/walklo/moss-walklo-0.png"
+}
+images {
+  image: "/assets/npcs/walklo/moss-walklo-1.png"
+}
+images {
+  image: "/assets/npcs/walklo/moss-walklo-2.png"
+}
+images {
+  image: "/assets/npcs/walklo/moss-walklo-3.png"
+}
+images {
+  image: "/assets/npcs/walklo/opal-walklo-0.png"
+}
+images {
+  image: "/assets/npcs/walklo/opal-walklo-1.png"
+}
+images {
+  image: "/assets/npcs/walklo/opal-walklo-2.png"
+}
+images {
+  image: "/assets/npcs/walklo/opal-walklo-3.png"
+}
+images {
+  image: "/assets/npcs/walklo/percy-walklo-0.png"
+}
+images {
+  image: "/assets/npcs/walklo/percy-walklo-1.png"
+}
+images {
+  image: "/assets/npcs/walklo/percy-walklo-2.png"
+}
+images {
+  image: "/assets/npcs/walklo/percy-walklo-3.png"
+}
+images {
+  image: "/assets/npcs/walklo/pip-walklo-0.png"
+}
+images {
+  image: "/assets/npcs/walklo/pip-walklo-1.png"
+}
+images {
+  image: "/assets/npcs/walklo/pip-walklo-2.png"
+}
+images {
+  image: "/assets/npcs/walklo/pip-walklo-3.png"
+}
+images {
+  image: "/assets/npcs/walklo/sorrel-walklo-0.png"
+}
+images {
+  image: "/assets/npcs/walklo/sorrel-walklo-1.png"
+}
+images {
+  image: "/assets/npcs/walklo/sorrel-walklo-2.png"
+}
+images {
+  image: "/assets/npcs/walklo/sorrel-walklo-3.png"
+}
+images {
+  image: "/assets/npcs/walklo/sprig-walklo-0.png"
+}
+images {
+  image: "/assets/npcs/walklo/sprig-walklo-1.png"
+}
+images {
+  image: "/assets/npcs/walklo/sprig-walklo-2.png"
+}
+images {
+  image: "/assets/npcs/walklo/sprig-walklo-3.png"
+}
+images {
+  image: "/assets/npcs/walklo/tuck-walklo-0.png"
+}
+images {
+  image: "/assets/npcs/walklo/tuck-walklo-1.png"
+}
+images {
+  image: "/assets/npcs/walklo/tuck-walklo-2.png"
+}
+images {
+  image: "/assets/npcs/walklo/tuck-walklo-3.png"
+}

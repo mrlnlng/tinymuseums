@@ -570,6 +570,15 @@
 	}
 	#tm-toolbar.tm-compact #tm-toolbar-stamps img { width: 13px; height: 16px; }
 	#tm-toolbar-stamp-count { max-width: 7ch; overflow: hidden; text-overflow: ellipsis; }
+	/* Upright phones: a smaller pill, as tall as the goal pill beside the mail, so the row stays in
+	   proportion. Each button's invisible hit box still reaches 44 px tall. */
+	#tm-toolbar.tm-upright #tm-toolbar-bar { min-height: 36px; padding: 0 3px 0 2px; }
+	#tm-toolbar.tm-upright .tm-tb-btn { width: 31px; height: 32px; background-size: 27px 27px; padding: 0 0 2px; }
+	#tm-toolbar.tm-upright .tm-tb-btn::after { inset: -6px 0; }
+	#tm-toolbar.tm-upright .tm-tb-btn .tm-tb-glyph { width: 15px; height: 15px; }
+	#tm-toolbar.tm-upright .tm-tb-btn .tm-tb-illustration { width: 18px; height: 18px; }
+	#tm-toolbar.tm-upright #tm-toolbar-stamps { height: 24px; padding: 0 5px 0 4px; font-size: 12px; margin-left: 2px; }
+	#tm-toolbar.tm-upright #tm-toolbar-stamps img { width: 11px; height: 13px; }
 
 	/* --- the chat panel under the pill: Online / Chat folder tabs and a dark card --------- */
 	/* Above Percy and the goal pill: on a narrow frame the open panel may cover them. */
@@ -1112,7 +1121,7 @@
 				<img class="tm-tb-glyph tm-tb-illustration" src="toolbar/backpack@3x.png" alt="" aria-hidden="true">
 			</button>
 			<button class="tm-tb-btn" id="tm-toolbar-camera" type="button" tabindex="-1" aria-label="Camera">
-				<img class="tm-tb-glyph" src="toolbar/camera.svg" alt="" aria-hidden="true">
+				<img class="tm-tb-glyph" src="toolbar/camera@3x.png" alt="" aria-hidden="true">
 			</button>
 			<button class="tm-tb-btn" id="tm-toolbar-settings" type="button" tabindex="-1" aria-label="Settings">
 				<img class="tm-tb-glyph" src="toolbar/i_gear.png" alt="" aria-hidden="true">
@@ -2633,6 +2642,7 @@
 				mail.classList.toggle('tm-narrow', narrow);
 				pill.classList.toggle('tm-narrow', narrow);
 				[bar, mail, pill, openEl].forEach(function (el) { el.classList.toggle('tm-compact', compactChrome); });
+				bar.classList.toggle('tm-upright', compactChrome && r.height > r.width);
 				var barTop = frameTop + inset;
 				bar.style.setProperty('--tm-toolbar-max', Math.max(0, available - 2 * inset) + 'px');
 				bar.style.top = barTop + 'px';
@@ -2650,7 +2660,10 @@
 				var pillHeight = compactChrome ? 36 : 44;
 				var pillTop = mailTop + (mailH - pillHeight) / 2;
 				var room = (separateMail ? frameRight - inset : br.left - 8) - pillLeft;
-				if (room < 116 && !separateMail) {
+				// Beside the mail only when the whole goal fits on one line; otherwise it gets its own row.
+				pill.style.maxWidth = 'none';
+				var pillNatural = pill.offsetWidth;
+				if ((room < 116 || (pillNatural > 0 && pillNatural > room)) && !separateMail) {
 					pillLeft = mailLeft;
 					pillTop = Math.max(br.bottom, mailTop + mailH) + 8;
 					room = frameRight - inset - pillLeft;

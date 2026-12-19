@@ -1,0 +1,66 @@
+images {
+  image: "/assets/atelier/portrait-otter.png"
+}
+images {
+  image: "/assets/atelier/portrait-bruce.png"
+}
+images {
+  image: "/assets/atelier/portrait-jiji.png"
+}
+images {
+  image: "/assets/atelier/hanger-kiki.png"
+}
+images {
+  image: "/assets/atelier/hanger-cardigan-red.png"
+}
+images {
+  image: "/assets/atelier/hanger-blue-floral.png"
+}
+images {
+  image: "/assets/atelier/hanger-gold-sequin.png"
+}
+images {
+  image: "/assets/atelier/hanger-gold-cape.png"
+}
+images {
+  image: "/assets/atelier/hanger-tutu.png"
+}
+images {
+  image: "/assets/atelier/head-kiki.png"
+}
+images {
+  image: "/assets/atelier/head-flower-crown.png"
+}
+images {
+  image: "/assets/atelier/head-hibiscus-blue.png"
+}
+images {
+  image: "/assets/atelier/head-hibiscus-yellow.png"
+}
+images {
+  image: "/assets/atelier/head-hibiscus-pink.png"
+}
+images {
+  image: "/assets/atelier/head-blue-cap.png"
+}
+images {
+  image: "/assets/atelier/head-daisy-clip.png"
+}
+images {
+  image: "/assets/atelier/hanger-shirt-yellow.png"
+}
+images {
+  image: "/assets/atelier/hanger-scarf-purple.png"
+}
+images {
+  image: "/assets/atelier/head-bow-purple.png"
+}
+images {
+  image: "/assets/atelier/hanger-sweater-carrot.png"
+}
+images {
+  image: "/assets/atelier/hanger-sweater-bear.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

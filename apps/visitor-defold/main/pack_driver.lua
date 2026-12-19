@@ -123,7 +123,10 @@ function M.digest_file(path)
   return #data, hash_to_hex(hash(clean))
 end
 
-function M.download(url, path, progress, cb)
+-- bytes: the pack's size from the manifest. A fixed 60 s limit failed the 15 MB pond pack on every
+-- link under ~2 Mbit/s, so the room could never open there; the limit now allows 200 kbit/s.
+function M.download(url, path, progress, cb, bytes)
+  local timeout = M.timeout_for(bytes)
   local done = false
   local function finish(ok, err)
     if done then return end
@@ -153,8 +156,13 @@ function M.download(url, path, progress, cb)
       return
     end
     finish(false, "HTTP " .. tostring(response.status or "network error"))
-  end, nil, nil, { timeout = 60, report_progress = true })
+  end, nil, nil, { timeout = timeout, report_progress = true })
   if not ok then finish(false, tostring(err)) end
+end
+
+-- Seconds a pack download may take: 60, or its size at 200 kbit/s when that is longer.
+function M.timeout_for(bytes)
+  return math.max(60, math.ceil((tonumber(bytes) or 0) / 25000))
 end
 
 function M.mounted(name)

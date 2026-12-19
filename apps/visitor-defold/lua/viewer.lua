@@ -242,21 +242,49 @@ function M.image_choice(variants, frame, aspect, dpr)
   return best or largest
 end
 
--- The picture the viewer opened on (the wall's own, or the piece's smallest) is w x h. Is a sharper one
--- worth a download? `variant` is the sized JPEG image_choice picked for the frame (nil for a piece with
--- no artist wall); `need_long` is the frame's long edge in device pixels, for such a piece. A framed
--- wall picture is always replaced by the wall's own JPEG once it is known (the frame ornament is then
--- drawn apart, as for every other piece).
-function M.needs_sharper(first, variant, need_long)
-  if type(first) ~= "table" then return true end
-  local fw, fh = tonumber(first.width) or 0, tonumber(first.height) or 0
-  if variant then
-    if first.kind == "framed" then return true end
-    local vw, vh = tonumber(variant.width) or 0, tonumber(variant.height) or 0
-    return vw > fw or vh > fh
-  end
-  if not need_long then return false end
-  return math.max(fw, fh) < need_long * 0.9
+-- How many of a picture's own pixels fall across the frame's window, the one measure that compares a
+-- framed PNG with a bare artwork JPEG. A framed picture (kind "framed") carries the window at
+-- FRAME_WINDOW of its own size; a bare artwork (any other kind) is laid over the window with cover and
+-- scaled PAINTING_SCALE (painting_rect), so the window shows its limiting side divided by that scale.
+-- pic: { kind, width, height } in pixels; aspect: the framed work's w/h (it picks the window).
+function M.window_px(pic, aspect)
+  if type(pic) ~= "table" then return 0 end
+  local w, h = tonumber(pic.width) or 0, tonumber(pic.height) or 0
+  if w <= 0 or h <= 0 then return 0 end
+  aspect = tonumber(aspect) or (w / h)
+  local win = aspect > 1 and M.FRAME_WINDOW.landscape or M.FRAME_WINDOW.portrait
+  if pic.kind == "framed" then return w * win.w end
+  local window_aspect = aspect * win.w / win.h
+  return math.min(w, h * window_aspect) / M.PAINTING_SCALE
+end
+
+-- The device pixels across the frame's window on this screen: what a picture needs to look sharp.
+function M.window_need(frame, aspect, dpr)
+  if type(frame) ~= "table" or not frame.w then return nil end
+  local win = (tonumber(aspect) or 1) > 1 and M.FRAME_WINDOW.landscape or M.FRAME_WINDOW.portrait
+  return frame.w * win.w * (dpr or 1)
+end
+
+-- Is `candidate` a real improvement over `current`, the picture on screen? Both are { kind, width,
+-- height } (kind "framed" for a framed PNG); need is window_need's device pixels (nil: unknown). A
+-- picture that already covers the window is kept, and a candidate must bring at least 10% more of the
+-- artwork's pixels into the window: a 320 px JPEG never replaces a 1024 px framed PNG because it is
+-- "the JPEG". candidate = nil means its size is not known before it is fetched (a piece with no artist
+-- wall asks for its framed 1024 tier): then only a current picture below the need asks for it, and
+-- swap_in checks the answer's real size before it is drawn.
+function M.needs_sharper(current, candidate, aspect, need)
+  if type(current) ~= "table" then return true end
+  local have = M.window_px(current, aspect)
+  if need and have >= need * 0.95 then return false end
+  if type(candidate) ~= "table" then return need ~= nil and have < need * 0.9 end
+  return M.window_px(candidate, aspect) > have * 1.1
+end
+
+-- The answer has landed: draw it only if it brings more of the artwork into the window than the picture
+-- on screen (actual decoded sizes, after crop and frame). A blank slot takes any picture.
+function M.better_picture(current, incoming, aspect)
+  if type(current) ~= "table" then return true end
+  return M.window_px(incoming, aspect) > M.window_px(current, aspect) * 1.02
 end
 
 -- The widest sized JPEG the wall offers (zoom wants every pixel), nil when there is none. max_side keeps

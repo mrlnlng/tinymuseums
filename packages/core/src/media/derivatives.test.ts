@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Derivative } from '../types.ts'
-import { imageVariants, pickDerivative, previewDerivative } from './derivatives.ts'
+import { hallVariants, imageVariants, pickDerivative, previewDerivative } from './derivatives.ts'
 
 const jpg = (width: number, bytes = width * 100): Derivative => ({
   variant: `w${width}`,
@@ -42,4 +42,14 @@ test('a hall slot previews the smallest JPEG at least 320 wide, and nothing with
   assert.equal(previewDerivative([]), null)
   assert.equal(previewDerivative(null), null)
   assert.equal(previewDerivative([{ ...jpg(320), height: 0 }]), null)
+})
+
+test('the hall lists the JPEG variants that exist, smallest first, one per width, with their sizes', () => {
+  const listed = hallVariants([jpg(1080), webp(640), jpg(320), jpg(640), { ...jpg(640), key: 'dup' }, { ...jpg(0), width: 0 }])
+  assert.deepEqual(listed.map((d) => d.width), [320, 640, 1080])
+  assert.ok(listed.every((d) => d.format === 'jpg' && d.height > 0 && d.bytes > 0))
+  // Some paintings have nothing above 640: the list just stops there.
+  assert.deepEqual(hallVariants([jpg(320), jpg(640)]).map((d) => d.width), [320, 640])
+  assert.deepEqual(hallVariants(null), [])
+  assert.deepEqual(hallVariants([webp(640)]), [])
 })

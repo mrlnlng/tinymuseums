@@ -1,7 +1,7 @@
 import { env } from '../infra/env.ts'
 import { query, queryOne, transaction } from '../infra/db.ts'
 import { FRAME_AVIF_SINCE, framePngUrls, framePxPerUnit } from '../media/collage.ts'
-import { previewDerivative } from '../media/derivatives.ts'
+import { hallVariants, previewDerivative } from '../media/derivatives.ts'
 import { frameAvifKey, getStorage } from '../media/storage.ts'
 import { orderedPaintings, parsePlacements } from '../rooms/placements.ts'
 import { MAX_STANDS } from './gallery.ts'
@@ -124,6 +124,7 @@ interface SliceRow {
 /** One visible slot as GET /api/hall returns it. */
 function slotOf(row: SliceRow, storage: ReturnType<typeof getStorage>): HallSlotDto {
   const preview = previewDerivative(row.derivatives)
+  const variants = hallVariants(row.derivatives)
   const display: HallPieceDto = {
     pieceId: row.piece_id,
     artistId: row.artist_id,
@@ -148,6 +149,9 @@ function slotOf(row: SliceRow, storage: ReturnType<typeof getStorage>): HallSlot
       height: row.flattened_height,
       preview: preview
         ? { url: storage.urlFor(preview.key), width: preview.width, height: preview.height }
+        : undefined,
+      variants: variants.length
+        ? variants.map((v) => ({ url: storage.urlFor(v.key), width: v.width, height: v.height, bytes: v.bytes ?? 0 }))
         : undefined,
     },
   }

@@ -35,8 +35,9 @@ local function fake(overrides)
     if not f.files[path] then return nil, nil end
     return #f.files[path], f.digest or "abcd"
   end
-  f.download = function(url, path, progress, cb)
+  f.download = function(url, path, progress, cb, bytes)
     f.downloads = f.downloads + 1
+    f.download_bytes = bytes
     f.download_url, f.download_path, f.progress_cb, f.download_cb = url, path, progress, cb
   end
   f.mounted = function(name) return f.mounts[name] == true end
@@ -277,12 +278,14 @@ test("nothing happens when the build has no excluded files", function()
   eq(d.downloads, 0)
 end)
 
--- The rooms pack serves three rooms: one download, one mount, and every waiting room is released.
+-- The rooms pack serves two rooms (the atelier has its own): one download, one mount, and every
+-- waiting room is released.
 local rooms = {
   format = 1,
   engine = ENGINE,
   packs = {
     pond = { file = "packs/pond.zip", bytes = #body, digest = "murmur2a64-nul1:abcd" },
+    atelier = { file = "packs/atelier.zip", bytes = #body, digest = "murmur2a64-nul1:abcd" },
     rooms = { file = "packs/rooms.zip", bytes = #body, digest = "murmur2a64-nul1:abcd" },
   },
 }
@@ -294,11 +297,10 @@ local function two(d)
   Pack.manifest, Pack.manifest_status = rooms, "ready"
 end
 
-test("one rooms pack is downloaded and mounted once for atelier, studio and the member room", function()
+test("one rooms pack is downloaded and mounted once for the studio and the member room", function()
   local d = fake()
   two(d)
   local calls = {}
-  Pack.ensure("atelier", function(ok) calls[#calls + 1] = { "atelier", ok } end)
   Pack.ensure("studio", function(ok) calls[#calls + 1] = { "studio", ok } end)
   Pack.ensure("personal", function(ok) calls[#calls + 1] = { "personal", ok } end)
   eq(d.downloads, 1, "one download for the shared pack")
@@ -306,10 +308,10 @@ test("one rooms pack is downloaded and mounted once for atelier, studio and the 
   d.files[d.download_path] = body
   d.download_cb(true)
   eq(d.mounts_done, 1, "one mount for the shared pack")
-  eq(Pack.status("atelier"), "ready")
   eq(Pack.status("studio"), "ready")
   eq(Pack.status("personal"), "ready")
-  eq(#calls, 3)
+  eq(Pack.status("atelier"), "idle", "the atelier's own pack is not downloaded with it")
+  eq(#calls, 2)
   for _, c in ipairs(calls) do eq(c[2], true) end
 end)
 
@@ -354,6 +356,29 @@ test("a failed prefetch is silent and leaves the pack idle for a later entry", f
   eq(Pack.status("pond"), "idle")
   eq(d.errors, 0, "a background failure shows no overlay")
   eq(d.files["pond.zip"], nil, "the bad file is removed")
+end)
+
+test("a failed prefetch backs off and stops after its last try; a room's entry still downloads", function()
+  local d = fake()
+  two(d)
+  local now = 1000
+  local clock = Pack.clock
+  Pack.clock = function() return now end
+  Pack.prefetch("pond")
+  eq(d.download_bytes, Pack.manifest.packs.pond.bytes, "the driver sizes its timeout from the pack")
+  d.download_cb(false, "HTTP 0")
+  eq(Pack.can_prefetch("pond"), false, "no restart straight away")
+  now = now + Pack.PREFETCH_BACKOFF[1]
+  eq(Pack.can_prefetch("pond"), true)
+  for i = 2, #Pack.PREFETCH_BACKOFF + 1 do
+    Pack.prefetch("pond"); d.download_cb(false, "HTTP 0")
+    now = now + (Pack.PREFETCH_BACKOFF[i] or 1e6)
+  end
+  eq(Pack.can_prefetch("pond"), false, "a link that cannot carry it is not asked again this visit")
+  local before = d.downloads
+  Pack.ensure("pond", function() end)
+  eq(d.downloads, before + 1, "the room's own entry is never held back")
+  Pack.clock = clock
 end)
 
 test("a prefetch yields to the viewer, drops its bytes and downloads again later", function()
@@ -413,14 +438,14 @@ test("Retry by pack name re-enters the room that first asked", function()
   two(d)
   local ready_room
   Pack.on_ready = function(room) ready_room = room end
-  Pack.ensure("atelier", function() end)
+  Pack.ensure("studio", function() end)
   d.download_cb(false, "HTTP 404")
-  eq(Pack.status("atelier"), "failed")
+  eq(Pack.status("studio"), "failed")
   eq(Pack.retry("rooms"), true)
   d.files[d.download_path] = body
   d.download_cb(true)
   eq(Pack.status("rooms"), "ready")
-  eq(ready_room, "atelier")
+  eq(ready_room, "studio")
 end)
 
 test("Retry after a digest mismatch drops the manifest and fetches it again", function()

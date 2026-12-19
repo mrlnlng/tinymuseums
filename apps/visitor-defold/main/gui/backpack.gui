@@ -25,11 +25,11 @@ textures {
 }
 textures {
   name: "room"
-  texture: "/main/room/room.atlas"
+  texture: "/main/gui/room_icons.atlas"
 }
 textures {
   name: "atelier"
-  texture: "/main/atelier/atelier.atlas"
+  texture: "/main/gui/closet_icons.atlas"
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT

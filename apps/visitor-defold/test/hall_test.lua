@@ -368,3 +368,13 @@ test("hall: a slot carries its piece's small artwork JPEG when the page names on
   local p = Hall.preview_of({ preview = { url = "a.jpg", width = 320, height = 457 } })
   eq(p.url, "a.jpg"); eq(p.width, 320); eq(p.height, 457)
 end)
+
+test("hall: a slot carries the artwork JPEGs the page lists, smallest first; an older page lists none", function()
+  eq(Hall.variants_of(nil), nil)
+  eq(Hall.variants_of({ pngUrls = {} }), nil, "an older server: the framed PNG tiers stay")
+  eq(Hall.variants_of({ variants = {} }), nil)
+  eq(Hall.variants_of({ variants = { { url = "", width = 640, height = 900 }, { url = "b.jpg", width = 0, height = 1 } } }), nil)
+  local v = Hall.variants_of({ variants = { { url = "c.jpg", width = 1080, height = 1520, bytes = 260000 },
+    { url = "a.jpg", width = 320, height = 450 }, { url = "b.jpg", width = 640, height = 900, bytes = 122000 } } })
+  eq(#v, 3); eq(v[1].url, "a.jpg"); eq(v[3].url, "c.jpg"); eq(v[2].bytes, 122000); eq(v[1].bytes, 0)
+end)

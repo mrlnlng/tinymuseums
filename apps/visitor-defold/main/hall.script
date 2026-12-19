@@ -169,6 +169,7 @@ end
 local function job_url(self, job)
   local it = job.it
   if job.tier == 0 and it.preview then return Site.media_url(it.preview.url, self.api_base or self.art_base) end
+  if job.sharp then return Site.media_url(job.sharp.url, self.api_base or self.art_base) end
   local tier = Art.CONFIG.tiers[job.tier] or Art.CONFIG.tiers[1]
   local url = it.urls and it.urls[tostring(tier)] or Art.url(self.art_base, Art.tier_path(it.remote, tier))
   return Site.media_url(url, self.api_base or self.art_base)
@@ -189,9 +190,12 @@ local function fetch(self, job)
     if status ~= 200 and not response.error and (status == nil or status == 0) and response.response == nil
       and (response.bytes_received ~= nil or response.bytes_total ~= nil) then
       self.art:progress(job, gen, self.clock.now(), response.bytes_received or 0, attempt)
+      if job.kind ~= "scenery" then Gate.progress(self.clock.now()) end
       return
     end
     local body = status == 200 and response.response or ""
+    -- The link's speed, for the gate's speculative downloads (a room pack nobody asked for yet).
+    if status == 200 and job.attempt == attempt and job.sent_at then Gate.sample(#body, self.clock.now() - job.sent_at) end
     if not self.art:fetched(job, gen, self.clock.now(), status or 0, #body, attempt) then
       return probe("TM_ART_STALE " .. job.name)
     end
@@ -217,14 +221,14 @@ local function art_step(self, job)
     job.img = nil
     -- Tier-qualified, per-round resource paths: a preview and its upgrade never share a path, so the
     -- old atlas keeps drawing until the sprite has switched to the new one (atomic upgrade).
-    local tier_px = Art.CONFIG.tiers[job.tier] or 0
+    local tier_px = Art.tier_px(job)
     local stem = ("/pieces/%s@%d-%d"):format(it.name, tier_px, job.uid or 0)
     local path, atlas_path = stem .. ".texturec", stem .. ".texturesetc"
     local new, ok, err
     -- Tier 0 is the raw artwork: it goes behind the slot's frame placeholder, cropped and placed as the
     -- image worker composes the framed PNG, so the wall shows the real painting in its real frame while
     -- the PNG is on its way. Any PNG tier is the whole framed picture at the slot's own rect.
-    local art_only = job.tier == 0 and slot.placeholder_url ~= nil
+    local art_only = (job.tier == 0 or job.sharp ~= nil) and slot.placeholder_url ~= nil
     ok, err = pcall(function()
       local rgb = img.type == image.TYPE_RGB
       resource.create_texture(path, {
@@ -262,6 +266,7 @@ local function art_step(self, job)
       invalidate(self, "art")
       drop_texture(self, old)
       job.size = img.width .. "x" .. img.height
+      if job.kind ~= "scenery" then Gate.progress(self.clock.now()) end
       -- The viewer opens on this same picture when the piece is tapped (lua/art_cache.lua).
       local key = it.piece_id or (it.standalone_art and it.name) or nil
       if key and job.encoded then
@@ -536,7 +541,10 @@ local function refresh_window(self, cx)
     if slot and it.remote and not slot.job and not slot.art_failed and self.art_base and source_ready then
       local dpr = page_dpr()
       local pv = it.preview
-      slot.job = self.art:add({ key = key, name = it.name, x = it.x, w = it.w, it = it,
+      -- A server that lists the artwork JPEGs sharpens the slot with the one that covers it, drawn in the
+      -- slot's own frame like the preview; without them (an older server or record) the framed PNG tiers.
+      local sharp = slot.placeholder_url and Art.variant_for(it.variants, it.w, it.h, px_per_unit) or nil
+      slot.job = self.art:add({ key = key, name = it.name, x = it.x, w = it.w, it = it, sharp = sharp,
         kind = (it.piece_id or it.standalone_art) and "painting" or "scenery",
         preview_url = pv and pv.url, preview_w = pv and pv.width, preview_h = pv and pv.height,
         need_px = math.max(it.w, it.h) * px_per_unit, aspect = math.min(it.w, it.h) / math.max(it.w, it.h) },
@@ -1656,6 +1664,7 @@ function final(self)
   if self.failed then return end
   msg.post("bootstrap:/swipehint#swipehint", "hide")
   Gate.forget("hall", socket.gettime())
+  Gate.forget("hall-walk", socket.gettime())
   for key in pairs(self.spawned) do release_art(self, self.spawned[key]) end
   probe(("TM_STATS final texture_bytes=%d"):format(self.stats.texture_bytes))
 end
@@ -1674,6 +1683,9 @@ function hall_art_frame(self, now, cx, vw, busy, rest)
   for _, job in ipairs(work.fetch) do fetch(self, job) end
   for _, job in ipairs(work.step) do art_step(self, job) end
   Gate.expect("hall", self.api_base ~= nil and self.first_page ~= "live", now)
+  -- A visitor on the move is about to want the next paintings, whose slots may not exist yet: nothing
+  -- optional starts until they stop (and the gate's settle after that).
+  Gate.expect("hall-walk", math.abs(self.t.velocity or 0) > 0.05, now)
   local waiting = self.art:waiting(true)
   Gate.wait("hall", waiting, now)
   if waiting ~= self.gate_probe then
@@ -1743,7 +1755,7 @@ function update(self, dt)
   for i = #self.shown, 1, -1 do
     local j = table.remove(self.shown, i)
     probe(("TM_ART %s %d fetch=%d decode=%d upload=%d present=%d tier=%d size=%s queued=%d placeholder=%d"):format(j.name, ms(j.added, now),
-      ms(j.requested, j.responded), j.decode_ms, j.upload_ms, ms(j.ended, now), Art.CONFIG.tiers[j.tier] or 0, j.size, ms(j.added, j.requested), j.placeholder_ms or -1))
+      ms(j.requested, j.responded), j.decode_ms, j.upload_ms, ms(j.ended, now), Art.tier_px(j), j.size, ms(j.added, j.requested), j.placeholder_ms or -1))
   end
   -- One line a second in every build (the handoff's release bundle has no test hooks): resident and
   -- peak texture bytes and the longest placeholder seen, for the first-swipe lab.

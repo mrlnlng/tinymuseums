@@ -570,15 +570,16 @@
 	}
 	#tm-toolbar.tm-compact #tm-toolbar-stamps img { width: 13px; height: 16px; }
 	#tm-toolbar-stamp-count { max-width: 7ch; overflow: hidden; text-overflow: ellipsis; }
-	/* Upright phones: a smaller pill, as tall as the goal pill beside the mail, so the row stays in
-	   proportion. Each button's invisible hit box still reaches 44 px tall. */
-	#tm-toolbar.tm-upright #tm-toolbar-bar { min-height: 36px; padding: 0 3px 0 2px; }
-	#tm-toolbar.tm-upright .tm-tb-btn { width: 31px; height: 32px; background-size: 27px 27px; padding: 0 0 2px; }
-	#tm-toolbar.tm-upright .tm-tb-btn::after { inset: -6px 0; }
-	#tm-toolbar.tm-upright .tm-tb-btn .tm-tb-glyph { width: 15px; height: 15px; }
-	#tm-toolbar.tm-upright .tm-tb-btn .tm-tb-illustration { width: 18px; height: 18px; }
-	#tm-toolbar.tm-upright #tm-toolbar-stamps { height: 24px; padding: 0 5px 0 4px; font-size: 12px; margin-left: 2px; }
-	#tm-toolbar.tm-upright #tm-toolbar-stamps img { width: 11px; height: 13px; }
+	/* Touch screens and small game frames, upright or sideways: a smaller pill, as tall as the goal
+	   pill, so the top row stays in proportion with the frame. Each button's invisible hit box still
+	   reaches 44 px tall. Large desktop windows keep the full-size pill. */
+	#tm-toolbar.tm-small #tm-toolbar-bar { height: auto; min-height: 36px; flex-wrap: wrap; gap: 0; padding: 0 3px 0 2px; border-width: 2px; }
+	#tm-toolbar.tm-small .tm-tb-btn { width: 31px; height: 32px; border: 0; background-size: 27px 27px; padding: 0 0 2px; }
+	#tm-toolbar.tm-small .tm-tb-btn::after { inset: -6px 0; border-radius: 0; }
+	#tm-toolbar.tm-small .tm-tb-btn .tm-tb-glyph { width: 15px; height: 15px; }
+	#tm-toolbar.tm-small .tm-tb-btn .tm-tb-illustration { width: 18px; height: 18px; }
+	#tm-toolbar.tm-small #tm-toolbar-stamps { height: 24px; gap: 3px; padding: 0 5px 0 4px; margin-left: 2px; font-size: 12px; font-variant-numeric: tabular-nums; }
+	#tm-toolbar.tm-small #tm-toolbar-stamps img { width: 11px; height: 13px; }
 
 	/* --- the chat panel under the pill: Online / Chat folder tabs and a dark card --------- */
 	/* Above Percy and the goal pill: on a narrow frame the open panel may cover them. */
@@ -2642,7 +2643,7 @@
 				mail.classList.toggle('tm-narrow', narrow);
 				pill.classList.toggle('tm-narrow', narrow);
 				[bar, mail, pill, openEl].forEach(function (el) { el.classList.toggle('tm-compact', compactChrome); });
-				bar.classList.toggle('tm-upright', compactChrome && r.height > r.width);
+				bar.classList.toggle('tm-small', coarseQuery.matches || available < 900);
 				var barTop = frameTop + inset;
 				bar.style.setProperty('--tm-toolbar-max', Math.max(0, available - 2 * inset) + 'px');
 				bar.style.top = barTop + 'px';

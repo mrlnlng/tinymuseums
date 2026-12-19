@@ -429,6 +429,20 @@ local function round_button(self, r, icon, size, group, pink)
   return hit_area(self, r, group), n, bg
 end
 
+-- A short-label button: a pill with one word on it, for the controls whose glyphs (the roller, ticks, crosses
+-- and arrows) did not say what they do. pink: the main action; off: drawn faded and not to be pressed.
+local WORD_PINK, WORD_PINK_EDGE = rgb("f0628e"), rgb("c2406b")
+local function word_button(self, r, label, group, pink, px, off)
+  local edge = pink and WORD_PINK_EDGE or rgb("e2c7a0")
+  local fill = pink and WORD_PINK or rgb("fff1d9")
+  local alpha = off and 0.45 or 1
+  round_rect(self, r, vmath.vector4(edge.x, edge.y, edge.z, alpha), math.min(r.h / 2, 18), group, true,
+    vmath.vector4(fill.x, fill.y, fill.z, alpha))
+  local t = text(self, "sniglet", pink and rgb("fffaf0", alpha) or rgb("6d402e", alpha), group)
+  set_text(self, t, label, px or 15, r.x + r.w / 2, r.y + r.h / 2, gui.PIVOT_CENTER)
+  return hit_area(self, r, group)
+end
+
 layout_action = function(self, band)
   clear_group(self, "action")
   self.action_rect, self.action_hit = nil, nil
@@ -437,14 +451,9 @@ layout_action = function(self, band)
   band = band or toolbar_band(self)
   self.action_toolbar_band = band
   local r = Drawer.action(self.W, self.H, self.safe, tidy, band)
-  if tidy then
-    self.action_hit = round_button(self, r, "check", r.w / 2, "action", true)
-  else
-    local shadow = editor_art(self, "decorate_roller", { x = r.x, y = r.y + 4, w = r.w, h = r.h }, "action")
-    gui.set_color(shadow, rgb("2a1c16", 0.35))
-    editor_art(self, "decorate_roller", r, "action")
-    self.action_hit = hit_area(self, r, "action")
-  end
+  -- Both are worded, not drawn: a pill with "Done" or "Decorate", over the same box the old art filled.
+  local pill = { x = r.x, y = r.y + r.h * 0.22, w = r.w, h = r.h * 0.56 }
+  self.action_hit = word_button(self, pill, tidy and "Done" or "Decorate", "action", true, tidy and 17 or 14)
   self.action_rect = r
   if not tidy then self.enter_rect = r end
   if Session.hooks then
@@ -481,12 +490,20 @@ end
 local function build_tab_buttons(self)
   local L, v = self.L, self.view
   local k = L.scale
-  local undo, undo_icon = round_button(self, L.undo, "undo", 26 * k, "tabs")
-  local redo, redo_icon = round_button(self, L.redo, "redo", 26 * k, "tabs")
-  if not v.can_undo then gui.set_color(undo_icon, rgb("ffffff", 0.3)) end
-  if not v.can_redo then gui.set_color(redo_icon, rgb("ffffff", 0.3)) end
-  self.undo_hit, self.redo_hit = undo, redo
-  self.done_hit = round_button(self, L.done, "save", 42 * k, "tabs", true)
+  local function pill(r) return { x = r.x, y = r.y + r.h * 0.2, w = r.w, h = r.h * 0.6 } end
+  self.undo_hit = word_button(self, pill(L.undo), "Undo", "tabs", false, 13, not v.can_undo)
+  self.redo_hit = word_button(self, pill(L.redo), "Redo", "tabs", false, 13, not v.can_redo)
+  -- Save keeps its approved floppy glyph and now says so; Cancel sits beside it.
+  local done, size = L.done, 30 * k
+  local bg = editor_art(self, "round_button_pink", done, "tabs")
+  editor_art(self, "save", { x = done.x + (done.w - size) / 2, y = done.y + done.h * 0.12, w = size, h = size }, "tabs")
+  local label = text(self, "sniglet", rgb("fffaf0"), "tabs")
+  set_text(self, label, "Save", math.max(11, 12 * k), done.x + done.w / 2, done.y + done.h * 0.8, gui.PIVOT_CENTER)
+  self.done_hit = hit_area(self, done, "tabs")
+  local _ = bg
+  local cw = math.max(76, width_of(hash("sniglet"), "Cancel", 14) + 28)
+  self.cancel_rect = { x = done.x - 10 - cw, y = done.y + done.h * 0.2, w = cw, h = done.h * 0.6 }
+  self.cancel_hit = word_button(self, self.cancel_rect, "Cancel", "tabs", false, 14)
 end
 
 local function tab_probe(self)
@@ -621,6 +638,7 @@ layout_drawer = function(self)
   self.tab_nodes, self.cards = {}, {}
   self.tabs_behind, self.tabs_front, self.cards_holder = nil, nil, nil
   self.undo_hit, self.redo_hit, self.done_hit, self.themes_hit, self.storage_hit, self.more_hit = nil, nil, nil, nil, nil, nil
+  self.cancel_hit, self.cancel_rect = nil, nil
   if not L.duck then self.tabs_behind = build_tabs(self, false) end
   editor_art(self, "drawer_panel", L.panel, "drawer", nil, nil, 64, 26 * L.scale)
   if not L.duck then
@@ -734,10 +752,10 @@ show_keep = function(self)
   set_text(self, t, label, 18, r.x + 16, r.y + r.h / 2, gui.PIVOT_W)
   self.keep_yes = { x = r.x + w - 16 - bw, y = r.y, w = bw, h = bh }
   self.keep_no = { x = self.keep_yes.x - 8 - bw, y = r.y, w = bw, h = bh }
-  local yes = picture(self, "icon-btn", "keep")
-  place_picture(self, yes, "icon-btn", { x = self.keep_yes.x, y = self.keep_yes.y, w = bw, h = bh })
-  editor_art(self, "check", { x = self.keep_yes.x + (bw - 26) / 2, y = self.keep_yes.y + (bh - 26) / 2, w = 26, h = 26 }, "keep")
-  editor_art(self, "close", { x = self.keep_no.x + (bw - 26) / 2, y = self.keep_no.y + (bh - 26) / 2, w = 26, h = 26 }, "keep")
+  -- Worded answers, over the same hit boxes the tick and the cross used.
+  local function pill(r) return { x = r.x, y = r.y + 10, w = r.w, h = r.h - 20 } end
+  word_button(self, pill(self.keep_yes), "Keep", "keep", true, 14)
+  word_button(self, pill(self.keep_no), "Skip", "keep", false, 14)
   self.keep_yes_hit = hit_area(self, self.keep_yes, "keep")
   self.keep_no_hit = hit_area(self, self.keep_no, "keep")
   if Session.hooks then
@@ -988,6 +1006,12 @@ local function show_toolbar(self, x, y)
   icon("place-zoom-out", t.minus, 44, can_shrink)
   icon("place-mirror", t.flip, 44, can_flip)
   icon("storage", t.away, 44, true)
+  -- Moving has no button, it is a drag: say so under the bar.
+  local cap_w = math.max(96, width_of(hash("sniglet"), "Drag to move", 12) + 20)
+  local cap = { x = RoomUI.clamp(t.x + t.w / 2 - cap_w / 2, left, math.max(left, right - cap_w)), y = t.y + t.h + 4, w = cap_w, h = 20 }
+  round_rect(self, cap, vmath.vector4(1, 0.945, 0.85, 0.92), 10, "toolbar")
+  local cap_text = text(self, "sniglet", INK, "toolbar")
+  set_text(self, cap_text, "Drag to move", 12, cap.x + cap.w / 2, cap.y + cap.h / 2, gui.PIVOT_CENTER)
   local step = RoomUI.size_index((self.view and self.view.size) or 1)
   self.toolbar_hit = hit_area(self, t, "toolbar")
   self.flip_hit = hit_area(self, t.flip, "toolbar")
@@ -1603,6 +1627,7 @@ function focus_stops(self)
   elseif self.mode == "edit" and self.L then
     add("undo", self.L.undo)
     add("redo", self.L.redo)
+    add("cancel", self.cancel_rect)
     add("done", self.L.done)
     if self.keep then
       add("keep-yes", self.keep_yes)
@@ -1655,6 +1680,8 @@ function activate_focus(self, id)
     open_letter(self, waiting_letter(self))
   elseif id == "done" then
     if self.view and not self.view.saving then stop_keep(self); play("click"); msg.post(ROOM, "done") end
+  elseif id == "cancel" then
+    if self.view and not self.view.saving then stop_keep(self); play("click"); msg.post(ROOM, "cancel") end
   elseif id == "undo" then
     if self.view and self.view.can_undo then play("click"); msg.post(ROOM, "undo") end
   elseif id == "redo" then
@@ -2097,7 +2124,7 @@ function on_input(self, action_id, action)
   -- to the drawer.
   local in_drawer = RoomUI.inside(L.panel, px, py) or RoomUI.inside(L.tab_area, px, py)
   -- Upright, undo/redo/Done sit in their own row at the top of the screen (lua/room_drawer.lua).
-  for _, node in ipairs({ self.done_hit, self.undo_hit, self.redo_hit }) do
+  for _, node in ipairs({ self.done_hit, self.undo_hit, self.redo_hit, self.cancel_hit }) do
     if not in_drawer and hit(node, action) then in_drawer = true end
   end
   if action_id == PRESS and action.pressed then
@@ -2107,7 +2134,7 @@ function on_input(self, action_id, action)
     end
     self.press = { x = px, y = py, lx = px, ly = py, moved = false, row = nil }
     if (self.done_hit and hit(self.done_hit, action)) or (self.undo_hit and hit(self.undo_hit, action))
-      or (self.redo_hit and hit(self.redo_hit, action)) then
+      or (self.redo_hit and hit(self.redo_hit, action)) or (self.cancel_hit and hit(self.cancel_hit, action)) then
       self.press.row = "line"
     end
     self.press.row = self.press.row or (L.grid and RoomUI.inside(L.grid, px, py) and "cards" or nil)
@@ -2146,6 +2173,7 @@ function on_input(self, action_id, action)
       open_storage()
     elseif p.row == "line" then
       if hit(self.done_hit, action) then activate_focus(self, "done")
+      elseif self.cancel_hit and hit(self.cancel_hit, action) then activate_focus(self, "cancel")
       elseif hit(self.undo_hit, action) then activate_focus(self, "undo")
       elseif hit(self.redo_hit, action) then activate_focus(self, "redo") end
     elseif p.row == "tabs" then

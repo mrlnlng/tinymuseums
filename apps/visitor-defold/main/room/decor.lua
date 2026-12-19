@@ -1063,6 +1063,20 @@ function M.on_message(self, message_id, message)
   elseif message_id == hash("seen") then
     for _, ref in ipairs(message.refs or {}) do set_seen(self, ref, true) end
     return true
+  elseif message_id == hash("cancel") then
+    -- Cancel: put the draft back to the room visitors see and close without publishing. The draft is kept
+    -- on the server as it is edited, so the revert is saved like any change before the editor closes.
+    if s.publishing or s.cancelling then return true end
+    if #self.jobs > 0 then
+      s.notice = "Hold on, still working. Cancel again in a moment."
+      self.work_notice = s.notice
+    else
+      s.notice = nil
+      s.cancelling = true
+      Draft.apply(s, s.published or self.arrangement or s.draft)
+      s.cancel_wait = 0
+      probe("TM_DECOR cancel")
+    end
   elseif message_id == hash("done") then
     if #self.jobs > 0 then
       local cleanup = 0
@@ -1169,6 +1183,27 @@ function M.update(self, dt, fh, center_y)
   end
   keep_flush(self)
   watch_online(self, dt)
+  if s.cancelling then
+    -- Wait for the revert to reach the server (Draft.update does the saving), then close as it was.
+    s.cancel_wait = (s.cancel_wait or 0) + dt
+    local saved = not s.inflight and not s.timer and not Draft.dirty(s)
+    if saved or s.cancel_wait > 12 then
+      s.cancelling, s.cancel_wait = nil, nil
+      if saved then
+        local placements = s.published or s.draft
+        leave(self)
+        self.arrangement = placements
+        self.redraw()
+        cover_floor(self)
+        play("close")
+        msg.post(GUI, "toast", { tone = "info", text = "Changes cancelled. Your room is as it was." })
+        probe("TM_DECOR cancelled")
+        return self.rise
+      end
+      s.notice = "Your changes could not be cancelled just now. Try again, or press Done to keep them."
+      send_view(self)
+    end
+  end
   if s.finished then
     local f = s.finished
     s.finished = nil

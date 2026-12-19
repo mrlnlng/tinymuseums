@@ -126,7 +126,8 @@ function serve(bundle, L) {
           ctl.resetNext = null; entry.reset = true; L?.log.push(entry)
           return res.destroy()
         }
-        const r = await fetchAbs('https://' + path.slice(5) + u.search)
+        const [, proto, rest] = path.match(/^\/cdn\/(https?)\/(.*)$/) ?? [null, 'https', path.slice(5)]
+        const r = await fetchAbs(`${proto}://${rest}${u.search}`)
         return send(r.status, { 'content-type': r.type ?? 'application/octet-stream', 'cache-control': 'no-store', 'access-control-allow-origin': '*' }, r.body)
       }
       if (path.startsWith('/api/') || path === '/museum') {
@@ -141,7 +142,7 @@ function serve(bundle, L) {
           }
         }
         if (L && /json/.test(r.headers['content-type'] ?? '')) {
-          body = Buffer.from(body.toString().replace(/https?:\/\/(?!127\.0\.0\.1)([a-z0-9.-]+(?::\d+)?)\//gi, (m, host) => `${origin}/cdn/${host}/`))
+          body = Buffer.from(body.toString().replace(/(https?):\/\/(?!127\.0\.0\.1)([a-z0-9.-]+(?::\d+)?)\//gi, (m, proto, host) => `${origin}/cdn/${proto}/${host}/`))
         }
         return send(r.status, { 'content-type': r.headers['content-type'] ?? 'application/octet-stream', 'cache-control': 'no-store' }, body)
       }
@@ -210,7 +211,9 @@ async function cold(browser, side, bundle, runName) {
   const v = await open(browser, bundle)
   await v.throttle(PROFILES[runName])
   const t0 = Date.now()
-  await v.page.goto(v.url, { waitUntil: 'domcontentloaded', timeout: 900000 })
+  // The site root with no harness switch: a release build opens on the landing (Start), as visitors see it.
+  const rootUrl = v.url.replace(/\/\?.*$/, '/')
+  await v.page.goto(rootUrl, { waitUntil: 'domcontentloaded', timeout: 900000 })
   const ok = await v.wait(() => v.seen(/^TM_LANDING open/), 900000)
   const coldMs = Date.now() - t0
   const coldBytes = [...v.reqs.values()].reduce((n, r) => n + (r.bytes ?? 0), 0)

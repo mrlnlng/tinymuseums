@@ -1685,7 +1685,7 @@ function hall_art_frame(self, now, cx, vw, busy, rest)
   Gate.expect("hall", self.api_base ~= nil and self.first_page ~= "live", now)
   -- A visitor on the move is about to want the next paintings, whose slots may not exist yet: nothing
   -- optional starts until they stop (and the gate's settle after that).
-  Gate.expect("hall-walk", not rest, now)
+  Gate.expect("hall-walk", math.abs(self.t.velocity or 0) > 0.05, now)
   local waiting = self.art:waiting(true)
   Gate.wait("hall", waiting, now)
   if waiting ~= self.gate_probe then

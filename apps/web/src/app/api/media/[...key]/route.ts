@@ -1,6 +1,7 @@
 import { env, getStorage, mediaAudience, type MediaAudience } from '@tiny/core'
 import { currentMember } from '@/shared/lib/member-session'
 import { currentArtist } from '@/shared/lib/session'
+import { mediaRedirect } from './media-redirect'
 
 const CONTENT_TYPES: Record<string, string> = {
   png: 'image/png',
@@ -13,6 +14,7 @@ const CONTENT_TYPES: Record<string, string> = {
 
 const CACHE_CONTROL = 'public, max-age=31536000, immutable'
 const PRIVATE = 'private, no-store'
+const REDIRECT_CACHE_CONTROL = 'public, max-age=3600'
 
 async function isOwner(audience: Exclude<MediaAudience, 'public'>): Promise<boolean> {
   if ('member' in audience) return (await currentMember())?.member.id === audience.member
@@ -20,7 +22,7 @@ async function isOwner(audience: Exclude<MediaAudience, 'public'>): Promise<bool
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ key: string[] }> },
 ) {
   const { key } = await params
@@ -37,14 +39,15 @@ export async function GET(
     return new Response('Not found', { status: 404, headers: { 'cache-control': PRIVATE } })
   }
 
-  const origin = env.mediaOriginUrl
-  if (origin && isPublic) {
+  // `?direct=1` is the game's same-origin fallback when the media host itself is unreachable: it must get the
+  // image bytes here, not a redirect back to that host. Ownership and visibility were checked above either way.
+  const direct = new URL(request.url).searchParams.get('direct') === '1'
+  const location = isPublic && !direct ? mediaRedirect(env.mediaOriginUrl, storageKey) : null
+  if (location) {
     return new Response(null, {
       status: 308,
-      headers: {
-        location: `${origin.replace(/\/$/, '')}/${storageKey}`,
-        'cache-control': CACHE_CONTROL,
-      },
+      // Not immutable: a wrong MEDIA_ORIGIN_URL must not stay in browsers for a year after it is fixed.
+      headers: { location, 'cache-control': REDIRECT_CACHE_CONTROL },
     })
   }
 

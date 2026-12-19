@@ -411,18 +411,10 @@ end
 
 -- Only what the visitor can see (or tapped) is sharpened: an upgrade off screen is speculative, and a
 -- 1 MB framed tier for a piece behind them held the one-at-a-time upgrade slot for the painting in front.
--- On a link measured fast (view.ahead) the nearest painting ahead of the visitor may sharpen too,
--- before they reach it.
-local function nearest_upgrade(jobs, x, view)
+local function nearest_upgrade(jobs, x)
   local best
   for _, job in ipairs(jobs) do
     if upgrade_pending(job) and (job.rank or 1) <= 2 and better(job, best, x) then best = job end
-  end
-  if best or not (view and view.ahead and view.dir) then return best end
-  local nd
-  for _, job in ipairs(jobs) do
-    local d = (job.x - x) * view.dir
-    if upgrade_pending(job) and painting(job) and d > 0 and (not nd or d < nd) then best, nd = job, d end
   end
   return best
 end
@@ -503,13 +495,13 @@ function Queue:frame(now, camera_x, busy, rest, touch, view)
     for _, job in ipairs(self.jobs) do
       if live(job) and (job.round or 1) > 1 and job.state ~= "uploaded" and (job.rank or 1) <= 2 then upgrading = true end
     end
-    local job = not waiting_first and not upgrading and nearest_upgrade(self.jobs, camera_x, view) or nil
+    local job = not waiting_first and not upgrading and nearest_upgrade(self.jobs, camera_x) or nil
     if job then
       -- A sharper picture for a piece the visitor has walked away from gives the connection back to the
       -- one in front: it is paused, its preview stays, and it is asked again once on screen. (An older
       -- server has only 1 MB framed tiers: three of them shared a slow link and all landed late.)
       for _, other in ipairs(self.jobs) do
-        if other ~= job and (other.round or 1) > 1 and (other.rank or 1) > 2 and other.displayed and not (view and view.ahead)
+        if other ~= job and (other.round or 1) > 1 and (other.rank or 1) > 2 and other.displayed
           and (other.state == "fetching" or other.state == "queued" or other.state == "backoff") then
           if other.state == "fetching" then
             out.abort[#out.abort + 1] = { job = other, attempt = other.attempt, tier = other.tier }

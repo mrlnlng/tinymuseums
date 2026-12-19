@@ -500,25 +500,6 @@ test("queue: a sharper round for a piece left behind is paused when the one in f
   eq(q:fetched(j[1], q.gen, 3.1, 200, 10, j[1].attempt), false, "a late answer for a is dropped")
 end)
 
-test("queue: on a fast link the painting just ahead sharpens before the visitor reaches it", function()
-  local function run(ahead)
-    local q = Art.queue(setmetatable({ max_inflight = 8 }, { __index = CFG }))
-    local j = pieces(q, { { 6, "ahead" } })[1]
-    j.preview_url, j.preview, j.tier = "p.jpg", true, 0
-    local view = { half = 2, dir = 1, ahead = ahead }
-    q:frame(0, 0, false, false, false, view)
-    q:fetched(j, q.gen, 0.01, 200, 10, j.attempt); q:frame(0.02, 0, false, false, false, view)
-    q:decoded(j, q.gen, 0.02, true, 1); q:frame(0.03, 0, false, false, false, view)
-    q:uploaded(j, q.gen, 0.03, true, 1)
-    q:frame(1, 0, false, true, false, view); q:frame(1.1, 0, false, true, false, view)
-    return j
-  end
-  local slow = run(false)
-  eq(slow.rank, 4, "the painting ahead is off screen")
-  eq(slow.round, 1, "a slow link waits until it is on screen")
-  eq(run(true).round, 2, "a fast link sharpens it ahead of time")
-end)
-
 test("queue: scenery on screen waits while a painting on screen has no picture", function()
   local cfg = setmetatable({ max_inflight = 4 }, { __index = CFG })
   local q = Art.queue(cfg)

@@ -290,14 +290,31 @@ async function walk(browser, side, bundle, runName, n) {
     await page.keyboard.up('ArrowRight')
     arrive.push(Date.now())
     stage(`at ${p.name} figure=${figure().toFixed(2)}`)
-    if (p !== pieces.at(-1)) await page.waitForTimeout(DWELL)
+    if (p !== pieces.at(-1)) {
+      await page.waitForTimeout(DWELL)
+      await page.screenshot({ path: `${OUT}/${side}-${runName}-${n}-at${pieces.indexOf(p) + 1}.png` })
+    }
   }
   const last = pieces.at(-1)
   await wait(() => isSharp(last.name), LIMIT_MS)
   stage(`fourth sharp=${isSharp(last.name)}`)
   const wallShot = `${OUT}/${side}-${runName}-${n}-wall.png`
   await page.screenshot({ path: wallShot })
-  // Tap the fourth painting where it stands on screen.
+  // Tap the fourth painting where it stands on screen. The figure may have wandered (a seat, a door):
+  // walk it back in front of the painting and let the camera settle first.
+  for (let i = 0; i < 3; i++) {
+    await page.evaluate(() => { window.__tmHook = 'where' }); await page.waitForTimeout(150)
+    const dx = last.x - figure()
+    if (Math.abs(dx) < 0.3) break
+    const key = dx > 0 ? 'ArrowRight' : 'ArrowLeft'
+    await page.keyboard.down(key)
+    const until = Date.now() + 30000
+    while (Math.abs(last.x - figure()) > 0.15 && Math.sign(last.x - figure()) === Math.sign(dx) && Date.now() < until) {
+      await page.evaluate(() => { window.__tmHook = 'where' }); await page.waitForTimeout(60)
+    }
+    await page.keyboard.up(key)
+  }
+  await page.waitForTimeout(2200)
   const cam = camera()
   const rect = await page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
   const py = Number(tm.find((x) => x.line.startsWith(`TM_ART_BOX ${last.id} `))?.line.split(' ')[3] ?? 0)

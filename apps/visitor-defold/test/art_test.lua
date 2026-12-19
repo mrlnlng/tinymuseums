@@ -459,6 +459,45 @@ test("queue: only a piece on screen is sharpened; one behind the visitor keeps i
   eq(j[1].round, 2, "back in front of it: it sharpens")
 end)
 
+test("queue: a late answer for an older attempt of the sharp JPEG is dropped and the preview stays", function()
+  local q = Art.queue(setmetatable({ max_inflight = 4, max_job_bytes = 2000000 }, { __index = CFG }))
+  local j = q:add({ name = "a", x = 0, w = 1, need_px = 900, aspect = 0.7, preview_url = "p.jpg", preview_w = 320, preview_h = 472,
+    sharp = { url = "640.jpg", width = 640, height = 944, bytes = 122000 } }, 0)
+  q:frame(0, 0, false, false, false, VIEW)
+  q:fetched(j, q.gen, 0.1, 200, 10, j.attempt); q:frame(0.2, 0, false, false, false, VIEW)
+  q:decoded(j, q.gen, 0.2, true, 1); q:frame(0.3, 0, false, false, false, VIEW)
+  q:uploaded(j, q.gen, 0.3, true, 1, 320 * 472 * 4)
+  q:frame(1, 0, false, true, false, VIEW); q:frame(1.1, 0, false, true, false, VIEW)
+  eq(j.round, 2); eq(j.state, "fetching")
+  local first = j.attempt
+  -- The sharp request stalls and is asked again: the first attempt's late answer must not be drawn.
+  q:frame(1.1 + 200, 0, false, true, false, VIEW)
+  q:frame(1.1 + 202, 0, false, true, false, VIEW)
+  ok(j.attempt > first or j.state == "backoff" or j.state == "queued", "the stalled attempt was given up")
+  eq(q:fetched(j, q.gen, 1.1 + 203, 200, 10, first), false, "the old attempt's answer is stale")
+  eq(j.display_tier, 0, "the preview is still what is drawn")
+  -- A whole new generation (the hall was left and re-entered) drops it too.
+  eq(q:fetched(j, q.gen - 1, 1.1 + 204, 200, 10, j.attempt), false)
+end)
+
+test("queue: at most two sharper rounds are in flight, on screen or left behind", function()
+  local q = Art.queue(setmetatable({ max_inflight = 8 }, { __index = CFG }))
+  local j = pieces(q, { { 0, "a" }, { 4, "b" }, { 8, "c" } })
+  for _, x in ipairs(j) do x.preview_url, x.preview, x.tier = "p.jpg", true, 0 end
+  local function show(job, cx, t)
+    q:frame(t, cx, false, false, false, VIEW)
+    q:fetched(job, q.gen, t + 0.01, 200, 10, job.attempt); q:frame(t + 0.02, cx, false, false, false, VIEW)
+    q:decoded(job, q.gen, t + 0.02, true, 1); q:frame(t + 0.03, cx, false, false, false, VIEW)
+    q:uploaded(job, q.gen, t + 0.03, true, 1)
+  end
+  show(j[1], 0, 0); q:frame(1, 0, false, true, false, VIEW); q:frame(1.1, 0, false, true, false, VIEW)
+  eq(j[1].round, 2, "a sharpens in front of the visitor")
+  show(j[2], 4, 2); q:frame(3, 4, false, true, false, VIEW); q:frame(3.1, 4, false, true, false, VIEW)
+  eq(j[2].round, 2, "a, left behind, no longer holds the slot")
+  show(j[3], 8, 4); q:frame(5, 8, false, true, false, VIEW); q:frame(5.1, 8, false, true, false, VIEW)
+  eq(j[3].round, 1, "but a third waits while two are still downloading")
+end)
+
 test("queue: scenery on screen waits while a painting on screen has no picture", function()
   local cfg = setmetatable({ max_inflight = 4 }, { __index = CFG })
   local q = Art.queue(cfg)

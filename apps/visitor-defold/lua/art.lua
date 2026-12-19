@@ -28,6 +28,7 @@ M.CONFIG = {
   max_wait = 90,
   backoff = { 1, 2, 4, 8 },
   preview_bytes = 80000,     -- a 320 px artwork JPEG, for the no-progress deadline
+  max_upgrades = 2,          -- sharper rounds in flight at once, on screen or left behind
 }
 
 -- base: a URL ending in "/" (the page's directory on the web, tiny.art_base on native).
@@ -494,9 +495,16 @@ function Queue:frame(now, camera_x, busy, rest, touch, view)
     local waiting_first, upgrading = first_waiting(self, 2) ~= nil, false
     -- An upgrade for a piece the visitor has walked away from no longer holds the slot: it finishes on
     -- its own, and the piece now in front of them starts beside it.
+    -- At most MAX_UPGRADES in flight in all: four 1 MB framed tiers for pieces already passed (an older
+    -- server, with no artwork JPEGs) shared a slow link with the one in front and all landed late.
+    local in_flight = 0
     for _, job in ipairs(self.jobs) do
-      if live(job) and (job.round or 1) > 1 and job.state ~= "uploaded" and (job.rank or 1) <= 2 then upgrading = true end
+      if live(job) and (job.round or 1) > 1 and job.state ~= "uploaded" then
+        in_flight = in_flight + 1
+        if (job.rank or 1) <= 2 then upgrading = true end
+      end
     end
+    if in_flight >= (self.cfg.max_upgrades or 2) then upgrading = true end
     local job = not waiting_first and not upgrading and nearest_upgrade(self.jobs, camera_x) or nil
     if job then
       job.state, job.round, job.tier = "queued", (job.round or 1) + 1, job.target_tier

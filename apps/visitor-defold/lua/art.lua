@@ -27,6 +27,7 @@ M.CONFIG = {
   min_rate = 25000,          -- bytes/s: 200 kbit/s, under the 400 kbit/s the slow lab runs at
   max_wait = 90,
   backoff = { 1, 2, 4, 8 },
+  max_retries = 4,           -- transient failures one source is asked again after; the next one gives it up
   preview_bytes = 80000,     -- a 320 px artwork JPEG, for the no-progress deadline
 }
 
@@ -140,6 +141,29 @@ function M.transient(status)
   return status == 0 or status == 408 or status == 425 or status == 429 or status >= 500
 end
 
+-- Where a job's step is fetched from and what it is: tier 0 is the artwork preview, a job with `sharp`
+-- the sharp artwork JPEG, else a framed PNG tier from job.framed (keyed "640"/"1024"; nil when the
+-- caller names none). `framed` asks for the framed PNG of `tier` whatever the job's own source is.
+local function source_of(job, cfg, tier, framed)
+  tier = tier or job.tier
+  if tier == 0 and not framed then return job.preview_url, "preview" end
+  if job.sharp and not framed then return job.sharp.url, "sharp" end
+  local px = cfg.tiers[tier]
+  return job.framed and px and job.framed[tostring(px)] or nil, "framed"
+end
+
+-- The current step's url (raw, as the record names it) and kind: "preview", "sharp" or "framed".
+function M.source(job, cfg)
+  return source_of(job, cfg or M.CONFIG)
+end
+
+-- A source's key in the queue's dead set: its URL, or a stand-in for this slot (or this job) when the
+-- caller named none.
+local function source_key(job, cfg, tier, framed)
+  local url, kind = source_of(job, cfg, tier, framed)
+  return url or ("%s#%s@%d"):format(tostring(job.key or job), kind, tier or job.tier), url, kind
+end
+
 -- RGBA bytes a tier/aspect texture will hold. The estimate is an upper bound (an RGB PNG is 3/4 of
 -- it), used before the actual image dimensions are known to keep the resident total under the cap.
 -- Tier 0 is the piece's small artwork JPEG (job.preview_w x job.preview_h, 320 px wide).
@@ -182,11 +206,18 @@ end
 -- its piece is wanted (rank 3 or better); every request carries an attempt number, and an answer for
 -- an older attempt is dropped, so a retry can never show two answers or attach one to another piece.
 -- A sharper tier that fails for good leaves the picture already drawn in place.
+--
+-- A source (one URL) that answers 4xx, will not decode or upload, or still fails transiently after
+-- cfg.max_retries backoffs is dead for the visit (self.dead) and is never asked for again. A piece
+-- with nothing drawn then falls back to the smallest framed PNG not yet dead, drawn whole; with every
+-- source dead it fails as unavailable until Queue:revive clears its sources (a tap, or the connection
+-- coming back). q.log (optional) hears function(event, job, detail) for "dead", "fallback" and
+-- "unavailable".
 local Queue = {}
 Queue.__index = Queue
 
 function M.queue(cfg)
-  return setmetatable({ cfg = cfg, gen = 1, jobs = {}, uid = 0, resident = 0, peak = 0, longest_placeholder = 0 }, Queue)
+  return setmetatable({ cfg = cfg, gen = 1, jobs = {}, uid = 0, resident = 0, peak = 0, longest_placeholder = 0, dead = {} }, Queue)
 end
 
 -- job: { name, x, need_px, aspect, [w], [kind], [preview_url, preview_w, preview_h] }. `dpr` (optional)
@@ -198,6 +229,7 @@ function Queue:add(job, now, dpr)
   -- job.sharp (a variant_for answer) replaces the PNG tiers with one sharp round, the artwork JPEG; when
   -- the preview itself already covers the slot there is nothing to sharpen.
   if job.sharp then
+    job.sharp_url = job.sharp.url
     job.target_tier = 1
     if job.preview_url and job.sharp.width <= (job.preview_w or 0) then job.target_tier, job.sharp = 0, nil end
   end
@@ -239,24 +271,92 @@ local function keep_shown(job, why, now)
   job.tier, job.target_tier = job.display_tier, job.display_tier
 end
 
--- Give up on this attempt for good (`terminal`) or for now (wait and ask again).
+-- Nothing drawn yet and the current source is dead: the smallest framed PNG that fits the caps and is
+-- not dead, drawn whole at the slot's rect (no sharp round after it; a framed target above it still
+-- follows as the upgrade). False when there is none.
+local function fall_back(self, job, why)
+  -- Only the smallest tier, on every visit: a dead 640 does not lead on to the 1 MB 1024.
+  if not M.tier(math.huge, job.aspect, self.cfg) or self.dead[source_key(job, self.cfg, 1, true)] then return false end
+  if job.sharp or (job.target_tier or 0) < 1 then job.target_tier = 1 end
+  job.sharp, job.tier, job.state, job.why = nil, 1, "queued", why
+  job.preview = job.tier < job.target_tier
+  job.attempt = 0
+  job.est_bytes = estimate(self.cfg, job.tier, job.aspect, job)
+  if self.log then self.log("fallback", job, "framed") end
+  return true
+end
+
+-- The current source is dead: keep what is drawn, else (an artwork JPEG that failed) fall back to a
+-- framed PNG once, else the piece is unavailable. A framed PNG that fails is the last resort.
+local function advance(self, job, why, now)
+  if job.displayed then return keep_shown(job, why, now) end
+  local _, kind = source_of(job, self.cfg)
+  if kind ~= "framed" and fall_back(self, job, why) then return end
+  fail(job, why, now)
+  job.unavailable = true
+  if self.log then self.log("unavailable", job, why) end
+end
+
+-- Mark the job's current source dead for the visit: "transient" (it ran out of retries) or "permanent".
+local function kill(self, job, why, transient)
+  local k = job.src_key or source_key(job, self.cfg)
+  self.dead[k] = transient and "transient" or "permanent"
+  job.tried = job.tried or {}
+  job.tried[k] = true
+  if self.log then self.log("dead", job, k .. " " .. tostring(why)) end
+end
+
+-- Give up on this attempt for good (`terminal`) or for now (wait and ask again, at most
+-- cfg.max_retries times per source; past that the source is dead too).
 local function give_up(self, job, why, now, terminal)
-  if terminal then
-    if job.displayed then return keep_shown(job, why, now) end
-    -- A preview that cannot be had is skipped: the piece's own tier is still worth asking for.
-    if job.tier == 0 then
-      job.tier, job.state, job.why = job.target_tier, "queued", why
-      job.preview = false
-      job.est_bytes = estimate(self.cfg, job.tier, job.aspect, job)
+  if not terminal then
+    local waits = self.cfg.backoff or { 1, 2, 4, 8 }
+    local k = job.src_key or source_key(job, self.cfg)
+    job.fails = job.fails or {}
+    local n = (job.fails[k] or 0) + 1
+    job.fails[k] = n
+    if n <= (self.cfg.max_retries or #waits) then
+      job.state, job.why = "backoff", why
+      job.retry_at = now + (waits[n] or waits[#waits])
+      job.retries = (job.retries or 0) + 1
       return
     end
-    return fail(job, why, now)
   end
-  local waits = self.cfg.backoff or { 1, 2, 4, 8 }
-  local n = math.max(1, job.attempt or 1)
-  job.state, job.why = "backoff", why
-  job.retry_at = now + (waits[n] or waits[#waits])
-  job.retries = (job.retries or 0) + 1
+  kill(self, job, why, not terminal)
+  return advance(self, job, why, now)
+end
+
+-- Ask again for a piece that could not be had: the visitor tapped it (every source of the piece is
+-- cleared) or the connection came back (`transient_only`: only sources that ran out of retries; a 4xx
+-- or a broken image stays dead). Returns how many sources were cleared; the caller adds it again.
+function Queue:revive(job, transient_only)
+  local keys = {}
+  for k in pairs(job.tried or {}) do keys[k] = true end
+  if job.preview_url then keys[source_key(job, self.cfg, 0)] = true end
+  if job.sharp_url then keys[job.sharp_url] = true end
+  for i = 1, #self.cfg.tiers do keys[source_key(job, self.cfg, i, true)] = true end
+  local n = 0
+  for k in pairs(keys) do
+    local d = self.dead[k]
+    if d and (not transient_only or d == "transient") then
+      self.dead[k] = nil
+      n = n + 1
+    end
+  end
+  return n
+end
+
+-- The connection came back: every source that ran out of retries may be asked again, including those
+-- of pieces off the window now. Returns how many were cleared.
+function Queue:revive_transient()
+  local n = 0
+  for k, d in pairs(self.dead) do
+    if d == "transient" then
+      self.dead[k] = nil
+      n = n + 1
+    end
+  end
+  return n
 end
 
 -- A slot leaving the window: its job, if unfinished, is cancelled; a late report for it is dropped.
@@ -481,11 +581,20 @@ function Queue:frame(now, camera_x, busy, rest, touch, view)
       if job.state == "queued" and may_start(self, job, view) and better(job, best, camera_x) then best = job end
     end
     if not best then break end
-    best.state, best.requested, best.held_back = "fetching", best.requested or now, nil
-    best.attempt = (best.attempt or 0) + 1
-    best.sent_at, best.progress_at, best.received = now, nil, nil
-    out.fetch[#out.fetch + 1] = best
-    inflight = inflight + 1
+    local k, url, kind = source_key(best, self.cfg)
+    if self.dead[k] then
+      -- Dead this visit (another slot's answer, or a piece added again): never asked for again.
+      best.tried = best.tried or {}
+      best.tried[k] = true
+      advance(self, best, "dead", now)
+    else
+      best.src_key, best.src, best.src_kind = k, url, kind
+      best.state, best.requested, best.held_back = "fetching", best.requested or now, nil
+      best.attempt = (best.attempt or 0) + 1
+      best.sent_at, best.progress_at, best.received = now, nil, nil
+      out.fetch[#out.fetch + 1] = best
+      inflight = inflight + 1
+    end
   end
   -- Preview first: upgrade only once every piece on screen (and the tapped one) has its first texture,
   -- and one upgrade at a time, so the full-size decodes that follow do not land in one burst on an

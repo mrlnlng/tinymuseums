@@ -100,25 +100,31 @@ test("queue: a missing or broken picture is terminal; a dropped connection is as
   eq(r.state, "fetched")
 end)
 
-test("queue: backoff is bounded and keeps asking while the piece is on screen", function()
+test("queue: backoff is bounded, capped per source, and a connection back skips the wait", function()
   local q = Art.queue(CFG)
   local j = jobs(q, { 1 })[1]
   local t = 0
-  for attempt = 1, 8 do
+  -- The first try and four retries (backoff 1, 2, 4, 8 s), then the source is given up for the visit.
+  for attempt = 1, 5 do
     local f = q:frame(t, 0, false)
     eq(f.fetch[1], j, "attempt " .. attempt); eq(j.attempt, attempt)
     q:fetched(j, q.gen, t, 0, 0, attempt)
-    eq(j.state, "backoff")
-    local wait = j.retry_at - t
-    ok(wait <= 8, "wait " .. wait .. " is bounded")
-    t = j.retry_at
+    if attempt <= 4 then
+      eq(j.state, "backoff")
+      eq(j.retry_at - t, ({ 1, 2, 4, 8 })[attempt], "wait " .. attempt)
+      t = j.retry_at
+    end
   end
-  -- A connection that comes back skips the rest of the wait.
-  q:frame(t, 0, false) -- attempt 9 in flight
-  q:fetched(j, q.gen, t, 0, 0, 9)
-  eq(q:retry_now(t + 0.1), 1)
-  eq(q:frame(t + 0.1, 0, false).fetch[1], j)
+  eq(j.state, "failed"); ok(j.unavailable)
+  for i = 1, 50 do eq(#q:frame(t + i, 0, false).fetch, 0) end
+  -- A connection that comes back skips the rest of a wait.
+  local k = jobs(q, { 2 })[1]
+  q:frame(100, 0, false)
+  q:fetched(k, q.gen, 100, 0, 0, 1)
+  eq(q:retry_now(100.1), 1)
+  eq(q:frame(100.1, 0, false).fetch[1], k)
 end)
+
 test("queue: a response over the byte cap drops to the next smaller tier, then fails", function()
   local q = Art.queue(CFG)
   local j = jobs(q, { 1 })[1]
@@ -571,12 +577,13 @@ test("queue: a sharp tier that keeps dropping out is retried and the artwork sta
   eq(q:frame(2, 0, false, false).fetch[1], j); eq(j.tier, 1)
 end)
 
-test("queue: a preview that cannot be had falls through to the piece's own tier", function()
+test("queue: a preview that cannot be had falls through to the smallest framed tier", function()
   local q = Art.queue(HOLD)
   local j = q:add({ name = "p", x = 1, need_px = 900, aspect = 0.7, preview_url = "a@320.jpg" }, 0, 1)
   q:frame(0, 0, false)
   q:fetched(j, q.gen, 0.1, 404, 0, 1)
-  eq(j.state, "queued"); eq(j.tier, 2); eq(j.preview, false)
+  -- The smallest framed PNG first; the piece's own tier still follows as its upgrade.
+  eq(j.state, "queued"); eq(j.tier, 1); eq(j.target_tier, 2); eq(j.preview, true)
   eq(q:frame(0.2, 0, false).fetch[1], j)
 end)
 

@@ -164,15 +164,27 @@ local function release_art(self, slot)
   end
 end
 
--- The URL a job's current tier is fetched from: tier 0 is the piece's small artwork JPEG (GET /api/hall
--- image.preview); a live hall page names each PNG tier (image.pngUrls); the bundled pages do neither.
+-- The framed PNG per tier for a job (lua/art.lua source_of): a live hall page names each tier
+-- (image.pngUrls); the bundled pages do not, so their files are guessed from the piece's stem.
+local function framed_urls(self, it)
+  local out = {}
+  for _, t in ipairs(Art.CONFIG.tiers) do
+    out[tostring(t)] = it.urls and it.urls[tostring(t)] or Art.url(self.art_base, Art.tier_path(it.remote, t))
+  end
+  return out
+end
+
+-- The URL a job's current step is fetched from, as the queue chose it (lua/art.lua Queue:frame): the
+-- piece's small artwork JPEG (GET /api/hall image.preview), its sharp JPEG, or a framed PNG tier.
 local function job_url(self, job)
-  local it = job.it
-  if job.tier == 0 and it.preview then return Site.media_url(it.preview.url, self.api_base or self.art_base) end
-  if job.sharp then return Site.media_url(job.sharp.url, self.api_base or self.art_base) end
-  local tier = Art.CONFIG.tiers[job.tier] or Art.CONFIG.tiers[1]
-  local url = it.urls and it.urls[tostring(tier)] or Art.url(self.art_base, Art.tier_path(it.remote, tier))
+  local url = job.src or Art.source(job)
   return Site.media_url(url, self.api_base or self.art_base)
+end
+
+-- The tail of a URL, for probes.
+local function short_url(url)
+  url = tostring(url)
+  return #url > 60 and ("..." .. url:sub(-57)) or url
 end
 
 -- One request per attempt. report_progress tells a slow transfer (bytes still arriving) from a stalled
@@ -183,6 +195,7 @@ local function fetch(self, job)
   local url = job_url(self, job)
   job.url = url
   if (job.retries or 0) > 0 then probe(("TM_ART_RETRY %s %d %s"):format(job.name, attempt, tostring(job.why))) end
+  hprobe(self, ("TM_ART_REQ %s tier=%d kind=%s url=%s"):format(job.name, job.tier, tostring(job.src_kind), short_url(url)))
   local ok = pcall(http.request, url, "GET", function(_, _, response)
     if room_gen ~= Session.gen then return end -- this room was left; the queue is gone with it
     local status = response.status
@@ -194,6 +207,7 @@ local function fetch(self, job)
       return
     end
     local body = status == 200 and response.response or ""
+    hprobe(self, ("TM_ART_HTTP %s status=%s bytes=%d"):format(job.name, tostring(status or 0), #(response.response or "")))
     -- The link's speed, for the gate's speculative downloads (a room pack nobody asked for yet).
     if status == 200 and job.attempt == attempt and job.sent_at then Gate.sample(#body, self.clock.now() - job.sent_at) end
     if not self.art:fetched(job, gen, self.clock.now(), status or 0, #body, attempt) then
@@ -215,6 +229,7 @@ local function art_step(self, job)
     local img = image.load_buffer(job.body, { flip_vertically = true, premultiply_alpha = true })
     job.encoded = img and job.body or nil
     job.body, job.img = nil, img
+    if not img then hprobe(self, ("TM_ART_DECODE_FAIL %s tier=%d kind=%s"):format(job.name, job.tier, tostring(job.src_kind))) end
     self.art:decoded(job, job.gen, self.clock.now(), img ~= nil, ms(t0, self.clock.now()))
   else
     local img, it = job.img, job.it
@@ -281,10 +296,44 @@ local function art_step(self, job)
         resource.release(new.path)
       end
       job.encoded = nil
+      hprobe(self, ("TM_ART_UPLOAD_FAIL %s tier=%d %s"):format(job.name, job.tier, tostring(err)))
       self.art:uploaded(job, job.gen, self.clock.now(), false, ms(t0, self.clock.now()), nil, tostring(err))
     end
   end
   if job.state == "failed" then probe("TM_ART_FAIL " .. job.name .. " " .. job.why) end
+end
+
+-- A piece none of whose pictures could be had keeps its frame, dimmed, so the wall reads "this one did
+-- not load" rather than "still loading". Its job is let go (slot.unavailable keeps it for Queue:revive)
+-- so a tap or the connection coming back can add it again.
+local UNAVAILABLE_TINT = vmath.vector4(0.45, 0.45, 0.45, 1)
+
+-- The art queue's events (lua/art.lua q.log): probes, and the unavailable state above.
+local function art_event(self, event, job, detail)
+  if event == "dead" then
+    hprobe(self, ("TM_ART_DEAD %s %s"):format(job.name, short_url(detail)))
+  elseif event == "fallback" then
+    hprobe(self, ("TM_ART_FALLBACK %s to=%s"):format(job.name, tostring(detail)))
+  elseif event == "unavailable" then
+    hprobe(self, ("TM_ART_UNAVAILABLE %s %s"):format(job.name, tostring(detail)))
+    local slot = self.spawned[job.key]
+    if not slot or slot.job ~= job then return end
+    slot.job, slot.art_failed, slot.unavailable = nil, true, job
+    if slot.placeholder_url then go.set(slot.placeholder_url, "tint", UNAVAILABLE_TINT) end
+  end
+end
+
+-- Ask again for an unavailable piece: "tap" clears every source it met, "online" only those that ran
+-- out of retries for want of a connection (a 403 or 404 stays dead, and a piece with nothing else is
+-- left alone). The next window refresh adds its job again.
+local function art_recover(self, slot, why)
+  local job = slot.unavailable
+  if self.art:revive(job, why == "online") == 0 and why == "online" then return false end
+  slot.unavailable, slot.art_failed = nil, nil
+  if slot.placeholder_url then go.set(slot.placeholder_url, "tint", vmath.vector4(1, 1, 1, 1)) end
+  hprobe(self, ("TM_ART_RECOVER %s why=%s"):format(job.name, why))
+  invalidate(self, "art")
+  return true
 end
 
 -- Pages --------------------------------------------------------------------------------------------
@@ -480,7 +529,8 @@ local function view_art(self, cx, vw)
   local items = {}
   for _, it in ipairs(self.gallery) do
     if it.piece_id then
-      local job = self.spawned[it.key] and self.spawned[it.key].job
+      local slot = self.spawned[it.key]
+      local job = slot and (slot.job or slot.unavailable)
       local state = job and job.state
       items[#items + 1] = { x = it.x, w = it.w, state = state == "uploaded" and "ready" or (state == "failed" or state == "cancelled") and "failed" or "loading" }
     end
@@ -545,6 +595,7 @@ local function refresh_window(self, cx)
       -- slot's own frame like the preview; without them (an older server or record) the framed PNG tiers.
       local sharp = slot.placeholder_url and Art.variant_for(it.variants, it.w, it.h, px_per_unit) or nil
       slot.job = self.art:add({ key = key, name = it.name, x = it.x, w = it.w, it = it, sharp = sharp,
+        framed = framed_urls(self, it),
         kind = (it.piece_id or it.standalone_art) and "painting" or "scenery",
         preview_url = pv and pv.url, preview_w = pv and pv.width, preview_h = pv and pv.height,
         need_px = math.max(it.w, it.h) * px_per_unit, aspect = math.min(it.w, it.h) / math.max(it.w, it.h) },
@@ -1347,6 +1398,7 @@ local function start(self)
   end
   self.spawned, self.tiles, self.shown = {}, {}, {}
   self.art = Art.queue(Art.CONFIG)
+  self.art.log = function(event, job, detail) art_event(self, event, job, detail) end
   -- The wall's paintings come first: until the first page names them, optional downloads wait.
   Gate.expect("hall", true, socket.gettime())
   self.hooks = html5 and Session.hooks
@@ -1536,6 +1588,7 @@ local function open_painting(self, item)
     or (self.art_base and Art.url(self.art_base, Art.tier_path(item.remote, 1024)))
   url = Site.media_url(url, self.api_base or self.art_base)
   local slot = item.key and self.spawned[item.key]
+  if slot and slot.unavailable then art_recover(self, slot, "tap") end
   if slot and slot.job then self.art:tap(slot.job) end
   local cached = ArtCache.get(item.piece_id or (item.standalone_art and item.name) or nil)
   -- Nothing on the wall yet: the smallest picture there is, the artwork JPEG, else the 640 framed PNG.
@@ -1699,6 +1752,11 @@ function hall_art_frame(self, now, cx, vw, busy, rest)
     local online = not okjs or on ~= "0"
     if online and self.online == false then
       probe(("TM_ART_ONLINE retry=%d"):format(self.art:retry_now(now)))
+      for _, slot in pairs(self.spawned) do
+        if slot.unavailable then art_recover(self, slot, "online") end
+      end
+      -- Pieces off the window that ran out of retries while offline are asked again when next added.
+      self.art:revive_transient()
       self.first_retry_at, self.page_retry_at = 0, 0
     end
     self.online = online

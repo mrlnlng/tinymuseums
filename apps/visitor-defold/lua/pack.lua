@@ -5,15 +5,15 @@
 -- against the manifest digest, mounted, and only then may main/rooms.script post async_load to the
 -- room's excluded proxy. A failure keeps the visitor in the hall and offers Retry; a retry never mounts
 -- the same pack twice, and every callback carries the attempt token so a late answer from an older
--- attempt changes nothing. One pack serves several rooms (pond alone; atelier, member room and studio
--- together), and a pack mounted for one room is reused by the others.
+-- attempt changes nothing. One pack serves one or more rooms (pond alone; the atelier alone; member room and
+-- studio together), and a pack mounted for one room is reused by the others.
 local M = {
   FORMAT = 1,
   -- Room -> pack. Keep in step with scripts/pack-shape.mjs.
-  PACKED = { pond = "pond", atelier = "rooms", personal = "rooms", studio = "rooms" },
-  -- Idle prefetch order: the pond is the hall's first door, the rooms pack comes next.
-  PACK_ORDER = { "pond", "rooms" },
-  LABELS = { pond = "the pond", rooms = "the room" },
+  PACKED = { pond = "pond", atelier = "atelier", personal = "rooms", studio = "rooms" },
+  -- Idle prefetch order: the pond is the hall's first door, then the atelier, then the rooms pack.
+  PACK_ORDER = { "pond", "atelier", "rooms" },
+  LABELS = { pond = "the pond", atelier = "the atelier", rooms = "the room" },
   manifest_url = "packs/manifest.json",
   enabled = false,
   manifest = nil,

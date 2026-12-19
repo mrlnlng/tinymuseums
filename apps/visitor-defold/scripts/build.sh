@@ -90,11 +90,12 @@ if [ "$1" != android ]; then
     fi
     [ -n "$pack" ] || { echo "bob published no liveupdate pack" >&2; exit 2; }
     # Line A: Bob publishes one zip for the whole split. game.graph.json says which deferred resource
-    # belongs to which room, so split it into the pond pack and one pack for the other three rooms (no
+    # belongs to which room, so split it into the pond pack, the atelier's and one for the other two rooms (no
     # shared bytes, no inter-pack dependency; scripts/pack-shape.mjs documents the choice).
     node scripts/split-liveupdate-pack.mjs "$pack" "build/$platform/game.graph.json" "$packs"
     rm -f build/liveupdate-previous.zip
     node scripts/liveupdate-manifest.mjs "$packs/pond.zip" pond "$DEFOLD_VERSION" "$packs/manifest.json"
+    node scripts/liveupdate-manifest.mjs "$packs/atelier.zip" atelier "$DEFOLD_VERSION" "$packs/manifest.json"
     node scripts/liveupdate-manifest.mjs "$packs/rooms.zip" rooms "$DEFOLD_VERSION" "$packs/manifest.json"
     # Beside index.html (bob writes the bundle into $out/TinyMuseums), as the page asks for audio/music/<name>.ogg.
     music="$out/TinyMuseums/audio/music"

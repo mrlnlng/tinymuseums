@@ -28,7 +28,7 @@ const ENGINE = '1.14.1'
 // A test-hook build may open a member room from a bare address; a release build canonicalises it to
 // the hall. Run the same lab against both bundles (TM_HOOKS=1 for a SETTINGS=test-hooks.settings build).
 const HOOKS = process.env.TM_HOOKS === '1'
-const realPacks = Object.fromEntries(['pond', 'rooms'].map((n) => [n, readFileSync(join(root, `packs/${n}.zip`))]))
+const realPacks = Object.fromEntries(['pond', 'atelier', 'rooms'].map((n) => [n, readFileSync(join(root, `packs/${n}.zip`))]))
 const badPacks = Object.fromEntries(Object.entries(realPacks).map(([n, b]) => [n, b.subarray(0, 1000)]))
 const manifestOnDisk = JSON.parse(readFileSync(join(root, 'packs/manifest.json'), 'utf8'))
 const roomFixture = JSON.parse(readFileSync(join(app, 'scripts/fixture-rooms.json'), 'utf8'))
@@ -62,7 +62,7 @@ const server = createServer(async (req, res) => {
     if (mode === 'manifestbad') body = Buffer.from(JSON.stringify({ ...manifestOnDisk, engine: '1.14.0' }))
     return res.writeHead(200, { 'content-type': 'application/json', 'content-length': body.length, 'cache-control': 'no-store' }).end(body)
   }
-  const packZip = path.match(/^\/__defold\/packs\/(pond|rooms)\.zip$/)
+  const packZip = path.match(/^\/__defold\/packs\/(pond|atelier|rooms)\.zip$/)
   if (packZip) {
     const name = packZip[1]
     server.packRequests++
@@ -73,7 +73,7 @@ const server = createServer(async (req, res) => {
       if (res.writableEnded) return
       res.writeHead(200, { 'content-type': 'application/zip', 'content-length': body.length, 'cache-control': 'no-store' }).end(body)
     }
-    if (mode === 'slow' || (mode === 'slowrooms' && name === 'rooms')) return setTimeout(send, 5000)
+    if (mode === 'slow' || (mode === 'slowrooms' && name === 'atelier')) return setTimeout(send, 5000)
     return send()
   }
 
@@ -284,7 +284,7 @@ await run(async (page, ctx, logs, pageLog) => {
 })
 
 // 8. Idle prefetch: after the hall's intro, art and camera settle, the pond pack is fetched in the
-// background; nothing is mounted and no room changes. The rooms pack follows in the fixed order.
+// background; nothing is mounted and no room changes. The atelier and rooms packs follow in the fixed order.
 await run(async (page, ctx, logs) => {
   server.mode = 'normal'
   server.packRequests = 0
@@ -297,53 +297,56 @@ await run(async (page, ctx, logs) => {
   await wait(logs, /^TM_PACK prefetched pond /, 180000)
   check((server.packsRequested.pond ?? 0) >= 1, 'an idle hall prefetches the pond pack', JSON.stringify(server.packsRequested))
   check(!logs.some((l) => /^TM_PACK mount pond$/.test(l)), 'the idle prefetch does not mount')
+  await wait(logs, /^TM_PACK prefetched atelier /, 180000)
+  check((server.packsRequested.atelier ?? 0) >= 1, 'the idle hall prefetches the atelier pack next', JSON.stringify(server.packsRequested))
   await wait(logs, /^TM_PACK prefetched rooms /, 180000)
-  check((server.packsRequested.rooms ?? 0) >= 1, 'the idle hall prefetches the rooms pack next', JSON.stringify(server.packsRequested))
+  check((server.packsRequested.rooms ?? 0) >= 1, 'then the rooms pack', JSON.stringify(server.packsRequested))
   check(!logs.some((l) => /^TM_PACK mount rooms$/.test(l)), 'the rooms prefetch does not mount')
 })
 
-// 9. /museum/atelier (rooms pack), then /museum/studio and /museum/r/<slug>: one mount serves the
-// rooms (with TM_HOOKS=1 the member address opens the member room; release sends it to the hall),
-// and no code is requested at boot or entry.
+// 9. /museum/atelier (its own pack), then /museum/studio and /museum/r/<slug>: the rooms pack is
+// downloaded and mounted once for both (with TM_HOOKS=1 the member address opens the member room;
+// release sends it to the hall), and no code is requested at boot or entry.
 await run(async (page, ctx, logs) => {
   server.mode = 'normal'
   server.packRequests = 0
   server.packsRequested = {}
   server.requests = []
   await page.goto(`${base}/museum/atelier?tm=1`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-  await wait(logs, /^TM_PACK ready rooms$/, 120000)
-  await wait(logs, /^TM_PACK mount rooms$/, 120000)
+  await wait(logs, /^TM_PACK ready atelier$/, 120000)
+  await wait(logs, /^TM_PACK mount atelier$/, 120000)
   await wait(logs, /^TM_ROOM enter atelier /, 120000)
-  check((server.packsRequested.rooms ?? 0) === 1, 'cold /museum/atelier downloads packs/rooms.zip once', JSON.stringify(server.packsRequested))
+  check((server.packsRequested.atelier ?? 0) === 1 && !server.packsRequested.rooms, 'cold /museum/atelier downloads packs/atelier.zip once and not the rooms pack', JSON.stringify(server.packsRequested))
   check(server.requests.filter(codeRequest).length === 0, 'the atelier entry downloads no .luac/.scriptc/.gui_scriptc', server.requests.filter(codeRequest).join(', '))
-  const roomRequests = server.packRequests
-  const mounts = logs.filter((l) => /^TM_PACK mount rooms$/.test(l)).length
   await page.evaluate(() => { history.pushState({}, '', '/museum/studio'); window.dispatchEvent(new PopStateEvent('popstate')) })
   await wait(logs, /^TM_ROOM enter studio /, 120000)
+  check((server.packsRequested.rooms ?? 0) === 1, '/museum/studio downloads packs/rooms.zip once', JSON.stringify(server.packsRequested))
+  const roomRequests = server.packRequests
+  const mounts = logs.filter((l) => /^TM_PACK mount rooms$/.test(l)).length
   // A release build never opens a member room from a bare address (only a test-hook build may); the
   // address canonicalises to the hall. With TM_HOOKS=1 the same address opens the member's room.
   await page.evaluate(() => { history.pushState({}, '', '/museum/r/r-cozy'); window.dispatchEvent(new PopStateEvent('popstate')) })
   if (HOOKS) await wait(logs, /^TM_ROOM enter personal /, 120000)
   else await waitCount(logs, /^TM_ROOM enter hall /, 1, 120000)
   await page.waitForTimeout(600)
-  check(server.packRequests === roomRequests, '/museum/studio and /museum/r/<slug> reuse the mounted rooms pack', `extra=${server.packRequests - roomRequests}`)
-  check(logs.filter((l) => /^TM_PACK mount rooms$/.test(l)).length === mounts, 'the rooms pack mounts once for all three rooms')
+  check(server.packRequests === roomRequests, '/museum/r/<slug> reuses the mounted rooms pack', `extra=${server.packRequests - roomRequests}`)
+  check(mounts === 1 && logs.filter((l) => /^TM_PACK mount rooms$/.test(l)).length === mounts, 'the rooms pack mounts once for the studio and the member room')
 })
 
-// 10. The rooms pack's own 404 + Retry, and a stale cached manifest that Retry replaces.
+// 10. The atelier pack's own 404 + Retry, and a stale cached manifest that Retry replaces.
 await run(async (page, ctx, logs) => {
   server.mode = 'pack404'
   server.packsRequested = {}
   await page.goto(`${base}/museum/atelier?tm=1`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-  await wait(logs, /^TM_PACK fail rooms /, 120000)
+  await wait(logs, /^TM_PACK fail atelier /, 120000)
   await wait(logs, /^TM_ROOM enter hall /, 120000)
-  check((server.packsRequested.rooms ?? 0) === 1, 'a rooms pack 404 reaches the server and fails once', JSON.stringify(server.packsRequested))
+  check((server.packsRequested.atelier ?? 0) === 1, 'a atelier pack 404 reaches the server and fails once', JSON.stringify(server.packsRequested))
   server.mode = 'normal'
   server.packsRequested = {}
   await page.getByRole('button', { name: 'Try again' }).click()
-  await wait(logs, /^TM_PACK ready rooms$/, 120000)
+  await wait(logs, /^TM_PACK ready atelier$/, 120000)
   await wait(logs, /^TM_ROOM enter atelier /, 120000)
-  check((server.packsRequested.rooms ?? 0) === 1, 'Retry downloads the rooms pack once', JSON.stringify(server.packsRequested))
+  check((server.packsRequested.atelier ?? 0) === 1, 'Retry downloads the atelier pack once', JSON.stringify(server.packsRequested))
 })
 
 await run(async (page, ctx, logs) => {
@@ -371,16 +374,16 @@ await run(async (page, ctx, logs) => {
   await wait(logs, /^TM_ROOM enter hall /, 120000)
   await ctx.setOffline(true)
   await page.evaluate(() => { history.pushState({}, '', '/museum/atelier?tm=1'); window.dispatchEvent(new PopStateEvent('popstate')) })
-  await wait(logs, /^TM_PACK fail rooms /, 120000)
+  await wait(logs, /^TM_PACK fail atelier /, 120000)
   await waitCount(logs, /^TM_ROOM enter hall /, 2, 120000)
   check(await page.locator('#tm-pack').count() === 1, 'offline shows the pack fallback')
   await ctx.setOffline(false)
   await page.getByRole('button', { name: 'Try again' }).click()
-  await wait(logs, /^TM_PACK ready rooms$/, 120000)
+  await wait(logs, /^TM_PACK ready atelier$/, 120000)
   await wait(logs, /^TM_ROOM enter atelier /, 120000)
 })
 
-// 12. A slow rooms pack, Back to the hall, then the pond: the older rooms download's late answer must
+// 12. A slow atelier pack, Back to the hall, then the pond: the older atelier download's late answer must
 // not pull the visitor into the atelier after the pond has loaded.
 await run(async (page, ctx, logs) => {
   server.mode = 'normal'
@@ -389,13 +392,13 @@ await run(async (page, ctx, logs) => {
   await wait(logs, /^TM_ROOM enter hall /, 120000)
   server.mode = 'slowrooms'
   await page.evaluate(() => { history.pushState({}, '', '/museum/atelier?tm=1'); window.dispatchEvent(new PopStateEvent('popstate')) })
-  await wait(logs, /^TM_PACK download rooms /, 120000)
+  await wait(logs, /^TM_PACK download atelier /, 120000)
   await page.evaluate(() => history.back())
   await waitCount(logs, /^TM_ROOM enter hall /, 2, 120000)
   await page.evaluate(() => { history.pushState({}, '', '/museum/pond?tm=1'); window.dispatchEvent(new PopStateEvent('popstate')) })
   await wait(logs, /^TM_ROOM enter pond /, 120000)
   await page.waitForTimeout(6500)
-  check(!logs.some((l) => /^TM_ROOM enter atelier /.test(l)), 'a late older rooms download never enters the atelier', logs.filter((l) => /^TM_PACK|TM_ROOM enter/.test(l)).slice(-10).join(' | '))
+  check(!logs.some((l) => /^TM_ROOM enter atelier /.test(l)), 'a late older atelier download never enters the atelier', logs.filter((l) => /^TM_PACK|TM_ROOM enter/.test(l)).slice(-10).join(' | '))
 })
 
 await browser.close()

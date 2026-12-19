@@ -442,7 +442,7 @@ local function open(self, message)
   end
   if sig then
     local n = text(self, "script", SCRIPT, pivot)
-    place_text(self, n, letter.note and "PERCY" or "WALLY", F.signature, L.signature.x, L.signature.y + F.signature * 0.5, origin, css, nil, gui.PIVOT_W)
+    place_text(self, n, letter.note and "PERCY" or "Wally", F.signature, L.signature.x, L.signature.y + F.signature * 0.5, origin, css, nil, gui.PIVOT_W)
   end
   local bx = L.blocks[1]
   if letter.note then

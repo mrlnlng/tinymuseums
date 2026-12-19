@@ -1023,6 +1023,11 @@ if (process.env.ONLY === 'responsive') {
     { id: 'short-757x283', w: 757, h: 283, dpr: 3, touch: true },
     { id: 'landscape-844x390', w: 844, h: 390, dpr: 3, touch: true },
     { id: 'portrait-320x670', w: 320, h: 670, dpr: 2, touch: true },
+    { id: 'portrait-375x667', w: 375, h: 667, dpr: 2, touch: true },
+    { id: 'portrait-390x844', w: 390, h: 844, dpr: 3, touch: true },
+    { id: 'portrait-430x932', w: 430, h: 932, dpr: 3, touch: true },
+    { id: 'portrait-768x1024', w: 768, h: 1024, dpr: 2, touch: true },
+    { id: 'sideways-828x309', w: 828, h: 309, dpr: 3, touch: true },
     { id: 'portrait-820x1180', w: 820, h: 1180, dpr: 2, touch: true },
     { id: 'landscape-1180x820', w: 1180, h: 820, dpr: 2, touch: true },
     { id: 'desktop-1366x768', w: 1366, h: 768, dpr: 1, touch: false },
@@ -1063,6 +1068,10 @@ if (process.env.ONLY === 'responsive') {
       (!s.joy.visible || [s.bar, s.bubble, s.chat].every((r) => !r.visible || !overlap(r, s.joy))),
       `${label}: toolbar, mail, goal and joystick have separate space`)
     check(s.targets.every((r) => r.visible && inside(r, s.bar)), `${label}: all five tools fit in the pill`)
+    if (s.goal.visible && s.goal.y < s.bar.bottom) {
+      const off = (s.goal.y + s.goal.h / 2) - (s.bar.y + s.bar.h / 2)
+      check(Math.abs(off) <= 1, `${label}: the goal pill shares the toolbar's line (centres ${off.toFixed(1)} px apart)`)
+    }
     if (s.frame.h < 420) {
       check(s.bar.h <= 44, `${label}: the compact pill is ${s.bar.h.toFixed(1)} CSS px tall`)
       check(s.targets.every((r) => r.finger), `${label}: 44 CSS px touch targets hit the intended tool`)

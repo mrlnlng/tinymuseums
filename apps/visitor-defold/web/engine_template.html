@@ -2668,12 +2668,14 @@
 				var mailLeft = frameLeft + inset;
 				var mailW = mail.offsetWidth, mailH = mail.offsetHeight;
 				var separateMail = mailLeft + mailW + 6 > br.left;
-				var mailTop = separateMail ? br.bottom + 8 : barTop + Math.max(0, (br.height - mailH) / 2);
+				// Sharing the toolbar's row, mail and goal pill centre on the toolbar's own measured centre.
+				var rowMid = br.top + br.height / 2;
+				var mailTop = separateMail ? br.bottom + 8 : Math.max(frameTop + 2, rowMid - mailH / 2);
 				mail.style.left = mailLeft + 'px';
 				mail.style.top = mailTop + 'px';
 				var pillLeft = mailLeft + mailW + 6;
-				var pillHeight = small ? Math.round(36 * Number(tbScale)) : (compactChrome ? 36 : 44);
-				var pillTop = mailTop + (mailH - pillHeight) / 2;
+				var pillHeight = pill.offsetHeight || (small ? Math.round(36 * Number(tbScale)) : (compactChrome ? 36 : 44));
+				var pillTop = (separateMail ? mailTop + mailH / 2 : rowMid) - pillHeight / 2;
 				var room = (separateMail ? frameRight - inset : br.left - 8) - pillLeft;
 				// Beside the mail only when the whole goal fits on one line; otherwise it gets its own row.
 				pill.style.maxWidth = 'none';

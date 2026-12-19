@@ -994,6 +994,13 @@
 		white-space: normal;
 	}
 
+	/* With the small toolbar pill the goal pill follows the same --tm-tb-s, as tall as the toolbar; its
+	   invisible hit box still reaches 44 px tall. */
+	#tm-quest-pill.tm-small { min-width: calc(44px * var(--tm-tb-s, 1)); height: calc(36px * var(--tm-tb-s, 1)); gap: calc(5px * var(--tm-tb-s, 1)); padding: 0 calc(10px * var(--tm-tb-s, 1)) 0 calc(7px * var(--tm-tb-s, 1)); border-radius: 999px; font-size: max(11px, calc(14px * var(--tm-tb-s, 1))); box-shadow: 0 2px 0 #c9a23a, 0 3px 6px rgba(42, 19, 12, 0.3); }
+	#tm-quest-pill.tm-small::after { content: ""; position: absolute; inset: calc(18px * var(--tm-tb-s, 1) - 22px) 0; }
+	#tm-quest-pill.tm-small .tm-quest-icon { width: calc(18px * var(--tm-tb-s, 1)); height: calc(18px * var(--tm-tb-s, 1)); }
+	#tm-quest-pill.tm-small .tm-quest-text { display: block; white-space: nowrap; -webkit-line-clamp: unset; }
+	#tm-quest-pill.tm-small .tm-quest-star { width: calc(16px * var(--tm-tb-s, 1)); height: calc(16px * var(--tm-tb-s, 1)); top: -6px; }
 	#tm-quest-pill:active { transform: translateY(1px) scale(0.97); }
 	#tm-quest-pill:focus-visible { outline: 3px solid #fdebc8; outline-offset: 3px; }
 	#tm-quest-pill .tm-quest-icon { flex: none; width: 22px; height: 22px; pointer-events: none; }
@@ -2646,7 +2653,11 @@
 				pill.classList.toggle('tm-narrow', narrow);
 				[bar, mail, pill, openEl].forEach(function (el) { el.classList.toggle('tm-compact', compactChrome); });
 				bar.classList.toggle('tm-small', coarseQuery.matches || available < 900);
-				bar.style.setProperty('--tm-tb-s', String(Math.max(0.7, Math.min(1, (frameBottom - frameTop) / 520, available / 900))));
+				var small = coarseQuery.matches || available < 900;
+				var tbScale = String(Math.max(0.7, Math.min(1, (frameBottom - frameTop) / 520, available / 900)));
+				bar.style.setProperty('--tm-tb-s', tbScale);
+				pill.classList.toggle('tm-small', small);
+				pill.style.setProperty('--tm-tb-s', tbScale);
 				var barTop = frameTop + inset;
 				bar.style.setProperty('--tm-toolbar-max', Math.max(0, available - 2 * inset) + 'px');
 				bar.style.top = barTop + 'px';
@@ -2661,7 +2672,7 @@
 				mail.style.left = mailLeft + 'px';
 				mail.style.top = mailTop + 'px';
 				var pillLeft = mailLeft + mailW + 6;
-				var pillHeight = compactChrome ? 36 : 44;
+				var pillHeight = small ? Math.round(36 * Number(tbScale)) : (compactChrome ? 36 : 44);
 				var pillTop = mailTop + (mailH - pillHeight) / 2;
 				var room = (separateMail ? frameRight - inset : br.left - 8) - pillLeft;
 				// Beside the mail only when the whole goal fits on one line; otherwise it gets its own row.

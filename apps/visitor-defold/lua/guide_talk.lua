@@ -8,6 +8,7 @@ local M = {}
 
 M.NEAR = 1.6
 M.GUIDE_AT_WALL = -0.08
+M.BODY_HALF = 0.4 -- half the drawn body's width (the cel is 0.91 wide, mostly clear around the figure)
 M.ACCOUNT_INVITE = "Psst, you can have your very own room here! Make an account to open it."
 M.ROOMS = { hall = "the hall", atelier = "the fashion area", pond = "the pond" } -- core rooms/doors.ts ROOM_LABEL
 M.INK, M.ROLE, M.BORDER, M.PINK = 0x6d402e, 0x8b6351, 0x5b3a25, 0xffa1bd
@@ -20,12 +21,28 @@ local F = Cast.FRAME
 -- The spot keeps the guide and its room so the hall's bubble can use the owner's lines and the pond's
 -- own door. A guide with `bubble = true` greets in a Marlow-style bubble and takes a tap straight
 -- through, instead of opening the full talk card.
-function M.spot(door, width)
+-- avoid: optional wall rects { l, r, b, t } (the painting plaques) the guide's drawn body must stand clear of.
+function M.spot(door, width, avoid)
   -- Wade (moss) waits on the LEFT of the pond door, so he never stands over the painting plaque to its right.
   local left = door.guide.side == "left" or door.guide.npc == "moss"
-  return { npc = door.guide.npc, x = left and door.x - width / 2 - 0.22 or door.x + width / 2 + 0.22,
-    floor_y = door.under and M.GUIDE_AT_WALL or Layout.HALL_DOOR_FOOT,
-    guide = door.guide, to = door.to }
+  local x = left and door.x - width / 2 - 0.22 or door.x + width / 2 + 0.22
+  local floor_y = door.under and M.GUIDE_AT_WALL or Layout.HALL_DOOR_FOOT
+  -- A plaque the guide would stand in front of pushes the guide along the wall, away from the door, until
+  -- the body (feet to head, M.BODY_HALF either side of the feet) is clear of it and of any plaque beyond.
+  if avoid and #avoid > 0 then
+    local head = floor_y + F.anchorY * WPP
+    for _ = 1, #avoid do
+      local moved = false
+      for _, r in ipairs(avoid) do
+        if r.t > floor_y and r.b < head and x + M.BODY_HALF > r.l and x - M.BODY_HALF < r.r then
+          x = left and r.l - M.BODY_HALF or r.r + M.BODY_HALF
+          moved = true
+        end
+      end
+      if not moved then break end
+    end
+  end
+  return { npc = door.guide.npc, x = x, floor_y = floor_y, guide = door.guide, to = door.to }
 end
 
 -- The pond's door guide: Wade waits beside the hall door that leads to the water. The hall adds him

@@ -445,7 +445,13 @@ function M:build()
       items[#items + 1] = { key = "d" .. i, name = name, x = d.x, y = y, w = w, h = h, z = z, interactive = not guided, mask = false, to = d.to }
     end
     if guided then
-      local spot = GuideTalk.spot(d, w)
+      local plaques = {}
+      for _, q in ipairs(items) do
+        if q.name == "plaque" and q.key:match("^q") then
+          plaques[#plaques + 1] = { l = q.x - q.w / 2, r = q.x + q.w / 2, b = q.y - q.h / 2, t = q.y + q.h / 2 }
+        end
+      end
+      local spot = GuideTalk.spot(d, w, plaques)
       local b = GuideTalk.box(spot)
       items[#items + 1] = { key = "gd" .. i, name = "door-guide", x = b.x, y = b.y, w = b.w, h = b.h, z = 0.6, interactive = true,
         guide = d.guide, to = d.to, spot = spot, pick_only = true }

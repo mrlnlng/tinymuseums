@@ -65,3 +65,21 @@ test("guide talk: a phone card is the web's 343x158.5 box, its line 15 px and wr
   near(L.card.y, 488.5, 0.01); near(L.card.h, 158.5, 0.01)
   eq(L.line.px, 15); eq(L.line.lines, 2); near(L.line.w, 249, 0.01)
 end)
+
+test("guide talk: Wade stands left of a painting plaque over the pond door, never in front of it", function()
+  local wade = { x = 17.3, under = true, to = "pond", guide = { npc = "moss", bubble = true } }
+  -- No plaque in the way: the usual spot just left of the door.
+  near(G.spot(wade, 0.643, {}).x, 17.3 - 0.643 / 2 - 0.22)
+  -- Totoro's Starry Night hangs over the door; its plaque (x 16.17..17.03, y 0.39..0.81) is where he stood.
+  local plaque = { l = 16.17, r = 17.03, b = 0.39, t = 0.81 }
+  local s = G.spot(wade, 0.643, { plaque })
+  near(s.x, plaque.l - G.BODY_HALF)
+  ok(s.x + G.BODY_HALF <= plaque.l + 1e-9, "the body ends before the plaque starts")
+  -- A plaque beyond his new spot pushes him on, and a plaque on the wall above his head does not.
+  local second = { l = 15.2, r = 16.0, b = 0.39, t = 0.81 }
+  near(G.spot(wade, 0.643, { plaque, second }).x, second.l - G.BODY_HALF)
+  near(G.spot(wade, 0.643, { { l = 16.17, r = 17.03, b = 2.0, t = 2.4 } }).x, 17.3 - 0.643 / 2 - 0.22)
+  -- A right-hand guide steps right, past the plaque.
+  local right = G.spot({ x = 10, under = true, to = "atelier", guide = { npc = "percy" } }, 1.2, { { l = 10.7, r = 11.6, b = 0, t = 0.5 } })
+  near(right.x, 11.6 + G.BODY_HALF)
+end)

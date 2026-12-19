@@ -222,7 +222,7 @@ local function start(name)
     tell("TM_PACK digest " .. name .. " " .. tostring(hex))
     e.status = "mount"
     mount(name)
-  end)
+  end, p.bytes)
 end
 
 -- Whether a pack is using the network now: a room's real download or a background fetch (verify and
@@ -234,6 +234,17 @@ function M.any_pending()
     if s == "fetch" or s == "download" or s == "verify" or s == "mount" then return true end
   end
   return false
+end
+
+-- A background fetch that failed waits PREFETCH_BACKOFF[n] seconds before the idle loop may start it
+-- again, and stops after the last: a speculative download must never loop on a link that cannot carry
+-- it (the pond pack used to restart every 60 s on a slow phone). A room's own entry is not affected.
+M.PREFETCH_BACKOFF = { 30, 120, 480 }
+M.clock = function() return socket and socket.gettime() or os.time() end
+local function prefetch_failed(e)
+  e.prefetch_fails = (e.prefetch_fails or 0) + 1
+  local wait = M.PREFETCH_BACKOFF[e.prefetch_fails]
+  e.prefetch_at = wait and M.clock() + wait or math.huge
 end
 
 -- Fetch a pack while the hall is idle: no mount, no UI, no decode. A valid file left by an earlier
@@ -284,6 +295,7 @@ function M.prefetch(name)
       M.driver.remove(e.file)
       if waiting then return fail(pack, why or "download failed") end
       e.status = "idle"
+      prefetch_failed(e)
       return tell("TM_PACK prefetch-fail " .. pack .. " " .. tostring(why))
     end
     local n, hex = M.driver.digest_file(e.file)
@@ -291,6 +303,7 @@ function M.prefetch(name)
       M.driver.remove(e.file)
       if waiting then return fail(pack, "digest mismatch") end
       e.status = "idle"
+      prefetch_failed(e)
       return tell("TM_PACK prefetch-fail " .. pack .. " digest mismatch")
     end
     e.status = "fetched"
@@ -299,12 +312,13 @@ function M.prefetch(name)
       e.status = "mount"
       mount(pack)
     end
-  end)
+  end, p.bytes)
   if not ok then
     e.url = nil
     M.driver.remove(e.file)
     if #(M.waiters[pack] or {}) > 0 then return fail(pack, tostring(err)) end
     e.status = "idle"
+    prefetch_failed(e)
     tell("TM_PACK prefetch-fail " .. pack .. " " .. tostring(err))
     return false
   end
@@ -337,7 +351,8 @@ function M.can_prefetch(name)
   if not pack or not M.enabled or not M.manifest then return false end
   if not M.manifest.packs[pack] then return false end
   if M.any_pending() then return false end
-  return entry(pack).status == "idle"
+  local e = entry(pack)
+  return e.status == "idle" and M.clock() >= (e.prefetch_at or 0)
 end
 
 fetch_manifest = function()

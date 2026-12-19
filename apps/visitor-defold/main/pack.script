@@ -98,9 +98,14 @@ function update(self, dt)
   end
   self.cam_x = camera.x
   if self.cam_still < CAMERA_REST then return end
-  -- One pack per idle window: pond first, then the rooms pack. can_prefetch skips mounted/fetched ones.
+  -- One pack per idle window: pond first, then the rooms pack. can_prefetch skips mounted/fetched ones
+  -- and packs in their failure backoff. A pack is speculative: it starts only on a link measured fast
+  -- enough to bring it soon (lua/fetch_gate.lua speculate_ok); a slower one leaves it to the room's own
+  -- entry instead of sharing the line with the next paintings for a minute or more.
+  local now = socket.gettime()
   for _, pack in ipairs(Pack.PACK_ORDER) do
-    if Pack.can_prefetch(pack) then
+    local p = Pack.manifest and Pack.manifest.packs[Pack.pack_for(pack) or pack]
+    if Pack.can_prefetch(pack) and p and Gate.speculate_ok(p.bytes, now) then
       Pack.prefetch(pack)
       return
     end

@@ -232,15 +232,36 @@ test("viewer zoom: double-tap toggles 1x and 2.5x; the tap area is the frame's o
 end)
 
 test("viewer: a piece opened on the wall's picture is sharpened only when that is worth a download", function()
-  local art = { kind = "art", width = 320, height = 457 }
-  eq(Viewer.needs_sharper(art, { width = 640, height = 914 }), true)
-  eq(Viewer.needs_sharper(art, { width = 320, height = 457 }), false, "the frame wants no more than it has")
-  eq(Viewer.needs_sharper({ kind = "framed", width = 453, height = 640 }, { width = 320, height = 457 }), true,
-    "a framed wall picture gives way to the wall's own JPEG in the frame ornament")
-  -- No artist wall (The Odyssey Dash's painting): the frame's long edge in device pixels decides.
-  local framed = { kind = "framed", width = 453, height = 640 }
-  eq(Viewer.needs_sharper(framed, nil, 600), false)
-  eq(Viewer.needs_sharper(framed, nil, 1100), true)
-  eq(Viewer.needs_sharper(framed, nil, nil), false)
-  eq(Viewer.needs_sharper(nil, nil, 600), true, "nothing on screen yet")
+  local A = 821 / 1160 -- Jiji Learns to Fish, portrait
+  local art = { kind = "art", width = 320, height = 472 }
+  eq(Viewer.needs_sharper(art, { kind = "art", width = 640, height = 944 }, A, 600), true)
+  eq(Viewer.needs_sharper(art, { kind = "art", width = 320, height = 472 }, A, 600), false, "the same size is no upgrade")
+  eq(Viewer.needs_sharper(art, { kind = "art", width = 640, height = 944 }, A, 250), false, "the window is already covered")
+  -- The audit's case at device pixel ratio 2: the wall's 725x1024 framed PNG puts ~428 artwork pixels
+  -- across the window; the 320x472 JPEG would put ~272 there. That is a downgrade, never a sharpening.
+  local framed = { kind = "framed", width = 725, height = 1024 }
+  near(Viewer.window_px(framed, A), 725 * 0.5899)
+  near(Viewer.window_px(art, A), math.min(320, 472 * A * 0.5899 / 0.659) / 1.1)
+  eq(Viewer.needs_sharper(framed, { kind = "art", width = 320, height = 472 }, A, 1000), false, "a smaller JPEG never replaces a framed PNG")
+  eq(Viewer.needs_sharper(framed, { kind = "art", width = 1080, height = 1593 }, A, 1000), true, "a larger JPEG does")
+  -- No artist wall (The Odyssey Dash's painting): the candidate's size is unknown until it lands.
+  local small = { kind = "framed", width = 453, height = 640 }
+  eq(Viewer.needs_sharper(small, nil, A, 250), false)
+  eq(Viewer.needs_sharper(small, nil, A, 600), true)
+  eq(Viewer.needs_sharper(small, nil, A, nil), false)
+  eq(Viewer.needs_sharper(nil, nil, A, 600), true, "nothing on screen yet")
+  -- A landscape work measures its own window.
+  local L = 1160 / 821
+  near(Viewer.window_px({ kind = "framed", width = 1024, height = 725 }, L), 1024 * 0.659)
+  near(Viewer.window_need({ w = 300, h = 212 }, L, 2), 300 * 0.659 * 2)
+end)
+
+test("viewer: an answer is drawn only when it brings more of the artwork into the window", function()
+  local A = 821 / 1160
+  local framed = { kind = "framed", width = 725, height = 1024 }
+  eq(Viewer.better_picture(framed, { kind = "art", width = 320, height = 472 }, A), false, "the audit's downgrade is refused")
+  eq(Viewer.better_picture(framed, { kind = "framed", width = 725, height = 1024 }, A), false, "the same picture again")
+  eq(Viewer.better_picture(framed, { kind = "art", width = 1080, height = 1593 }, A), true)
+  eq(Viewer.better_picture(nil, { kind = "art", width = 320, height = 472 }, A), true, "a blank slot takes any picture")
+  eq(Viewer.better_picture({ kind = "art", width = 320, height = 472 }, { kind = "framed", width = 725, height = 1024 }, A), true)
 end)

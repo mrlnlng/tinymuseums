@@ -36,3 +36,12 @@ export function previewDerivative(derivatives: Derivative[] | null | undefined, 
   }
   return best
 }
+
+/** The hall's image.variants: every stored JPEG with a real size, smallest first, one per width. */
+export function hallVariants(derivatives: Derivative[] | null | undefined): Derivative[] {
+  const seen = new Set<number>()
+  return (derivatives ?? [])
+    .filter((d) => d.format === 'jpg' && d.width > 0 && d.height > 0 && typeof d.key === 'string' && d.key !== '')
+    .sort((a, b) => a.width - b.width)
+    .filter((d) => (seen.has(d.width) ? false : (seen.add(d.width), true)))
+}

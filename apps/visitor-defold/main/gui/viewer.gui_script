@@ -896,12 +896,39 @@ local function after_shown(self, gen)
   maybe_request_art(self)
 end
 
+-- The picture drawn in a slot as { kind, width, height } (kind "framed" when it carries its own frame),
+-- from the texture's real size; nil when the slot is blank.
+local function on_screen(self, slot)
+  if not (self.textures[slot] and self.image_size) then return nil end
+  return { kind = self.ornament and "art" or "framed", width = self.image_size.w, height = self.image_size.h }
+end
+
+-- A request for the open piece failed while its slot is still blank (a reset, a dropped signal): ask
+-- again after 1, 2, 4, then every 8 s while the same piece stays open (update calls sharpen).
+local BLANK_BACKOFF = { 1, 2, 4, 8 }
+local function blank_failed(self, gen, slot)
+  if gen ~= self.gen or self.textures[slot] then return end
+  local n = (self.blank_retry and self.blank_retry.gen == gen) and self.blank_retry.n + 1 or 1
+  self.blank_retry = { gen = gen, n = n, at = socket.gettime() + BLANK_BACKOFF[math.min(n, #BLANK_BACKOFF)] }
+  probe(("TM_VIEWER blank retry %s n=%d"):format(self.piece and tostring(self.piece.id) or "?", n))
+end
+
 -- Swap a sharper picture into the open slot in one frame, so the painting never blinks; ornament says
 -- whether it is the bare artwork (the frame drawn apart) or a framed picture.
 local function swap_in(self, gen, slot, body, ornament, url)
   if gen ~= self.gen or slot ~= self.slot or not body then return false end
   local img = image.load(body, { premultiply_alpha = true })
   if not img then return false end
+  -- Only a genuine improvement replaces the picture on screen (lua/viewer.lua better_picture): actual
+  -- decoded sizes, measured as the artwork pixels each puts into the frame's window.
+  local current = on_screen(self, slot)
+  local incoming = { kind = ornament == true and "art" or "framed", width = img.width, height = img.height }
+  if not Viewer.better_picture(current, incoming, aspect_of(self.piece or {})) then
+    probe(("TM_VIEWER sharp refused %s %dx%d %s %dx%d"):format(self.piece and self.piece.id or "?", img.width, img.height,
+      current.kind, current.width, current.height))
+    if image.release then pcall(image.release, img) end
+    return false
+  end
   local name = "piece-" .. gen .. "-" .. slot .. "-hd"
   if not gui.new_texture(name, img.width, img.height, img.type, img.buffer, false) then return false end
   local old = self.textures[slot]
@@ -930,8 +957,9 @@ local function sharpen(self, gen)
   if not p then return end
   local variant = p.imageVariants and (self.L and Viewer.image_choice(p.imageVariants, self.L.frame, aspect_of(p), self.device_dpr or 1))
   local url = piece_url(self, p)
-  local need_long = self.L and self.L.frame and math.max(self.L.frame.w, self.L.frame.h) * (self.device_dpr or 1) or nil
-  if not url or (self.textures[self.slot] and not Viewer.needs_sharper(self.first, variant, need_long)) then
+  local need = self.L and Viewer.window_need(self.L.frame, aspect_of(p), self.device_dpr or 1) or nil
+  local candidate = variant and { kind = "art", width = variant.width, height = variant.height } or nil
+  if not url or (self.textures[self.slot] and not Viewer.needs_sharper(on_screen(self, self.slot), candidate, aspect_of(p), need)) then
     probe("TM_VIEWER sharp skip " .. tostring(p.id))
     return after_shown(self, gen)
   end
@@ -954,6 +982,7 @@ local function sharpen(self, gen)
     elseif not (ok and swap_in(self, gen, slot, r.response, ornament, url)) then
       probe(("TM_VIEWER sharp kept %s %s"):format(tostring(p.id), tostring(r.status)))
     end
+    if not self.textures[slot] then return blank_failed(self, gen, slot) end
     after_shown(self, gen)
   end)
 end
@@ -1032,6 +1061,7 @@ local function show(self, p, dir)
           self.first = { kind = p.first.kind, width = self.image_size.w, height = self.image_size.h }
         end
       end
+      if not self.textures[slot] then blank_failed(self, gen, slot) end
       if self.wall_known then sharpen(self, gen) end
     end)
   elseif url then
@@ -1044,6 +1074,7 @@ local function show(self, p, dir)
     http.request(url, "GET", function(_, _, r)
       if self.image_url == url then self.image_url = nil end
       show_image(self, gen, r.status == 200 and r.response or nil, slot)
+      if gen == self.gen and not self.textures[slot] then return blank_failed(self, gen, slot) end
       after_shown(self, gen)
     end)
   end
@@ -1653,6 +1684,14 @@ function update(self, dt)
     if not self.art_armed and socket.gettime() >= (self.art_at or 0) then arm_lazy_art(self) end
     maybe_request_art(self)
     return
+  end
+  -- A blank painting whose request failed asks again once its backoff is over (blank_failed).
+  local br = self.blank_retry
+  if br and br.gen == self.gen and socket.gettime() >= br.at and not self.textures[self.slot]
+    and not self.image_url and self.first_inflight ~= self.gen then
+    br.at = math.huge
+    self.shown_url = nil
+    sharpen(self, self.gen)
   end
   -- A sheet opened from the settings corner is drawn over the viewer: tell the page's close hook.
   local covered = Overlays.open.sheet == true

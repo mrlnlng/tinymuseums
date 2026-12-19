@@ -37,3 +37,30 @@ test("gate: two sources add up", function()
   ok(not Gate.busy())
   Gate.reset()
 end)
+
+test("gate: a slow wall that is still loading keeps the connection past the stuck limit", function()
+  Gate.reset()
+  Gate.wait("hall", 2, 0)
+  Gate.progress(Gate.MAX_HOLD - 5) -- bytes still arriving
+  ok(not Gate.background_ok(Gate.MAX_HOLD + 1), "progress resets the stuck clock")
+  ok(Gate.background_ok(2 * Gate.MAX_HOLD - 5 + 0.1), "no progress for MAX_HOLD: the wall is stuck")
+  Gate.reset()
+end)
+
+test("gate: a speculative pack waits for a measured link fast enough to bring it soon", function()
+  Gate.reset()
+  ok(not Gate.speculate_ok(15e6, 10), "an unmeasured link is not guessed at")
+  Gate.sample(1000, 0.01) -- too small to say anything about bandwidth
+  eq(Gate.rate(), nil)
+  Gate.sample(1e6, 5.4) -- a framed PNG at 1.5 Mbit/s
+  ok(math.abs(Gate.rate() - 1e6 / 5.4) < 1)
+  ok(not Gate.speculate_ok(15e6, 10), "the 15 MB pond pack would take ~80 s at 1.5 Mbit/s")
+  ok(Gate.speculate_ok(2e6, 10), "the 2 MB rooms pack would take ~11 s")
+  Gate.sample(1e6, 0.5) -- the link got faster
+  ok(Gate.speculate_ok(15e6, 10), "resumes once the link can carry it")
+  Gate.wait("hall", 1, 11)
+  ok(not Gate.speculate_ok(2e6, 11.5), "and still waits for a painting the visitor wants")
+  for _ = 1, Gate.SAMPLES do Gate.sample(1e6, 5.4) end
+  ok(not Gate.speculate_ok(15e6, 100), "old samples age out")
+  Gate.reset()
+end)

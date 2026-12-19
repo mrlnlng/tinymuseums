@@ -32,6 +32,7 @@ export function link() {
       if (f.sent === 0) res.writeHead(status, headers)
       res.write(body.subarray(f.sent, f.sent + n))
       f.sent += n
+      entry.sent = f.sent
       if (f.sent >= body.length) { f.done = true; L.flows.delete(f); res.end(); entry.end = Date.now() }
     }
     f.kill = () => { f.done = true; L.flows.delete(f); res.destroy(); entry.end = Date.now(); entry.killed = true }

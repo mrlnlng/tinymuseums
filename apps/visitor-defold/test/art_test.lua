@@ -408,6 +408,71 @@ test("queue: on-screen paintings start first and off-screen ones wait for their 
   eq(j[5].state, "queued")
 end)
 
+test("variant_for: the smallest artwork JPEG covering the slot's window after the cover crop", function()
+  local V = { { url = "320", width = 320, height = 472, bytes = 30000 }, { url = "640", width = 640, height = 944, bytes = 122000 },
+    { url = "1080", width = 1080, height = 1593, bytes = 300000 }, { url = "2400", width = 2400, height = 3541, bytes = 1500000 } }
+  -- A portrait slot 2.05 x 2.9 units; its artwork rect is the window (0.59 x 0.66) grown 1.2 times.
+  local W, H = 2.0525, 2.9
+  local rect = Art.preview_rect(0, 0, W, H, 1, 1)
+  local cfg = { max_job_pixels = 1048576 * 4, max_job_bytes = 1200000 }
+  eq(Art.variant_for(V, W, H, 200 / rect.w, cfg).url, "320", "200 device px across: the preview size is enough")
+  eq(Art.variant_for(V, W, H, 600 / rect.w, cfg).url, "640")
+  eq(Art.variant_for(V, W, H, 900 / rect.w, cfg).url, "1080")
+  eq(Art.variant_for(V, W, H, 5000 / rect.w, cfg).url, "1080", "nothing covers: the largest within the decode caps")
+  eq(Art.variant_for({ V[1], V[2] }, W, H, 900 / rect.w, cfg).url, "640", "a piece with nothing above 640")
+  eq(Art.variant_for(nil, W, H, 600, cfg), nil, "an older server: no variants, the PNG tiers")
+  eq(Art.tier_px({ tier = 1, sharp = V[2] }), 640); eq(Art.tier_px({ tier = 0 }), 0); eq(Art.tier_px({ tier = 2 }, CFG), 1024)
+end)
+
+test("queue: a slot with an artwork JPEG previews, then sharpens with that JPEG instead of a PNG tier", function()
+  local q = Art.queue(setmetatable({ max_inflight = 4, max_job_bytes = 2000000 }, { __index = CFG }))
+  local sharp = { url = "640.jpg", width = 640, height = 944, bytes = 122000 }
+  local j = q:add({ name = "a", x = 0, w = 1, need_px = 900, aspect = 0.7, preview_url = "p.jpg", preview_w = 320, preview_h = 472,
+    sharp = sharp }, 0)
+  eq(j.tier, 0); eq(j.target_tier, 1); eq(j.preview, true)
+  q:frame(0, 0, false, false, false, VIEW)
+  q:fetched(j, q.gen, 0.1, 200, 10); q:frame(0.2, 0, false, false, false, VIEW)
+  q:decoded(j, q.gen, 0.2, true, 1); q:frame(0.3, 0, false, false, false, VIEW)
+  q:uploaded(j, q.gen, 0.3, true, 1, 320 * 472 * 4)
+  q:frame(1, 0, false, true, false, VIEW) -- at rest: the sharp round is queued...
+  local f = q:frame(1.1, 0, false, true, false, VIEW) -- ...and asked for on the next frame
+  eq(j.tier, 1); eq(j.round, 2); eq(f.fetch[1], j); eq(j.est_bytes, 640 * 944 * 4)
+  eq(Art.tier_px(j), 640)
+  -- The preview already covers the slot: no second round at all.
+  local k = q:add({ name = "b", x = 0, w = 1, need_px = 300, aspect = 0.7, preview_url = "p.jpg", preview_w = 320, preview_h = 472,
+    sharp = { url = "320.jpg", width = 320, height = 472 } }, 0)
+  eq(k.target_tier, 0); eq(k.preview, false); eq(k.sharp, nil)
+end)
+
+test("queue: only a piece on screen is sharpened; one behind the visitor keeps its preview", function()
+  local q = Art.queue(setmetatable({ max_inflight = 4 }, { __index = CFG }))
+  local j = pieces(q, { { 9, "behind" } })
+  j[1].preview_url, j[1].preview, j[1].tier = "p.jpg", true, 0
+  q:frame(0, 9, false, false, false, VIEW)
+  q:fetched(j[1], q.gen, 0.1, 200, 10); q:frame(0.2, 9, false, false, false, VIEW)
+  q:decoded(j[1], q.gen, 0.2, true, 1); q:frame(0.3, 9, false, false, false, VIEW)
+  q:uploaded(j[1], q.gen, 0.3, true, 1)
+  -- The visitor walked on: the camera is now far from it and at rest.
+  q:frame(1, 0, false, true, false, VIEW); q:frame(1.1, 0, false, true, false, VIEW)
+  eq(j[1].round, 1, "no speculative upgrade off screen")
+  q:frame(2, 9, false, true, false, VIEW)
+  eq(j[1].round, 2, "back in front of it: it sharpens")
+end)
+
+test("queue: scenery on screen waits while a painting on screen has no picture", function()
+  local cfg = setmetatable({ max_inflight = 4 }, { __index = CFG })
+  local q = Art.queue(cfg)
+  local j = pieces(q, { { 1, "on" }, { -1, "cafe", "scenery" } })
+  local f = q:frame(0, 0, false, false, false, VIEW)
+  eq(#f.fetch, 1, "the painting's preview has the connection to itself"); eq(f.fetch[1], j[1])
+  eq(j[2].rank, 2); eq(j[2].state, "queued")
+  q:fetched(j[1], q.gen, 0.1, 200, 10); q:frame(0.2, 0, false, false, false, VIEW)
+  q:decoded(j[1], q.gen, 0.2, true, 1); q:frame(0.3, 0, false, false, false, VIEW)
+  q:uploaded(j[1], q.gen, 0.3, true, 1)
+  f = q:frame(0.4, 0, false, false, false, VIEW)
+  eq(#f.fetch, 1); eq(f.fetch[1], j[2], "then the scenery")
+end)
+
 test("queue: the tapped piece jumps every queue", function()
   local q = Art.queue(CFG) -- two in flight
   local j = pieces(q, { { 1, "a" }, { 1.5, "b" }, { 8, "tapped" } })

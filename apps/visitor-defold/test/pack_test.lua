@@ -35,8 +35,9 @@ local function fake(overrides)
     if not f.files[path] then return nil, nil end
     return #f.files[path], f.digest or "abcd"
   end
-  f.download = function(url, path, progress, cb)
+  f.download = function(url, path, progress, cb, bytes)
     f.downloads = f.downloads + 1
+    f.download_bytes = bytes
     f.download_url, f.download_path, f.progress_cb, f.download_cb = url, path, progress, cb
   end
   f.mounted = function(name) return f.mounts[name] == true end
@@ -354,6 +355,29 @@ test("a failed prefetch is silent and leaves the pack idle for a later entry", f
   eq(Pack.status("pond"), "idle")
   eq(d.errors, 0, "a background failure shows no overlay")
   eq(d.files["pond.zip"], nil, "the bad file is removed")
+end)
+
+test("a failed prefetch backs off and stops after its last try; a room's entry still downloads", function()
+  local d = fake()
+  two(d)
+  local now = 1000
+  local clock = Pack.clock
+  Pack.clock = function() return now end
+  Pack.prefetch("pond")
+  eq(d.download_bytes, Pack.manifest.packs.pond.bytes, "the driver sizes its timeout from the pack")
+  d.download_cb(false, "HTTP 0")
+  eq(Pack.can_prefetch("pond"), false, "no restart straight away")
+  now = now + Pack.PREFETCH_BACKOFF[1]
+  eq(Pack.can_prefetch("pond"), true)
+  for i = 2, #Pack.PREFETCH_BACKOFF + 1 do
+    Pack.prefetch("pond"); d.download_cb(false, "HTTP 0")
+    now = now + (Pack.PREFETCH_BACKOFF[i] or 1e6)
+  end
+  eq(Pack.can_prefetch("pond"), false, "a link that cannot carry it is not asked again this visit")
+  local before = d.downloads
+  Pack.ensure("pond", function() end)
+  eq(d.downloads, before + 1, "the room's own entry is never held back")
+  Pack.clock = clock
 end)
 
 test("a prefetch yields to the viewer, drops its bytes and downloads again later", function()

@@ -165,6 +165,22 @@ function M.preview_of(image)
   return { url = p.url, width = w, height = h }
 end
 
+-- GET /api/hall image.variants: the piece's unframed artwork JPEGs, smallest first, each with a real
+-- size. nil for an older server or a record without any (the wall then fetches its framed PNG tiers).
+function M.variants_of(image)
+  local list = type(image) == "table" and image.variants or nil
+  if type(list) ~= "table" then return nil end
+  local out = {}
+  for _, v in ipairs(list) do
+    local w, h = type(v) == "table" and tonumber(v.width), type(v) == "table" and tonumber(v.height)
+    if w and h and w > 0 and h > 0 and type(v.url) == "string" and v.url ~= "" then
+      out[#out + 1] = { url = v.url, width = w, height = h, bytes = tonumber(v.bytes) or 0 }
+    end
+  end
+  table.sort(out, function(a, b) return a.width < b.width end)
+  return #out > 0 and out or nil
+end
+
 -- The live doors (GET /api/bootstrap) replacing the bundled ones; build() lays the hall out again.
 function M:set_doors(doors)
   self.doors, self.door_defs = spans_of(doors), normalize_doors(doors)
@@ -349,7 +365,7 @@ function M:build()
         interactive = true, mask = false, piece_id = d.pieceId, title = d.title, artist = d.artistName, slot = s.index,
         slug = d.slug, artist_id = d.artistId, description = d.description,
         remote = "pieces/" .. name, urls = d.image and d.image.pngUrls, placeholder = w > h and "frame-landscape" or "frame",
-        preview = M.preview_of(d.image) }
+        preview = M.preview_of(d.image), variants = M.variants_of(d.image) }
       if self.coin and not self.coin.gone and self.coin.index == s.index then
         self:coin_items(items, layout, x, lift, w, h)
       end

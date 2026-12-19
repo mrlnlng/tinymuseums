@@ -100,6 +100,39 @@ function M.preview_rect(x, y, w, h, img_w, img_h)
   return rect, crop
 end
 
+-- The sharp picture for a slot whose server lists its artwork JPEGs (GET /api/hall image.variants): the
+-- smallest that still covers the artwork's rect (preview_rect, the frame's window grown by the overscan)
+-- in device pixels after the cover crop, else the largest that fits the decode cap. It is drawn inside
+-- the slot's own frame exactly as the preview is, so a 122 KB JPEG stands in for a ~1 MB framed PNG.
+-- w, h: the slot in world units; px_per_unit: device pixels per world unit. nil without variants.
+function M.variant_for(variants, w, h, px_per_unit, cfg)
+  if type(variants) ~= "table" or #variants == 0 then return nil end
+  cfg = cfg or M.CONFIG
+  local rect = M.preview_rect(0, 0, w, h, 1, 1)
+  local need_w, need_h = rect.w * px_per_unit, rect.h * px_per_unit
+  local box = rect.w / rect.h
+  local best, largest
+  for _, v in ipairs(variants) do
+    local fits = v.width * v.height <= (cfg.max_job_pixels or math.huge)
+      and (not v.bytes or v.bytes == 0 or v.bytes <= (cfg.max_job_bytes or math.huge))
+    if fits then
+      local cw, ch = math.min(v.width, v.height * box), math.min(v.height, v.width / box)
+      if cw >= need_w * 0.98 and ch >= need_h * 0.98 and (not best or v.width < best.width) then best = v end
+      if not largest or v.width > largest.width then largest = v end
+    end
+  end
+  return best or largest
+end
+
+-- The pixel size a job's tier names, for logs and resource paths: 0 for the preview, the variant's
+-- width for a slot sharpened from its artwork JPEG, else the PNG tier's long edge.
+function M.tier_px(job, cfg)
+  cfg = cfg or M.CONFIG
+  if job.tier == 0 then return 0 end
+  if job.sharp then return job.sharp.width end
+  return cfg.tiers[job.tier] or 0
+end
+
 -- A failed request worth asking again: no answer at all (offline, a dropped connection, an aborted
 -- stalled transfer), a timeout or rate limit, or a server error. A 404 or a 403 will not change.
 function M.transient(status)
@@ -111,6 +144,7 @@ end
 -- it), used before the actual image dimensions are known to keep the resident total under the cap.
 -- Tier 0 is the piece's small artwork JPEG (job.preview_w x job.preview_h, 320 px wide).
 local function estimate(cfg, tier, aspect, job)
+  if tier > 0 and job and job.sharp then return job.sharp.width * job.sharp.height * 4 end
   if tier == 0 then
     local w = job and job.preview_w or 320
     local h = job and job.preview_h or math.floor(320 / math.max(aspect, 0.01) + 0.5)
@@ -161,6 +195,12 @@ end
 function Queue:add(job, now, dpr)
   job.target_tier = M.tier(job.need_px, job.aspect, self.cfg)
   if not job.target_tier then return nil end
+  -- job.sharp (a variant_for answer) replaces the PNG tiers with one sharp round, the artwork JPEG; when
+  -- the preview itself already covers the slot there is nothing to sharpen.
+  if job.sharp then
+    job.target_tier = 1
+    if job.preview_url and job.sharp.width <= (job.preview_w or 0) then job.target_tier, job.sharp = 0, nil end
+  end
   job.tier = job.target_tier
   if job.preview_url then
     job.tier = 0
@@ -314,12 +354,16 @@ local function first_waiting(self, below)
 end
 
 -- May a job of this rank start a request now? A piece off screen waits while a piece the visitor is
--- waiting for (rank 3 or better) has no picture; scenery off screen also waits for every painting.
+-- waiting for (rank 3 or better) has no picture; scenery off screen also waits for every painting, and
+-- scenery on screen for the paintings on screen.
 local function may_start(self, job, view)
   local r = job.rank or 1
   -- The painting viewer is open over the hall: its pictures own the connection, and only the tapped
   -- piece's own wall picture may still start.
   if view and view.hold and r > 0 then return false end
+  -- Scenery on screen (the cafe, the boards) waits while a painting on screen has no picture yet: the
+  -- missing previews get the first use of the connection.
+  if r == 2 and first_waiting(self, 2) then return false end
   if r <= 3 then return true end
   if first_waiting(self, 4) then return false end
   if r >= 5 and first_waiting(self, 5) then return false end
@@ -365,17 +409,20 @@ local function step_job(self, x, oldest, preview_only)
   return job
 end
 
+-- Only what the visitor can see (or tapped) is sharpened: an upgrade off screen is speculative, and a
+-- 1 MB framed tier for a piece behind them held the one-at-a-time upgrade slot for the painting in front.
 local function nearest_upgrade(jobs, x)
   local best
   for _, job in ipairs(jobs) do
-    if upgrade_pending(job) and better(job, best, x) then best = job end
+    if upgrade_pending(job) and (job.rank or 1) <= 2 and better(job, best, x) then best = job end
   end
   return best
 end
 
 -- How long a request may go without any progress before it is given up and asked again.
 local function deadline(cfg, job)
-  local base = math.max(cfg.first_byte or 20, expected_bytes(cfg, job.tier) / (cfg.min_rate or 25000))
+  local bytes = (job.tier > 0 and job.sharp and (job.sharp.bytes or 0) > 0) and job.sharp.bytes or expected_bytes(cfg, job.tier)
+  local base = math.max(cfg.first_byte or 20, bytes / (cfg.min_rate or 25000))
   return math.min(cfg.max_wait or 90, base * 2 ^ math.max(0, (job.attempt or 1) - 1))
 end
 
@@ -445,8 +492,10 @@ function Queue:frame(now, camera_x, busy, rest, touch, view)
   -- otherwise still hall. A piece off screen still waiting does not hold the one in front of the visitor.
   if rest and not (view and view.hold) then
     local waiting_first, upgrading = first_waiting(self, 2) ~= nil, false
+    -- An upgrade for a piece the visitor has walked away from no longer holds the slot: it finishes on
+    -- its own, and the piece now in front of them starts beside it.
     for _, job in ipairs(self.jobs) do
-      if live(job) and (job.round or 1) > 1 and job.state ~= "uploaded" then upgrading = true end
+      if live(job) and (job.round or 1) > 1 and job.state ~= "uploaded" and (job.rank or 1) <= 2 then upgrading = true end
     end
     local job = not waiting_first and not upgrading and nearest_upgrade(self.jobs, camera_x) or nil
     if job then

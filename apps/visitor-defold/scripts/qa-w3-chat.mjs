@@ -166,6 +166,17 @@ if (MODE === 'send') for (const [id, w, h, touch] of SIZES.slice(0, 1).concat(SI
   await sleep(6300); await fill('second'); const d0 = await sends()
   await ev('submit', 'submit')
   check((await sends()) === d0 + 1, `${id}: form submit alone (iOS Send key) sends once`)
+  // Latin predictive text: Send (form submit) arrives while the word is still composing, before compositionend
+  await sleep(6300); await fill('predictive'); const e0 = await sends()
+  await ev('cs', 'compositionstart'); await ev('submit', 'submit'); await sleep(100)
+  check((await sends()) === e0 + 1, `${id}: Send during a Latin composition (submit before compositionend) sends the full word once`)
+  await ev('ce', 'compositionend')
+  // a missed compositionend must not lock sending: blur during composition, type again, Enter
+  await sleep(6300); await fill('after blur'); const f0 = await sends()
+  await ev('cs', 'compositionstart')
+  await page.evaluate(() => { const i = document.getElementById('tm-toolbar-text'); i.focus(); i.blur() })
+  await ev('k', 'keydown', { key: 'Enter', keyCode: 13 })
+  check((await sends()) === f0 + 1, `${id}: blur during composition clears the composing flag; Enter sends once`)
   await shot(page, `${id}-send`)
   await ctx.close()
 }

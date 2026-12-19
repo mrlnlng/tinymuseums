@@ -2670,7 +2670,7 @@
 				var separateMail = mailLeft + mailW + 6 > br.left;
 				// Sharing the toolbar's row, mail and goal pill centre on the toolbar's own measured centre.
 				var rowMid = br.top + br.height / 2;
-				// QA 2026-12-19: keep the mail icon its own corner padding (the frame's inset) on narrow frames.
+				// QA 2026-12-19: keep the mail icon its own corner padding (the frame's inset) on narrow screens.
 				var mailTop = separateMail ? br.bottom + 8 : Math.max(frameTop + inset, rowMid - mailH / 2);
 				mail.style.left = mailLeft + 'px';
 				mail.style.top = mailTop + 'px';
@@ -2949,7 +2949,11 @@
 			// A phone keyboard's Send/Go/Done key can arrive as implicit form submission or a line-break
 			// insertion with no usable keydown. keydown's preventDefault stops those when it did fire, so
 			// nothing sends twice (and send() ignores a second call while one is pending or just sent).
-			form.addEventListener('submit', function (e) { e.preventDefault(); if (!composing) send(); });
+			// Submit always sends: an IME candidate pick never submits the form, while a keyboard's Send can arrive
+			// before compositionend. Deferred a tick so the committed word is in the field first.
+			form.addEventListener('submit', function (e) { e.preventDefault(); composing = false; setTimeout(send, 0); });
+			input.addEventListener('blur', function () { composing = false; });
+			input.addEventListener('input', function (e) { if (e.isComposing === false) composing = false; });
 			input.addEventListener('beforeinput', function (e) {
 				if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') {
 					e.preventDefault();

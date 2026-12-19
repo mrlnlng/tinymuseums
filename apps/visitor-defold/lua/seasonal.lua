@@ -40,6 +40,20 @@ function M.take(id) if M.found[id] then return false end M.found[id] = true; ret
 -- True the first time only, so the tap that starts the hunt can tell it from the taps after.
 function M.start() if M.started then return false end M.started = true; return true end
 
+-- The tree's answer to a tap (main/hall.script): a damped swing about its foot, so the base stays planted and
+-- the top sways visibly for about 1.6 s. A device that asks for reduced motion gets no movement at all, only
+-- a brief brightening. Returns turn (radians), the tree centre's offset dx, dy for a half height r, and the
+-- brightness boost glow (0 when there is none).
+M.TREE = { amp = 0.085, decay = 2.4, freq = 17, seconds = 1.6, flash = 0.5, glow = 0.3 }
+function M.tree_swing(age, r, still)
+  local T = M.TREE
+  if age >= T.seconds then return 0, 0, 0, 0 end
+  if still then return 0, 0, 0, T.glow * math.max(0, 1 - age / T.flash) end
+  local turn = T.amp * math.exp(-T.decay * age) * math.sin(age * T.freq)
+  return turn, -r * math.sin(turn), r * (math.cos(turn) - 1), 0
+end
+function M.tree_done(age) return age >= M.TREE.seconds end
+
 -- The still-hidden things, or none before the hunt starts.
 function M.active(items)
   local out = {}

@@ -64,3 +64,12 @@ test("gate: a speculative pack waits for a measured link fast enough to bring it
   ok(not Gate.speculate_ok(15e6, 100), "old samples age out")
   Gate.reset()
 end)
+
+test("fast: only a link measured at about 8 Mbit/s or better", function()
+  Gate.reset()
+  eq(Gate.fast(), false, "unmeasured is not fast")
+  Gate.sample(200000, 1.0)
+  eq(Gate.fast(), false, "1.6 Mbit/s is not fast")
+  Gate.sample(2000000, 1.0)
+  eq(Gate.fast(), true)
+end)

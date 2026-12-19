@@ -101,6 +101,14 @@ function M.speculate_ok(bytes, now)
   return (bytes or 0) / r <= M.SPECULATE_SECONDS
 end
 
+-- A link measured fast (about 8 Mbit/s or better): sharpening the painting just ahead of the visitor
+-- costs the one in front nothing, so it may be done before they arrive.
+M.FAST_RATE = 1000000
+function M.fast()
+  local r = M.rate()
+  return r ~= nil and r >= M.FAST_RATE
+end
+
 -- True when the visitor is waiting for a painting right now.
 function M.busy()
   return count() > 0

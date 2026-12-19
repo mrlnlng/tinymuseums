@@ -1674,7 +1674,7 @@ end
 -- (lua/fetch_gate.lua). A visitor who regains signal while standing still is asked for again at once.
 function hall_art_frame(self, now, cx, vw, busy, rest)
   local work = self.art:frame(now, cx, busy, rest, self.pointer.down,
-    { half = vw / 2, dir = self.facing, hold = Overlays.open.viewer == true })
+    { half = vw / 2, dir = self.facing, hold = Overlays.open.viewer == true, ahead = Gate.fast() })
   for _, a in ipairs(work.abort) do
     -- A stalled transfer is cancelled before its retry, so the two never share the connection.
     if a.job.url and http.cancel then pcall(http.cancel, a.job.url) end

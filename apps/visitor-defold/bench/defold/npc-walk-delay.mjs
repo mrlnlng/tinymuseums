@@ -13,9 +13,11 @@
 // NPC is found by frame difference against the median frame (the background, the camera being still).
 // Frames: CDP Page.screencast at CSS size, sampled every 100 ms by their own timestamps.
 // Per frame: centroidX, displacement (from the previous frame), poseDiff = mean abs grey difference of the
-// NPC's box in this frame and the previous one, the previous box shifted by the centroid delta, counted only
-// on pixels that differ from the background (the sprite). Verdict: "walks" when poseDiff repeats with a
-// stride period while it moves, "glides" when it moves > 40 px with poseDiff below POSE_T.
+// NPC's box in this frame and the previous one, the previous box shifted by the centroid delta (refined to the best match), counted only
+// on pixels that are sprite (differ from the background) in both. Only frames where it moves count. Verdict:
+// over >= 5 moving frames and > 40 px of travel, "walks" when the median poseDiff is >= POSE_T, else "glides"
+// (stride = poseDiff autocorrelation, reported only). The filmed NPC is the one that moves most on screen:
+// windows of FILM_MS start when a face probe moves and repeat until one travels > 100 px (WINDOWS_MS cap).
 import { createServer, request as httpRequest } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
@@ -42,7 +44,11 @@ const PROFILES = { fast: null, '1.5': { bps: 1.5e6 / 8, latency: 150 }, '0.4': {
 const PROFILE = process.env.PROFILE ?? '1.5'
 if (!(PROFILE in PROFILES)) throw new Error(`PROFILE=${PROFILE}?`)
 const FILM_MS = 8000, STEP_MS = 100
-const POSE_T = Number(process.env.POSE_T ?? 6)
+const POSE_T = Number(process.env.POSE_T ?? 4)
+// Juno ("button") draws from sheets bundled in the game (main/npcs/npcs.script `bundled`): no walk sheet
+// to wait for, so never the NPC under test.
+const BUNDLED = new Set(['button'])
+const MOVE_PX = 100, WINDOWS_MS = Number(process.env.WINDOWS_MS ?? 90000)
 const OUT = outDir(`${HERE}/results`, `${HERE}/results-2`)
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.ogg': 'audio/ogg', '.zip': 'application/zip' }
@@ -127,24 +133,35 @@ function analyse(frames, faceAt, scale, byDiff) {
     const row = { t: frames[k].t - frames[0].t, centroidX: b ? +b.cx.toFixed(1) : null, displacement: null, poseDiff: null, box: b?.from ?? null }
     if (b && p) {
       row.displacement = +(b.cx - p.cx).toFixed(1)
-      const dx = Math.round(b.cx - p.cx), dy = Math.round(b.cy - p.cy)
+      const dx0 = Math.round(b.cx - p.cx), dy0 = Math.round(b.cy - p.cy)
       const hw = Math.round(Math.max(b.w, p.w) / 2), hh = Math.round(Math.max(b.h, p.h) / 2)
-      let sum = 0, n = 0
-      for (let y = Math.round(b.cy) - hh; y <= Math.round(b.cy) + hh; y++) for (let x = Math.round(b.cx) - hw; x <= Math.round(b.cx) + hw; x++) {
-        const px = x - dx, py = y - dy
-        if (x < 0 || y < 0 || x >= w || y >= h || px < 0 || py < 0 || px >= w || py >= h) continue
-        const i = y * w + x, j = py * w + px
-        if (!fg(frames[k], i) && !fg(frames[k - 1], j)) continue
-        sum += Math.abs(frames[k].data[i] - frames[k - 1].data[j]); n++
+      // The probes are 500 ms apart and interpolated, so the shift is refined: the best match within
+      // +-4 px x, +-2 px y. A glide (the same cel translated) then matches almost exactly; a stride does not.
+      let best = null
+      for (let ddy = -2; ddy <= 2; ddy++) for (let ddx = -4; ddx <= 4; ddx++) {
+        const dx = dx0 + ddx, dy = dy0 + ddy
+        let sum = 0, n = 0
+        for (let y = Math.round(b.cy) - hh; y <= Math.round(b.cy) + hh; y++) for (let x = Math.round(b.cx) - hw; x <= Math.round(b.cx) + hw; x++) {
+          const px = x - dx, py = y - dy
+          if (x < 0 || y < 0 || x >= w || y >= h || px < 0 || py < 0 || px >= w || py >= h) continue
+          const i = y * w + x, j = py * w + px
+          // Sprite in both frames: a prop the NPC passes in front of or behind is background in one of them.
+          if (!fg(frames[k], i) || !fg(frames[k - 1], j)) continue
+          sum += Math.abs(frames[k].data[i] - frames[k - 1].data[j]); n++
+        }
+        if (n >= 50 && (!best || sum / n < best)) best = sum / n
       }
-      row.poseDiff = n ? +(sum / n).toFixed(2) : 0
+      row.poseDiff = best != null ? +best.toFixed(2) : null
     }
     rows.push(row)
   }
   const xs = rows.filter((r) => r.centroidX != null)
   const travel = xs.length > 1 ? Math.abs(xs.at(-1).centroidX - xs[0].centroidX) : 0
-  const pd = rows.map((r) => r.poseDiff).filter((v) => v != null)
+  // Pose change only while it travels: a wanderer that stops plays its idle cels, which is not a walk.
+  const pd = rows.filter((r) => r.poseDiff != null && Math.abs(r.displacement) >= 1).map((r) => r.poseDiff)
   const mean = pd.reduce((a, b) => a + b, 0) / (pd.length || 1)
+  // The median, not the mean: frames where the NPC crosses a prop or another NPC spike the difference.
+  const median = pd.length ? [...pd].sort((a, b) => a - b)[pd.length >> 1] : 0
   // Stride period: the strongest autocorrelation of poseDiff at a lag of 2..10 frames (0.2..1 s).
   let best = { lag: null, r: 0 }
   const v = pd.map((x) => x - mean), den = v.reduce((a, b) => a + b * b, 0) || 1
@@ -153,10 +170,10 @@ function analyse(frames, faceAt, scale, byDiff) {
     for (let i = lag; i < v.length; i++) num += v[i] * v[i - lag]
     if (num / den > best.r) best = { lag, r: +(num / den).toFixed(2) }
   }
-  const verdict = travel > 40 && mean < POSE_T ? 'glides'
-    : travel > 0 && mean >= POSE_T && best.r > 0.2 ? 'walks'
+  const verdict = travel > 40 && pd.length >= 5 && median < POSE_T ? 'glides'
+    : travel > 40 && pd.length >= 5 && median >= POSE_T ? 'walks'
     : travel <= 10 ? 'still' : 'unclear'
-  return { rows, travel: +travel.toFixed(1), poseDiffMean: +mean.toFixed(2), stride: best, verdict }
+  return { rows, travel: +travel.toFixed(1), movingFrames: pd.length, poseDiffMean: +mean.toFixed(2), poseDiffMedian: +median.toFixed(2), stride: best, verdict }
 }
 
 async function film(browser, side, bundle) {
@@ -171,31 +188,79 @@ async function film(browser, side, bundle) {
     page.on('console', (m) => { const t = m.text(); if (t.startsWith('TM_')) tm.push({ t: Date.now(), line: t }) })
     const wait = async (cond, ms) => { const end = Date.now() + ms; while (!cond() && Date.now() < end) await page.waitForTimeout(50); return cond() }
     const seen = (re, from = 0) => tm.find((x) => x.t >= from && re.test(x.line))
+    // Test-hook builds open straight on the hall (lua/route.lua M.initial: a test page keeps the old start):
+    // the engine loads at full speed and Start is the hall's entry, where the shaped link takes over. A build
+    // that shows the landing first starts at Enter (Start Visit). The walk sheets are held from Start.
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 })
-    await wait(() => seen(/^TM_LANDING open/), 120000)
-    await page.waitForTimeout(1500)
-    L.profile = PROFILES[PROFILE]
-    const start = Date.now()
-    L.startAt = start
-    await page.keyboard.press('Enter')
-    await wait(() => seen(/^TM_ROOM enter hall/, start), 60000)
+    await wait(() => seen(/^TM_LANDING open|^TM_ROOM enter hall/), 120000)
+    let start
+    if (seen(/^TM_LANDING open/)) {
+      await page.waitForTimeout(1500)
+      L.profile = PROFILES[PROFILE]
+      start = L.startAt = Date.now()
+      await page.keyboard.press('Enter')
+      await wait(() => seen(/^TM_ROOM enter hall/, start), 60000)
+    } else {
+      L.profile = PROFILES[PROFILE]
+      start = L.startAt = seen(/^TM_ROOM enter hall/)?.t ?? Date.now()
+    }
+    // Peanut's welcome talk (TM_WELCOME) opens over the hall's floor on a first visit: Escape ("back") closes it.
+    await wait(() => seen(/^TM_(GUIDE|WELCOME) line/, start), 5000)
+    for (let i = 0; i < 3 && seen(/^TM_(GUIDE|WELCOME) line/, start) && !seen(/^TM_GUIDE closed|^TM_WELCOME done/, start); i++) {
+      await page.keyboard.press('Escape')
+      await wait(() => seen(/^TM_GUIDE closed|^TM_WELCOME done/, start), 2000)
+    }
     // Stand still: no key, no tap (a tap on the character would make it jump).
     const shown = await wait(() => seen(/^TM_NPC shown /, start), 60000) ? seen(/^TM_NPC shown /, start) : null
     if (!shown) return { side, error: 'no TM_NPC shown within 60 s', held: held.length }
     let npc = shown.line.split(' ')[2]
     const canvas = await page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x, y: r.y } })
-    // Film: the screencast at CSS size, every compositor frame with its own timestamp.
+    // Film: the screencast at CSS size, every compositor frame with its own timestamp. Windows of FILM_MS
+    // are filmed until one has an NPC that travels > MOVE_PX on screen (wanderers stroll, then stand), for
+    // at most WINDOWS_MS; the walk sheets stay held throughout (DELAY_MS should exceed it).
     const cdp = await ctx.newCDPSession(page)
-    const raw = []
+    let raw = []
     cdp.on('Page.screencastFrame', (f) => {
       raw.push({ t: Date.now(), ts: f.metadata.timestamp * 1000, data: Buffer.from(f.data, 'base64') })
       cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {})
     })
-    const filmFrom = Date.now()
-    await cdp.send('Page.startScreencast', { format: 'png', maxWidth: W, maxHeight: H, everyNthFrame: 1 })
-    await page.waitForTimeout(FILM_MS + 300)
-    await cdp.send('Page.stopScreencast')
-    const filmTo = Date.now()
+    const firstWindow = Date.now()
+    let filmFrom, filmTo, onScreen, windows = 0
+    const rank = (o) => (o.hi - o.lo > MOVE_PX ? 1e6 : 0) + o.n
+    // A mover: an NPC whose consecutive face probes are on screen and a few px apart.
+    const mover = (from) => {
+      const last = new Map()
+      for (const x of tm.filter((x) => x.t >= from && x.line.startsWith('TM_NPC face '))) {
+        const [, , id, cx] = x.line.split(' ')
+        if (BUNDLED.has(id)) continue
+        if (last.has(id) && +cx > 0 && +cx < W && Math.abs(+cx - last.get(id)) > 3) return id
+        last.set(id, +cx)
+      }
+      return null
+    }
+    do {
+      // Wait for a mover on screen before filming, so the window catches it crossing rather than leaving.
+      const look = Date.now()
+      await wait(() => mover(look - 600), Math.max(0, WINDOWS_MS - (look - firstWindow)))
+      raw = []
+      windows++
+      filmFrom = Date.now()
+      await cdp.send('Page.startScreencast', { format: 'png', maxWidth: W, maxHeight: H, everyNthFrame: 1 })
+      await page.waitForTimeout(FILM_MS + 300)
+      await cdp.send('Page.stopScreencast')
+      filmTo = Date.now()
+      // The NPC to follow: the one whose face probes move most on screen during the film, then the one
+      // seen longest; its probes interpolated in time, canvas offset added to page CSS px.
+      onScreen = new Map()
+      for (const x of tm.filter((x) => x.t >= filmFrom && x.t <= filmTo && x.line.startsWith('TM_NPC face '))) {
+        const [, , id, cx] = x.line.split(' ')
+        if (!(+cx > 0 && +cx < W) || BUNDLED.has(id)) continue
+        const o = onScreen.get(id) ?? { n: 0, lo: Infinity, hi: -Infinity }
+        o.n++; o.lo = Math.min(o.lo, +cx); o.hi = Math.max(o.hi, +cx)
+        onScreen.set(id, o)
+      }
+    } while (![...onScreen.values()].some((o) => o.hi - o.lo > MOVE_PX && o.n >= 6) && Date.now() - firstWindow < WINDOWS_MS)
+    if (onScreen.size) npc = [...onScreen].sort((a, b) => rank(b[1]) - rank(a[1]))[0][0]
     // Sample every 100 ms: the latest frame at or before each tick (repeated when nothing changed).
     const picks = []
     for (let t = filmFrom + 200; t <= filmFrom + 200 + FILM_MS; t += STEP_MS) {
@@ -206,19 +271,6 @@ async function film(browser, side, bundle) {
     const frames = []
     for (const p of picks) frames.push({ ...(await grey(p.data)), t: p.tick })
     const scale = frames[0].w / W
-    // The NPC to follow: the one whose face probes stand on screen most during the film (the first one
-    // shown may walk off); its probes interpolated in time, canvas offset added to page CSS px.
-    const onScreen = new Map()
-    for (const x of tm.filter((x) => x.t >= filmFrom && x.t <= filmTo && x.line.startsWith('TM_NPC face '))) {
-      const [, , id, cx] = x.line.split(' ')
-      if (!(+cx > 0 && +cx < W)) continue
-      const o = onScreen.get(id) ?? { n: 0, lo: Infinity, hi: -Infinity }
-      o.n++; o.lo = Math.min(o.lo, +cx); o.hi = Math.max(o.hi, +cx)
-      onScreen.set(id, o)
-    }
-    // Prefer one that moves on screen (> 20 px), then the one seen longest.
-    const rank = (o) => (o.hi - o.lo > 20 ? 1e6 : 0) + o.n
-    if (onScreen.size) npc = [...onScreen].sort((a, b) => rank(b[1]) - rank(a[1]))[0][0]
     const faces = tm.filter((x) => x.line.startsWith(`TM_NPC face ${npc} `)).map((x) => {
       const [, , , cx, cy, w, h] = x.line.split(' ')
       return { t: x.t, cx: +cx + canvas.x, cy: +cy + canvas.y, w: +w, h: +h }
@@ -266,8 +318,8 @@ async function film(browser, side, bundle) {
       npcLines: during.filter((x) => /^TM_NPC(_LOAD|_FAIL| ready| idle)/.test(x.line)).map((x) => x.line),
       npcFails: tm.filter((x) => /^TM_NPC_FAIL/.test(x.line)).map((x) => x.line),
       artLinesDuringFilm: during.filter((x) => /^TM_ART/.test(x.line)).map((x) => x.line),
-      faceProbes: faces.length, onScreenDuringFilm: Object.fromEntries([...onScreen].map(([k, o]) => [k, { probes: o.n, movedPx: +(o.hi - o.lo).toFixed(1) }])), screencastFrames: raw.length, scale,
-      verdict: res.verdict, travelPx: res.travel, poseDiffMean: res.poseDiffMean, stride: res.stride, poseThreshold: POSE_T,
+      windows, filmFromMs: filmFrom - start, faceProbes: faces.length, onScreenDuringFilm: Object.fromEntries([...onScreen].map(([k, o]) => [k, { probes: o.n, movedPx: +(o.hi - o.lo).toFixed(1) }])), screencastFrames: raw.length, scale,
+      verdict: res.verdict, travelPx: res.travel, movingFrames: res.movingFrames, poseDiffMean: res.poseDiffMean, poseDiffMedian: res.poseDiffMedian, stride: res.stride, poseThreshold: POSE_T,
       frames: res.rows, strip, gif, framesDir: dir,
     }
   } finally {
@@ -283,7 +335,7 @@ try {
     if (!bundle) continue
     try { results.push(await film(browser, side, bundle)) } catch (e) { results.push({ side, error: String(e) }) }
     const r = results.at(-1)
-    console.log(r.error ? `${side}: error ${r.error}` : `${side}: npc ${r.npc} verdict=${r.verdict} travel=${r.travelPx}px poseDiff=${r.poseDiffMean} stride=${JSON.stringify(r.stride)} faces=${r.faceProbes} art=${r.artLinesDuringFilm.length}`)
+    console.log(r.error ? `${side}: error ${r.error}` : `${side}: npc ${r.npc} windows=${r.windows} verdict=${r.verdict} travel=${r.travelPx}px poseDiff median=${r.poseDiffMedian} mean=${r.poseDiffMean} moving=${r.movingFrames} stride=${JSON.stringify(r.stride)} faces=${r.faceProbes} art=${r.artLinesDuringFilm.length}`)
   }
 } finally {
   await browser.close()

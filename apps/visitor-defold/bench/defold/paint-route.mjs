@@ -149,12 +149,15 @@ const RECORDER = () => {
   }, 500)
 }
 
+// The viewer's art on screen: "TM_VIEWER image <id> WxH" or "first wall", not "image source"/"image failed".
+const VIEWER_SHOWN = /^TM_VIEWER (image (?!source |failed)|first wall )/
 const pct = (xs, p) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))] }
 
 async function visit(page, L, state, { side, run, rep, mode }) {
   const profile = PROFILES[run]
   const tag = `${side}-${run}-${FAULT}-${mode}-${rep}`
   const tm = []
+  state.tm = { tag, tm }
   const unshaped = []
   const onConsole = (m) => { const t = m.text(); if (t.startsWith('TM_')) tm.push({ t: Date.now(), line: t }) }
   const onRequest = (r) => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && u.hostname !== '127.0.0.1') unshaped.push(r.url()) }
@@ -194,6 +197,15 @@ async function visit(page, L, state, { side, run, rep, mode }) {
     }
     return camera()
   }
+  // Before a tap: the hall's goto hook puts the visitor (and camera) exactly at x; arrows overshoot, the
+  // camera being read only once a second. Returns the camera from a fresh TM_STATS.
+  const settle = async (x) => {
+    await page.evaluate((h) => { window.__tmHook = h }, `goto:${x}`)
+    await page.waitForTimeout(1500)
+    const t = Date.now()
+    await wait(() => seen(/^TM_STATS .*camera=/, t), 2500)
+    return camera()
+  }
   const closeViewer = async (from) => {
     await page.keyboard.press('Escape')
     if (!await wait(() => seen(/^TM_VIEWER (close|anim close)/, from), 4000)) { await page.keyboard.press('Escape'); await wait(() => seen(/^TM_VIEWER (close|anim close)/, from), 4000) }
@@ -203,19 +215,31 @@ async function visit(page, L, state, { side, run, rep, mode }) {
   const visitStart = Date.now()
   state.visit = tag
   state.fault = FAULT
+  // Test-hook builds open straight on the hall (lua/route.lua M.initial: a test page keeps the old start):
+  // the engine loads at full speed and Start is the hall's entry (TM_ROOM enter hall), where the shaped
+  // link takes over, as Start Visit does after the landing. A build that shows the landing first keeps
+  // that flow: the landing at full speed, then Enter on the shaped link.
   L.profile = null
   const logFrom = L.log.length
   if (mode === 'cold') await page.goto(state.url, { waitUntil: 'domcontentloaded', timeout: 120000 })
   else await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 })
-  await wait(() => seen(/^TM_LANDING open/), 120000)
-  await page.waitForTimeout(1500)
-  const initialDownloadBytes = L.log.slice(logFrom).reduce((n, e) => n + (e.bytes ?? 0), 0)
-  await page.evaluate(() => { if (window.__tmRec) { window.__tmRec.mark = window.__tmRec.frames.length } })
+  await wait(() => seen(/^TM_LANDING open|^TM_ROOM enter hall/), 120000)
+  state.landing = Boolean(seen(/^TM_LANDING open/))
+  if (state.landing) await page.waitForTimeout(1500)
   L.profile = profile
-  const start = Date.now()
-  await page.keyboard.press('Enter')
-  await wait(() => seen(/^TM_ROOM enter hall/, start), 60000)
+  const start = state.landing ? Date.now() : (seen(/^TM_ROOM enter hall/)?.t ?? Date.now())
+  const initialDownloadBytes = L.log.slice(logFrom).filter((e) => e.t < start).reduce((n, e) => n + (e.bytes ?? 0), 0)
+  if (state.landing) {
+    await page.evaluate(() => { if (window.__tmRec) { window.__tmRec.mark = window.__tmRec.frames.length } })
+    await page.keyboard.press('Enter')
+  }
   await wait(() => seen(/^TM_PAGE 0 /, start), ROUTE_MS)
+  // Peanut's welcome talk (TM_WELCOME) opens over the hall on a first visit: Escape ("back") closes it.
+  await wait(() => seen(/^TM_(GUIDE|WELCOME) line/, start), 5000)
+  for (let i = 0; i < 3 && seen(/^TM_(GUIDE|WELCOME) line/, start) && !seen(/^TM_GUIDE closed|^TM_WELCOME done/, start); i++) {
+    await page.keyboard.press('Escape')
+    await wait(() => seen(/^TM_GUIDE closed|^TM_WELCOME done/, start), 2000)
+  }
   await page.mouse.click(W / 2, 80)
   const firstArt = () => seen(/^TM_ART piece-/, start)
 
@@ -251,18 +275,19 @@ async function visit(page, L, state, { side, run, rep, mode }) {
   let tapToViewerVisible = null, reopenToViewerVisible = null, targetLoadingAtTap = null
   if (target) {
     await goTo(target.x, 0.3)
+    await settle(target.x)
     targetLoadingAtTap = !shown(target)
     const pt = await toScreen(target, camera())
     const tap = Date.now()
     await page.touchscreen.tap(pt.x, pt.y)
-    const v1 = await wait(() => seen(/^TM_VIEWER (image|first wall) /, tap), ROUTE_MS) ? seen(/^TM_VIEWER (image|first wall) /, tap) : null
+    const v1 = await wait(() => seen(VIEWER_SHOWN, tap), ROUTE_MS) ? seen(VIEWER_SHOWN, tap) : null
     tapToViewerVisible = v1 ? v1.t - tap : null
     await page.waitForTimeout(1500)
     await shot('viewer')
     await closeViewer(tap)
     const re = Date.now()
     await page.touchscreen.tap(pt.x, pt.y)
-    const v2 = await wait(() => seen(/^TM_VIEWER (image|first wall) /, re), ROUTE_MS) ? seen(/^TM_VIEWER (image|first wall) /, re) : null
+    const v2 = await wait(() => seen(VIEWER_SHOWN, re), ROUTE_MS) ? seen(VIEWER_SHOWN, re) : null
     reopenToViewerVisible = v2 ? v2.t - re : null
     await page.waitForTimeout(800)
     await closeViewer(re)
@@ -277,6 +302,7 @@ async function visit(page, L, state, { side, run, rep, mode }) {
   const w2 = await where(); Object.assign(at, w2.at)
   const door = at['door-atelier'] ?? { x: -3.6, y: 1.2 }
   await goTo(door.x, 0.3)
+  await settle(door.x)
   const leaveTap = Date.now()
   const dpt = await toScreen(door, camera())
   await page.touchscreen.tap(dpt.x, dpt.y)
@@ -284,27 +310,29 @@ async function visit(page, L, state, { side, run, rep, mode }) {
   let reentryTap = null, hallAgain = null, reentryNote = inAtelier ? null : 'atelier never entered'
   if (inAtelier) {
     await page.waitForTimeout(2500)
-    // Atelier camera from a calibration tap at the top centre (TM_TAP world x = camera x), as lab-atelier.
+    // Atelier camera from a calibration tap on the wall above the door, centred (TM_TAP world x = camera x),
+    // with a held press as lab-atelier (a click's down and up in one frame is not a tap there). Not at the
+    // top: on an upright phone the HUD's mail button sits there.
+    const press = async (x, y) => { await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(120); await page.mouse.up() }
     const tapX = async () => {
       for (let i = 0; i < 6; i++) {
         const t = Date.now()
-        await page.mouse.click(W / 2, 30)
+        await press(W / 2, 150)
         if (await wait(() => seen(/^TM_TAP /, t), 1500)) return Number(seen(/^TM_TAP /, t).line.split(' ')[1])
       }
       return null
     }
+    // To the atelier's door: its warp hook (main/atelier/atelier.script), then the camera from a tap.
+    const warpAt = Date.now()
+    await page.evaluate(() => { window.__tmAtelier = 'warp -3.1' })
+    await wait(() => seen(/^TM_ATELIER warp /, warpAt), 3000)
+    await page.waitForTimeout(1500)
     let cam = await tapX()
-    for (let i = 0; cam != null && i < 30 && Math.abs(cam - -3.1) > 0.6; i++) {
-      const key = cam < -3.1 ? 'ArrowRight' : 'ArrowLeft'
-      await page.keyboard.down(key); await page.waitForTimeout(Math.min(800, 250 + Math.abs(cam + 3.1) * 150)); await page.keyboard.up(key)
-      await page.waitForTimeout(700)
-      cam = await tapX()
-    }
     if (cam == null) reentryNote = 'no TM_TAP in the atelier'
     else {
       const ap = await toScreen({ x: -3.1, y: 1.344 }, cam)
       reentryTap = Date.now()
-      await page.mouse.click(ap.x, ap.y)
+      await press(ap.x, ap.y)
       hallAgain = await wait(() => seen(/^TM_ROOM enter hall [2-9]/, reentryTap), ROOM_MS) ? seen(/^TM_ROOM enter hall [2-9]/, reentryTap) : null
       if (!hallAgain) reentryNote = 'atelier door did not return to the hall'
     }
@@ -336,13 +364,15 @@ async function visit(page, L, state, { side, run, rep, mode }) {
     target: target?.name ?? null, targetLoadingAtTap, tapToViewerVisible, reopenToViewerVisible,
     reentryToFirstPainting: ms(hallAgain?.t, artAgain?.t), reentryTapToFirstPainting: ms(reentryTap, artAgain?.t), reentryNote,
     reconnect,
-    initialDownloadBytes,
+    landing: state.landing, initialDownloadBytes,
     bytesTotal: log.reduce((n, e) => n + (e.sent ?? e.bytes ?? 0), 0),
     bytesArt: log.filter(isArt).reduce((n, e) => n + (e.sent ?? e.bytes ?? 0), 0),
     bytesPack: log.filter(isPack).reduce((n, e) => n + (e.sent ?? e.bytes ?? 0), 0),
-    requests: log.length, shapedCdnRequests: log.filter((e) => e.cdn).length, unshapedExternal: [...new Set(unshaped)].length,
+    requests: log.length, shapedCdnRequests: log.filter((e) => e.cdn).length, unshapedExternal: [...new Set(unshaped)].length, unshapedSample: [...new Set(unshaped)].slice(0, 5),
+    artSample: [...new Set(log.filter(isArt).map((e) => e.url))].slice(0, 5),
     duplicateDownloads: dups.reduce((n, [, c]) => n + c - 1, 0), duplicateUrls: dups.slice(0, 20).map(([u, c]) => `${c}x ${u}`),
     failedRequests: log.filter((e) => e.refused || e.killed || e.aborted || (e.status >= 400)).length, repeatsOfFailedUrl,
+    failedSample: [...new Set(log.filter((e) => e.refused || e.killed || e.aborted || (e.status >= 400)).map((e) => `${e.status ?? '-'}${e.aborted ? ' aborted' : ''} ${e.url}`))].slice(0, 8),
     tmArt: tmCount,
     frameTimeP50: pct(frames, 0.5), frameTimeP95: pct(frames, 0.95), frames: frames.length,
     peakJsHeap: rec?.js ?? null, peakWasmHeap: rec?.wasm || null,
@@ -369,6 +399,8 @@ for (const run of RUNS) {
         const page = ctx.pages()[0] ?? await ctx.newPage()
         for (const mode of WARM ? ['cold', 'warm'] : ['cold']) {
           try { results.push(await visit(page, L, state, { side, run, rep, mode })) } catch (e) { L.profile = null; results.push({ side, run, fault: FAULT, mode, rep, error: String(e) }) }
+          // The visit's TM_ probe lines, for checking a route step by hand.
+          if (state.tm) await writeFile(`${OUT}/${state.tm.tag}-tm.log`, state.tm.tm.map((x) => `${x.t} ${x.line}`).join('\n'))
           const r = results.at(-1)
           console.log(r.error ? `${side} ${run} ${mode} #${rep} error: ${r.error}` :
             `${side} ${run} ${mode} #${rep} first=${r.startToFirstPainting} tap=${r.tapToViewerVisible} reopen=${r.reopenToViewerVisible} reentry=${r.reentryToFirstPainting} cdn=${r.shapedCdnRequests} dup=${r.duplicateDownloads}`)

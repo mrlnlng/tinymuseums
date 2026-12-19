@@ -432,4 +432,140 @@ function M.announcement(piece)
   return title ~= "" and title or "Artwork"
 end
 
+-- The open piece's picture chain (main/gui/viewer.gui_script pump). While the wall is downloading the
+-- tapped piece's own preview the viewer joins it ("join": no request of its own) and the hall hands the
+-- result over; otherwise, or once the wall gives up, it walks its sources in order (the artwork JPEG,
+-- then the smallest framed PNG), each at most once per visit: a 4xx or a broken image is dead at once,
+-- a transient error (Art.transient) is asked again after 1, 2, 4 and 8 s and is dead after that. With
+-- every source dead the piece is unavailable until a tap (every source cleared, the wall's too) or the
+-- connection coming back (only sources that ran out of retries).
+local transient = require("lua.art").transient
+M.LOAD_BACKOFF = { 1, 2, 4, 8 }
+-- No word from the wall this long after a join (the hall unloaded, its job dropped): go on alone.
+M.JOIN_TIMEOUT = 30
+-- The wall's own dead set, read-only, in the viewer's URLs (main/hall.script sets it per room visit):
+-- function(url) -> true when the wall found that URL dead.
+M.wall_dead = nil
+
+-- dead: the viewer's per-visit set (url -> "transient" | "permanent"), shared by the pieces of one open.
+function M.url_dead(dead, url, skip_wall)
+  if not url then return true end
+  if dead and dead[url] then return true end
+  return not skip_wall and M.wall_dead ~= nil and M.wall_dead(url) == true
+end
+
+-- How a piece opens: on the wall's picture already drawn ("show"), waiting on the wall's download in
+-- flight ("join"), or on its own chain ("chain").
+function M.open_plan(first)
+  if first and first.body then return "show" end
+  if first and first.join then return "join" end
+  return "chain"
+end
+
+-- The hall's side of a join (main/hall.script open_painting, art_retry): will the wall hand the viewer
+-- a picture for this piece? Not when it is already in ArtCache (the viewer draws that at once); yes
+-- while its job has drawn nothing and is still live, or (`pending`, no job) when the next window
+-- refresh adds one, as it does for a piece just recovered from unavailable.
+function M.wall_will_deliver(cached, job, pending)
+  if cached then return false end
+  if job then return not job.displayed and job.state ~= "failed" and job.state ~= "cancelled" end
+  return pending == true
+end
+
+-- Wait on the wall again (a retry the hall will answer with "wall_art").
+function M.load_join(L, now)
+  L.state, L.joined_at = "join", now
+end
+
+-- o: { key, gen, sources = { { url, kind, main } ... }, dead, join, now }. Missing and repeated URLs
+-- are dropped.
+function M.loader(o)
+  local sources, seen = {}, {}
+  for _, s in ipairs(o.sources or {}) do
+    if s and s.url and not seen[s.url] then seen[s.url] = true; sources[#sources + 1] = s end
+  end
+  return { key = o.key, gen = o.gen, sources = sources, dead = o.dead or {}, fails = {},
+    state = o.join and "join" or "idle", joined_at = o.now or 0 }
+end
+
+local function load_dead(L, url) return M.url_dead(L.dead, url, L.wall_cleared) end
+
+-- The next thing to do: { op = "request", url, kind, main, fallback } or { op = "unavailable" } (once),
+-- else nil (joined, a request in flight, a backoff not over, or settled).
+function M.load_next(L, now)
+  if L.state == "join" then
+    if now - L.joined_at < M.JOIN_TIMEOUT then return nil end
+    L.state, L.why = "idle", "timeout"
+  end
+  if L.state == "backoff" then
+    if now < L.retry_at then return nil end
+    L.state = "idle"
+  end
+  if L.state ~= "idle" then return nil end
+  for i, s in ipairs(L.sources) do
+    if not load_dead(L, s.url) then
+      local fallback = i > 1 and L.last_i ~= i
+      L.state, L.url, L.last_i = "fetch", s.url, i
+      return { op = "request", url = s.url, kind = s.kind, main = s.main, fallback = fallback }
+    end
+  end
+  L.state = "unavailable"
+  return { op = "unavailable" }
+end
+
+-- The answer to the request load_next made: shown (decoded and on screen) or not. False when stale.
+function M.load_result(L, url, status, shown, now)
+  if L.state ~= "fetch" or L.url ~= url then return false end
+  L.url = nil
+  if shown then L.state = "shown"; return true end
+  if status ~= 200 and transient(status) then
+    local n = (L.fails[url] or 0) + 1
+    L.fails[url] = n
+    if n <= #M.LOAD_BACKOFF then
+      L.state, L.retry_at = "backoff", now + M.LOAD_BACKOFF[n]
+      return true
+    end
+    L.dead[url] = "transient"
+  else
+    L.dead[url] = "permanent" -- a 4xx, or a 200 that would not decode
+  end
+  L.state = "idle"
+  return true
+end
+
+-- The wall's word on the joined piece: "show" (its picture is in ArtCache: draw it), "chain" (it gave
+-- up, or the picture is gone: go on alone), nil for a word about another piece or a settled join.
+function M.load_wall(L, key, ok)
+  if not L or L.state ~= "join" or L.key ~= key then return nil end
+  if ok then L.state = "shown"; return "show" end
+  L.state = "idle"
+  return "chain"
+end
+
+-- A sharper picture that could not be had: the picture on screen stays, and the URL is not asked again.
+function M.load_mark(dead, url, status)
+  if url then dead[url] = (status ~= 200 and transient(status)) and "transient" or "permanent" end
+end
+
+-- Ask again: "tap" clears every source (and `extra` URLs, the sharp picture) and stops consulting the
+-- wall's dead set (the hall is told to clear it); "online" revives an unavailable piece only when a
+-- source that ran out of retries is now askable. True when the chain starts again.
+function M.load_retry(L, why, extra)
+  if why == "tap" then
+    if L.state ~= "unavailable" then return false end
+    for _, s in ipairs(L.sources) do L.dead[s.url], L.fails[s.url] = nil, nil end
+    for _, u in ipairs(extra or {}) do L.dead[u] = nil end
+    L.wall_cleared, L.state, L.last_i = true, "idle", nil
+    return true
+  end
+  if L.state ~= "unavailable" then return false end
+  for _, s in ipairs(L.sources) do
+    if L.dead[s.url] == "transient" then L.dead[s.url], L.fails[s.url] = nil, nil end
+  end
+  for _, s in ipairs(L.sources) do
+    if not load_dead(L, s.url) then L.state, L.last_i = "idle", nil; return true end
+  end
+  return false
+end
+
 return M

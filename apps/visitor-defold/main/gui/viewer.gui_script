@@ -545,6 +545,11 @@ local function layout(self)
       self.body_lines, self.body_h, L.text.h, self.scroll, tostring(more_on), tostring(self.awaiting_image),
       tostring(self.loading), chrome))
   end
+  -- The open piece could not load: its line sits in the middle of the empty frame (set_unavailable).
+  if self.unavailable_on and self.L and self.L.frame then
+    local f = self.L.frame
+    gui.set_position(self.loading_text, vmath.vector3(f.x + f.w / 2, -(f.y + f.h / 2), 0))
+  end
 end
 
 -- The walkthrough's focusable things in the web's document order (D2-10/H2-24): Close in .wt-top,
@@ -903,16 +908,6 @@ local function on_screen(self, slot)
   return { kind = self.ornament and "art" or "framed", width = self.image_size.w, height = self.image_size.h }
 end
 
--- A request for the open piece failed while its slot is still blank (a reset, a dropped signal): ask
--- again after 1, 2, 4, then every 8 s while the same piece stays open (update calls sharpen).
-local BLANK_BACKOFF = { 1, 2, 4, 8 }
-local function blank_failed(self, gen, slot)
-  if gen ~= self.gen or self.textures[slot] then return end
-  local n = (self.blank_retry and self.blank_retry.gen == gen) and self.blank_retry.n + 1 or 1
-  self.blank_retry = { gen = gen, n = n, at = socket.gettime() + BLANK_BACKOFF[math.min(n, #BLANK_BACKOFF)] }
-  probe(("TM_VIEWER blank retry %s n=%d"):format(self.piece and tostring(self.piece.id) or "?", n))
-end
-
 -- Swap a sharper picture into the open slot in one frame, so the painting never blinks; ornament says
 -- whether it is the bare artwork (the frame drawn apart) or a framed picture.
 local function swap_in(self, gen, slot, body, ornament, url)
@@ -951,8 +946,9 @@ end
 -- is sharper, and keep the wall's picture if it cannot be had.
 local function sharpen(self, gen)
   if gen ~= self.gen then return end
-  -- The first picture is still on its way: its answer calls back here, so the two never share the line.
-  if self.first_inflight == gen then return end
+  -- The first picture is still on its way (or joined to the wall's download, or the piece could not
+  -- load): its answer calls back here, so the two never share the line.
+  if self.load and self.load.gen == gen and self.load.state ~= "shown" then return end
   local p = self.piece
   if not p then return end
   local variant = p.imageVariants and (self.L and Viewer.image_choice(p.imageVariants, self.L.frame, aspect_of(p), self.device_dpr or 1))
@@ -964,6 +960,11 @@ local function sharpen(self, gen)
     return after_shown(self, gen)
   end
   if url == self.image_url or url == self.shown_url then return end
+  -- A URL this visit (or the wall) already found dead is never asked again; the picture on screen stays.
+  if Viewer.url_dead(self.dead, url, self.load and self.load.wall_cleared) then
+    probe("TM_VIEWER sharp skip dead " .. tostring(p.id))
+    return after_shown(self, gen)
+  end
   local slot = self.slot
   if self.prefetches[url] then pcall(http.cancel, url); self.prefetches[url] = nil end
   self.image_url = url
@@ -975,16 +976,130 @@ local function sharpen(self, gen)
     if self.image_url == url then self.image_url = nil end
     if gen ~= self.gen then return end
     local ok = r.status == 200 and r.response and true or false
+    if Session.hooks then probe(("TM_VIEWER http %s %d"):format(tostring(r.status), #(r.response or ""))) end
+    if not ok then Viewer.load_mark(self.dead, url, r.status or 0) end
     if ok and not self.textures[slot] then
       self.ornament = ornament
       show_image(self, gen, r.response, slot)
       self.shown_url = url
+      if not self.textures[slot] then Viewer.load_mark(self.dead, url, 200) end
     elseif not (ok and swap_in(self, gen, slot, r.response, ornament, url)) then
       probe(("TM_VIEWER sharp kept %s %s"):format(tostring(p.id), tostring(r.status)))
     end
-    if not self.textures[slot] then return blank_failed(self, gen, slot) end
+    if not self.textures[slot] then return end
     after_shown(self, gen)
   end)
+end
+
+-- The open piece's picture chain (lua/viewer.lua loader): no picture at all says so over the empty
+-- frame in the loading line's style, and a tap on the frame asks again.
+local UNAVAILABLE_TEXT = "This painting can't load right now\nTap to try again"
+local LOADING_TEXT = "Fetching the rest of the wall…"
+local function set_unavailable(self, on)
+  if (self.unavailable_on or false) == on then return end
+  self.unavailable_on = on
+  gui.set_text(self.loading_text, on and UNAVAILABLE_TEXT or LOADING_TEXT)
+  gui.set_enabled(self.loading_text, on or self.loading == true)
+  if on then
+    layout(self)
+    if self.awaiting_image then reveal_content(self); gui.set_enabled(self.loading_text, true) end
+    probe("TM_VIEWER unavailable " .. tostring(self.load and self.load.key))
+    after_shown(self, self.gen)
+  end
+end
+
+-- The texture upload_image names for this round, so a picture left from an earlier piece is not taken
+-- for this one's.
+local function shown_now(self, gen, slot) return self.textures[slot] == "piece-" .. gen .. "-" .. slot end
+
+local pump
+
+local function load_request(self, L, a)
+  local gen, slot, url, p = self.gen, self.slot, a.url, self.piece
+  if a.fallback and Session.hooks then probe("TM_VIEWER fallback " .. tostring(a.kind)) end
+  if Session.hooks then probe(("TM_VIEWER req %s %s"):format(tostring(a.kind), url)) end
+  if a.main then
+    if Session.hooks then probe("TM_VIEWER image source " .. url) end
+  else
+    probe(("TM_VIEWER first request %s %s"):format(tostring(p and p.id), tostring(a.kind)))
+  end
+  -- One request per picture: a prefetch still in flight for this URL is replaced by this one, and a
+  -- request for the previous piece is cancelled before it can land.
+  if self.image_url then pcall(http.cancel, self.image_url) end
+  if self.prefetches[url] then pcall(http.cancel, url); self.prefetches[url] = nil end
+  self.image_url = url
+  http.request(url, "GET", function(_, _, r)
+    if self.image_url == url then self.image_url = nil end
+    if gen ~= self.gen or self.load ~= L then return end
+    if Session.hooks then probe(("TM_VIEWER http %s %d"):format(tostring(r.status), #(r.response or ""))) end
+    if r.status == 200 and r.response then
+      self.ornament = a.kind == "art"
+      show_image(self, gen, r.response, slot)
+    end
+    local shown = shown_now(self, gen, slot)
+    Viewer.load_result(L, url, r.status or 0, shown, socket.gettime())
+    if not shown then return pump(self) end
+    if a.main then
+      self.shown_url = url
+      return after_shown(self, gen)
+    end
+    if self.image_size then self.first = { kind = a.kind, width = self.image_size.w, height = self.image_size.h } end
+    if self.wall_known then sharpen(self, gen) end
+  end)
+end
+
+-- The next step of the open piece's chain: a request, the unavailable line, or nothing (update calls
+-- this every frame, so a backoff or a join timeout runs out here).
+pump = function(self)
+  local L = self.load
+  if not (L and L.gen == self.gen and self.open) then return end
+  local a = Viewer.load_next(L, socket.gettime())
+  if not a then return end
+  if a.op == "request" then load_request(self, L, a) else set_unavailable(self, true) end
+end
+
+-- The hall's word on the download the viewer joined (main/hall.script open_painting): its picture is in
+-- ArtCache under `key`, or (ok false) the wall gave up and the viewer goes on alone.
+local function wall_art(self, m)
+  local L = self.load
+  if not (L and L.gen == self.gen and self.open) then return end
+  local cached = m.ok and ArtCache.get(m.key) or nil
+  local verdict = Viewer.load_wall(L, m.key, cached ~= nil and cached.body ~= nil)
+  if verdict == "chain" then return pump(self) end
+  if verdict ~= "show" then return end
+  local gen, slot = self.gen, self.slot
+  if Session.hooks then
+    probe(("TM_VIEWER joined %s ms=%d"):format(tostring(m.key), math.floor((socket.gettime() - L.joined_at) * 1000 + 0.5)))
+  end
+  -- The wall may have fallen back to its framed PNG: that one carries its own frame.
+  self.ornament = cached.kind == "art"
+  show_image(self, gen, cached.body, slot)
+  if not shown_now(self, gen, slot) then
+    L.state = "idle" -- the wall's bytes would not draw here: the viewer's own chain
+    return pump(self)
+  end
+  self.first = { kind = cached.kind, width = cached.width, height = cached.height }
+  if self.wall_known then sharpen(self, gen) end
+end
+
+-- Ask the open piece's chain again: "tap" on the unavailable frame (the hall clears the wall's dead
+-- sources for it too), "online" when the connection comes back (only sources that ran out of retries).
+local function retry_load(self, why)
+  local L = self.load
+  if not (L and L.gen == self.gen and self.open) then return end
+  local extra = why == "tap" and self.piece and { piece_url(self, self.piece) } or nil
+  if not Viewer.load_retry(L, why, extra) then return end
+  if Session.hooks then probe("TM_VIEWER retry why=" .. why) end
+  set_unavailable(self, false)
+  -- The tapped wall piece: the hall asks for it again (its dead sources cleared on a tap) and the viewer
+  -- waits on that download rather than asking for the same picture; the hall answers with "wall_art".
+  if self.hall_url and self.wall_key and L.key == self.wall_cache_key
+    and pcall(msg.post, self.hall_url, "art_retry", { item_key = self.wall_key, key = L.key, why = why }) then
+    Viewer.load_join(L, socket.gettime())
+    if Session.hooks then probe("TM_VIEWER join " .. tostring(L.key)) end
+    return
+  end
+  pump(self)
 end
 
 local function show(self, p, dir)
@@ -993,6 +1108,9 @@ local function show(self, p, dir)
   local slide = dir ~= nil
   if slide then self.slot = 3 - old_slot else self.slot = self.slot or 1 end
   self.piece, self.scroll, self.gen, self.loading = p, 0, (self.gen or 0) + 1, false
+  self.load = nil
+  self.dead = self.dead or {}
+  set_unavailable(self, false)
   self.shown_at = socket.gettime()
   self.image_aspect, self.ornament = nil, p.ornament == true
   -- The wall's framed PNG already holds its frame; only the bare artwork is drawn in the ornament.
@@ -1038,45 +1156,31 @@ local function show(self, p, dir)
     if Session.hooks then probe("TM_VIEWER image source " .. url) end
     upload_image(self, gen, pre.img, slot)
     if image.release then pcall(image.release, pre.img) end
-  elseif p.first and p.first.body then
+  elseif Viewer.open_plan(p.first) == "show" then
     -- The picture the wall is already drawing: shown now, sharpened once the frame's own size is known.
     self.first, self.shown_url = p.first, nil
     probe(("TM_VIEWER first wall %s %s %dx%d"):format(tostring(p.id), tostring(p.first.kind), p.first.width or 0, p.first.height or 0))
     show_image(self, gen, p.first.body, slot)
-  elseif p.first and p.first.url then
-    -- The wall is still blank: the piece's smallest picture, asked for at once.
-    self.first, self.shown_url = p.first, nil
-    if self.image_url then pcall(http.cancel, self.image_url) end
-    local first_url = p.first.url
-    self.image_url = first_url
-    self.first_inflight = gen
-    probe(("TM_VIEWER first request %s %s"):format(tostring(p.id), tostring(p.first.kind)))
-    http.request(first_url, "GET", function(_, _, r)
-      if self.image_url == first_url then self.image_url = nil end
-      if self.first_inflight == gen then self.first_inflight = nil end
-      if gen ~= self.gen then return end
-      if r.status == 200 and r.response then
-        show_image(self, gen, r.response, slot)
-        if self.textures[slot] and self.image_size then
-          self.first = { kind = p.first.kind, width = self.image_size.w, height = self.image_size.h }
-        end
-      end
-      if not self.textures[slot] then blank_failed(self, gen, slot) end
-      if self.wall_known then sharpen(self, gen) end
-    end)
-  elseif url then
-    if Session.hooks then probe("TM_VIEWER image source " .. url) end
-    -- One request per picture: a prefetch that is still in flight for the piece now on screen is
-    -- replaced by this one, and a request for the previous piece is cancelled before it can land.
-    if self.image_url then pcall(http.cancel, self.image_url) end
-    if self.prefetches[url] then pcall(http.cancel, url); self.prefetches[url] = nil end
-    self.image_url = url
-    http.request(url, "GET", function(_, _, r)
-      if self.image_url == url then self.image_url = nil end
-      show_image(self, gen, r.status == 200 and r.response or nil, slot)
-      if gen == self.gen and not self.textures[slot] then return blank_failed(self, gen, slot) end
-      after_shown(self, gen)
-    end)
+  elseif (p.first and p.first.url) or url then
+    -- The wall is still blank: join its download of this piece's smallest picture when it has one in
+    -- flight, else ask for it (or, for a piece stepped to, its own picture); then the smallest framed
+    -- PNG, drawn whole; then the unavailable line (lua/viewer.lua loader).
+    local sources, key, join = {}, p.id, false
+    if p.first and p.first.url then
+      self.first, self.shown_url = p.first, nil
+      key, join = p.first.key or p.id, Viewer.open_plan(p.first) == "join"
+      sources[1] = { url = p.first.url, kind = p.first.kind }
+    else
+      sources[1] = { url = url, kind = p.ornament == true and "art" or "framed", main = true }
+    end
+    local framed = p.first and p.first.framed_url
+    if not framed and type(p.framePngUrls) == "table" and p.framePngUrls["640"] then
+      framed = Site.media_url(p.framePngUrls["640"], self.base)
+    end
+    if framed then sources[#sources + 1] = { url = framed, kind = "framed" } end
+    self.load = Viewer.loader({ key = key, gen = gen, sources = sources, dead = self.dead, join = join, now = socket.gettime() })
+    if join and Session.hooks then probe("TM_VIEWER join " .. tostring(key)) end
+    pump(self)
   end
   if slide then
     -- 1 when the neighbour's picture is already uploaded (the prefetch), so the slide starts on a
@@ -1152,6 +1256,8 @@ local function from_work(p)
 end
 
 local function show_loading(self)
+  self.load = nil
+  set_unavailable(self, false)
   self.loading = true
   self.awaiting_image = false
   self.gen = (self.gen or 0) + 1
@@ -1362,6 +1468,8 @@ local function finish_close(self)
   self.loading, self.closing, self.awaiting_image = false, false, false
   cancel_requests(self)
   self.gen = (self.gen or 0) + 1
+  self.load = nil
+  set_unavailable(self, false)
   for i = 1, 2 do
     cancel_anims(self, i)
     release_texture(self, i)
@@ -1404,8 +1512,12 @@ local function update_anim(self, dt)
   end
 end
 
-local function open(self, m)
+local function open(self, m, sender)
   self.open, self.wall, self.index, self.loading, self.works = true, nil, nil, false, false
+  -- Each URL is asked at most once per open (lua/viewer.lua loader); the hall that opened a wall piece
+  -- hears a tap-retry for it (art_retry).
+  self.dead, self.load = {}, nil
+  self.hall_url, self.wall_key, self.wall_cache_key = m.item_key and sender or nil, m.item_key, m.cache_key
   set_page_busy(self)
   set_page_viewer(true)
   -- A painting tapped within a second of arrival opens on the 1x art now; the 2x backdrop is armed but
@@ -1449,7 +1561,8 @@ local function open(self, m)
   -- picture to ask for at once: the viewer opens on the tapped painting, never on an empty frame.
   local cached = m.cache_key and ArtCache.get(m.cache_key) or nil
   local first = cached and { body = cached.body, kind = cached.kind, width = cached.width, height = cached.height }
-    or (m.preview_url and { url = m.preview_url, kind = m.preview_kind or "framed" }) or nil
+    or (m.preview_url and { url = m.preview_url, kind = m.preview_kind or "framed", key = m.cache_key,
+      join = m.join == true, framed_url = m.framed_url }) or nil
   self.wall_known = false
   local tapped = { id = m.piece_id, title = m.title, description = m.description,
     -- With an artist wall to come, the sharp picture is the wall's own JPEG (sharpen, once it lands).
@@ -1685,14 +1798,8 @@ function update(self, dt)
     maybe_request_art(self)
     return
   end
-  -- A blank painting whose request failed asks again once its backoff is over (blank_failed).
-  local br = self.blank_retry
-  if br and br.gen == self.gen and socket.gettime() >= br.at and not self.textures[self.slot]
-    and not self.image_url and self.first_inflight ~= self.gen then
-    br.at = math.huge
-    self.shown_url = nil
-    sharpen(self, self.gen)
-  end
+  -- The open piece's chain: a backoff or a join that has run out takes its next step (pump).
+  if self.load and self.load.gen == self.gen then pump(self) end
   -- A sheet opened from the settings corner is drawn over the viewer: tell the page's close hook.
   local covered = Overlays.open.sheet == true
   if html5 and covered ~= self.covered then html5.run("window.__tmViewerCovered=" .. (covered and 1 or 0)) end
@@ -1708,9 +1815,12 @@ function update(self, dt)
   if entered then activate_stop(self, Cursor.focused()) end
 end
 
-function on_message(self, message_id, message)
-  if message_id == hash("open") then open(self, message) end
+function on_message(self, message_id, message, sender)
+  if message_id == hash("open") then open(self, message, sender) end
   if message_id == hash("menu") then self.menu = message.open end
+  -- main/hall.script: the joined wall download landed (or gave up), and the connection came back.
+  if message_id == hash("wall_art") then wall_art(self, message) end
+  if message_id == hash("art_online") then retry_load(self, "online") end
 end
 
 -- The CSS point of a press/release (D2-1). Defold's stretched action.x/action.y run over the whole
@@ -1825,9 +1935,12 @@ function on_input(self, action_id, action)
         else
           probe(("TM_VIEWER swipe none dx=%.1f dy=%.1f"):format(dx, dy))
           -- A tap on the painting itself (the frame's opening, not the ornament) zooms it.
-          if math.abs(dx) < TAP_SLOP and math.abs(dy) < TAP_SLOP and socket.gettime() - from.t < TAP_SECONDS
-            and in_rect(Viewer.painting_window(self.L.frame, self.piece.aspect, self.ornament), from.x, from.y) then
-            enter_zoom(self)
+          -- On a piece that could not load, a tap on its frame asks again instead.
+          if math.abs(dx) < TAP_SLOP and math.abs(dy) < TAP_SLOP and socket.gettime() - from.t < TAP_SECONDS then
+            if self.unavailable_on and in_rect(self.L.frame, from.x, from.y) then retry_load(self, "tap")
+            elseif in_rect(Viewer.painting_window(self.L.frame, self.piece.aspect, self.ornament), from.x, from.y) then
+              enter_zoom(self)
+            end
           end
         end
       end

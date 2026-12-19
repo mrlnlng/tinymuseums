@@ -8,6 +8,7 @@ local Joystick = require "lua.joystick"
 local Quality = require "lua.quality"
 local Art = require "lua.art"
 local ArtCache = require "lua.art_cache"
+local ViewerLoad = require "lua.viewer"
 local Gate = require "lua.fetch_gate"
 local Hall = require "lua.hall"
 local Window = require "lua.hall_window"
@@ -164,6 +165,16 @@ local function release_art(self, slot)
   end
 end
 
+-- The painting viewer, which may be waiting on a wall download (open_painting, "wall_art").
+local VIEWER_URL = "bootstrap:/viewer#viewer"
+
+-- The wall piece the open viewer joined has an answer: its picture is in ArtCache (ok) or it has none.
+local function tell_viewer(self, key, ok)
+  if not key or self.viewer_wait ~= key then return end
+  self.viewer_wait = nil
+  msg.post(VIEWER_URL, "wall_art", { key = key, ok = ok })
+end
+
 -- The framed PNG per tier for a job (lua/art.lua source_of): a live hall page names each tier
 -- (image.pngUrls); the bundled pages do not, so their files are guessed from the piece's stem.
 local function framed_urls(self, it)
@@ -287,6 +298,7 @@ local function art_step(self, job)
       if key and job.encoded then
         ArtCache.put(key, { body = job.encoded, kind = art_only and "art" or "framed", width = img.width, height = img.height,
           tier = tier_px })
+        tell_viewer(self, key, true)
       end
       job.encoded = nil
       self.shown[#self.shown + 1] = job -- logged from the next update, the frame it is first drawn in
@@ -316,6 +328,8 @@ local function art_event(self, event, job, detail)
     hprobe(self, ("TM_ART_FALLBACK %s to=%s"):format(job.name, tostring(detail)))
   elseif event == "unavailable" then
     hprobe(self, ("TM_ART_UNAVAILABLE %s %s"):format(job.name, tostring(detail)))
+    local it = job.it
+    tell_viewer(self, it and (it.piece_id or (it.standalone_art and it.name)) or nil, false)
     local slot = self.spawned[job.key]
     if not slot or slot.job ~= job then return end
     slot.job, slot.art_failed, slot.unavailable = nil, true, job
@@ -545,6 +559,8 @@ local function despawn(self, key)
   if slot.job and self.art:cancel(slot.job, self.clock.now()) then
     self.stats.cancelled = self.stats.cancelled + 1
     probe("TM_ART_CANCEL " .. slot.job.name)
+    local it = slot.job.it
+    tell_viewer(self, it and (it.piece_id or (it.standalone_art and it.name)) or nil, false)
   end
   release_art(self, slot)
   go.delete(slot.id)
@@ -605,6 +621,10 @@ local function refresh_window(self, cx)
         probe("TM_ART_FAIL " .. it.name .. " no tier fits the caps")
       elseif slot.job.preview then
         probe(("TM_ART_PREVIEW %s dpr=%.2f target=%d"):format(it.name, dpr, slot.job.target_tier))
+      end
+      -- A piece recovered under the open viewer that waits on it: it goes first, as a tapped piece does.
+      if slot.job and self.viewer_wait and self.viewer_wait == (it.piece_id or (it.standalone_art and it.name)) then
+        self.art:tap(slot.job)
       end
     end
   end
@@ -1399,6 +1419,16 @@ local function start(self)
   self.spawned, self.tiles, self.shown = {}, {}, {}
   self.art = Art.queue(Art.CONFIG)
   self.art.log = function(event, job, detail) art_event(self, event, job, detail) end
+  -- The viewer skips any URL this wall found dead (lua/viewer.lua wall_dead): the queue's dead keys are
+  -- the records' own URLs, the viewer's are media-routed (Site.media_url), so both forms are matched.
+  self.viewer_dead = function(url)
+    local base = self.api_base or self.art_base
+    for k in pairs(self.art and self.art.dead or {}) do
+      if k == url or Site.media_url(k, base) == url then return true end
+    end
+    return false
+  end
+  ViewerLoad.wall_dead = self.viewer_dead
   -- The wall's paintings come first: until the first page names them, optional downloads wait.
   Gate.expect("hall", true, socket.gettime())
   self.hooks = html5 and Session.hooks
@@ -1588,9 +1618,21 @@ local function open_painting(self, item)
     or (self.art_base and Art.url(self.art_base, Art.tier_path(item.remote, 1024)))
   url = Site.media_url(url, self.api_base or self.art_base)
   local slot = item.key and self.spawned[item.key]
-  if slot and slot.unavailable then art_recover(self, slot, "tap") end
+  local recovered = slot and slot.unavailable and art_recover(self, slot, "tap")
   if slot and slot.job then self.art:tap(slot.job) end
-  local cached = ArtCache.get(item.piece_id or (item.standalone_art and item.name) or nil)
+  local cache_key = item.piece_id or (item.standalone_art and item.name) or nil
+  local cached = ArtCache.get(cache_key)
+  -- The wall is downloading this piece (or will, once a recovered piece is added again on the next
+  -- window refresh): the viewer joins that download instead of asking for the same picture, and hears
+  -- of it when it lands in ArtCache or the wall gives up (tell_viewer).
+  local pending = recovered == true and item.remote ~= nil and self.art_base ~= nil
+  local join = cache_key ~= nil and slot ~= nil and ViewerLoad.wall_will_deliver(cached ~= nil, slot.job, pending)
+  self.viewer_wait = join and cache_key or nil
+  -- The smallest framed PNG, drawn whole: the viewer's fallback when the artwork JPEG cannot be had.
+  local small = tostring(Art.CONFIG.tiers[1])
+  local framed_url = item.urls and item.urls[small]
+    or (self.art_base and item.remote and Art.url(self.art_base, Art.tier_path(item.remote, Art.CONFIG.tiers[1])))
+  framed_url = framed_url and Site.media_url(framed_url, self.api_base or self.art_base) or nil
   -- Nothing on the wall yet: the smallest picture there is, the artwork JPEG, else the 640 framed PNG.
   local preview_url, preview_kind = nil, nil
   if item.preview then
@@ -1601,10 +1643,11 @@ local function open_painting(self, item)
     preview_url = Site.media_url(Art.url(self.art_base, Art.tier_path(item.remote, Art.CONFIG.tiers[1])), self.api_base or self.art_base)
     preview_kind = "framed"
   end
-  probe(("TM_TAP_ART %s cached=%s"):format(tostring(item.piece_id or item.name), cached and cached.kind or "none"))
-  msg.post("bootstrap:/viewer#viewer", "open", { slug = item.slug, artist_id = item.artist_id, piece_id = item.piece_id,
+  probe(("TM_TAP_ART %s cached=%s join=%s"):format(tostring(item.piece_id or item.name), cached and cached.kind or "none", tostring(join)))
+  msg.post(VIEWER_URL, "open", { slug = item.slug, artist_id = item.artist_id, piece_id = item.piece_id,
     title = item.title, description = item.description, url = url, aspect = item.w / item.h, standalone = item.standalone_art,
-    cache_key = item.piece_id or (item.standalone_art and item.name) or nil, preview_url = preview_url, preview_kind = preview_kind })
+    cache_key = cache_key, preview_url = preview_url, preview_kind = preview_kind,
+    join = join, framed_url = framed_url, item_key = item.key })
 end
 
 -- Enter on a focused link or button, Space on a focused button: what a tap on it does.
@@ -1716,6 +1759,9 @@ function final(self)
   Cursor.stops("hall", nil, nil)
   if self.failed then return end
   msg.post("bootstrap:/swipehint#swipehint", "hide")
+  -- A viewer still waiting on this wall goes on alone; this wall's dead set leaves with it.
+  tell_viewer(self, self.viewer_wait, false)
+  if ViewerLoad.wall_dead == self.viewer_dead then ViewerLoad.wall_dead = nil end
   Gate.forget("hall", socket.gettime())
   Gate.forget("hall-walk", socket.gettime())
   for key in pairs(self.spawned) do release_art(self, self.spawned[key]) end
@@ -1757,6 +1803,8 @@ function hall_art_frame(self, now, cx, vw, busy, rest)
       end
       -- Pieces off the window that ran out of retries while offline are asked again when next added.
       self.art:revive_transient()
+      -- An open viewer on a piece that could not load asks again too (it ignores this otherwise).
+      msg.post(VIEWER_URL, "art_online")
       self.first_retry_at, self.page_retry_at = 0, 0
     end
     self.online = online
@@ -2297,5 +2345,24 @@ function on_message(self, message_id, message)
   elseif message_id == hash("guide_go") then self.guide_go = { to = message.to, frames = 1 }
   elseif message_id == hash("welcome_done") then
     if FirstVisit.claim_swipe_hint() then msg.post("bootstrap:/swipehint#swipehint", "show"); probe("TM_SWIPE show") end
+  elseif message_id == hash("art_retry") then
+    -- The viewer's "Tap to try again" on a piece of this wall: its sources are asked for again here too.
+    -- The viewer waits on the wall again (lua/viewer.lua load_join) when the wall will deliver, else it is
+    -- told at once to go on alone. "online": the connection loop has already recovered what it could.
+    local slot = message.item_key and self.spawned[message.item_key]
+    local recovered = false
+    if slot and slot.unavailable and message.why == "tap" then recovered = art_recover(self, slot, "tap")
+    elseif slot and slot.job and message.why == "tap" then self.art:revive(slot.job) end
+    local pending = slot ~= nil and slot.job == nil and not slot.unavailable and not slot.art_failed and self.art_base ~= nil
+    local key = message.key
+    self.viewer_wait = key
+    if key and ArtCache.get(key) then
+      tell_viewer(self, key, true)
+    elseif slot and key and ViewerLoad.wall_will_deliver(false, slot.job, pending or recovered) then
+      if slot.job then self.art:tap(slot.job) end
+      hprobe(self, ("TM_ART_VIEWER_JOIN %s why=%s"):format(tostring(key), tostring(message.why)))
+    else
+      tell_viewer(self, key, false)
+    end
   end
 end

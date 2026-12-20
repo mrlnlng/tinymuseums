@@ -104,3 +104,10 @@ test("pondtutorial: the bubble never covers the bobber, signs, reel bar or butto
     ok(not overlap(bubble, controls.bait), s.id .. ": the bait button is clear")
   end
 end)
+
+test("pondtutorial: with the button outside the frame, the bubble sits in the bottom right corner", function()
+  local ring = Tutorial.corner(1024, 576, { right = 20, bottom = 10 }, 1)
+  local r = Tutorial.box_above(1024, { left = 20, top = 12 }, 1, 320, 44, ring)
+  eq(r.x + r.w, 1024 - 20 - 12)
+  ok(r.y + r.h <= 576 - 10 - 12 + 1e-9, "above the safe area")
+end)

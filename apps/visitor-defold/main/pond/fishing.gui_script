@@ -1528,6 +1528,10 @@ local function layout_controls2(self)
   -- The first-time tutorial sits over the casting and reeling control and replaces the tip pill.
   for _, n in ipairs(plate_nodes(self.tut)) do show(n, false) end
   show(self.tut_dot, false); show(self.tut_title, false); show(self.tut_note, false)
+  -- The browser scales the whole game down on sideways phones: the tips keep readable words there (12 CSS px).
+  -- With the big button off in the side bar, they sit in the corner nearest it, below the bucket.
+  local tu = math.max(u, 1 / (self.base.dpr / self.base.page_dpr))
+  local ring = (self.dom_cast or not html5) and Tutorial.corner(self.W, self.H, self.safe_layout, u) or c.ring
   local step = self.tutorial and not self.unavailable and not net and Tutorial.step(s.phase) or nil
   local copy = step and Tutorial.copy(step, self.touch, self.tap_cast) or nil
   -- A real notice (out of bait, a lost fish) wins over the lesson.
@@ -1535,26 +1539,26 @@ local function layout_controls2(self)
   local show_tut = copy ~= nil and not modal and not notice and not meter
   self.boxes.tutorial = nil
   if show_tut then
-    put_text(self, self.tut_title, copy.title, 0, 0, 14 * u)
+    put_text(self, self.tut_title, copy.title, 0, 0, 14 * tu)
     local tw1 = width_of(self, self.tut_title)
     local tw2 = 0
     if copy.note then
-      put_text(self, self.tut_note, copy.note, 0, 0, 12 * u)
+      put_text(self, self.tut_note, copy.note, 0, 0, 12 * tu)
       tw2 = width_of(self, self.tut_note)
     end
-    local pad_l, pad_r, dot, gap = 12 * u, 14 * u, 10 * u, 8 * u
-    local w = math.min(340 * u, pad_l + dot + gap + math.max(tw1, tw2) + pad_r)
-    local h = (copy.note and 42 or 30) * u
-    local r = Tutorial.box_above(self.W, self.safe_layout, u, w, h, c.ring)
+    local pad_l, pad_r, dot, gap = 12 * tu, 14 * tu, 10 * tu, 8 * tu
+    local w = math.min(340 * tu, pad_l + dot + gap + math.max(tw1, tw2) + pad_r)
+    local h = (copy.note and 42 or 30) * tu
+    local r = Tutorial.box_above(self.W, self.safe_layout, u, w, h, ring)
     r.x = r.x + shx
     skin_plate(self, self.tut, "btn_soft_cream", r, true)
     place(self, self.tut_dot, { x = r.x + pad_l, y = r.y + (h - dot) / 2, w = dot, h = dot })
     local tx, cy = r.x + pad_l + dot + gap, r.y + h / 2
     if copy.note then
-      put_text(self, self.tut_title, copy.title, tx, cy - 8 * u, 14 * u)
-      put_text(self, self.tut_note, copy.note, tx, cy + 9 * u, 12 * u)
+      put_text(self, self.tut_title, copy.title, tx, cy - 10 * tu, 14 * tu)
+      put_text(self, self.tut_note, copy.note, tx, cy + 6 * tu, 12 * tu)
     else
-      put_text(self, self.tut_title, copy.title, tx, cy, 14 * u)
+      put_text(self, self.tut_title, copy.title, tx, cy, 14 * tu)
     end
     show(self.tut_dot, true); show(self.tut_title, true); show(self.tut_note, copy.note ~= nil)
     self.boxes.tutorial = r
@@ -1563,7 +1567,7 @@ local function layout_controls2(self)
       if self.tut_key ~= key then
         self.tut_key = key
         probe(("TM_FISH tutorial %s %s | %s"):format(step, copy.title, copy.note or ""))
-        probe(("TM_FISH tutorial rect %.1f %.1f %.1f %.1f action_y=%.1f"):format(r.x, r.y, r.w, r.h, c.ring.y))
+        probe(("TM_FISH tutorial rect %.1f %.1f %.1f %.1f action_y=%.1f"):format(r.x, r.y, r.w, r.h, ring.y))
       end
     end
   else
@@ -1575,13 +1579,13 @@ local function layout_controls2(self)
   show(self.d_tip_dot, false); show(self.d_tip_text, false)
   self.boxes.bar = nil
   if show_tip then
-    put_text(self, self.d_tip_text, tip_text, 0, 0, 13 * u)
+    put_text(self, self.d_tip_text, tip_text, 0, 0, 13 * tu)
     gui.set_pivot(self.d_tip_text, gui.PIVOT_W)
     local tw = width_of(self, self.d_tip_text)
-    local th = c.tip.h
+    local th = c.tip.h * tu / u
     -- The helper sits right above the big button, its right edge in line with the button's ring.
-    local pw = (P.TIP_PAD_L + P.TIP_DOT + P.TIP_GAP) * u + tw + P.TIP_PAD_R * u
-    local pill = Tutorial.box_above(self.W, self.safe_layout, u, pw, th, c.ring)
+    local pw = (P.TIP_PAD_L + P.TIP_DOT + P.TIP_GAP) * tu + tw + P.TIP_PAD_R * tu
+    local pill = Tutorial.box_above(self.W, self.safe_layout, u, pw, th, ring)
     pill.x = pill.x + shx
     if notice then
       place(self, self.d_notice, pill)
@@ -1591,10 +1595,10 @@ local function layout_controls2(self)
       skin(self, self.d_tip.fill, tone == "danger" and "btn_pill_yellow" or "btn_pill_cream", pill, true)
     end
     local dot = mode_colour(tone)
-    place(self, self.d_tip_dot, { x = pill.x + P.TIP_PAD_L * u, y = pill.y + (th - P.TIP_DOT * u) / 2,
-      w = P.TIP_DOT * u, h = P.TIP_DOT * u })
+    place(self, self.d_tip_dot, { x = pill.x + P.TIP_PAD_L * tu, y = pill.y + (th - P.TIP_DOT * tu) / 2,
+      w = P.TIP_DOT * tu, h = P.TIP_DOT * tu })
     gui.set_color(self.d_tip_dot, dot); show(self.d_tip_dot, true)
-    put_text(self, self.d_tip_text, tip_text, pill.x + (P.TIP_PAD_L + P.TIP_DOT + P.TIP_GAP) * u, pill.y + th / 2, 13 * u)
+    put_text(self, self.d_tip_text, tip_text, pill.x + (P.TIP_PAD_L + P.TIP_DOT + P.TIP_GAP) * tu, pill.y + th / 2, 13 * tu)
     gui.set_color(self.d_tip_text, rgb(0x381915)); show(self.d_tip_text, true)
     self.boxes.bar = pill
   end

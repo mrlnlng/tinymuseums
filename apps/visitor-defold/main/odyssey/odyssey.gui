@@ -40,6 +40,10 @@ textures {
   texture: "/main/odyssey/sprites.atlas"
 }
 textures {
+  name: "cozy"
+  texture: "/main/odyssey/cozy.atlas"
+}
+textures {
   name: "lnd"
   texture: "/main/odyssey/landing.atlas"
 }

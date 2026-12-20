@@ -32,9 +32,6 @@ images {
   image: "/assets/odyssey/star_05.png"
 }
 images {
-  image: "/assets/odyssey/ui_life_ring.png"
-}
-images {
   image: "/assets/odyssey/round.png"
 }
 images {
@@ -48,18 +45,6 @@ images {
 }
 images {
   image: "/assets/odyssey/ph_gust.png"
-}
-images {
-  image: "/assets/odyssey/loot_shell.png"
-}
-images {
-  image: "/assets/odyssey/loot_pearl.png"
-}
-images {
-  image: "/assets/odyssey/loot_gem.png"
-}
-images {
-  image: "/assets/odyssey/loot_chest.png"
 }
 images {
   image: "/assets/odyssey/warn_big.png"

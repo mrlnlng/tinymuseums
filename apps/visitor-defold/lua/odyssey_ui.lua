@@ -62,6 +62,19 @@ function M.meter_label(next)
   return ("Stamps %d · next in %d"):format(next.stamps, next.to_next)
 end
 
+-- Pick the most valuable find of this voyage. In the same tier, prefer the one collected more often.
+function M.best_find(caught, loot)
+  local best, count, total = nil, 0, 0
+  for _, item in ipairs(loot) do
+    local n = caught[item.id] or 0
+    total = total + n
+    if n > 0 and (not best or item.points > best.points or (item.points == best.points and n > count)) then
+      best, count = item, n
+    end
+  end
+  return best, total
+end
+
 -- The card's stamp line after a run. When the points ended close to one more stamp it says how close, which is
 -- true and tells the player what one more try is worth; it never claims a stamp the run did not earn.
 function M.result_stamp_line(stamps, next, per)

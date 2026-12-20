@@ -1,0 +1,50 @@
+images {
+  image: "/assets/odyssey/cozy/cozy-bottle.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-lure.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-pearl.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-map.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-chest.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-anchor.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-life-ring.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-score-plaque.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-logbook.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-find-card.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-stamp-tube.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-stamp-tube-full.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-treasure-light.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-fish-sardine.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-fish-angler.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-fish-squid.png"
+}
+margin: 2
+extrude_borders: 2

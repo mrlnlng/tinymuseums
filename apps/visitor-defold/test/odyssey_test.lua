@@ -139,7 +139,7 @@ test("odyssey: loot is worth its points times the multiplier; bigger loot is wor
   eq(got.points, math.floor(150 * g:multiplier() + 0.5)); eq(g.points, got.points)
   local last = 0
   for _, l in ipairs(Tuning.loot) do
-    ok(l.points > last, l.id .. " is worth more than the one before"); last = l.points
+    ok(l.points >= last, l.id .. " is at least as valuable as the one before"); last = l.points
     if l.art then ok(l.w and l.h, l.id .. " has a size") end
   end
 end)
@@ -154,7 +154,13 @@ test("odyssey: every kind of loot turns up, the common ones most", function()
     for _, o in ipairs(g.objects) do if o.kind == "loot" then seen[o.loot] = (seen[o.loot] or 0) + 1 end end
   end
   for _, l in ipairs(Tuning.loot) do ok((seen[l.id] or 0) > 0, l.id .. " spawned") end
-  ok(seen.star > seen.shell and seen.shell > seen.chest, "weights")
+  ok(seen.star > seen.bottle + seen.lure and seen.bottle + seen.lure > seen.chest, "weights")
+end)
+
+test("odyssey: the new finds keep the original point tiers and odds", function()
+  local weights = {}
+  for _, l in ipairs(Tuning.loot) do weights[l.points] = (weights[l.points] or 0) + l.weight end
+  eq(weights[10], 62); eq(weights[20], 20); eq(weights[40], 10); eq(weights[75], 6); eq(weights[150], 2)
 end)
 
 test("odyssey: hitting an obstacle costs points, never below zero", function()

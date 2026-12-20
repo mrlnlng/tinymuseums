@@ -13,14 +13,15 @@ return {
   multiplier = { every_s = 30, step = 0.25, max = 3 },
 
   -- What a pickup spawn (config.spawning.star_every_s) puts on the water, picked by weight. `points` is before
-  -- the multiplier. The star uses the artist's five star drawings; the rest are placeholders until art comes
-  -- (tools/odyssey-placeholders.py draws them).
+  -- the multiplier. The bottle and lure share the 20-point tier's weight. `w` and `h` are the
+  -- pickup bounds, and `aspect` fits the art inside them without changing when the boat catches it.
   loot = {
-    { id = "star", points = 10, weight = 62 },
-    { id = "shell", art = "loot_shell", points = 20, weight = 20, w = 230, h = 196 },
-    { id = "pearl", art = "loot_pearl", points = 40, weight = 10, w = 250, h = 250 },
-    { id = "gem", art = "loot_gem", points = 75, weight = 6, w = 300, h = 300 },
-    { id = "chest", art = "loot_chest", points = 150, weight = 2, w = 430, h = 350 },
+    { id = "star", name = "Sea star", points = 10, weight = 62 },
+    { id = "bottle", name = "Message bottle", art = "cozy-bottle", points = 20, weight = 12, w = 230, h = 196, aspect = 92 / 176 },
+    { id = "lure", name = "Red fishing lure", art = "cozy-lure", points = 20, weight = 8, w = 230, h = 196, aspect = 72 / 176 },
+    { id = "pearl", name = "Pearl", art = "cozy-pearl", points = 40, weight = 10, w = 250, h = 250, aspect = 1 },
+    { id = "map", name = "Treasure map", art = "cozy-map", points = 75, weight = 6, w = 300, h = 300, aspect = 200 / 170 },
+    { id = "chest", name = "Barnacled chest", art = "cozy-chest", points = 150, weight = 2, w = 430, h = 350, aspect = 256 / 210 },
   },
 
   -- Points lost for running into an obstacle (never below zero). The big one also costs a life ring; during the

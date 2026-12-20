@@ -84,6 +84,7 @@ local WAVES = { { "wave_back", "04_wave_back", "wb" }, { "wave_mid", "05_wave_mi
 local TEXTURE = { ["01_bg_sky"] = "sky", ["04_wave_back"] = "wb", ["05_wave_mid"] = "wm", ["10_wave_front"] = "wf" }
 local function texture_of(file)
   if file:find("^angler%-") then return "crew" end -- the fishing angler's standing frames (lua/odyssey_crew.lua)
+  if file:find("^cozy%-") then return "cozy" end
   return TEXTURE[file] or ((file:find("^landing_") or file == "ui_title_scroll") and "lnd" or "spr")
 end
 
@@ -130,6 +131,12 @@ end
 local function place(n, x, y, w, h)
   gui.set_position(n, vmath.vector3(x, -y, 0))
   gui.set_size(n, vmath.vector3(w, h, 0))
+end
+
+local function contain(x, y, w, h, aspect)
+  local fit_w = math.min(w, h * aspect)
+  local fit_h = fit_w / aspect
+  return x + (w - fit_w) / 2, y + (h - fit_h) / 2, fit_w, fit_h
 end
 
 ---------------------------------------------------------------- the window
@@ -219,29 +226,29 @@ local function build_hud(self)
   self.timer_shown = nil
   -- The points, top middle, with the multiplier beside them.
   local sw, sx = 210 * m, self.W / 2 - 105 * m - 36 * m
-  kit_box(stats, "btn_rect_cream", sx, py, sw, ph, true)
-  kit_box(stats, "i_star", sx + 16 * m, py + 6 * m, 38 * m, 35 * m)
-  self.points_text = text(stats, "0", sx + 132 * m, py + ph * 0.43, 23 * m, "ui", BROWN)
+  box(stats, "cozy-score-plaque", sx, py - 2 * m, sw, ph + 4 * m)
+  kit_box(stats, "i_star", sx + 16 * m, py + 8 * m, 38 * m, 35 * m)
+  self.points_text = text(stats, "0", sx + 132 * m, py + ph / 2, 24 * m, "ui", CREAM)
   self.points_shown = nil
-  -- The stamp meter: how far the points are toward the next stamp (lua/odyssey.lua next_stamp).
-  local my, mh = py + ph + 6 * m, 28 * m
-  kit_box(stats, "bar_bg", sx, my, sw, mh, true)
-  local inner = { x = sx + 3 * m, y = my + 3 * m, w = sw - 6 * m, h = mh - 6 * m }
-  self.meter_fill = kit_box(stats, "bar_yellow", inner.x, inner.y, 1, inner.h, true)
-  gui.set_enabled(self.meter_fill, false)
-  self.meter_box = inner
-  self.meter_text = text(stats, "", sx + sw / 2, my + mh / 2, 16 * m, "ui", BROWN)
+  -- Reveal the water through a mask so its bubbles and the wood frame keep their shape at any fill.
+  local my, mh = py + ph + 25 * m, 31 * m
+  box(stats, "cozy-stamp-tube", sx, my, sw, mh)
+  local clip = box(stats, nil, sx, my, 1, mh)
+  gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(clip, false)
+  box(clip, "cozy-stamp-tube-full", 0, 0, sw, mh)
+  self.meter_clip = clip
+  self.meter_box = { w = sw, h = mh }
+  self.meter_text = text(stats, "", sx + sw / 2, my - 11 * m, 18 * m, "body", NAVY)
   self.meter_shown, self.meter_frac = nil, nil
   local bw, bx = 66 * m, sx + sw + 8 * m
   kit_box(stats, "btn_pill_yellow", bx, py + 5 * m, bw, ph - 10 * m, true)
   self.mult_text = text(stats, "x1", bx + bw / 2, py + ph * 0.44, 19 * m, "ui", BROWN)
   self.mult_shown = nil
-  local ring = Data.sizes.ui_life_ring
-  local rh = 66 * m
-  local rw = rh * ring.w / ring.h
+  local rw, rh = 60 * m, 63 * m
   local rx = self.W - 31 * m - rw
-  box(stats, "ui_life_ring", rx, 18 * m, rw, rh)
-  self.rings_text = text(stats, ("%d x"):format(self.game.rings), rx - 50 * m, 18 * m + rh / 2, 34 * m, "ui", NAVY)
+  box(stats, "cozy-life-ring", rx, 18 * m, rw, rh)
+  self.rings_text = text(stats, tostring(self.game.rings), rx + rw / 2, 18 * m + rh / 2, 27 * m, "body", NAVY)
   self.rings_shown = nil
   -- The round button: bigger than the old close button (a finger-sized target on a phone held sideways).
   local r = 27 * m
@@ -306,14 +313,29 @@ local function build_landing(self)
   end
 end
 
+-- The front wave carries a few fish silhouettes below its crest.
+local SHOAL = {
+  { art = "cozy-fish-sardine", w = 161, h = 47, depth = 242, offset = 0.08, speed = 47 },
+  { art = "cozy-fish-sardine", w = 127, h = 37, depth = 207, offset = 0.13, speed = 47 },
+  { art = "cozy-fish-sardine", w = 107, h = 31, depth = 273, offset = 0.15, speed = 47 },
+  { art = "cozy-fish-angler", w = 138, h = 106, depth = 325, offset = 0.62, speed = 28 },
+  { art = "cozy-fish-squid", w = 79, h = 142, depth = 102, offset = 0.79, speed = 36 },
+}
+
 local function build_sea(self)
   local s, top = sea_scale(self)
   self.tiles, self.lane_layers, self.obj_layers, self.boat_layers = {}, {}, {}, {}
+  self.shoal = {}
   for i, w in ipairs(WAVES) do
     local L = Data.layers[w[1]]
     local set = {}
     for k = 1, 3 do set[k] = box(self.sea, w[2], 0, top + L.y * s, L.w * s, L.h * s) end
     self.tiles[w[1]] = set
+    if i == #WAVES then
+      for j, fish in ipairs(SHOAL) do
+        self.shoal[j] = box(self.sea, fish.art, -100, 0, 1, 1, hex("13477e", 0.23))
+      end
+    end
     -- A lane's layer holds its objects, then the boat on top of them.
     self.lane_layers[i] = layer(self.sea)
     self.obj_layers[i] = layer(self.lane_layers[i])
@@ -333,13 +355,30 @@ end
 
 local function button(parent, label, cx, cy, w, h, m, big)
   local n = box(parent, nil, cx - w / 2, cy - h / 2, w, h)
-  Dobo.skin(n, label == "Back to museum" and "btn_rect_cream" or "btn_rect_yellow", w, h, 1, true)
-  text(parent, label, cx, cy - h * 0.07, (big and 26 or 22) * m, "ui", NAVY)
+  local back = label == "Back to museum"
+  Dobo.skin(n, back and "btn_rect_cream" or "btn_rect_yellow", w, h, 1, true)
+  if back then
+    box(parent, "cozy-anchor", cx - w / 2 + 18 * m, cy - h * 0.28, 23 * m, 26 * m)
+  end
+  text(parent, label, cx + (back and 13 * m or 0), cy - h * 0.07, (big and 26 or 22) * m, "ui", NAVY)
   return { x = cx - w / 2, y = cy - h / 2, w = w, h = h }
 end
 
--- The card for this phase: the title scroll with START SAILING at home; a scroll with a result and one big
--- button after a run. Its hits go in ui_hits, which a rebuild replaces.
+local function log_find(ui, caught, cx, top, m, paused)
+  local find, total = UI.best_find(caught, Tuning.loot)
+  text(ui, find and "Best find" or "Finds", cx, top + 64 * m, 30 * m, "title", BROWN)
+  if find then
+    box(ui, "cozy-find-card", cx - 80 * m, top + 100 * m, 160 * m, 193 * m)
+    local x, y, w, h = contain(cx - 54 * m, top + 119 * m, 108 * m, 107 * m, find.aspect or 1)
+    box(ui, find.art or "star_01", x, y, w, h)
+    text(ui, find.name, cx, top + 264 * m, 18 * m, "body", CREAM)
+    text(ui, ("%d collected"):format(total), cx, top + 326 * m, 20 * m, "body", BROWN)
+  else
+    text(ui, paused and "Nothing picked up yet." or "No finds this voyage.", cx, top + 188 * m, 21 * m, "body", BROWN)
+  end
+end
+
+-- The beach title scroll and the voyage log for a paused or finished run.
 local function build_ui(self)
   local g = self.game
   local m, ox, oy = mock_fit(self)
@@ -377,16 +416,20 @@ local function build_ui(self)
       ("Best  %s"):format(thousands(g.best)),
     }
   end
-  local cw = 640 * m
-  local ch = cw * 366 / 763
-  local cx, cy = self.W / 2, oy + 210 * m
-  box(ui, "ui_title_scroll", cx - cw / 2, cy - ch / 2, cw, ch)
-  -- The block (a title and up to three lines) is centred on the parchment, not the scroll's rolled ends.
-  local top = cy - (46 * m + (#lines - 1) * 27 * m) / 2 - 6 * m
-  text(ui, title, cx, top, 42 * m, "title", NAVY)
-  for i, ln in ipairs(lines) do text(ui, ln, cx, top + 46 * m + (i - 1) * 27 * m, 21 * m, "body", NAVY) end
-  -- The main button and "Back to museum" side by side under the scroll.
-  local a, b = UI.button_pair(cx, cy + ch / 2 + 50 * m, m)
+  local cw = 732 * m
+  local ch = cw * 663 / 1140
+  local cx, top = self.W / 2, oy + 172 * m
+  box(ui, "cozy-logbook", cx - cw / 2, top, cw, ch)
+  log_find(ui, g.caught, cx - 166 * m, top, m, paused)
+  local summary_x = cx + 169 * m
+  text(ui, title, summary_x, top + 96 * m, 36 * m, "title", NAVY)
+  for i, ln in ipairs(lines) do
+    local line = ln:gsub("  ·  ", "\n")
+    local n = text(ui, line, summary_x, top + (159 + (i - 1) * 70) * m, 21 * m, "body", NAVY)
+    gui.set_size(n, vmath.vector3(266 * SIZE.body / 21, 100, 0))
+    gui.set_line_break(n, true)
+  end
+  local a, b = UI.button_pair(cx, top + ch + 44 * m, m)
   local ra = button(ui, label, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, m, true)
   local rb = button(ui, "Back to museum", b.x + b.w / 2, b.y + b.h / 2, b.w, b.h, m)
   self.ui_hits[1] = { label = name, r = ra, fn = function() fn(self) end }
@@ -502,6 +545,19 @@ local function layout_waves(self, rise)
   end
 end
 
+local function layout_shoal(self)
+  local g = self.game
+  local s = sea_scale(self)
+  for i, fish in ipairs(SHOAL) do
+    local w, h = fish.w * s, fish.h * s
+    local span = self.W + 280 * s
+    local drift = (g.distance * 0.32 + g.elapsed * fish.speed) * s
+    local x = (fish.offset * span - drift) % span - 140 * s
+    local y = self.H - (fish.depth + math.sin(g.elapsed * 1.8 + i) * 13) * s - h / 2
+    place(self.shoal[i], x, y, w, h)
+  end
+end
+
 -- Where an object sits against its lane's boat-centre line, in design px (a pickup floats centred this far
 -- below it; an obstacle's bottom is this far below it, so the wave in front only hides its foot).
 local DROP = { loot = 60, wind = -40, minor_obstacle = 60, big_obstacle = 90 }
@@ -526,6 +582,8 @@ local function new_object(self, o)
   if mark then
     v.glow = box(layer, "round", 0, 0, 1, 1, mark.glow)
     v.rim = box(layer, art, 0, 0, 1, 1, mark.rim)
+  elseif o.loot == "chest" then
+    v.light = box(layer, "cozy-treasure-light", 0, 0, 1, 1)
   end
   v.n = box(layer, art, 0, 0, 1, 1, o.kind == "wind" and vmath.vector4(1, 1, 1, 0.65) or nil)
   if mark then v.sign = box(layer, mark.sign, 0, 0, 1, 1) end
@@ -533,7 +591,7 @@ local function new_object(self, o)
 end
 
 local function delete_object(v)
-  for _, key in ipairs({ "glow", "rim", "n", "sign" }) do if v[key] then gui.delete_node(v[key]) end end
+  for _, node in pairs(v) do gui.delete_node(node) end
 end
 
 local function layout_objects(self)
@@ -553,7 +611,14 @@ local function layout_objects(self)
       if o.kind == "loot" then drop = drop + math.sin(now * 2.4 + o.id) * 8 + o.h * k / 2 end
       if o.kind == "wind" then drop = drop + o.h / 2 end
       local y = top + (g:lane_y(o.lane) + drop) * s - h
-      place(v.n, x, y, w, h)
+      local find = g.loot_by[o.loot]
+      if find and find.aspect then place(v.n, contain(x, y, w, h, find.aspect))
+      else place(v.n, x, y, w, h) end
+      if v.light then
+        local glow = w * 1.65
+        place(v.light, x + (w - glow) / 2, y + (h - glow) / 2, glow, glow)
+        gui.set_alpha(v.light, 0.45 + 0.18 * math.sin(now * 2.4 + o.id))
+      end
       local mark = MARK[o.kind]
       if mark then
         local r = mark.rim_px * k * s
@@ -679,12 +744,19 @@ end
 local function save_best(self) sys.save(SAVE, { best_points = self.game.best }) end
 
 -- A number that floats up from where it was earned or lost and fades: "+20" in gold, "-25" in red.
-local function float_points(self, points, x, y)
+local function float_points(self, points, x, y, find)
   if points == 0 then return end
   local m = mock_fit(self)
   local n = text(self.sheet, (points > 0 and "+%d" or "%d"):format(points), x, y, (points >= 100 and 30 or 24) * m, "ui",
     points > 0 and PLUS or RED)
   gui.set_outline(n, points > 0 and BROWN or hex("ffffff"))
+  if find and find.art then
+    local side = math.max(16, 31 * m)
+    local bx, by, bw, bh = contain(x - 66 * m, y - side / 2, side, side, find.aspect)
+    local icon = box(self.sheet, find.art, bx, by, bw, bh)
+    gui.animate(icon, "position.y", -by + 70 * m, gui.EASING_OUTQUAD, 0.8)
+    gui.animate(icon, "color.w", 0, gui.EASING_INQUAD, 0.8, 0, function() gui.delete_node(icon) end)
+  end
   gui.animate(n, "position.y", -y + 70 * m, gui.EASING_OUTQUAD, 0.8)
   gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 0.8, 0, function() gui.delete_node(n) end)
 end
@@ -695,7 +767,7 @@ local function toast(self, words, hold, tone)
   if self.toast_node then gui.delete_node(self.toast_node) end
   -- Under the points and the stamp meter.
   local n = layer(self.sheet)
-  gui.set_position(n, vmath.vector3(self.W / 2, -math.max(150 * m, 140 * (self.hud_m or m)), 0))
+  gui.set_position(n, vmath.vector3(self.W / 2, -math.max(170 * m, 166 * (self.hud_m or m)), 0))
   local px = math.max(12, 19 * m)
   local measured = resource.get_text_metrics(gui.get_font_resource("body"), words).width
   px = math.min(px, (self.W - 48) * SIZE.body / math.max(1, measured))
@@ -770,7 +842,7 @@ local function on_events(self, events)
       local s, top = sea_scale(self)
       local x, y = (BOAT.screen_x + 560) * s, top + (self.game:lane_y(e.lane) - 60) * s
       burst(self, x, y, e.points >= 50 and 9 or 5, GOLD)
-      float_points(self, e.points, x, y - 140 * s)
+      float_points(self, e.points, x, y - 140 * s, self.game.loot_by[e.loot])
     elseif e.kind == "bump" or e.kind == "bonk" then
       play(e.kind == "bump" and "blip" or "warning")
       self.shake_t = e.kind == "bump" and 0.35 or 0.5
@@ -927,6 +999,7 @@ function update(self, dt)
   else
     layout_sky(self)
     layout_waves(self, 1)
+    layout_shoal(self)
     if g:draw_lane() + 1 ~= self.boat_lane then reparent_boat(self, g:draw_lane() + 1) end
     local shake = self.shake_t and math.sin(self.shake_t * 45) * 8 * sea_scale(self) * math.min(1, self.shake_t / 0.35) or 0
     layout_boat(self, shake)
@@ -945,12 +1018,12 @@ function update(self, dt)
       gui.animate(self.mult_text, "scale", k * 1.35, gui.EASING_OUTQUAD, 0.18, 0, nil, gui.PLAYBACK_ONCE_PINGPONG)
     end
   end
-  if g.rings ~= self.rings_shown then self.rings_shown = g.rings; gui.set_text(self.rings_text, ("%d x"):format(g.rings)) end
+  if g.rings ~= self.rings_shown then self.rings_shown = g.rings; gui.set_text(self.rings_text, tostring(g.rings)) end
   if self.meter_text then
     local nx = Odyssey.next_stamp(g.points)
     local words = UI.meter_label(nx)
     if words ~= self.meter_shown then self.meter_shown = words; gui.set_text(self.meter_text, words) end
-    -- The gold fill eases toward the points' share of the next stamp (full once the run's cap is reached).
+    -- The water eases toward the next stamp (full once the run's cap is reached).
     local want = nx.frac
     local f = self.meter_frac or want
     f = (want < f) and want or f + (want - f) * math.min(1, dt * 10)
@@ -958,8 +1031,8 @@ function update(self, dt)
       self.meter_frac = f
       local b = self.meter_box
       local w = b.w * f
-      gui.set_enabled(self.meter_fill, w >= 1)
-      if w >= 1 then Dobo.skin(self.meter_fill, "bar_yellow", w, b.h, 1, true) end
+      gui.set_enabled(self.meter_clip, w >= 1)
+      if w >= 1 then gui.set_size(self.meter_clip, vmath.vector3(w, b.h, 0)) end
     end
   end
 end

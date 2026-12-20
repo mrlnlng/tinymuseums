@@ -4189,7 +4189,13 @@ function force_state(self, cmd)
     r.progress, r.tension = 1, 0.55
     self.s.reel = r
     self.frozen = true
-  elseif phase == "lost" then base("lost"); self.s.lost_reason = "escaped"; self.frozen = true
+  elseif phase == "lost" then
+    base("lost"); self.s.lost_reason = w[2] or "escaped"; self.frozen = true
+    -- A forced snap does what the real one does when the line breaks: the red flash and the toast.
+    if w[2] == "snap" then
+      self.snap_at = self.clock
+      notify(self, V.got_away("snap", "big", 0.3))
+    end
   elseif phase == "reveal" then
     base("landing")
     local r = G.new_reel(1, false, true, function() return 0.5 end)

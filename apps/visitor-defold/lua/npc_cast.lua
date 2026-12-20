@@ -33,7 +33,7 @@ M.CAST = {
   { id = "percy", name = "Percy", role = "Post carrier", anchorX = 130, stride = 0.475 },
   { id = "tuck", name = "Tuck", role = "Night bellhop", anchorX = 146, stride = 0.355 },
   { id = "bun", name = "Ochre", role = "Paint seller", anchorX = 146, stride = 0.355 },
-  { id = "sprig", name = "Hammond", role = "Auctioneer", anchorX = 146, stride = 0.355 },
+  { id = "sprig", name = "Sothebys", role = "Art buyer", anchorX = 146, stride = 0.355 },
   { id = "button", name = "Juno", role = "Bellhop crew", anchorX = 146, stride = 0.355 },
   { id = "kip", name = "Kip", role = "Doorman", anchorX = 146, stride = 0.355 },
   { id = "sorrel", name = "Sorrel", role = "Parcel courier", anchorX = 130, stride = 0.475 },
@@ -41,7 +41,7 @@ M.CAST = {
 }
 
 -- The six residents follow one shared schedule; the four wanderers stay local to each device. Ochre
--- (bun) and Hammond (sprig, scheduled but never drawn from the schedule) are neither: they keep a fixed post (lua/npc_places.lua HALL_KEEPERS).
+-- (bun) and Sothebys (sprig, scheduled but never drawn from the schedule) are neither: they keep a fixed post (lua/npc_places.lua HALL_KEEPERS).
 M.RESIDENT_IDS = { "opal", "tuck", "sprig", "sorrel", "percy", "kip" }
 M.WANDERER_IDS = { "pip", "bram", "moss", "button" }
 

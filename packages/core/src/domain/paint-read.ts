@@ -68,6 +68,16 @@ export async function listPaintings(memberId: string): Promise<{ active: Paintin
   return { active: active.map(summary), portfolio: portfolio.map(summary) }
 }
 
+/** Finished paintings remain eligible while their preview is rendering, including paintings hung at home. */
+export async function paintingsForSothebys(memberId: string) {
+  return query<{ id: string; title: string | null }>(
+    `select id, title from paintings
+      where owner_id = $1 and origin = 'member' and status in ('appraising', 'signed') and hidden_at is null
+      order by signed_at desc nulls last, id desc`,
+    [memberId],
+  )
+}
+
 /** The painting's stroke batches in order, with recipe snapshots, for resuming. Painter or owner only. */
 export async function getPaintingStrokes(memberId: string, paintingId: string): Promise<PaintingStrokesView> {
   if (typeof paintingId !== 'string' || !UUID.test(paintingId)) return { error: 'not_found' }
@@ -91,10 +101,12 @@ export async function artworkImageKey(id: string, memberId: string | null, thumb
   const row = await queryOne<{ key: string | null }>(
     `select case when $3::boolean then p.thumb_key else p.render_key end as key
        from paintings p
-      where p.id = $1 and p.status in ('signed', 'appraising')
+      where p.id = $1 and ((p.status in ('signed', 'appraising')
         and (p.owner_id = $2 or ($4::boolean and p.status = 'signed' and p.hidden_at is null
           and exists (select 1 from rooms r where r.owner_member_id = p.owner_id and r.visibility = 'open'
-            and r.published @> jsonb_build_array(jsonb_build_object('kind', 'painting', 'ref', 'art:' || p.id)))))`,
+            and r.published @> jsonb_build_array(jsonb_build_object('kind', 'painting', 'ref', 'art:' || p.id))))))
+        or (p.status = 'sold' and p.owner_npc = 'sothebys' and p.hidden_at is null
+          and exists (select 1 from coin_claims c where c.member_id = $2 and c.claim_key = 'sothebys:' || p.id)))`,
     [id, memberId, thumb, SHOW_ART_TO_VISITORS],
   )
   return row?.key ?? null

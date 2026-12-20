@@ -11,6 +11,7 @@ import { MAX_BYTES, MAX_STROKES, decodeStrokes, encodeStrokes, type Stroke } fro
 /** Paint inventory: tubes, canvases, the starter kit, easel slots and the member-wide pots (spec 3.3, 9.1). */
 
 export const BASE_EASEL_SLOTS = 2
+export const SOTHEBYS_SALE_PRICE = 50
 export const MAX_BUY_QTY = 10
 export const EASEL_ITEMS = ['easel:3', 'easel:4', 'easel:5', 'easel:6'] as const
 /** One tube (5 paintings) each of Primary Yellow, Primary Red, Primary Blue, Zinc White and Ivory Black, plus a Postcard canvas (postcard2). */
@@ -554,6 +555,45 @@ export async function placeSignedPainting(memberId: string, paintingId: string, 
     }
     const placed = await hangOnWall(client, memberId, room, paintingId, wall)
     return placed === 'ok' ? { ok: true } as const : { error: placed }
+  })
+}
+
+/** Transfers a finished painting and pays the seller in one transaction. The ledger doubles as the sale receipt. */
+export async function sellPaintingToSothebys(memberId: string, paintingId: unknown, price: unknown) {
+  if (!uuidOk(paintingId)) return { error: 'not_found' } as const
+  const id = paintingId.toLowerCase()
+  const claimKey = `sothebys:${id}`
+  return transaction(async (client) => {
+    await lockPaintingSlots(client, memberId)
+    const { rows: [receipt] } = await client.query<{ amount: number }>(
+      'select amount from coin_claims where member_id = $1 and claim_key = $2',
+      [memberId, claimKey],
+    )
+    if (receipt) return { price: receipt.amount }
+    if (price !== SOTHEBYS_SALE_PRICE) return { error: 'price_changed' } as const
+
+    await lockWallet(client, memberId)
+    const room = await lockPaintRoom(client, memberId)
+    const { rows: [painting] } = await client.query<{ render_key: string | null; thumb_key: string | null }>(
+      `select render_key, thumb_key from paintings
+        where id = $1 and owner_id = $2 and origin = 'member'
+          and status in ('appraising', 'signed') and hidden_at is null for update`,
+      [id, memberId],
+    )
+    if (!painting) return { error: 'not_found' } as const
+    if (room && (hungPaintings(room.draft).has(id) || hungPaintings(room.published).has(id))) {
+      await takeOffWall(client, room, id)
+    }
+    await client.query("update paintings set status = 'sold', owner_id = null, owner_npc = 'sothebys' where id = $1", [id])
+    await client.query(
+      "insert into coin_claims (member_id, claim_key, source, amount) values ($1, $2, 'sothebys', $3)",
+      [memberId, claimKey, price],
+    )
+    await client.query('update wallets set balance = balance + $2 where member_id = $1', [memberId, price])
+    if (!painting.render_key || !painting.thumb_key) {
+      await enqueue('render_painting', { paintingId: id }, undefined, client)
+    }
+    return { price }
   })
 }
 

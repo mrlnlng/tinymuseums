@@ -614,13 +614,13 @@ local function show_line(self)
     gui.set_enabled(b.node, true)
     gui.set_enabled(b.label, true)
     local face_y = dobo_pill(b.node, "red", r.x, r.y, r.w, r.h, S)
-    set_text(b.label, auction and "Auction desk" or "Paint supplies", 15, S)
+    set_text(b.label, auction and "Sell my art" or "Paint supplies", 15, S)
     gui.set_color(b.label, rgb(0xffffff))
     gui.set_pivot(b.label, gui.PIVOT_CENTER)
     gui.set_position(b.label, vmath.vector3(S.left + (r.x + r.w / 2) * S.css, S.top - face_y * S.css, 0))
     Cursor.stops("npctalk", 3, { { id = auction and "auction-desk" or "paint-shop", kind = "button", x = r.x, y = r.y, w = r.w, h = r.h } })
     if Session.hooks and html5 then
-      html5.run(("window.__tm%s={x:%f,y:%f}"):format(auction and "Hammond" or "OchreShop", r.x + r.w / 2, r.y + r.h / 2))
+      html5.run(("window.__tm%s={x:%f,y:%f}"):format(auction and "Sothebys" or "OchreShop", r.x + r.w / 2, r.y + r.h / 2))
     end
   else Cursor.stops("npctalk", 3, nil) end
   if Session.hooks then

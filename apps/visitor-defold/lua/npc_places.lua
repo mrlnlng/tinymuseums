@@ -129,10 +129,10 @@ M.BUILDERS_SECONDS = 14
 
 -- Hall keepers stand at a fixed post and never wander: `at` is the hall layout field of the desk they
 -- keep, dx their offset from it, facing the way they face until a visitor talks to them. A later keeper
--- (the auctioneer at the gallery plinth) is one more row here.
+-- (the art buyer at the gallery plinth) is one more row here.
 M.HALL_KEEPERS = {
   { id = "bun", at = "giftShopX", dx = 0.09, facing = -1, floor_y = 0.85, counter_top = 1.1 },
-  -- Hammond (cast id sprig, the old coat check) calls the auction just past the guest board. shortcut: no podium
+  -- Sothebys (cast id sprig) buys art just past the guest board. shortcut: no podium
   -- prop yet; add one beside him when there is art for it.
   { id = "sprig", at = "guestBoardX", dx = 1.3, facing = -1 },
   -- Percy waits just inside the Museum Entrance door (the hall's x = LOBBY.startX), turned to the door.

@@ -9,6 +9,7 @@ local M = {}
 -- handed back and the caller reloads server state instead (plan 4.3).
 M.RULES = {
   ["POST /api/wallet/claim"] = "safe",
+  ["POST /api/art/sell"] = "safe",
   ["POST /api/wallet/buy"] = "safe",
   ["POST /api/pond/reel"] = "safe",
   ["POST /api/pond/net"] = "safe",

@@ -1,7 +1,7 @@
-// Hammond (cast id sprig) at his fixed post by the guest board, and his auction desk sheet, at every size. Test-hooks build (SETTINGS=bench/defold/test-hooks.settings).
+// Sothebys’ direct-sale flow in a Defold build with test hooks.
 //   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-auction-desk.mjs [bundle-dir] [out-dir]
 import { createServer } from 'node:http'
-import { readFile, mkdir, writeFile } from 'node:fs/promises'
+import { readFile, mkdir } from 'node:fs/promises'
 import { existsSync, readdirSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,14 +18,14 @@ const pieceDirs = [join(app, 'out/fixture-media/pieces'), join(app, 'assets/piec
 const pieceMap = Object.fromEntries(pieceDirs.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
 
 const posted = []
-const auction = {
-  allowanceLeft: 1000,
-  paintings: [{ id: '11111111-1111-4111-8111-111111111111', title: 'Blue Morning', canvasId: 'postcard', appraisal: { low: 80, high: 120 } },
-    { id: '33333333-3333-4333-8333-333333333333', title: null, canvasId: 'study', appraisal: { low: 40, high: 60 } }],
-  lots: [{ id: 'lot-open', paintingId: 'y', title: 'Sleepy Hills', status: 'open', reserve: 94, appraisal: { low: 90, high: 130 } },
-    { id: 'lot-miss', paintingId: 'z', title: 'Red Roof', status: 'unsold', reserve: 94, appraisal: { low: 90, high: 130 } },
-    { id: 'lot-old', paintingId: 'x', title: 'Old Barn', status: 'sold', price: 120, payout: 108, reserve: 0, appraisal: { low: 90, high: 130 } }],
-}
+const fixtures = [
+  { id: '11111111-1111-4111-8111-111111111111', title: 'Sunny Hills' },
+  { id: '22222222-2222-4222-8222-222222222222', title: 'Starry Pond' },
+  { id: '33333333-3333-4333-8333-333333333333', title: 'Land' },
+]
+const mockArt = ['sample_painting_sunny_hills.png', 'sample_painting_starry_pond.png', 'sample_painting_land.png']
+const localArt = Object.values(pieceMap).filter((file) => /@640\.png$/.test(file))
+let paintings, balance
 const visits = []
 const events = []
 // The fixture's doors, the pond door kept by a guide and named, so the guide and the plaque show.
@@ -40,12 +40,23 @@ const server = createServer(async (req, res) => {
   const read = async () => { let b = ''; for await (const c of req) b += c; try { return JSON.parse(b) } catch { return null } }
   if (path === '/api/bootstrap') return json(200, { v: 1, doors })
   if (path === '/api/me') return json(200, { member: { id: 'fixture-seller' } })
-  if (path === '/api/auction' && req.method === 'GET') return json(200, auction)
-  if (path === '/api/auction/lots' && req.method === 'POST') {
-    const b = await read(); posted.push(b)
-    auction.paintings = auction.paintings.filter((p) => p.id !== b.paintingId)
-    auction.lots.unshift({ id: 'lot-new', paintingId: b.paintingId, title: 'Blue Morning', status: 'open', reserve: 90, appraisal: { low: 80, high: 120 } })
-    return json(200, auction.lots[0])
+  if (path === '/api/wallet') return json(200, { balance, items: [], bait: {}, today: {} })
+  if (path === '/api/paint') return json(200, { active: [], portfolio: [], easelSlots: 2, pots: {} })
+  if (path === '/api/art/sell' && req.method === 'GET') return json(200, { price: 50, paintings })
+  if (path === '/api/art/sell' && req.method === 'POST') {
+    const b = await read()
+    posted.push(b)
+    if (b?.price !== 50 || !paintings.some((p) => p.id === b.paintingId)) return json(409, { error: 'invalid' })
+    paintings = paintings.filter((p) => p.id !== b.paintingId)
+    balance += 50
+    return json(200, { price: 50 })
+  }
+  const art = path.match(/^\/api\/art\/([^/]+)\/image$/)
+  if (art) {
+    const index = fixtures.findIndex((p) => p.id === art[1])
+    const file = process.env.SELL_MOCK_ASSETS ? join(process.env.SELL_MOCK_ASSETS, mockArt[index]) : localArt[index]
+    if (file) return res.writeHead(200, { 'content-type': 'image/png' }).end(await readFile(file))
+    return json(404, { error: 'not_found' })
   }
   if (path === '/api/guestboard') return json(200, guestNotes())
   if (path === '/api/visit') { visits.push(await read()); return res.writeHead(204).end() }
@@ -94,7 +105,7 @@ async function open(size) {
   page.on('console', (m) => {
     const text = m.text().trim()
     lines.push(text)
-    if (text === 'ERROR:RESOURCE: Empty resource path' || /status of (404|401)/.test(text)) return
+    if (text === 'ERROR:RESOURCE: Empty resource path' || text.startsWith('Refused to set unsafe header') || /status of (404|401)/.test(text)) return
     if (m.type() === 'error' || /ERROR/.test(text)) errors.push(text)
   })
   await page.addInitScript(() => {
@@ -120,6 +131,9 @@ const shot = async (size, name) => { await page.waitForTimeout(400); const f = j
 
 for (const size of SIZES) {
   console.log(`-- ${size.id}`)
+  paintings = [...fixtures]
+  balance = 0
+  posted.length = 0
   await open(size)
   let at = await where()
   for (let i = 0; i < 10 && !at.computer; i++) { await hook('goto:400'); await page.waitForTimeout(800); at = await where() }
@@ -127,22 +141,64 @@ for (const size of SIZES) {
   await hook(`goto:${at.computer.x}`)
   await page.waitForTimeout(1800)
   const faceRe = /^TM_NPC face sprig ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)/
-  check(await waitFor(() => has(faceRe), 6000), `${size.id}: Hammond is drawn: ${last(faceRe) ?? 'none'}`)
-  await shot(size, 'post')
-  await page.evaluate(() => { window.__tmAuctionOpen = '1' })
-  await page.waitForFunction(() => window.__tmAuction?.w > 0, undefined, { timeout: 10000 })
-  await page.waitForFunction(() => window.__tmAuction?.paintings === 2, undefined, { timeout: 10000 })
-  await shot(size, 'offer')
-  const A = await page.evaluate(() => window.__tmAuction)
-  check(A.lots === 3 && A.paintings === 2, `${size.id}: the desk lists 2 paintings and 3 lots`)
-  const compact = size.w > size.h || size.h < 420
-  const ox = (size.w - A.layoutW) / 2, oy = (size.h - A.layoutH) / 2 // sideways centres a narrower layout
-  const sales = /sales@([-\d.]+),([-\d.]+)/.exec(A.tabs ?? '') // the My sales folder tab's probe centre
-  await page.mouse.click(ox + (sales ? +sales[1] : A.x + A.w * 0.75), oy + (sales ? +sales[2] : A.y + (compact ? 23 : 99)))
-  await page.waitForFunction(() => window.__tmAuction?.tab === 2, undefined, { timeout: 5000 })
-  await shot(size, 'sales')
-  await page.keyboard.press('Escape')
-  await page.waitForTimeout(400)
+  check(await waitFor(() => has(faceRe), 6000), `${size.id}: Sothebys is drawn: ${last(faceRe) ?? 'none'}`)
+  if (size.id === '390x844') {
+    const [x, y, , h] = faceRe.exec(last(faceRe)).slice(1).map(Number)
+    await page.touchscreen.tap(x, y - h * 0.2)
+    await page.waitForFunction(() => window.__tmSothebys, undefined, { timeout: 5000 })
+    const shop = await page.evaluate(() => window.__tmSothebys)
+    await page.touchscreen.tap(shop.x, shop.y)
+  } else {
+    await page.evaluate(() => { window.__tmAuctionOpen = '1' })
+  }
+  const expect = async (view, count) => {
+    try {
+      await page.waitForFunction(([view, count]) => {
+        const desk = window.__tmAuction
+        return desk?.view === view && desk.paintings === count && !desk.loading
+      }, [view, count], { timeout: 6000 })
+    } catch (error) {
+      console.log({ errors, desk: await page.evaluate(() => window.__tmAuction) })
+      throw error
+    }
+  }
+  const click = async (index) => {
+    const desk = await page.evaluate(() => window.__tmAuction)
+    const at = desk.buttons[index]
+    await page.mouse.click((size.w - desk.layoutW) / 2 + at.x, (size.h - desk.layoutH) / 2 + at.y)
+  }
+  await expect('pick', 3)
+  await page.waitForFunction(() => window.__tmAuction.thumbnails > 0)
+  await shot(size, '01-pick')
+  await click(1)
+  await expect('offer', 3)
+  await page.waitForFunction(() => window.__tmAuction.full)
+  await shot(size, '02-offer')
+  await click(1) // Header Back.
+  await expect('pick', 3)
+  await click(1)
+  await expect('offer', 3)
+  await click(3) // Keep it.
+  await expect('pick', 3)
+  check(posted.length === 0, 'Back and Keep it leave the paintings and wallet alone')
+  for (let remaining = 3; remaining > 0; remaining--) {
+    await click(1)
+    await expect('offer', remaining)
+    await page.waitForFunction(() => window.__tmAuction.full)
+    await click(2)
+    await expect('sold', remaining - 1)
+    check(await waitFor(() => lines.includes(`TM_WALLET balance ${(4 - remaining) * 50}`), 4000),
+      'The game wallet refreshes as soon as the sale completes')
+    if (remaining === 3) await shot(size, '03-sold')
+    await click(1) // Collect stamps.
+    await expect('pick', remaining - 1)
+    if (remaining === 3) await shot(size, '04-after-one-sale')
+  }
+  await shot(size, '05-empty')
+  check(balance === 150 && posted.length === 3 && posted[0].paintingId === fixtures[0].id, 'Each finished painting sells once for 50 stamps')
+  await click(1)
+  await page.waitForFunction(() => window.__tmPaintEaselShown, undefined, { timeout: 6000 })
+  check(true, 'Go paint one opens My Easels')
   check(errors.length === 0, `${size.id}: no errors ${errors.slice(0, 2).join(' | ')}`)
   await page.close()
 }

@@ -83,15 +83,12 @@ M.TALK = {
   sprig = {
     kind = "staff",
     lines = {
-      "Going once, going twice! Hammond here. I call the auction.",
-      "Bring a signed painting and we'll find it a new home.",
-      "I never say who bought a painting. Buyers stay a mystery.",
-      "A fair reserve is a fair start. A proud one says you'd rather keep it.",
-      "The auction keeps its own clock. Percy will bring word.",
-      "Not every painting sells the first time. That's no mark against it.",
-      "I keep my gavel polished and my voice warm.",
-      "The house keeps a small share of a sale. Fair is fair.",
-      "Take your time choosing. A painting well offered is half sold.",
+      "Hello, artist! I'm Sothebys. I buy paintings for my gallery.",
+      "Bring me a painting when you finish one!",
+      "I like hanging a new painting where the morning light can find it.",
+      "Take your time choosing. You're always welcome to keep a painting you love.",
+      "Some paintings make me notice a color I walked right past this morning.",
+      "I keep a spot by the window for paintings that make me want to linger.",
     },
   },
   button = {

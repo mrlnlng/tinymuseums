@@ -1,0 +1,36 @@
+images {
+  image: "/assets/sothebys/berry.png"
+}
+images {
+  image: "/assets/sothebys/check.png"
+}
+images {
+  image: "/assets/sothebys/chevron_left.png"
+}
+images {
+  image: "/assets/sothebys/chevron_right.png"
+}
+images {
+  image: "/assets/sothebys/close_x.png"
+}
+images {
+  image: "/assets/sothebys/easel.png"
+}
+images {
+  image: "/assets/sothebys/frame_wooden.png"
+}
+images {
+  image: "/assets/sothebys/ribbon_cream.png"
+}
+images {
+  image: "/assets/sothebys/round_button_cream.png"
+}
+images {
+  image: "/assets/sothebys/sparkles.png"
+}
+images {
+  image: "/assets/sothebys/stamp.png"
+}
+margin: 2
+extrude_borders: 2
+inner_padding: 0

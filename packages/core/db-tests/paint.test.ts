@@ -14,11 +14,13 @@ import {
   placeSignedPainting,
   scrapePainting,
   scrapePot,
+  sellPaintingToSothebys,
   signPainting,
+  SOTHEBYS_SALE_PRICE,
   undoStrokes,
 } from '../src/domain/paint.ts'
 import { getRoom, personalRoomFor } from '../src/domain/rooms.ts'
-import { artworkImageKey } from '../src/domain/paint-read.ts'
+import { artworkImageKey, listPaintings, paintingsForSothebys } from '../src/domain/paint-read.ts'
 import { encodeStrokes, type Stroke } from '../src/paint/strokes.ts'
 import { PIGMENTS, tubeCu } from '../src/paint/pigments.ts'
 import { readFile } from 'node:fs/promises'
@@ -240,6 +242,45 @@ test('two concurrent creates with one slot left: one wins', async () => {
   const rs = await Promise.all([createPainting(id, 'postcard2'), createPainting(id, 'postcard2')])
   assert.equal(rs.filter((r) => 'paintingId' in r).length, 1)
   assert.equal(rs.filter((r) => 'error' in r && r.error === 'no_slot').length, 1)
+})
+
+test('Sothebys buys a finished painting from the wall and pays exactly once', async () => {
+  const id = await member(200)
+  const other = await member()
+  const room = await personalRoomFor(id)
+  const price = SOTHEBYS_SALE_PRICE
+  await buyPaint(id, 'canvas:postcard2', 2)
+  const draft = await createPainting(id, 'postcard2')
+  const finished = await createPainting(id, 'postcard2')
+  assert.ok('paintingId' in draft && 'paintingId' in finished)
+  assert.deepEqual(await signPainting(id, finished.paintingId, 'Sunny Hills', { x: 9, y: 2 }), { ok: true })
+  assert.deepEqual(await paintingsForSothebys(id), [{ id: finished.paintingId, title: 'Sunny Hills' }])
+  assert.deepEqual(await sellPaintingToSothebys(id, draft.paintingId, price), { error: 'not_found' })
+  assert.deepEqual(await sellPaintingToSothebys(other, finished.paintingId, price), { error: 'not_found' })
+  assert.deepEqual(await sellPaintingToSothebys(id, finished.paintingId, price - 1), { error: 'price_changed' })
+
+  const balance = async () => (await queryOne<{ balance: number }>('select balance from wallets where member_id = $1', [id]))!.balance
+  const before = await balance()
+  const sale = () => sellPaintingToSothebys(id, finished.paintingId, price)
+  assert.deepEqual(await Promise.all([sale(), sale()]), [{ price }, { price }])
+  assert.equal(await balance(), before + price)
+  assert.deepEqual(await paintingsForSothebys(id), [])
+  assert.deepEqual((await listPaintings(id)).portfolio, [])
+  const saved = (await getRoom(room.slug))!
+  assert.ok([...saved.draft, ...saved.published].every((p) => p.ref !== `art:${finished.paintingId}`))
+  const owner = await queryOne('select status, owner_id, owner_npc from paintings where id = $1', [finished.paintingId])
+  assert.deepEqual(owner, { status: 'sold', owner_id: null, owner_npc: 'sothebys' })
+
+  // A painting sold before its preview was ready still renders for the seller's receipt.
+  const job = await queryOne<{ id: number }>(
+    "select id from jobs where kind = 'render_painting' and payload->>'paintingId' = $1",
+    [finished.paintingId],
+  )
+  assert.ok(job)
+  await runJob({ id: job.id, kind: 'render_painting', payload: { paintingId: finished.paintingId }, attempts: 0 })
+  assert.ok(await artworkImageKey(finished.paintingId, id, false))
+  assert.equal(await artworkImageKey(finished.paintingId, other, false), null)
+  assert.equal(await artworkImageKey(finished.paintingId, null, false), null)
 })
 
 test('a full portfolio can start a canvas, which needs a wall spot to sign', async () => {

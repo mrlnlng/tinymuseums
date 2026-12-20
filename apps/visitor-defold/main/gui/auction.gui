@@ -1,31 +1,15 @@
 script: "/main/gui/auction.gui_script"
 fonts {
-  name: "ui"
-  font: "/main/gui/ui.font"
-}
-fonts {
-  name: "body"
-  font: "/main/gui/body.font"
-}
-fonts {
   name: "sniglet"
   font: "/main/gui/sniglet-regular.font"
 }
 textures {
-  name: "foldertabs"
-  texture: "/main/gui/folder_tabs.atlas"
+  name: "sothebys"
+  texture: "/assets/sothebys/sothebys.atlas"
 }
 textures {
-  name: "doboicons"
-  texture: "/assets/dobo/doboicons.atlas"
-}
-textures {
-  name: "dobo"
-  texture: "/assets/dobo/dobo.atlas"
-}
-textures {
-  name: "talk"
-  texture: "/assets/npc-talk/npc-talk.atlas"
+  name: "economy"
+  texture: "/main/gui/economy.atlas"
 }
 textures {
   name: "faces"
@@ -33,5 +17,5 @@ textures {
 }
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
-max_nodes: 640
-max_dynamic_textures: 16
+max_nodes: 384
+max_dynamic_textures: 40

@@ -17,6 +17,7 @@ local Outfit = require "lua.outfit"
 local OutfitStore = require "main.outfit_store"
 local Wardrobe = require "lua.wardrobe"
 local Owned = require "lua.owned"
+local Guest = require "lua.guest_items"
 
 local AUDIO, HUD, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "bootstrap:/economy#economy"
 local PRESS, BACK = hash("press"), hash("back")
@@ -30,7 +31,10 @@ local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
 local function current_look()
   local saved = Session.outfit
-  return saved and Wardrobe.look_of(saved.doc) or { kind = "bunny" }
+  local look = saved and Wardrobe.look_of(saved.doc) or { kind = "bunny" }
+  -- A guest's backpack also lists what this device's guest wore earlier; a member's never reads it.
+  if not Account.member then look.collected = Guest.set(OutfitStore.collected()) end
+  return look
 end
 
 local prepare_inventory

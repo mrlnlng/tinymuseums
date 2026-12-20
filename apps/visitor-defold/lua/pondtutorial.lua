@@ -97,4 +97,10 @@ function M.box_above(W, safe, u, w, h, ring)
   return { x = right - w, y = y, w = w, h = h }
 end
 
+-- The ring box_above hangs a bubble on when the button itself is outside the frame: the frame's bottom right.
+function M.corner(W, H, safe, u)
+  safe = safe or {}
+  return { x = 0, y = H - (safe.bottom or 0) - 6 * u, w = W - (safe.right or 0) - 12 * u, h = 0 }
+end
+
 return M

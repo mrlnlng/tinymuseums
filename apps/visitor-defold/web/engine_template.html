@@ -2445,7 +2445,7 @@
 			window.__tmToolbarStageTop = 0;
 
 			var focused = false, lastSig = '', lastPeopleSig = '', lastLayout = '', lastAck = 0, lastRefused = 0;
-			var pending = null, narrow = false, reading = null, quiet = false, unread = 0, refusedNote = '';
+			var pending = null, composing = false, lastSendAt = 0, narrow = false, reading = null, quiet = false, unread = 0, refusedNote = '';
 
 			// The panel's open/minimized choice and its tab last for the session. Phones (upright and
 			// sideways) start minimized; computers and tablets start open (owner, 2026-12-17).
@@ -2670,12 +2670,13 @@
 				var separateMail = mailLeft + mailW + 6 > br.left;
 				// Sharing the toolbar's row, mail and goal pill centre on the toolbar's own measured centre.
 				var rowMid = br.top + br.height / 2;
-				var mailTop = separateMail ? br.bottom + 8 : Math.max(frameTop + 2, rowMid - mailH / 2);
+				// QA 2026-12-19: the mail icon keeps at least 8 px from the viewport's top edge (a frame flush with the screen left it at 2 px).
+				var mailTop = separateMail ? br.bottom + 8 : Math.max(frameTop + 2, 8, rowMid - mailH / 2);
 				mail.style.left = mailLeft + 'px';
 				mail.style.top = mailTop + 'px';
 				var pillLeft = mailLeft + mailW + 6;
 				var pillHeight = pill.offsetHeight || (small ? Math.round(36 * Number(tbScale)) : (compactChrome ? 36 : 44));
-				var pillTop = (separateMail ? mailTop + mailH / 2 : rowMid) - pillHeight / 2;
+				var pillTop = (separateMail ? mailTop + mailH / 2 : (mailTop + mailH / 2 > rowMid + 0.5 ? mailTop + mailH / 2 : rowMid)) - pillHeight / 2;
 				var room = (separateMail ? frameRight - inset : br.left - 8) - pillLeft;
 				// Beside the mail only when the whole goal fits on one line; otherwise it gets its own row.
 				pill.style.maxWidth = 'none';
@@ -2871,9 +2872,17 @@
 			function send() {
 				var st = window.__tmToolbar;
 				// A lab preview makes the empty room's field writable; real play still needs the room.
-				if (pending || (!window.__tmChatDemo && (!st || !st.chat || st.chat.ready !== true))) return;
+				if (!window.__tmChatDemo && (!st || !st.chat || st.chat.ready !== true)) return;
+				var now = Date.now();
+				// A pending send that never got an ack or a refusal (a lost event) must not lock the field for good.
+				if (pending && now - pending.at > 6000) pending = null;
+				if (pending) return;
+				// One key press can arrive as keydown, beforeinput and form submit; send once.
+				if (now - lastSendAt < 400) return;
 				var text = input.value || '';
-				pending = { id: queue('s', text), text: text };
+				if (!text.trim()) return;
+				lastSendAt = now;
+				pending = { id: queue('s', text), text: text, at: now };
 				// Your own line shows on the Chat tab, so that is where the panel goes after a send.
 				if (tab !== 'chat') setTab('chat');
 			}
@@ -2921,11 +2930,17 @@
 			input.addEventListener('input', function () {
 				if (refusedNote) { refusedNote = ''; lastSig = ''; }
 			});
+			// An IME candidate pick (Enter or Space while composing, keyCode 229) is not a send: the unfinished
+			// message stays in the field.
+			input.addEventListener('compositionstart', function () { composing = true; });
+			input.addEventListener('compositionend', function () { composing = false; });
 			input.addEventListener('keydown', function (e) {
 				e.stopPropagation();
 				if (e.key === 'Escape') {
 					e.preventDefault();
 					try { input.blur(); } catch (err) {}
+				} else if (e.isComposing || composing || e.keyCode === 229) {
+					return;
 				} else if (e.key === 'Enter' || e.keyCode === 13) {
 					e.preventDefault();
 					send();
@@ -2933,10 +2948,17 @@
 			});
 			// A phone keyboard's Send/Go/Done key can arrive as implicit form submission or a line-break
 			// insertion with no usable keydown. keydown's preventDefault stops those when it did fire, so
-			// nothing sends twice (and send() ignores a second call while one is pending).
-			form.addEventListener('submit', function (e) { e.preventDefault(); send(); });
+			// nothing sends twice (and send() ignores a second call while one is pending or just sent).
+			// Submit always sends: an IME candidate pick never submits the form, while a keyboard's Send can arrive
+			// before compositionend. Deferred a tick so the committed word is in the field first.
+			form.addEventListener('submit', function (e) { e.preventDefault(); composing = false; setTimeout(send, 0); });
+			input.addEventListener('blur', function () { composing = false; });
+			input.addEventListener('input', function (e) { if (e.isComposing === false) composing = false; });
 			input.addEventListener('beforeinput', function (e) {
-				if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') { e.preventDefault(); send(); }
+				if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') {
+					e.preventDefault();
+					if (!e.isComposing && !composing) send();
+				}
 			});
 			input.addEventListener('keyup', function (e) { e.stopPropagation(); });
 			input.addEventListener('keypress', function (e) { e.stopPropagation(); });

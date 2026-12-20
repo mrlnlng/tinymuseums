@@ -2118,7 +2118,7 @@ function update(self, dt)
         local first_helm = it.holds_helm and not seen_helm
         if first_helm then seen_helm = true end
         if it.coin or it.key == "c1" or it.key == "c4" or it.key == "c6" or it.key == "c7" or it.key == "b1" or it.key == "b3"
-          or it.key == "g6" or it.standalone_art or first_voice or first_piece or first_helm or it.to then
+          or it.key == "g6" or it.key == "sothebys-desk" or it.standalone_art or first_voice or first_piece or first_helm or it.to then
           local x, y = it.x, it.y
           if it.coin then -- a point where the coin itself takes the tap (not the pedestal or frame over it)
             for i = 1, 9 do for j = 1, 9 do

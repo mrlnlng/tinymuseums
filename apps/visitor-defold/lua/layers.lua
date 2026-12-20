@@ -6,7 +6,7 @@ local M = {}
 
 -- Canvas effects the web draws over the scene but under every character: the hall's edge vignette and
 -- the pond's step mark / ripple bobber (both HTML over the canvas on the web).
--- Fixed behind the hall Gift Shop counter (scenery z = 0.40).
+-- Fixed behind the hall counters (scenery z = 0.40).
 M.COUNTER_KEEPER = 0.39
 M.AMBIENCE = 0.52
 -- The pond's ripple arcs are water scenery on the canvas, under the character host; keep them just under

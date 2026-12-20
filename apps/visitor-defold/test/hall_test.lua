@@ -2,6 +2,8 @@ local Hall = require "lua.hall"
 local Layout = require "lua.layout"
 local C = require "lua.config"
 local Window = require "lua.hall_window"
+local NpcPlaces = require "lua.npc_places"
+local Layers = require "lua.layers"
 
 local function page(epoch, from, n, next_index)
   local slots = {}
@@ -46,6 +48,15 @@ test("hall: the cafe, guest board, gift shop and doors stand where the layout pu
   for _, it in ipairs(items) do by[it.key] = it end
   eq(by.c1.x, l.cafeX); eq(by.c1.remote, "pieces/scenery-cafe-front")
   eq(by.b1.x, l.guestBoardX); eq(by.g1.x, l.giftShopX)
+  local desk, seller = by["sothebys-desk"]
+  for _, npc in ipairs(NpcPlaces.hall_keepers(l)) do
+    if npc.id == "sprig" then seller = npc end
+  end
+  eq(desk.x, seller.x)
+  eq(desk.remote, nil) -- bundled on native and web
+  ok(desk.x - desk.w / 2 > by.b3.x + by.b3.w / 2, "clear of the guest seating")
+  ok(desk.z > Layers.COUNTER_KEEPER and desk.z < Layers.PLAYER, "covers the keeper, behind the visitor")
+  ok(seller.counter_top > seller.floor_y and seller.counter_top < seller.floor_y + 0.35, "only hides the lower body")
   -- The sign stretches its middle only: three slices meeting edge to edge, 1.993 wide in all.
   local L, M, R = by.b2l, by.b2m, by.b2r
   ok(math.abs((L.x - L.w / 2) + 1.993 - (R.x + R.w / 2)) < 1e-9 and math.abs(L.x + L.w / 2 - (M.x - M.w / 2)) < 1e-9)

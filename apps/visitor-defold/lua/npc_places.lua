@@ -128,13 +128,14 @@ end
 M.BUILDERS_SECONDS = 14
 
 -- Hall keepers stand at a fixed post and never wander: `at` is the hall layout field of the desk they
--- keep, dx their offset from it, facing the way they face until a visitor talks to them. A later keeper
--- (the art buyer at the gallery plinth) is one more row here.
+-- keep, dx their offset from it, facing the way they face until a visitor talks to them.
+-- The podium is 198 by 284 pixels, with its countertop at row 50 below the microphone.
+M.SOTHEBYS_DESK = { dx = 2.55, foot_y = -0.53, h = 0.74, aspect = 198 / 284, top_at = 1 - 50 / 284 }
+local podium = M.SOTHEBYS_DESK
 M.HALL_KEEPERS = {
   { id = "bun", at = "giftShopX", dx = 0.09, facing = -1, floor_y = 0.85, counter_top = 1.1 },
-  -- Sothebys (cast id sprig) buys art just past the guest board. shortcut: no podium
-  -- prop yet; add one beside him when there is art for it.
-  { id = "sprig", at = "guestBoardX", dx = 1.3, facing = -1 },
+  { id = "sprig", at = "guestBoardX", dx = podium.dx, facing = -1, floor_y = -0.19,
+    counter_top = podium.foot_y + podium.h * podium.top_at },
   -- Percy waits just inside the Museum Entrance door (the hall's x = LOBBY.startX), turned to the door.
   { id = "percy", x = LOBBY.startX + 0.9, facing = -1 },
 }

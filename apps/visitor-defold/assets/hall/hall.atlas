@@ -91,6 +91,9 @@ images {
 images {
   image: "/assets/hall/fun-zone-sign.png"
 }
+images {
+  image: "/assets/hall/sothebys-desk.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

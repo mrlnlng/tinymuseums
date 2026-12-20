@@ -138,10 +138,12 @@ for (const size of SIZES) {
   let at = await where()
   for (let i = 0; i < 10 && !at.computer; i++) { await hook('goto:400'); await page.waitForTimeout(800); at = await where() }
   check(at.computer, `${size.id}: the guest board is built`)
-  await hook(`goto:${at.computer.x}`)
+  check(at["sothebys-desk"], `${size.id}: Sothebys’ podium is built`)
+  await hook(`goto:${at["sothebys-desk"].x - 1.1}`)
   await page.waitForTimeout(1800)
   const faceRe = /^TM_NPC face sprig ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+)/
   check(await waitFor(() => has(faceRe), 6000), `${size.id}: Sothebys is drawn: ${last(faceRe) ?? 'none'}`)
+  await shot(size, "00-podium")
   if (size.id === '390x844') {
     const [x, y, , h] = faceRe.exec(last(faceRe)).slice(1).map(Number)
     await page.touchscreen.tap(x, y - h * 0.2)

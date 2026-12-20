@@ -4,6 +4,7 @@ local Layout = require "lua.layout"
 local C = require "lua.config"
 local GuideTalk = require "lua.guide_talk"
 local Signs = require "lua.signs"
+local NpcPlaces = require "lua.npc_places"
 
 local M = {}
 
@@ -429,6 +430,9 @@ function M:build()
     label(items, "b4", "fun-zone-sign", x - 0.027, 3.47, 1.5147, 0.2233)
     streamed(items, "b3", "guest-sit", "guestboard-sit-area", x + 0.072, 0.893, 2.47, 1349 / 760, 0.35)
     items[#items].blocks, items[#items].mask_name = true, "guestboard-sit-area"
+    local desk = NpcPlaces.SOTHEBYS_DESK
+    items[#items + 1] = { key = "sothebys-desk", name = "sothebys-desk", x = x + desk.dx,
+      y = desk.foot_y + desk.h / 2, w = desk.h * desk.aspect, h = desk.h, z = 0.4, interactive = false }
   end
   if layout.giftShopX then -- giftshop.ts createGiftShop; config.ts giftShop
     local x = layout.giftShopX

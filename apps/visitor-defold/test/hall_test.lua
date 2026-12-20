@@ -402,14 +402,13 @@ test("hall: the member's door carries their room name once it unlocks, never ano
   ok(h:set_room_name(nil)); eq(h:member_sign(), nil)
   h:set_room_name("b", "Bea"); h:set_member(false)
   eq(h:member_sign(), nil)
-  -- long names shrink to fit the plaque, and a very long one is cut
-  local short = Signs.doors({ { x = 0, label = "Bea", fit = true } }).labels[1]
-  local mid = Signs.doors({ { x = 0, label = "Marigold Moonbeam", fit = true } }).labels[1]
-  local long = Signs.doors({ { x = 0, label = "Bartholomew Featherstonehaugh the Third of Kent", fit = true } }).labels[1]
-  eq(short.em, Signs.doors({ { x = 0, label = "Costume Atelier" } }).labels[1].em)
-  ok(mid.em < short.em and mid.em > long.em)
-  near(long.em, short.em * Signs.FIT_MIN)
-  ok(#long.text <= 27 and long.text:sub(-3) == "...", long.text)
-  local accented = Signs.fit("Zoë Åström-Nørgaard Ünsal")
-  ok(accented:sub(1, 4) == "Zoë" and not accented:find("[\194-\244]$"), "cut on a character, not mid-byte")
+  -- a short name is as big as any sign; a very long one takes two lines, cut, never under FIT_MIN of that
+  local short = Signs.doors({ { x = 0, label = "Bea", fit = true } }).labels
+  local long = Signs.doors({ { x = 0, label = "Bartholomew Featherstonehaugh the Third of Kent", fit = true } }).labels
+  eq(short[1].em, Signs.doors({ { x = 0, label = "Costume Atelier" } }).labels[1].em)
+  eq(#short, 1); eq(#long, 2)
+  ok(long[1].em >= short[1].em * Signs.FIT_MIN, "still readable")
+  ok(long[2].text:sub(-3) == "...", long[2].text)
+  local accented = Signs.fit("Zoë Åström-Nørgaard-Ünsal-Ångström")[2]
+  ok(accented:sub(1, 8) == "Åström" and not accented:find("[\194-\244]%.%.%.$"), "cut on a character, not mid-byte")
 end)

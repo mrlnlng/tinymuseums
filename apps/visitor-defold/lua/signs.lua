@@ -34,34 +34,49 @@ function M.plaque(x, y, w, h, z)
   }
 end
 
--- A name a member chose (a door's `fit` flag) that does not fit the plaque at full size shrinks to at most FIT_MIN of it, and past that is cut
--- with "...": the plaque holds FIT_FULL characters at the web's size (the longest fixed sign, "Costume
--- Atelier", has 15). Characters, not bytes: a name may carry accents.
-M.FIT_FULL, M.FIT_MIN = 15, 0.7
+-- A name a member chose (a door's `fit` flag) stays readable on a phone: past FIT_FULL characters (what the
+-- plaque holds at the web's size; the longest fixed sign, "Costume Atelier", has 15) it wraps onto two lines
+-- of a taller plaque, at no less than FIT_MIN of that size, and a line still too long is cut with "...".
+-- Characters, not bytes: a name may carry accents. Returns the lines and their scale.
+M.FIT_FULL, M.FIT_MIN = 15, 0.8
+local FIT_MOST = math.floor(M.FIT_FULL / M.FIT_MIN)
 local function chars(text) return #(text:gsub("[\128-\191]", "")) end
-function M.fit(text)
-  local n = chars(text)
-  if n <= M.FIT_FULL then return text, 1 end
-  local most = math.floor(M.FIT_FULL / M.FIT_MIN)
-  if n > most then
-    local cut, count = {}, 0
-    for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-      count = count + 1
-      if count > most - 3 then break end
-      cut[#cut + 1] = ch
-    end
-    return table.concat(cut):gsub("%s+$", "") .. "...", M.FIT_MIN
+local function cut(text)
+  if chars(text) <= FIT_MOST then return text end
+  local kept = {}
+  for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    if #kept == FIT_MOST - 3 then break end
+    kept[#kept + 1] = ch
   end
-  return text, M.FIT_FULL / n
+  return (table.concat(kept):gsub("[%s%.]+$", "")) .. "..."
+end
+function M.fit(text)
+  if chars(text) <= M.FIT_FULL then return { text }, 1 end
+  -- The break that leaves the second line whole, else the fullest first line; the most even of those.
+  local best, best_cost
+  for at in text:gmatch("()%s+") do
+    local first, second = text:sub(1, at - 1), text:sub(at):gsub("^%s+", "")
+    local a, b = chars(first), chars(second)
+    if first ~= "" and second ~= "" then
+      local cost = math.max(a, b)
+      if a > FIT_MOST then cost = cost + 1000 elseif b > FIT_MOST then cost = 500 - a end
+      if not best_cost or cost < best_cost then best, best_cost = { first, second }, cost end
+    end
+  end
+  if not best or best_cost >= 1000 then best = { text } end
+  local longest = 0
+  for i, line in ipairs(best) do best[i] = cut(line); longest = math.max(longest, chars(best[i])) end
+  return best, math.min(1, M.FIT_FULL / longest)
 end
 
 -- .lobby-sign: uppercase, 0.06em apart, in --ink; the font ratio 0.12 of the mark (the plaque at 76%).
-local function sign_label(text, x, y, fit)
-  local w = M.SIGN.width * 0.76
-  local shown, k = text, 1
-  if fit then shown, k = M.fit(text) end
-  return { text = shown:upper(), x = x, y = y, em = w * 0.12 * k, color = M.INK, tracking = true }
+local function sign_label(text, x, y, k)
+  return { text = text:upper(), x = x, y = y, em = M.SIGN.width * 0.76 * 0.12 * (k or 1), color = M.INK, tracking = true }
 end
+
+-- The member's own sign glows: a soft warm light behind its plaque.
+M.TALL = 0.62 -- a two-line plaque
+M.GLOW = { w = 1.45, h = 3, color = { 1, 0.8, 0.42, 0.85 } } -- in plaque widths and heights
 
 function M.lobby()
   local S, P = M.SIGN, M.POST
@@ -93,8 +108,20 @@ function M.doors(doors)
     if type(d.label) == "string" and d.label ~= "" and type(d.x) == "number" then
       local h = M.DOOR_HEIGHT * (type(d.scale) == "number" and d.scale or 1)
       local y = M.DOOR_FOOT + h + above
-      for _, p in ipairs(M.plaque(d.x, y, M.SIGN.width, M.SIGN.height, M.SIGN.z)) do plaques[#plaques + 1] = p end
-      labels[#labels + 1] = sign_label(d.label, d.x, y, d.fit)
+      local lines, k = { d.label }, 1
+      if d.fit then lines, k = M.fit(d.label) end
+      local high = #lines > 1 and M.TALL or M.SIGN.height
+      y = y + (high - M.SIGN.height) / 2 -- a taller plaque grows upward, off the door
+      if d.fit then
+        plaques[#plaques + 1] = { image = "glow", x = d.x, y = y, w = M.SIGN.width * M.GLOW.w, h = high * M.GLOW.h,
+          z = M.SIGN.z - 0.01, color = M.GLOW.color }
+      end
+      for _, p in ipairs(M.plaque(d.x, y, M.SIGN.width, high, M.SIGN.z)) do plaques[#plaques + 1] = p end
+      for i, line in ipairs(lines) do
+        local l = sign_label(line, d.x, y, k)
+        l.y = y + ((#lines + 1) / 2 - i) * 1.25 * l.em
+        labels[#labels + 1] = l
+      end
     end
   end
   return { plaques = plaques, labels = labels, marks = {} }

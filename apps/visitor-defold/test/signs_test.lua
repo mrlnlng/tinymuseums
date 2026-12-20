@@ -34,3 +34,20 @@ test("signs: only doors with a label get a plaque and their name over it", funct
   local small = Signs.doors({ { x = 5, scale = 0.5, label = "Pond" } })
   near(small.labels[1].y, 3.007 - 1.4)
 end)
+
+test("signs: a member's long room name wraps onto two readable lines; a fixed door's sign is unchanged", function()
+  local function lines(name) local l, k = Signs.fit(name); return table.concat(l, "|"), k end
+  eq(lines("Mimi Moss"), "Mimi Moss"); eq(select(2, lines("Mimi Moss")), 1)
+  eq(lines("Juniper and Otto's Den"), "Juniper and|Otto's Den")
+  eq(lines("Bartholomew Featherstonehaugh the Third of Kent"), "Bartholomew|Featherstonehau...")
+  eq(lines("Featherstonehaughington"), "Featherstonehau...")
+  eq(lines("Élodie Éléonore Ève"), "Élodie|Éléonore Ève")
+  for _, name in ipairs({ "Bartholomew Featherstonehaugh the Third of Kent", "a b c d e f g h i j k l m n o p q r s", "Featherstonehaughington" }) do
+    local _, k = lines(name); ok(k >= Signs.FIT_MIN, name)
+  end
+  local long = Signs.doors({ { x = -5, scale = 1, label = "Juniper and Otto's Den", fit = true } })
+  eq(#long.labels, 2); ok(long.labels[1].y > long.labels[2].y, "the first line is on top")
+  eq(long.plaques[1].image, "glow"); ok(long.plaques[1].z < long.plaques[2].z, "the glow is behind the plaque")
+  near(long.plaques[2].y - long.plaques[2].h / 2, 3.007 - Signs.SIGN.height / 2) -- the same foot as a one-line plaque
+  eq(Signs.doors({ { x = 1, scale = 1, label = "Costume Atelier" } }).plaques[1].image, "plaque-l")
+end)

@@ -13,4 +13,7 @@ images {
 images {
   image: "/assets/signs/plaque-r.png"
 }
+images {
+  image: "/assets/hall-fx/glow.png"
+}
 extrude_borders: 2

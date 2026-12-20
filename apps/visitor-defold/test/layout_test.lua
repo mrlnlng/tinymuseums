@@ -22,15 +22,16 @@ test("layout: paintings, pedestals and landmarks fall in rooms of the right kind
   local l = Layout.compute(paintings(25), true)
   for _, x in ipairs(l.centerX) do eq(room_at(l, x).kind, "gallery") end
   for _, x in ipairs(l.pedestalX) do eq(room_at(l, x).kind, "gallery") end
-  eq(room_at(l, l.cafeX).kind, "cafe"); eq(room_at(l, l.guestBoardX).kind, "cafe")
-  ok(l.centerX[5] < l.cafeX and l.guestBoardX < l.centerX[6])
+  eq(room_at(l, l.cafeX).kind, "cafe"); eq(room_at(l, l.guestBoardX).kind, "funZone")
+  ok(l.centerX[5] < l.cafeX and l.cafeX < l.centerX[6])
+  ok(l.centerX[C.funZone.after + 1] < l.guestBoardX and l.guestBoardX < l.centerX[C.funZone.after + 2], "the Fun Zone follows the third painting")
   eq(room_at(l, l.giftShopX - 0.01).kind, "giftShop"); eq(room_at(l, C.lobby.startX).kind, "entrance")
 end)
 
 test("layout: a small hall puts the cafe and gift shop after its last gallery", function()
   local kinds = {}
   for _, r in ipairs(Layout.compute(paintings(5), true).rooms) do kinds[#kinds + 1] = r.kind end
-  eq(table.concat(kinds, ","), "entrance,gallery,gallery,cafe,giftShop")
+  eq(table.concat(kinds, ","), "entrance,gallery,funZone,gallery,cafe,giftShop")
 end)
 
 test("layout: keys of earlier rooms stay the same as more paintings arrive", function()
@@ -56,4 +57,20 @@ test("layout: a door under a painting lifts only that painting", function()
   for i = 1, 6 do eq(under.centerX[i], plain.centerX[i]); eq(plain.lift[i], 0) end
   ok(under.lift[3] > 0.1)
   for i = 1, 6 do if i ~= 3 then eq(under.lift[i], 0) end end
+end)
+
+test("layout: the Fun Zone stands early and stays put as pages of paintings arrive", function()
+  local early, later = Layout.compute(paintings(12)), Layout.compute(paintings(26), true)
+  ok(early.guestBoardX and early.cafeX, "both stand once the first page is in")
+  eq(early.guestBoardX, later.guestBoardX); eq(early.cafeX, later.cafeX)
+  for i = 1, 12 do eq(early.centerX[i], later.centerX[i]) end
+  ok(early.guestBoardX < early.cafeX)
+  -- the board's span and the cafe's never overlap, and no painting stands in either
+  local board0, board1 = early.guestBoardX - C.guestBoard.lead, early.guestBoardX + C.guestBoard.trail
+  for i, x in ipairs(early.centerX) do
+    local w = 2.63
+    ok(x + w / 2 <= board0 + 1e-9 or x - w / 2 >= board1 - 1e-9, "painting " .. i .. " clear of the Fun Zone")
+  end
+  -- fewer than four paintings known: not placed yet, so nothing later can be pushed when it arrives
+  eq(Layout.compute(paintings(3)).guestBoardX, nil)
 end)

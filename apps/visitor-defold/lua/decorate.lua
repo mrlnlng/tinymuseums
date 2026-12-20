@@ -486,6 +486,9 @@ M.REMOVED_PROCEDURAL_FISH = {
   ["fish-golden-koi"] = true,
   -- The standing black cat left the furniture on 2026-12-08 (the owner asked).
   cat = true,
+  -- The bare hanging bulb is retired (lua/room.lua REMOVED hides it): a room that still carries one drops it
+  -- when the editor opens, so Save writes it out of the room for good.
+  ["bare-bulb"] = true,
 }
 
 function M.isRemovedProceduralFish(ref)

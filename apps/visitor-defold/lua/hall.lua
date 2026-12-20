@@ -86,6 +86,28 @@ function M:set_member(on)
   return true
 end
 
+-- The sign over the member's door once it unlocks: the member's own room name (their public name, as the
+-- room's name board shows it), "Your room" when it has none, and no sign until the name has been read for
+-- this very member, so a previous member's name can never show. nil: reading it, or a guest.
+function M:set_room_name(member_id, name)
+  local old = self.room_sign
+  if member_id == nil then self.room_sign = nil; return old ~= nil end
+  if type(name) ~= "string" then name = "" end
+  self.room_sign = { member = member_id, name = name }
+  return not (old and old.member == member_id and old.name == name)
+end
+-- A different member than the sign was read for clears it. True when something was cleared.
+function M:forget_room_name(member_id)
+  if self.room_sign and self.room_sign.member ~= member_id then self.room_sign = nil; return true end
+  return false
+end
+function M:member_sign()
+  local s = self.room_sign
+  if not (self.member == true and s) then return nil end
+  local label = s.name:gsub("^%s+", ""):gsub("%s+$", "")
+  return { label = label ~= "" and label or M.MEMBER_DOOR.label }
+end
+
 -- The door and, while locked, its padlock.
 function M.member_door_items(items, member)
   local spec = M.MEMBER_DOOR
@@ -295,13 +317,16 @@ end
 
 -- The doors that main/signs/signs.script hangs a plaque over (lua/signs.lua doors): each room door with its
 -- sign, then The Odyssey Dash's door with its name, sized to its own height, while it stands in the hall.
-function M.door_signs(door_defs, layout)
+function M.door_signs(door_defs, layout, member_sign)
   local signed = {}
   for _, d in ipairs(door_defs or {}) do
     signed[#signed + 1] = { x = d.x, scale = d.scale, label = type(d.label) == "string" and d.label or nil }
   end
   if layout and layout.odysseyX then
     signed[#signed + 1] = { x = layout.odysseyX, scale = M.ODYSSEY_DOOR.height / Signs.DOOR_HEIGHT, label = M.ODYSSEY_DOOR.label }
+  end
+  if member_sign and member_sign.label then
+    signed[#signed + 1] = { x = M.MEMBER_DOOR.x, scale = M.MEMBER_DOOR.height / Signs.DOOR_HEIGHT, label = member_sign.label, fit = true }
   end
   return signed
 end
@@ -445,7 +470,13 @@ function M:build()
       items[#items + 1] = { key = "d" .. i, name = name, x = d.x, y = y, w = w, h = h, z = z, interactive = not guided, mask = false, to = d.to }
     end
     if guided then
-      local spot = GuideTalk.spot(d, w)
+      local plaques = {}
+      for _, q in ipairs(items) do
+        if q.name == "plaque" and q.key:match("^q") then
+          plaques[#plaques + 1] = { l = q.x - q.w / 2, r = q.x + q.w / 2, b = q.y - q.h / 2, t = q.y + q.h / 2 }
+        end
+      end
+      local spot = GuideTalk.spot(d, w, plaques)
       local b = GuideTalk.box(spot)
       items[#items + 1] = { key = "gd" .. i, name = "door-guide", x = b.x, y = b.y, w = b.w, h = b.h, z = 0.6, interactive = true,
         guide = d.guide, to = d.to, spot = spot, pick_only = true }

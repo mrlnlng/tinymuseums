@@ -43,6 +43,7 @@ local Sitting = require "lua.hall_sitting"
 local Helm = require "lua.hall_helm"
 local FirstVisit = require "lua.first_visit"
 local Opening = require "lua.hall_opening"
+local Motion = require "lua.motion"
 local HallState = require "lua.hall_state"
 local Blur = require "lua.blur"
 local Cursor = require "lua.cursor"
@@ -375,7 +376,7 @@ local function rebuild(self)
     doors[#doors + 1] = { x = d.x, to = d.to, guide = type(d.guide) == "table" and type(d.guide.npc) == "string" and d.guide.npc or nil }
   end
   -- Each labelled door's plaque, The Odyssey Dash's door among them while it stands in the hall.
-  local signed = Hall.door_signs(self.hall.door_defs, L)
+  local signed = Hall.door_signs(self.hall.door_defs, L, self.hall:member_sign())
   msg.post("signs#signs", "doors", { doors = signed })
   if self.hooks then
     local labels = {}
@@ -841,6 +842,18 @@ local function load_member(self)
     end, headers, body)
   end
   self.net = Net.new(transport, self.api_base)
+  -- The sign over the member door: this member's room name (PUT /api/me/name { device }, as the account
+  -- card reads it), asked again when the account card renames them. An answer for anyone but the member
+  -- signed in now is dropped.
+  self.read_room_name = function(this, id)
+    this.name_rev = Here.name_revision
+    this.net:request({ method = "PUT", path = "api/me/name", body = '{"device":null}', done = function(r)
+      if this.member_id ~= id or not this.hall then return end
+      local body = r.outcome == "ok" and decode(r.body) or nil
+      local name = type(body) == "table" and type(body.name) == "string" and body.name or ""
+      if this.hall:set_room_name(id, name) then rebuild(this); probe("TM_DOOR home sign " .. (name ~= "" and name or "-")) end
+    end })
+  end
   -- An installed app is identified by its session token (main/account/account.script), the web by its
   -- cookie. Set before any request: set_member drops answers to requests made earlier.
   local token = Account.token
@@ -891,12 +904,16 @@ local function load_member(self)
       elseif self.outfit then self.outfit = nil; load_rig(self, "bunny"); apply_outfit(self) end
       self.member_id = nil
       -- The member door stays locked (lua/hall.lua MEMBER_DOOR), or locks again after signing out.
-      if self.hall:set_member(false) then rebuild(self) end
+      local cleared = self.hall:set_room_name(nil)
+      if self.hall:set_member(false) or cleared then rebuild(self) end
       return probe("TM_MEMBER none")
     end
     self.member_id = id
-    if self.hall:set_member(true) then rebuild(self); probe("TM_DOOR home unlocked") end
+    -- The door's sign is read for one member: another account's name goes the moment this one is known.
+    local cleared = self.hall:forget_room_name(id)
+    if self.hall:set_member(true) then rebuild(self); probe("TM_DOOR home unlocked") elseif cleared then rebuild(self) end
     self.net:set_member(id, token)
+    self.read_room_name(self, id)
     probe("TM_MEMBER " .. id)
     self.net:request({ path = "api/me/slots", done = function(r)
       local slots = r.outcome == "ok" and decode(r.body) or nil
@@ -1161,12 +1178,14 @@ local function hall_atmosphere(self, dt, t, cx, vw, fh)
     if slot.cat_on ~= on then slot.cat_on = on; msg.post(slot.url, on and "enable" or "disable") end
   end
   if self.tree_age and self.tree_id then
-    -- A little side-to-side wobble that settles: a damped swing in about a second.
+    -- A damped swing about the tree's foot that settles in under two seconds (lua/seasonal.lua tree_swing).
     self.tree_age = self.tree_age + dt
-    local done = self.tree_age >= 1.1
-    local turn = done and 0 or 0.05 * math.exp(-4 * self.tree_age) * math.sin(self.tree_age * 22)
+    local turn, dx, dy, glow = Seasonal.tree_swing(self.tree_age, self.tree_r, self.tree_still)
+    local home = self.tree_home
     go.set_rotation(vmath.quat_rotation_z(turn), self.tree_id)
-    if done then self.tree_age = nil end
+    go.set_position(vmath.vector3(home.x + dx, home.y + dy, home.z), self.tree_id)
+    go.set(self.tree_url, "tint", vmath.vector4(1 + glow, 1 + glow, 1 + glow * 0.6, 1))
+    if Seasonal.tree_done(self.tree_age) then self.tree_age = nil end
   end
   local coin = self.hall.coin
   local slot = self.spawned and self.spawned.k
@@ -1386,7 +1405,10 @@ local function start(self)
 
   for _, it in ipairs(fixture.items) do
     local id = spawn(it.name, it.x, it.y, it.z, it.w, it.h)
-    if it.name == "hall-christmas-tree" then self.tree_id = id end
+    if it.name == "hall-christmas-tree" then
+      self.tree_id, self.tree_url, self.tree_r = id, msg.url(nil, id, "sprite"), it.h / 2
+      self.tree_home = { x = it.x, y = it.y, z = it.z }
+    end
     if it.interactive and it.mask ~= false then hit.load(it.name) end
   end
   self.hall = Hall.new(load_json(BUNDLED .. "doors.json"))
@@ -1878,6 +1900,8 @@ function update(self, dt)
   if self.frames >= 2 and self.api_base and self.first_page ~= "live" then request_first_page(self) end
   -- Signed in or out from the settings panel: who this is, and what they wear, again.
   if self.net and self.account_version ~= Account.version then load_member(self) end
+  -- Renamed in the account card: the sign over the member door follows.
+  if self.member_id and self.name_rev ~= Here.name_revision then self.read_room_name(self, self.member_id) end
   for i = #self.shown, 1, -1 do
     local j = table.remove(self.shown, i)
     probe(("TM_ART %s %d fetch=%d decode=%d upload=%d present=%d tier=%d size=%s queued=%d placeholder=%d"):format(j.name, ms(j.added, now),
@@ -2183,6 +2207,8 @@ end
 -- appear tucked behind the entrance bay (lua/seasonal.lua).
 local function tree_tap(self)
   self.tree_age = 0
+  self.tree_still = Motion.still(Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
+    Motion.setting(sys.get_config_int("tiny.reduced_motion", 0)))))
   play("click")
   if Seasonal.start() then
     msg.post("bootstrap:/seasonal#seasonal", "items", { room = "hall", items = Seasonal.active(self.seasonal_items) })

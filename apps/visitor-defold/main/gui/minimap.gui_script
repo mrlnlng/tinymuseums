@@ -18,7 +18,7 @@ local OWNER = "minimap"
 local TAB, ENTER, JUMP = hash("tab"), hash("enter"), hash("jump")
 local KEY = "tiny-museum:minimap-collapsed"
 local MARGIN = 40 -- map-board.png's shadow margin
-local TILE = { entrance = 0xf9cfdb, gallery = 0xfff3d6, cafe = 0xd3e6c1, giftShop = 0xeadaf3, atelierEntrance = 0x6e1616, collection = 0x962531 }
+local TILE = { entrance = 0xf9cfdb, gallery = 0xfff3d6, cafe = 0xd3e6c1, funZone = 0xfbe3b0, giftShop = 0xeadaf3, atelierEntrance = 0x6e1616, collection = 0x962531 }
 local WALL, DOOR, DOOR_EDGE = 0xd9a441, 0xf39bb3, 0xfff1d2
 local ICON = { hall = { 0x6d402e, 0.85, 0xe2557f }, atelier = { 0xfbd99a, 0.75, 0xfff4dc } }
 local INK, TITLE = 0xfdebc8, 0xf3d9a4

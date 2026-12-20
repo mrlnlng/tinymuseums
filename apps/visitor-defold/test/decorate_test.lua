@@ -229,6 +229,7 @@ test("the procedurally drawn fish are gone; the artist-asset fish stay", functio
   eq(M.isRemovedProceduralFish("fish-koi"), true)
   eq(M.isRemovedProceduralFish("fish-star-snapper"), false)
   eq(M.isRemovedProceduralFish("shelf"), false)
+  eq(M.isRemovedProceduralFish("bare-bulb"), true, "the retired bare bulb leaves a room at the next save")
   local tray = M.trayPropIds({ "prop:fish-koi", "prop:fish-star-snapper", "prop:fish-blobfish", "prop:shelf" }, {})
   eq(#tray, 3)
   eq(tray[1], "fish-star-snapper")

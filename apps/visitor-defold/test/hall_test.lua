@@ -378,3 +378,37 @@ test("hall: a slot carries the artwork JPEGs the page lists, smallest first; an 
     { url = "a.jpg", width = 320, height = 450 }, { url = "b.jpg", width = 640, height = 900, bytes = 122000 } } })
   eq(#v, 3); eq(v[1].url, "a.jpg"); eq(v[3].url, "c.jpg"); eq(v[2].bytes, 122000); eq(v[1].bytes, 0)
 end)
+
+test("hall: the member's door carries their room name once it unlocks, never another member's", function()
+  local Signs = require "lua.signs"
+  local h = Hall.new(DOORS); h:add_page(page(33, 0, 12, nil))
+  eq(h:member_sign(), nil) -- a guest: the padlock, no sign
+  h:set_member(true)
+  eq(h:member_sign(), nil) -- unlocked, name not read yet: no sign
+  ok(h:set_room_name("a", "Mimi Moss"))
+  eq(h:member_sign().label, "Mimi Moss")
+  eq(h:set_room_name("a", "Mimi Moss"), false) -- the same answer again changes nothing
+  -- another account signs in: the first one's name is gone until the second one's is read
+  ok(h:forget_room_name("b"))
+  eq(h:member_sign(), nil)
+  eq(h:forget_room_name("b"), false)
+  h:set_room_name("b", "  ")
+  eq(h:member_sign().label, "Your room") -- unset: the door's own name
+  h:set_room_name("b", "Bea")
+  local signed = Hall.door_signs(h.door_defs, h:build(), h:member_sign())
+  local mine = signed[#signed]
+  eq(mine.label, "Bea"); eq(mine.x, Hall.MEMBER_DOOR.x)
+  -- signing out takes the sign with the member
+  ok(h:set_room_name(nil)); eq(h:member_sign(), nil)
+  h:set_room_name("b", "Bea"); h:set_member(false)
+  eq(h:member_sign(), nil)
+  -- a short name is as big as any sign; a very long one takes two lines, cut, never under FIT_MIN of that
+  local short = Signs.doors({ { x = 0, label = "Bea", fit = true } }).labels
+  local long = Signs.doors({ { x = 0, label = "Bartholomew Featherstonehaugh the Third of Kent", fit = true } }).labels
+  eq(short[1].em, Signs.doors({ { x = 0, label = "Costume Atelier" } }).labels[1].em)
+  eq(#short, 1); eq(#long, 2)
+  ok(long[1].em >= short[1].em * Signs.FIT_MIN, "still readable")
+  ok(long[2].text:sub(-3) == "...", long[2].text)
+  local accented = Signs.fit("Zoë Åström-Nørgaard-Ünsal-Ångström")[2]
+  ok(accented:sub(1, 8) == "Åström" and not accented:find("[\194-\244]%.%.%.$"), "cut on a character, not mid-byte")
+end)

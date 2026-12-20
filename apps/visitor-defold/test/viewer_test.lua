@@ -265,3 +265,17 @@ test("viewer: an answer is drawn only when it brings more of the artwork into th
   eq(Viewer.better_picture(nil, { kind = "art", width = 320, height = 472 }, A), true, "a blank slot takes any picture")
   eq(Viewer.better_picture({ kind = "art", width = 320, height = 472 }, { kind = "framed", width = 725, height = 1024 }, A), true)
 end)
+
+test("viewer: a zoom asks for the smallest picture that covers it, the widest on a fast link", function()
+  local vs = {
+    { width = 320, height = 472, url = "w320" }, { width = 640, height = 943, url = "w640" },
+    { width = 1080, height = 1592, url = "w1080" }, { width = 1600, height = 2359, url = "w1600" },
+  }
+  eq(Viewer.zoom_choice(vs, 488, 4096, nil, 800000).url, "w640", "1x on a desktop window")
+  eq(Viewer.zoom_choice(vs, 1170, 4096, 100000, 800000).url, "w1600", "past 1080 takes the widest")
+  eq(Viewer.zoom_choice(vs, 900, 4096, 100000, 800000).url, "w1080", "a deeper zoom steps up")
+  eq(Viewer.zoom_choice(vs, 488, 4096, 2000000, 800000).url, "w1600", "a measured fast link skips the steps")
+  eq(Viewer.zoom_choice(vs, 9999, 4096, nil, 800000).url, "w1600", "nothing covers: the widest")
+  eq(Viewer.zoom_choice(vs, 488, 1000, nil, 800000).url, "w640", "the texture limit bounds the choice")
+  eq(Viewer.zoom_choice(nil, 488, 4096, nil, 800000), nil)
+end)

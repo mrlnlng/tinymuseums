@@ -205,6 +205,14 @@ local function fetch(self, job)
   local gen, room_gen, attempt = job.gen, Session.gen, job.attempt
   local url = job_url(self, job)
   job.url = url
+  -- A preview this piece already downloaded whole before its slot left the window (the request was in
+  -- flight when the job was cancelled, so its answer was dropped as stale): use those bytes, do not ask again.
+  local stash = job.tier == 0 and ArtCache.get("pre:" .. tostring(url)) or nil
+  if stash and self.art:fetched(job, gen, self.clock.now(), 200, #stash.body, attempt) then
+    probe("TM_ART_STASH " .. job.name)
+    if job.state == "fetched" then job.body = stash.body end
+    return
+  end
   if (job.retries or 0) > 0 then probe(("TM_ART_RETRY %s %d %s"):format(job.name, attempt, tostring(job.why))) end
   hprobe(self, ("TM_ART_REQ %s tier=%d kind=%s url=%s"):format(job.name, job.tier, tostring(job.src_kind), short_url(url)))
   local ok = pcall(http.request, url, "GET", function(_, _, response)
@@ -222,6 +230,10 @@ local function fetch(self, job)
     -- The link's speed, for the gate's speculative downloads (a room pack nobody asked for yet).
     if status == 200 and job.attempt == attempt and job.sent_at then Gate.sample(#body, self.clock.now() - job.sent_at) end
     if not self.art:fetched(job, gen, self.clock.now(), status or 0, #body, attempt) then
+      -- A whole small preview for a slot that has since left the window: keep it for the visitor's way back.
+      if status == 200 and job.tier == 0 and job.preview_url and #body > 0 and #body <= 400000 then
+        ArtCache.put("pre:" .. tostring(url), { body = body, kind = "stash", width = job.preview_w, height = job.preview_h, tier = 0 })
+      end
       return probe("TM_ART_STALE " .. job.name)
     end
     if job.state == "fetched" then job.body = body end
@@ -556,6 +568,14 @@ end
 
 local function despawn(self, key)
   local slot = self.spawned[key]
+  -- A small preview that arrived (or was decoded) before this slot left the window is kept, so the
+  -- slot's return does not download it again.
+  local j = slot.job
+  local kept = j and j.tier == 0 and j.preview_url and j.url and (j.body or j.encoded) or nil
+  if kept and #kept <= 400000 then
+    ArtCache.put("pre:" .. tostring(j.url), { body = kept, kind = "stash", width = j.preview_w, height = j.preview_h, tier = 0 })
+    probe("TM_ART_KEEP " .. j.name)
+  end
   if slot.job and self.art:cancel(slot.job, self.clock.now()) then
     self.stats.cancelled = self.stats.cancelled + 1
     probe("TM_ART_CANCEL " .. slot.job.name)
@@ -1647,7 +1667,7 @@ local function open_painting(self, item)
   msg.post(VIEWER_URL, "open", { slug = item.slug, artist_id = item.artist_id, piece_id = item.piece_id,
     title = item.title, description = item.description, url = url, aspect = item.w / item.h, standalone = item.standalone_art,
     cache_key = cache_key, preview_url = preview_url, preview_kind = preview_kind,
-    join = join, framed_url = framed_url, item_key = item.key })
+    join = join, framed_url = framed_url, item_key = item.key, variants = item.variants })
 end
 
 -- Enter on a focused link or button, Space on a focused button: what a tap on it does.

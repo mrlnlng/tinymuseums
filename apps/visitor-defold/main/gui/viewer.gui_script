@@ -813,7 +813,7 @@ local function cancel_requests(self)
   for url in pairs(self.prefetches or {}) do pcall(http.cancel, url) end
   self.prefetches = {}
   if self.image_url then pcall(http.cancel, self.image_url); self.image_url = nil end
-  if self.sharp_url then pcall(http.cancel, self.sharp_url); self.sharp_url = nil end
+  if self.sharp_url then pcall(http.cancel, self.sharp_url); self.sharp_url, self.sharp_w, self.sharp_fail = nil, nil, nil end
   while #(self.preload_order or {}) > 0 do release_preload(self, self.preload_order[1]) end
   self.preloaded, self.preload_order = {}, {}
   self.preload_bytes, self.preload_pixels = 0, 0
@@ -1196,7 +1196,7 @@ local function show(self, p, dir)
     #SHADOW_LAYERS, SHADOW_LAYERS[1].alpha))
   local gen = self.gen
   local url = piece_url(self, p)
-  self.shown_url, self.sharp_url, self.first = url, nil, nil
+  self.shown_url, self.sharp_url, self.sharp_w, self.sharp_fail, self.first = url, nil, nil, nil, nil
   self.after_done = nil
   local slot = self.slot
   local pre = not hit and url and take_preload(self, url)
@@ -1392,8 +1392,16 @@ local function apply_zoom(self)
   end
 end
 
+local request_sharp -- the zoom's picture request, below
+
 local function update_zoom(self, dt)
   if not (self.zoom_on or self.zt > 0) then return end
+  if self.zoom_on then
+    -- The picture the zoom settled on (a pinch or wheel roll asks once it stops), and a second look every
+    -- half second for what could not be asked yet (the wall's sizes still on their way) or failed.
+    self.sharp_timer = (self.sharp_timer or 0.5) - dt
+    if self.sharp_timer <= 0 then self.sharp_timer = 0.5; request_sharp(self) end
+  end
   if self.zoom_on then
     self.zt = math.min(1, self.zt + dt / ZOOM_FADE)
   else
@@ -1415,32 +1423,71 @@ local function zoom_by(self, factor, x, y, dx, dy)
   self.zoom, self.panx, self.pany = Viewer.zoom_about(self.W, self.H, self.image_aspect, self.zoom,
     self.panx, self.pany, factor, x, y, dx, dy)
   zoom_probe(self)
+  -- Ask for the picture the zoom settled on, not every step of a pinch or a wheel roll.
+  self.sharp_timer = 0.3
 end
 
--- Zoom wants every pixel: fetch the widest sized JPEG the wall offers (within the texture limit) and swap
--- it into the same node in one frame, so the picture never blinks. A piece with no larger variant
--- (an older server, the atelier's fixed works) just zooms the loaded image.
-local function request_sharp(self)
+-- Zoom wants pixels, in proportion to what the zoom shows. The widest JPEG (1600 px, ~640 KB) is one
+-- long wait on a slow link while the 320 px wall picture is stretched across the screen, so the first
+-- request is the smallest variant that covers the painting at the current zoom (the wall's own 640 or
+-- 1080 px at 1x), and a deeper zoom asks again for the next one; each is swapped into the same node in
+-- one frame, so the picture never blinks and the best picture so far stays up while detail arrives.
+-- A link already measured fast (lua/fetch_gate.lua rate) skips the intermediate and takes the widest.
+local FAST_LINK = 800000 -- bytes a second: the widest variant lands inside a second
+local function zoom_variant(self)
   local p = self.piece
-  local v = p and not p.url and Viewer.image_largest(p.imageVariants, MAX_TEXTURE_SIDE)
+  local hint = self.hint and p and self.hint.id == p.id and self.hint.variants or nil
+  local variants = p and p.imageVariants or hint
+  if not variants or (p.url and not hint) or not self.image_aspect then return nil end
+  local rect = Viewer.zoom_rect(self.W, self.H, self.image_aspect, self.zoom or 1, 0, 0)
+  local v = Viewer.zoom_choice(variants, rect.w * (self.device_dpr or 1), MAX_TEXTURE_SIDE, Gate.typical_rate(), FAST_LINK)
+  if Session.hooks and v and v.width ~= self.zoom_logged then
+    self.zoom_logged = v.width
+    probe(("TM_VIEWER zoom choice width=%s need=%.0f rate=%s"):format(tostring(v.width), rect.w * (self.device_dpr or 1), tostring(Gate.typical_rate())))
+  end
+  return v
+end
+
+function request_sharp(self)
+  local v = zoom_variant(self)
   local url = v and Site.media_url(v.url, self.base)
-  if not url or url == self.shown_url or url == self.sharp_url then return end
-  local gen, slot = self.gen, self.slot
-  self.sharp_url = url
+  -- Nothing wider than what is drawn or already on its way is worth another transfer.
+  local have = math.max(self.image_size and self.image_size.w or 0, self.sharp_w or 0)
+  if not url or url == self.shown_url or url == self.sharp_url or tonumber(v.width) <= have * 1.02 then return end
+  local fail = self.sharp_fail and self.sharp_fail[url]
+  if fail and (fail.permanent or fail.n >= 4 or socket.gettime() < fail.at + 3) then return end
+  local gen, slot, width = self.gen, self.slot, tonumber(v.width)
+  self.sharp_url, self.sharp_w = url, width
   http.request(url, "GET", function(_, _, r)
     if self.sharp_url == url then self.sharp_url = nil end
-    if gen ~= self.gen or slot ~= self.slot or r.status ~= 200 or not r.response then return end
+    if gen ~= self.gen or slot ~= self.slot then return end
+    if r.status ~= 200 or not r.response then
+      if self.sharp_w == width then self.sharp_w = nil end
+      -- A 4xx will not change; anything else is asked again a few times, three seconds apart.
+      self.sharp_fail = self.sharp_fail or {}
+      local f = self.sharp_fail[url] or { n = 0 }
+      local status = tonumber(r.status) or 0
+      f.n, f.at, f.permanent = f.n + 1, socket.gettime(), status >= 400 and status < 500 and status ~= 408 and status ~= 425 and status ~= 429
+      self.sharp_fail[url] = f
+      return
+    end
     local img = image.load(r.response, { premultiply_alpha = true })
     if not img or math.max(img.width, img.height) > MAX_TEXTURE_SIDE then return end
-    local name = "piece-" .. gen .. "-" .. slot .. "-sharp"
+    -- An answer that is not wider than the picture on screen (a smaller tier that lost the race with a
+    -- larger one) never replaces it.
+    if self.image_size and img.width <= self.image_size.w then return end
+    local name = "piece-" .. gen .. "-" .. slot .. "-sharp" .. img.width
     if not gui.new_texture(name, img.width, img.height, img.type, img.buffer, false) then return end
     local old = self.textures[slot]
     self.textures[slot] = name
+    self.image_size = { w = img.width, h = img.height }
     gui.set_texture(self.frames[slot], name)
     if not self.ornament then for _, n in ipairs(self.shadows[slot]) do gui.set_texture(n, name) end end
     if old then drop_texture(self, old) end
     self.shown_url = url
     probe(("TM_VIEWER zoom sharp %dx%d"):format(img.width, img.height))
+    -- The zoom may have gone deeper while this one travelled.
+    if self.zoom_on then request_sharp(self) end
   end)
 end
 
@@ -1463,6 +1510,7 @@ local function enter_zoom(self)
   self.pan_from, self.gesture, self.pinching, self.last_tap, self.zoom_line = nil, nil, false, nil, nil
   probe("TM_VIEWER zoom on")
   zoom_probe(self)
+  self.sharp_timer = 0.5
   request_sharp(self)
 end
 
@@ -1572,6 +1620,8 @@ local function open(self, m, sender)
   -- Each URL is asked at most once per open (lua/viewer.lua loader); the hall that opened a wall piece
   -- hears a tap-retry for it (art_retry).
   self.dead, self.load = {}, nil
+  -- The hall already knows the piece's sizes: zoom does not wait for the wall's list to name them.
+  self.hint = type(m.variants) == "table" and m.piece_id and { id = m.piece_id, variants = m.variants } or nil
   self.hall_url, self.wall_key, self.wall_cache_key = m.item_key and sender or nil, m.item_key, m.cache_key
   set_page_busy(self)
   set_page_viewer(true)

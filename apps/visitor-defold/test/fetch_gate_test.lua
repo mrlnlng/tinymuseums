@@ -64,3 +64,13 @@ test("gate: a speculative pack waits for a measured link fast enough to bring it
   ok(not Gate.speculate_ok(15e6, 100), "old samples age out")
   Gate.reset()
 end)
+
+test("gate: the typical rate is the middle sample, so one lucky transfer does not make a slow link fast", function()
+  Gate.reset()
+  eq(Gate.typical_rate(), nil)
+  for _ = 1, 3 do Gate.sample(1e6, 5.4) end -- 1.5 Mbit/s
+  Gate.sample(1e6, 0.01)                    -- a cache hit
+  ok(Gate.rate() > 5e7, "the best sample is the cache hit")
+  ok(math.abs(Gate.typical_rate() - 1e6 / 5.4) < 1, "the middle one is the link")
+  Gate.reset()
+end)

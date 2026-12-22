@@ -23,11 +23,12 @@ const config: NextConfig = {
   // Shared server code builds paths at run time (repoRoot from process.cwd()), so the tracer copies whole
   // folders into every route: public/ art and the game's sources took the server bundle past Amplify's
   // 220 MB limit. The server never reads them (public/ is served as static files), so leave them out.
+  // .amplify-npm is the npm cache amplify.yml keeps between builds: over 500 MB, and never needed at run time.
   // The game's page (defold-bundle.ts) is the one file read at request time: amplify.yml copies its
   // index.html to defold-page/ (DEFOLD_BUNDLE_DIR), and the rest of the bundle to public/__defold.
   outputFileTracingIncludes: { '/**': ['./defold-page/index.html'] },
   outputFileTracingExcludes: {
-    '/**': ['./public/**', '../visitor-defold/**', '../../node_modules/@img/sharp-libvips-linuxmusl-x64/**'],
+    '/**': ['./public/**', './.amplify-npm/**', '../visitor-defold/**', '../../node_modules/@img/sharp-libvips-linuxmusl-x64/**'],
   },
   expireTime: 3600,
   async rewrites() {

@@ -69,6 +69,10 @@ function M.pose(f, dt, v, b, z, hop)
   go.set_position(vmath.vector3(x + sdx, b.centerY - b.height / 2 + sdy, z - 0.02), f.shadow_go)
   go.set(f.shadow_url, "size", vmath.vector3(sw, shh, 0))
   go.set(f.shadow_url, "tint.w", sa)
+  -- Bone transforms are last frame's: carry each piece by what the figure has moved since, or it slips off
+  -- the body in a walk (boots showed the foot behind them).
+  local stood = go.get_world_position(f.go)
+  local move_x, move_y = ox - stood.x, cy - b.height / 2 - k * feet + k * lift - stood.y
   for _, p in ipairs(f.pins) do
     local chain = {}
     for i, bone in ipairs(p.chain) do chain[i] = go.get_rotation(bone) end
@@ -78,6 +82,7 @@ function M.pose(f, dt, v, b, z, hop)
     local at = go.get_world_transform(p.bone) * vmath.vector4(p.knot.x + c * dx - s * dy, p.knot.y + s * dx + c * dy, p.at.z, 1)
     local q = go.get_world_rotation(p.bone) * vmath.quat_rotation_z(turn) * p.q
     local ws = go.get_world_scale(p.bone)
+    at.x, at.y = at.x + move_x, at.y + move_y
     if sx < 0 then at.x = 2 * ox - at.x; q = vmath.quat(q.x, -q.y, -q.z, q.w) end
     go.set_position(vmath.vector3(at.x, at.y, z + k * Rig.depth(p.order)), p.id)
     go.set_rotation(q, p.id)

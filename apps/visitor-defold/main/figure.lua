@@ -179,6 +179,10 @@ function M:pose(o)
   go.set(self.shadow_url, "clip", clip)
   go.set(self.shadow_url, "clip_oval", shape)
   go.set(self.shadow_url, "tint.w", o.shadow == false and 0 or sa * a)
+  -- Bone transforms are last frame's: carry each piece by what the figure has moved since, or it slips off
+  -- the body in a walk (boots showed the foot behind them).
+  local stood = go.get_world_position(self.go)
+  local move_x, move_y = ox - stood.x, o.base + rise - k * feet + k * lift - stood.y
   for _, p in ipairs(self.pins) do
     local chain = {}
     for i, bone in ipairs(p.chain) do chain[i] = go.get_rotation(bone) end
@@ -188,6 +192,7 @@ function M:pose(o)
     local at = go.get_world_transform(p.bone) * vmath.vector4(p.knot.x + c * dx - s * dy, p.knot.y + s * dx + c * dy, p.at.z, 1)
     local q = go.get_world_rotation(p.bone) * vmath.quat_rotation_z(turn) * p.q
     local ws = go.get_world_scale(p.bone)
+    at.x, at.y = at.x + move_x, at.y + move_y
     if sx < 0 then at.x = 2 * ox - at.x; q = vmath.quat(q.x, -q.y, -q.z, q.w) end
     -- A hair above a model mesh of the same order: the web paints attachments after the body.
     go.set_position(vmath.vector3(at.x, at.y, o.z + k * (Rig.depth(p.order) + 0.0001)), p.id)

@@ -94,6 +94,10 @@ function M.pose(self, dt, t, b)
   go.set_position(vmath.vector3(t.x + sdx, b.centerY - b.height / 2 + sdy, b.z - 0.02), self.shadow_go)
   go.set(self.shadow_url, "size", vmath.vector3(sw, shh, 0))
   go.set(self.shadow_url, "tint.w", sa * (self.dimmed or 1)) -- setOpacity fades the floor shadow too
+  -- Bone transforms are last frame's: carry each piece by what the figure has moved since, or it slips off
+  -- the body in a walk (boots showed the foot behind them).
+  local stood, own, body = go.get_world_position(self.rig_go), go.get_position(self.rig_go), go.get_position("bunny")
+  local move_x, move_y = ox - stood.x, body.y + own.y - stood.y
   for _, p in ipairs(self.pins) do
     local chain = {}
     for i, bone in ipairs(p.chain) do chain[i] = go.get_rotation(bone) end
@@ -103,6 +107,7 @@ function M.pose(self, dt, t, b)
     local at = go.get_world_transform(p.bone) * vmath.vector4(p.knot.x + c * dx - s * dy, p.knot.y + s * dx + c * dy, p.at.z, 1)
     local q = go.get_world_rotation(p.bone) * vmath.quat_rotation_z(turn) * p.q
     local ws = go.get_world_scale(p.bone)
+    at.x, at.y = at.x + move_x, at.y + move_y
     if sx < 0 then at.x = 2 * ox - at.x; q = vmath.quat(q.x, -q.y, -q.z, q.w) end
     go.set_position(vmath.vector3(at.x, at.y, b.z + k * Rig.depth(p.order)), p.id)
     go.set_rotation(q, p.id)

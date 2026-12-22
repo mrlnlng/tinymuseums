@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 8+ launchers cut this to their own shape. The art is assets/icon/ios-1024.png, the iOS and browser icon. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/icon_art" />
+    <foreground android:drawable="@android:color/transparent" />
+</adaptive-icon>

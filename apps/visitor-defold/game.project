@@ -1,6 +1,7 @@
 [project]
 title = Tiny Museums
 version = 0.1.0
+bundle_resources = /bundle_resources
 custom_resources = /assets/masks,/assets/hall-pages,/assets/pond/edge-right.json,/assets/guestboard,/assets/atelier/bruce-painting-garden-framed.png,/assets/atelier/bruce-painting-pond-framed.png,/assets/atelier/brioche-frame.png,/assets/atelier/kiki-frame.png
 dependencies#0 = https://github.com/defold/extension-iac/archive/refs/tags/1.6.0.zip
 dependencies#1 = https://github.com/defold/extension-websocket/archive/refs/tags/4.2.4.zip
@@ -55,6 +56,12 @@ manifest = /manifests/android/AndroidManifest.xml
 minimum_sdk_version = 23
 immersive_mode = 1
 display_cutout = 1
+app_icon_36x36 = /assets/icon/android-36.png
+app_icon_48x48 = /assets/icon/android-48.png
+app_icon_72x72 = /assets/icon/android-72.png
+app_icon_96x96 = /assets/icon/android-96.png
+app_icon_144x144 = /assets/icon/android-144.png
+app_icon_192x192 = /assets/icon/android-192.png
 
 [osx]
 bundle_identifier = com.inspiratiq.tinymuseums

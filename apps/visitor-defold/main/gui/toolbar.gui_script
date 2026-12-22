@@ -486,7 +486,7 @@ local function layout(self)
   local W, H = S.css_w, S.css_h
   local on = shown(self)
   if self.content then gui.delete_node(self.content) end
-  self.content = nil
+  self.content, self.mail_glyph = nil, nil -- the glyph went with its bar: follow_goal must not touch it while hidden
   self.hits, self.on = {}, on
   if not on then
     self.bar_rect, self.mail_rect, self.panel_rect = nil, nil, nil

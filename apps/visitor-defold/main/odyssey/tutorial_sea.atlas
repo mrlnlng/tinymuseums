@@ -1,0 +1,11 @@
+images {
+  image: "/assets/odyssey/tutorial/tut-scene_play.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-scene_catch.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-scene_dodge.png"
+}
+extrude_borders: 2
+inner_padding: 2

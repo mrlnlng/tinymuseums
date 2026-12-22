@@ -1,0 +1,65 @@
+images {
+  image: "/assets/odyssey/tutorial/tut-panel.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-ribbon.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-card_wood.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-card_green.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-arrow_up.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-arrow_down.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-tri_up.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-tri_down.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-x.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-check.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-watch.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-warn_red.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-btn_yellow.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-bubble.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-boat.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-rock.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-island.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-star.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-ring.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-dot.png"
+}
+images {
+  image: "/assets/odyssey/tutorial/tut-highlight.png"
+}
+extrude_borders: 2
+inner_padding: 2

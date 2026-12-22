@@ -51,6 +51,14 @@ textures {
   name: "crew"
   texture: "/assets/pond/pond_angler.atlas"
 }
+textures {
+  name: "tutorial"
+  texture: "/main/odyssey/tutorial.atlas"
+}
+textures {
+  name: "tutorial_sea"
+  texture: "/main/odyssey/tutorial_sea.atlas"
+}
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 512

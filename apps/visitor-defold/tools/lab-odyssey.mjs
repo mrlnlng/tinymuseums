@@ -111,7 +111,24 @@ for (const [index, size] of SIZES.entries()) {
   await wait(1200)
   const tag = size
   await shot(`${tag}-1-beach`)
+  if (index > 0) {
+    await tapOdy('how_to_play')
+    await shot(`${tag}-tutorial-replay`)
+    await tapOdy('tutorial_close')
+    if (!ody?.hits.start || seen('TM_ODYSSEY intro', from)) {
+      throw new Error('closing the overview must return to the beach')
+    }
+  }
   await tapOdy('start')
+  if (index === 0) {
+    for (const step of ['overview', 'swipe', 'catch', 'dodge']) {
+      if (!ody?.hits.tutorial_next || ody.phase !== 'home' || ody.hits.close || seen('TM_ODYSSEY intro', from)) {
+        throw new Error(`tutorial ${step} must be modal before the voyage starts`)
+      }
+      await shot(`${tag}-tutorial-${step}`)
+      await tapOdy('tutorial_next')
+    }
+  }
   await until(() => seen('TM_ODYSSEY intro', from), 'the intro')
   for (const [i, ms] of [350, 500, 600, 500, 500].entries()) { await wait(ms); await shot(`${tag}-2-intro-${i}`) }
   await until(() => seen('TM_ODYSSEY run', from), 'the run', 8000)

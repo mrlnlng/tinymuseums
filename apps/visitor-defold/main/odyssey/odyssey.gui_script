@@ -84,6 +84,8 @@ local WAVES = { { "wave_back", "04_wave_back", "wb" }, { "wave_mid", "05_wave_mi
 local TEXTURE = { ["01_bg_sky"] = "sky", ["04_wave_back"] = "wb", ["05_wave_mid"] = "wm", ["10_wave_front"] = "wf" }
 local function texture_of(file)
   if file:find("^angler%-") then return "crew" end -- the fishing angler's standing frames (lua/odyssey_crew.lua)
+  if file:find("^tut%-scene_") then return "tutorial_sea" end
+  if file:find("^tut%-") then return "tutorial" end
   if file:find("^cozy%-") then return "cozy" end
   return TEXTURE[file] or ((file:find("^landing_") or file == "ui_title_scroll") and "lnd" or "spr")
 end
@@ -378,12 +380,95 @@ local function log_find(ui, caught, cx, top, m, paused)
   end
 end
 
+-- The tutorial stays on the beach phase until the player starts the voyage.
+local TUTORIAL_SEAS = { [0] = "scene_play", "scene_play", "scene_catch", "scene_dodge" }
+local function build_tutorial(self)
+  local step, ui = self.tutorial, self.ui
+  local w, h = 683, 399
+  local m = math.min(self.W / w, self.H / h)
+  local ox, oy = (self.W - w * m) / 2, (self.H - h * m) / 2
+  local ink = hex("422920")
+  local function art(name, x, y, width, height, color)
+    return box(ui, name and ("tut-" .. name), ox + x * m, oy + y * m, width * m, height * m, color)
+  end
+  local function label(words, x, y, size, color)
+    text(ui, words, ox + x * m, oy + y * m, size * m, "body", color or ink)
+  end
+  local function hit(name, x, y, width, height, fn)
+    self.ui_hits[#self.ui_hits + 1] = {
+      label = name, r = { x = ox + x * m, y = oy + y * m, w = width * m, h = height * m },
+      fn = function() fn(self) end,
+    }
+  end
+
+  box(ui, nil, 0, 0, self.W, self.H, hex("274a64"))
+  art(TUTORIAL_SEAS[step], 0, 0, w, h)
+  art(nil, 0, 0, w, h, hex("1c304e", step == 0 and 0.4 or 0.19))
+  if step == 0 then
+    art("panel", 80, 42, 523, 275)
+    art("ribbon", 196, 65, 290, 54)
+    label("How to Play", 341, 86, 22)
+    art("card_wood", 128, 123, 129, 156)
+    art("card_green", 276, 122, 131, 157)
+    art("card_wood", 425, 123, 129, 156)
+    art("boat", 165, 149, 56, 65)
+    art("arrow_up", 176, 128, 32, 20)
+    art("arrow_down", 176, 215, 32, 20)
+    art("star", 299, 148, 83, 60)
+    art("check", 363, 200, 33, 32)
+    art("rock", 439, 172, 44, 34)
+    art("island", 489, 155, 47, 48)
+    art("watch", 443, 210, 13, 17)
+    label("slow", 469, 220, 12)
+    art("ring", 498, 211, 17, 17)
+    label("−1", 528, 220, 13)
+    label("Swipe up & down", 192, 254, 15, CREAM)
+    label("Catch stars", 342, 254, 15, CREAM)
+    label("Dodge rocks", 489, 254, 15, CREAM)
+  else
+    for i = 1, 3 do
+      art("dot", 314 + (i - 1) * 20, 23, 14, 14, i == step and GOLD or CREAM)
+    end
+    if step == 1 then
+      art("bubble", 380, 76, 200, 91)
+      label("Swipe up or down to\nride a new wave!", 480, 115, 15)
+      local up = art("tri_up", 299, 166, 66, 36)
+      local down = art("tri_down", 299, 296, 66, 36)
+      local up_pos, down_pos = gui.get_position(up), gui.get_position(down)
+      gui.animate(up, "position.y", up_pos.y + 8 * m, gui.EASING_INOUTSINE, 0.75, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+      gui.animate(down, "position.y", down_pos.y - 8 * m, gui.EASING_INOUTSINE, 0.75, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+    elseif step == 2 then
+      art("bubble", 440, 190, 199, 91)
+      art("check", 461, 214, 28, 27)
+      label("Catch the stars!", 553, 229, 17)
+      for _, x in ipairs({ 452, 539, 627 }) do
+        art("highlight", x - 51, 293, 102, 102)
+      end
+    else
+      art("bubble", 464, 101, 199, 91)
+      label("Rock ahead! Swipe\naway to dodge it.", 564, 139, 15)
+      art("warn_red", 391, 149, 38, 40)
+      art("tri_down", 294, 291, 55, 30)
+    end
+  end
+
+  local close_x, close_y = step == 0 and 578 or 633, step == 0 and 32 or 11
+  art("x", close_x, close_y, 39, 41)
+  hit("tutorial_close", close_x - 5, close_y - 5, 49, 51, self.dismiss_tutorial)
+  local cx = 341
+  local y, width, height = step == 0 and 298 or 333, step == 0 and 140 or 114, step == 0 and 62 or 51
+  art("btn_yellow", cx - width / 2, y, width, height)
+  label(step == 0 and "Let's sail!" or step == 3 and "Go!" or "Next", cx, y + height * 0.45, 19)
+  hit("tutorial_next", cx - width / 2, y, width, height, self.advance_tutorial)
+end
+
 -- The beach title scroll and the voyage log for a paused or finished run.
 local function build_ui(self)
   local g = self.game
   local m, ox, oy = mock_fit(self)
   local ui = self.ui
   self.ui_hits = {}
+  if self.tutorial then build_tutorial(self); return end
   if g.phase == "home" then
     local e = landing_element("ui_title_scroll")
     box(ui, "ui_title_scroll", ox + e.x * m, oy + e.y * m, e.w * m, e.h * m)
@@ -394,6 +479,8 @@ local function build_ui(self)
     -- The way back, as plain as the way in (the round button top-left does the same).
     local back = button(ui, "Back to museum", ox + (515 + 247 / 2) * m, oy + 488 * m, 247 * m, 58 * m, m)
     self.ui_hits[2] = { label = "museum", r = back, fn = function() self.leave(self) end }
+    local how = button(ui, "How to Play", ox + 639 * m, oy + 554 * m, 247 * m, 54 * m, m)
+    self.ui_hits[3] = { label = "how_to_play", r = how, fn = function() self:show_tutorial() end }
     return
   end
   local per = Tuning.stamps.points_per_stamp
@@ -448,7 +535,7 @@ end
 
 local function new_ui_layer(self)
   if self.ui then gui.delete_node(self.ui) end
-  self.ui = layer(self.sheet)
+  self.ui = layer(self.root)
   build_ui(self)
   probe_hits(self)
 end
@@ -461,7 +548,9 @@ local function enter_scene(self)
   gui.set_enabled(self.ui, ph == "home" or ph == "game_over" or (ph == "playing" and self.game.paused))
   gui.set_alpha(self.ui, 1)
   if self.hud_stats then gui.set_enabled(self.hud_stats, ph ~= "home" and ph ~= "intro") end
+  gui.set_enabled(self.hud, not self.tutorial)
   sync_hud_button(self)
+  if self.tutorial then self.hud_hits = {} end
   probe_hits(self)
   gui.set_position(self.land, vmath.vector3(0, 0, 0))
 end
@@ -741,7 +830,7 @@ end
 ---------------------------------------------------------------- the run
 
 -- The best run's points. (The 60-second runs saved theirs under "best", in other points, so it starts over.)
-local function save_best(self) sys.save(SAVE, { best_points = self.game.best }) end
+local function save_best(self) sys.save(SAVE, { best_points = self.game.best, tutorial_seen = self.tutorial_seen }) end
 
 -- A number that floats up from where it was earned or lost and fades: "+20" in gold, "-25" in red.
 local function float_points(self, points, x, y, find)
@@ -899,7 +988,8 @@ function init(self)
   self.crew = Crew.of(current_look())
   probe("TM_ODYSSEY crew " .. Crew.kind_of(current_look()))
   self.leave = leave
-  self.start = function(s)
+  self.tutorial_seen = saved.tutorial_seen == true
+  local function begin_run(s)
     s.game:start()
     s.hopped, s.landed, s.splashed = nil, nil, nil
     s.ui_hits = {}
@@ -907,6 +997,31 @@ function init(self)
     probe("TM_ODYSSEY intro")
     enter_scene(s)
     gui.set_enabled(s.ui, true)
+  end
+  local function set_tutorial(s, step)
+    s.tutorial, s.drag = step, nil
+    play("select")
+    new_ui_layer(s)
+    enter_scene(s)
+  end
+  local function finish_tutorial(s)
+    s.tutorial_seen = true
+    save_best(s)
+    set_tutorial(s, nil)
+  end
+  self.show_tutorial = function(s) set_tutorial(s, 0) end
+  self.start = function(s)
+    if s.tutorial_seen then begin_run(s) else s:show_tutorial() end
+  end
+  self.advance_tutorial = function(s)
+    if s.tutorial < 3 then set_tutorial(s, s.tutorial + 1); return end
+    finish_tutorial(s)
+    begin_run(s)
+  end
+  self.dismiss_tutorial = function(s)
+    local overview = s.tutorial == 0
+    finish_tutorial(s)
+    if not overview then begin_run(s) end
   end
   -- The pause button and the pause card's "Keep sailing" (lua/odyssey.lua pause, resume).
   self.pause_run = function(s)
@@ -1076,6 +1191,14 @@ end
 
 function on_input(self, action_id, action)
   if self.closing or Orientation.blocked() then return true end
+  if self.tutorial then
+    if action.pressed then
+      if action_id == BACK then self:dismiss_tutorial()
+      elseif action_id == ENTER or action_id == JUMP then self:advance_tutorial()
+      elseif action_id == PRESS then press_button(self, point(self, action)) end
+    end
+    return true
+  end
   local g = self.game
   if action_id == BACK and action.pressed then leave(self); return true end
   if action.pressed and g.phase == "playing" and (action_id == UP or action_id == DOWN) then
@@ -1099,7 +1222,8 @@ function on_input(self, action_id, action)
     local x, y = point(self, action)
     if action.pressed then
       self.drag = { x = x, y = y, used = false }
-      if press_button(self, x, y) then self.drag.used = true
+      if press_button(self, x, y) then
+        if self.drag then self.drag.used = true end
       elseif g.phase == "intro" then g:skip_intro(); self.drag.used = true end
     elseif action.released then
       local d = self.drag

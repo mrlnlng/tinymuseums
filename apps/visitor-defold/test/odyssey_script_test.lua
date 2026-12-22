@@ -91,7 +91,7 @@ local function harness(W, H)
   env.msg = { post = function(to, id, m) h.posts[#h.posts + 1] = { to = to, id = id, m = m or {} } end }
   env.hash = function(s) return s end
   env.resource = { get_text_metrics = function(_, s) return { width = #s * 16, height = 24 } end }
-  env.sys = { get_save_file = function() return "odyssey-save" end, load = function() return {} end, save = function() end }
+  env.sys = { get_save_file = function() return "odyssey-save" end, load = function() return h.saved or {} end, save = function(_, data) h.saved = data end }
   env.socket = { gettime = function() return h.clock end }
   env.html5 = nil
   env.print = function(line) h.probes[#h.probes + 1] = line end
@@ -163,6 +163,8 @@ local function sailing(h)
   h.env.init(h.self)
   h.run(0.3)
   h.press("start")
+  h.press("tutorial_close")
+  h.press("start")
   h.run(Odyssey.INTRO.total + 0.2)
   eq(h.self.game.phase, "playing")
 end
@@ -178,6 +180,44 @@ test("odyssey script: the beach has a plain way back to the museum as well as ST
     ok(h.self.closing, "the game closes")
     ok(h.posted("close"), "and asks the loader to unload it")
     eq(h.posted("earn"), nil, "nothing to pay from the beach")
+  end)
+end)
+
+test("odyssey script: first sail teaches three tips before the run and saves completion", function()
+  with(function(h)
+    h.saved = { best_points = 123 }
+    h.env.init(h.self)
+    h.press("start")
+    ok(h.texts():find("Swipe up & down", 1, true))
+    eq(h.labels().museum, nil)
+    eq(h.labels().close, nil)
+    h.press("tutorial_next")
+    ok(h.texts():find("ride a new wave!", 1, true))
+    h.key("up")
+    h.run(2)
+    eq(h.self.game.phase, "home")
+    eq(h.self.game.elapsed, 0)
+    h.key("enter")
+    ok(h.texts():find("Catch the stars!", 1, true))
+    h.press("tutorial_next")
+    ok(h.texts():find("Rock ahead!", 1, true))
+    h.press("tutorial_next")
+    eq(h.self.game.phase, "intro")
+    eq(h.saved.tutorial_seen, true)
+    eq(h.saved.best_points, 123)
+
+    h.env.final(h.self)
+    h.self = {}
+    h.env.init(h.self)
+    h.press("how_to_play")
+    h.press("tutorial_next")
+    h.press("tutorial_close")
+    eq(h.self.game.phase, "intro")
+    h.env.final(h.self)
+    h.self = {}
+    h.env.init(h.self)
+    h.press("start")
+    eq(h.self.game.phase, "intro")
   end)
 end)
 

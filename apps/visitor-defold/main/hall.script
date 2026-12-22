@@ -11,6 +11,7 @@ local ArtCache = require "lua.art_cache"
 local ViewerLoad = require "lua.viewer"
 local Gate = require "lua.fetch_gate"
 local Hall = require "lua.hall"
+local Pack = require "lua.pack"
 local Window = require "lua.hall_window"
 local Pointer = require "lua.pointer"
 local Clock = require "lua.clock"
@@ -1004,6 +1005,11 @@ local function leave_door(self, to, door_x)
   Visit.track("stairs")
   self.passage = { phase = "approach", to = to, x = door_x }
   invalidate(self, "overlay") -- the passage hides the focus stops until it ends
+  -- The visitor chose this room. Reuse the walk to its door to start just that room's download.
+  if Pack.can_prefetch(to) then
+    local pack = Pack.manifest.packs[Pack.pack_for(to)]
+    if Gate.speculate_ok(pack.bytes, socket.gettime()) then Pack.prefetch(to) end
+  end
   self.t:hold(door_x, true)
   hprobe(self, ("TM_PASSAGE approach %s %.2f %.2f"):format(to, door_x, self.t.x))
   return true

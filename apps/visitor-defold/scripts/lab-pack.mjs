@@ -191,15 +191,17 @@ await run(async (page, ctx, logs, pageLog) => {
   warmPackRequests = server.packRequests - before
   warmMounts = logs.filter((l) => /^TM_PACK mount pond$/.test(l)).length - mountsBefore
   // Reload on the same address: the pack file lives in the engine's persistent HTML5 storage (IDBFS),
-  // so the second page load verifies it without another request and mounts it again (mounts are per
-  // engine session). The digest check is the same one a fresh download gets.
+  // so the second page load opens it without another request. Defold can also restore the mount
+  // itself, so wait for readiness and entry in the new engine session either way.
   const reloadPackRequests = server.packRequests
+  const readyBeforeReload = logs.filter((l) => /^TM_PACK ready pond$/.test(l)).length
+  const enteredBeforeReload = logs.filter((l) => /^TM_ROOM enter pond /.test(l)).length
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 })
-  await waitCount(logs, /^TM_ROOM enter pond /, 2, 120000)
-  await page.waitForTimeout(1200)
+  await waitCount(logs, /^TM_PACK ready pond$/, readyBeforeReload + 1, 120000)
+  await waitCount(logs, /^TM_ROOM enter pond /, enteredBeforeReload + 1, 120000)
   check(server.packRequests === reloadPackRequests, 'reload downloads no pack again', `requests=${server.packRequests - reloadPackRequests}`)
   check(logs.some((l) => /^TM_PACK reuse pond /.test(l)), 'reload reuses the stored digest-valid pack', logs.filter((l) => /^TM_PACK/.test(l)).slice(-8).join(' | '))
-  check(logs.filter((l) => /^TM_PACK mount pond$/.test(l)).length >= 2, 'reload mounts the stored pack again')
+  check(logs.filter((l) => /^TM_PACK ready pond$/.test(l)).length > readyBeforeReload, 'reload opens the stored pack')
 })
 check(server.requests.some((p) => p.startsWith('/__defold/packs/manifest.json')), 'cold deep link fetches packs/manifest.json')
 check(server.packRequests >= 1, 'cold deep link downloads packs/pond.zip', `requests=${server.packRequests}`)
@@ -283,25 +285,18 @@ await run(async (page, ctx, logs, pageLog) => {
   check(server.packRequests === 0, 'an incompatible manifest never downloads the pack')
 })
 
-// 8. Idle prefetch: after the hall's intro, art and camera settle, the pond pack is fetched in the
-// background; nothing is mounted and no room changes. The atelier and rooms packs follow in the fixed order.
+// 8. A browsing visitor does not download whole rooms just by idling in the hall.
 await run(async (page, ctx, logs) => {
   server.mode = 'normal'
-  server.packRequests = 0
   server.packsRequested = {}
   await page.goto(`${base}/museum?tm=1`, { waitUntil: 'domcontentloaded', timeout: 120000 })
   await wait(logs, /^TM_ROOM enter hall /, 120000)
-  await page.waitForTimeout(600)
-  check((server.packsRequested.pond ?? 0) === 0, 'the hall prefetches nothing while it is still busy',
-    `pond requests=${server.packsRequested.pond ?? 0}`)
-  await wait(logs, /^TM_PACK prefetched pond /, 180000)
-  check((server.packsRequested.pond ?? 0) >= 1, 'an idle hall prefetches the pond pack', JSON.stringify(server.packsRequested))
-  check(!logs.some((l) => /^TM_PACK mount pond$/.test(l)), 'the idle prefetch does not mount')
-  await wait(logs, /^TM_PACK prefetched atelier /, 180000)
-  check((server.packsRequested.atelier ?? 0) >= 1, 'the idle hall prefetches the atelier pack next', JSON.stringify(server.packsRequested))
-  await wait(logs, /^TM_PACK prefetched rooms /, 180000)
-  check((server.packsRequested.rooms ?? 0) >= 1, 'then the rooms pack', JSON.stringify(server.packsRequested))
-  check(!logs.some((l) => /^TM_PACK mount rooms$/.test(l)), 'the rooms prefetch does not mount')
+  await page.waitForTimeout(12000)
+  check(Object.keys(server.packsRequested).length === 0, 'the idle hall downloads no room packs', JSON.stringify(server.packsRequested))
+  await page.evaluate(() => { history.pushState({}, '', '/museum/pond?tm=1'); window.dispatchEvent(new PopStateEvent('popstate')) })
+  await wait(logs, /^TM_ROOM enter pond /, 120000)
+  check((server.packsRequested.pond ?? 0) === 1 && !server.packsRequested.atelier && !server.packsRequested.rooms,
+    'choosing the pond downloads only the pond pack', JSON.stringify(server.packsRequested))
 })
 
 // 9. /museum/atelier (its own pack), then /museum/studio and /museum/r/<slug>: the rooms pack is

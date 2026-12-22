@@ -1,7 +1,7 @@
 -- The live-update pack state machine (Line A). Pure Lua: every engine call goes through M.driver, so
 -- test/pack_test.lua runs it under plain LuaJIT and main/pack_driver.lua binds http/liveupdate/io.
 --
--- A pack is downloaded when its room is first entered (or prefetched while the hall is idle), verified
+-- A pack is downloaded when its room is first entered (or fetched during the walk to its door), verified
 -- against the manifest digest, mounted, and only then may main/rooms.script post async_load to the
 -- room's excluded proxy. A failure keeps the visitor in the hall and offers Retry; a retry never mounts
 -- the same pack twice, and every callback carries the attempt token so a late answer from an older
@@ -11,7 +11,7 @@ local M = {
   FORMAT = 1,
   -- Room -> pack. Keep in step with scripts/pack-shape.mjs.
   PACKED = { pond = "pond", atelier = "atelier", personal = "rooms", studio = "rooms" },
-  -- Idle prefetch order: the pond is the hall's first door, then the atelier, then the rooms pack.
+  -- Known pack names, shared with the web bundle builder.
   PACK_ORDER = { "pond", "atelier", "rooms" },
   LABELS = { pond = "the pond", atelier = "the atelier", rooms = "the room" },
   manifest_url = "packs/manifest.json",
@@ -158,6 +158,17 @@ end
 
 local fetch_manifest
 
+-- Staged assets already change URL when their bytes change. Keep the first immutable request
+-- cacheable, and bypass a bad cached body on Retry. Unversioned builds still need a cache buster.
+local function fingerprinted(file)
+  return file and file:match("^immutable/raw/%x+/[%w%-]+%.zip$")
+end
+
+local function download_url(file, token, retry)
+  if not retry and fingerprinted(file) then return file end
+  return file .. (file:find("?", 1, true) and "&" or "?") .. "t=" .. tostring(os.time()) .. "-" .. tostring(token)
+end
+
 -- Download, verify and mount one pack. Called by ensure (room waiting) and after a prefetch.
 local function start(name)
   local e = entry(name)
@@ -201,8 +212,7 @@ local function start(name)
   e.received, e.total, e.err = 0, p.bytes, nil
   if M.driver.ui_progress then M.driver.ui_progress(name, 0, p.bytes, "Downloading " .. label(name) .. "…") end
   tell("TM_PACK download " .. name .. " " .. tostring(p.bytes))
-  -- Bust an HTTP cache on every attempt so a retry/redeploy fetches the bytes the manifest names.
-  local url = p.file .. (p.file:find("?", 1, true) and "&" or "?") .. "t=" .. tostring(os.time()) .. "-" .. tostring(token)
+  local url = download_url(p.file, token, e.retried)
   M.driver.download(url, e.file, function(received, total)
     if e.token ~= token or e.status ~= "download" then return end
     e.received = received or e.received
@@ -227,8 +237,7 @@ local function start(name)
 end
 
 -- Whether a pack is using the network now: a room's real download or a background fetch (verify and
--- mount are local). The idle loop starts the next pack only after the previous one has landed, so the
--- pond is not still streaming 14 MB while the rooms pack adds 8 MB beside it.
+-- mount are local). Delay a door's early fetch while another room pack is already in flight.
 function M.any_pending()
   for _, pack in ipairs(M.PACK_ORDER) do
     local s = entry(pack).status
@@ -237,9 +246,7 @@ function M.any_pending()
   return false
 end
 
--- A background fetch that failed waits PREFETCH_BACKOFF[n] seconds before the idle loop may start it
--- again, and stops after the last: a speculative download must never loop on a link that cannot carry
--- it (the pond pack used to restart every 60 s on a slow phone). A room's own entry is not affected.
+-- Limit repeated failed background attempts. A room's own entry is not affected.
 M.PREFETCH_BACKOFF = { 30, 120, 480 }
 M.clock = function() return socket and socket.gettime() or os.time() end
 local function prefetch_failed(e)
@@ -248,7 +255,7 @@ local function prefetch_failed(e)
   e.prefetch_at = wait and M.clock() + wait or math.huge
 end
 
--- Fetch a pack while the hall is idle: no mount, no UI, no decode. A valid file left by an earlier
+-- Fetch a pack during the walk to its door: no mount, no UI, no decode. A valid file left by an earlier
 -- session is marked fetched without a request. If a room asks for the pack mid-fetch, its waiter is
 -- mounted as soon as the bytes verify; otherwise the file waits on disk for the entry.
 function M.prefetch(name)
@@ -273,7 +280,7 @@ function M.prefetch(name)
   local token = e.token
   e.status, e.received, e.total, e.err = "fetch", 0, p.bytes, nil
   tell("TM_PACK prefetch " .. pack .. " " .. tostring(p.bytes))
-  local url = p.file .. (p.file:find("?", 1, true) and "&" or "?") .. "t=" .. tostring(os.time()) .. "-" .. tostring(token)
+  local url = download_url(p.file, token, false)
   e.url = url
   local ok, err = pcall(M.driver.download, url, e.file, function(received, total)
     if e.token ~= token or e.status ~= "fetch" then return end
@@ -327,9 +334,8 @@ function M.prefetch(name)
 end
 
 -- Stop a background fetch because the visitor needs the connection now (the viewer is open, or its
--- painting/neighbours are still arriving). The bytes are dropped, not kept as a partial pack: the next
--- idle window after the viewer closes starts it again. A room already waiting on this pack is a real
--- entry, not idle prefetch, so it is never interrupted (the viewer cannot be open in that case anyway).
+-- painting/neighbours are still arriving). The bytes are dropped and may be requested again on entry.
+-- Once a room is waiting on its pack, leave the download running.
 function M.yield_prefetch(name)
   local pack = M.pack_for(name)
   if not pack then return false end
@@ -346,7 +352,7 @@ function M.yield_prefetch(name)
   return true
 end
 
--- What the idle prefetcher may start now (manifest ready, pack untouched, not already on disk).
+-- Whether an early room download can start (manifest ready, pack untouched, not already on disk).
 function M.can_prefetch(name)
   local pack = M.pack_for(name)
   if not pack or not M.enabled or not M.manifest then return false end
@@ -422,9 +428,10 @@ function M.retry(room)
   local e = entry(name)
   if e.status == "download" or e.status == "verify" or e.status == "mount" or e.status == "fetch" then return false end
   if e.file and M.driver and M.driver.remove then M.driver.remove(e.file) end
-  -- A digest/size failure can mean the manifest body was stale: drop it so Retry fetches the manifest
-  -- again before the bytes. A 404 or mount failure keeps the manifest it already has.
-  local stale = e.err and (e.err:find("digest mismatch") or e.err:find("size "))
+  -- A new deployment can remove the old pack URL while this page is still open.
+  -- Refresh the manifest on a 404 or an integrity failure before requesting the bytes again.
+  local stale = e.err and (e.err:find("digest mismatch") or e.err:find("size ")
+    or (fingerprinted(e.pack and e.pack.file) and e.err:find("HTTP 404", 1, true)))
   local target = M.PACKED[room] and room or e.room
   e.room, e.status, e.err, e.retried, e.received, e.total = target, "idle", nil, true, 0, 0
   if M.manifest_status == "failed" or stale then

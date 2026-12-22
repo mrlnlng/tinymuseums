@@ -71,9 +71,6 @@ end
 
 function M.log(line) probe(line) end
 
--- Whether the viewer owns the connection now: main/gui/viewer.gui_script sets this flag when it opens
--- (before the open painting and its neighbours are requested) and clears it on close. The idle pack
--- prefetch polls it so paintings go first.
 function M.viewer_busy()
   return js("(function(){return window.__tmViewerBusy?1:0})()") == "1"
 end
@@ -251,27 +248,6 @@ end
 
 function M.poll_back()
   return js("(function(){var b=" .. BACK_FLAG .. ";" .. BACK_FLAG .. "=false;return b?'1':''})()") == "1"
-end
-
--- Idle detection for the prefetch (lua/pack.lua never mounts during input). The page records the last
--- pointer/key/wheel event; the art quiet time comes from the Resource Timing entries for /pieces/,
--- which the hall streams. Both are read at a few Hz, never per frame.
-function M.watch_activity()
-  js("(function(){if(window.__tmIdle)return 1;var s=window.__tmIdle={last:Date.now()};" ..
-    "var bump=function(){s.last=Date.now()};" ..
-    "['pointerdown','pointermove','touchstart','touchmove','keydown','wheel'].forEach(function(e){" ..
-    "window.addEventListener(e,bump,{passive:true,capture:true})});" ..
-    "document.addEventListener('visibilitychange',bump);return 1})()")
-end
-
-function M.activity()
-  local raw = js("(function(){var s=window.__tmIdle;if(!s)return '';" ..
-    "var now=Date.now(),art=0,es=performance.getEntriesByType('resource');" ..
-    "for(var i=0;i<es.length;i++){var e=es[i];if(e.name.indexOf('/pieces/')>=0){var t=e.responseEnd||0;if(t>art)art=t;}}" ..
-    "return JSON.stringify({input:now-s.last,art:art?now-art:999999,hidden:document.hidden?1:0})})()")
-  local ok, value = pcall(json.decode, raw)
-  if not ok or type(value) ~= "table" then return nil end
-  return value
 end
 
 return M

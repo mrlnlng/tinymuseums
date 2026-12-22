@@ -9008,9 +9008,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/npc_layer.lua": {
-    "mtime": 1797926624.1822066,
-    "seen": 1797927801.8625972,
-    "ast_hash": "890dfa08a222fe51198cb74e11233e85",
+    "mtime": 1797930119.442454,
+    "seen": 1797930444.1481762,
+    "ast_hash": "326098b49136b8bf57f5d47ef6055812",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/npc_places.lua": {
@@ -9110,9 +9110,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/npc_layer_test.lua": {
-    "mtime": 1797926624.2272072,
-    "seen": 1797927801.8630574,
-    "ast_hash": "ebc13f3d19c57cbcfcd8c622e2b1a50c",
+    "mtime": 1797930119.442454,
+    "seen": 1797930444.1486764,
+    "ast_hash": "a0bbba9558f8dd94546d7c6268e1a2fe",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/npc_places_test.lua": {

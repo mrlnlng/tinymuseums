@@ -2534,9 +2534,9 @@
     "semantic_hash": ""
   },
   "packages/core/db-tests/wallet.test.ts": {
-    "mtime": 1797926624.969164,
-    "seen": 1797927801.8635938,
-    "ast_hash": "088d7ec143af2897544012f28ac74ba3",
+    "mtime": 1797964244.0651307,
+    "seen": 1797964569.5156047,
+    "ast_hash": "43d7b1d15523fb07dda9f7387cf9151d",
     "semantic_hash": ""
   },
   "packages/core/schema/economy.sql": {
@@ -2546,9 +2546,9 @@
     "semantic_hash": ""
   },
   "packages/core/src/domain/wallet.ts": {
-    "mtime": 1797926624.9712183,
-    "seen": 1797927801.8636527,
-    "ast_hash": "252e270e758032e36fc078b51ad49546",
+    "mtime": 1797964123.6383054,
+    "seen": 1797964569.5156667,
+    "ast_hash": "245c6244dba4bf3c58adff144d0ff278",
     "semantic_hash": ""
   },
   "packages/core/src/economy/catalog.test.ts": {
@@ -2582,15 +2582,15 @@
     "semantic_hash": ""
   },
   "packages/core/src/economy/rules.test.ts": {
-    "mtime": 1797926624.9720504,
-    "seen": 1797927801.8636596,
-    "ast_hash": "021637a49db505a21a413526c619ff9b",
+    "mtime": 1797964141.0487883,
+    "seen": 1797964569.5156739,
+    "ast_hash": "143f7f3bee909c61681eb3f735aae577",
     "semantic_hash": ""
   },
   "packages/core/src/economy/rules.ts": {
-    "mtime": 1797926624.9720504,
-    "seen": 1797927801.8636603,
-    "ast_hash": "0a192d6cf7b6b391621ff6da6c696325",
+    "mtime": 1797964123.6380959,
+    "seen": 1797964569.5156744,
+    "ast_hash": "a5c0daba8a88bab092513779e868fef3",
     "semantic_hash": ""
   },
   "apps/web/src/app/api/wallet/body.test.ts": {
@@ -2666,9 +2666,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/economy/lib/claim.test.ts": {
-    "mtime": 1797926624.5946734,
-    "seen": 1797927801.8633792,
-    "ast_hash": "28ce5608e2b0926df340d56fea5c96a0",
+    "mtime": 1797964123.6397982,
+    "seen": 1797964569.5153902,
+    "ast_hash": "183e945073d72475ca90f4f4db58d5b6",
     "semantic_hash": ""
   },
   "apps/web/src/features/economy/lib/claim.ts": {
@@ -3146,9 +3146,9 @@
     "semantic_hash": ""
   },
   "packages/core/db-tests/pond.test.ts": {
-    "mtime": 1797926624.969164,
-    "seen": 1797927801.86359,
-    "ast_hash": "c4e79fc2cd053bb5a1a2e4c3a9e039d1",
+    "mtime": 1797964141.0489287,
+    "seen": 1797964569.5156014,
+    "ast_hash": "ba239ef9158a66a4c3a692193e79a18c",
     "semantic_hash": ""
   },
   "packages/core/schema/pond.sql": {
@@ -3158,9 +3158,9 @@
     "semantic_hash": ""
   },
   "packages/core/src/domain/pond.ts": {
-    "mtime": 1797926624.9703927,
-    "seen": 1797927801.8636398,
-    "ast_hash": "b784f4653599f64d3216a74e6df7b24d",
+    "mtime": 1797964123.6382263,
+    "seen": 1797964569.515653,
+    "ast_hash": "7047b1e87749d77efff2c7cc5edbc70f",
     "semantic_hash": ""
   },
   "docs/pond-room-design.md": {
@@ -8828,9 +8828,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/economy.lua": {
-    "mtime": 1797926624.1802065,
-    "seen": 1797927801.8625584,
-    "ast_hash": "9e2f84d784d5bb92f58911f129bfc9b9",
+    "mtime": 1797964123.6384397,
+    "seen": 1797964569.514576,
+    "ast_hash": "ee0ab7d6e2729a89b640ed54a80b568a",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/guestboard.lua": {
@@ -8864,9 +8864,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/economy_test.lua": {
-    "mtime": 1797926624.2262073,
-    "seen": 1797927801.863025,
-    "ast_hash": "8df749c3675ad6861da3e0f1891a83f2",
+    "mtime": 1797964123.639648,
+    "seen": 1797964569.5150373,
+    "ast_hash": "a5ffedea4e82bfbc459dd6f6337b266b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/guestboard_test.lua": {
@@ -17300,9 +17300,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/odyssey.lua": {
-    "mtime": 1797926624.1822066,
-    "seen": 1797927801.8626053,
-    "ast_hash": "d78344c693f5ce78b9ef697b09f7bfba",
+    "mtime": 1797964123.639378,
+    "seen": 1797964569.514622,
+    "ast_hash": "af899e03b6a088bf5c6d677a369a252a",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/odyssey_data.lua": {
@@ -17324,9 +17324,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/odyssey_test.lua": {
-    "mtime": 1797926624.2282073,
-    "seen": 1797927801.8630652,
-    "ast_hash": "275265604c37a274e208165ff8650232",
+    "mtime": 1797964193.863712,
+    "seen": 1797964569.5150774,
+    "ast_hash": "0bf944df0dbb06a0a00e3b0012b80fbc",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-odyssey.mjs": {
@@ -17528,15 +17528,15 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/odyssey_tuning.lua": {
-    "mtime": 1797926624.1822066,
-    "seen": 1797927801.8626087,
-    "ast_hash": "b78cbf553f5185cc65b02b453bb22381",
+    "mtime": 1797964123.6394372,
+    "seen": 1797964569.5146255,
+    "ast_hash": "a398b236760a4d65d4638410e0a2cfd9",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/odyssey_ui.lua": {
-    "mtime": 1797926624.1822066,
-    "seen": 1797927801.8626103,
-    "ast_hash": "4db0976174d5d204e88ecc7d73322d93",
+    "mtime": 1797964123.639239,
+    "seen": 1797964569.514627,
+    "ast_hash": "3670efe10d2e7c5f2e1b6ec8bab38936",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/year_wheel.lua": {
@@ -17570,9 +17570,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/odyssey_ui_test.lua": {
-    "mtime": 1797926624.2282073,
-    "seen": 1797927801.8630664,
-    "ast_hash": "9224b6ff7b80b5009e8f1c52632a3375",
+    "mtime": 1797964123.6396053,
+    "seen": 1797964569.5150783,
+    "ast_hash": "ce0357a558b97f35d56afea158a81b0e",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/seasonal_test.lua": {
@@ -23222,9 +23222,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/rps.lua": {
-    "mtime": 1797926624.1852067,
-    "seen": 1797927801.8626618,
-    "ast_hash": "050d35b9d8f6f74621fb30cf56c2b776",
+    "mtime": 1797964123.6391854,
+    "seen": 1797964569.5146797,
+    "ast_hash": "c00d996d16277033be91e000507c4c7d",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/presence/notice.lua": {
@@ -23264,9 +23264,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/app/api/presence/rps-win/route.ts": {
-    "mtime": 1797926624.5905364,
-    "seen": 1797927801.8632903,
-    "ast_hash": "63ef392974e218d1b17ee88e73d69fa8",
+    "mtime": 1797964123.638359,
+    "seen": 1797964569.5153005,
+    "ast_hash": "28302dfbe7bb137802be7452335d3f4e",
     "semantic_hash": ""
   },
   "apps/web/src/shared/lib/visit-pass.ts": {

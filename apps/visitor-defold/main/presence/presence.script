@@ -9,6 +9,7 @@ local Figure = require "main.presence.figure"
 local Here = require "main.presence.here"
 local Chat = require "main.presence.chat"
 local Session = require "main.session"
+local Sitting = require "lua.hall_sitting"
 local Site = require "main.site"
 local Account = require "main.account"
 local History = require "main.presence.history"
@@ -115,7 +116,7 @@ function final(self)
   for pid in pairs(self.shown) do forget(self, pid) end
   for kind, state in pairs(self.rigs) do if state == "ready" then collectionfactory.unload(factory(kind)) end end
   Here.visitors, Here.people, Here.say, Here.status, Here.self, Here.camera, Here.joined, Here.covered = {}, {}, nil, "idle", nil, nil, false, nil
-  Here.want, Here.blocked, Here.owns, Here.place = nil, nil, nil, nil
+  Here.want, Here.blocked, Here.owns, Here.place, Here.avatar = nil, nil, nil, nil, nil
   Here.ask, Here.answer, Here.rps = nil, nil, nil
 end
 
@@ -242,7 +243,10 @@ function update(self, dt)
     return a.pid < c.pid
   end)
   local nearest, keep = {}, {}
-  for i = 1, math.min(#all, MAX_SHOWN) do nearest[i] = all[i]; keep[all[i].pid] = true end
+  for _, v in ipairs(all) do
+    if #nearest >= MAX_SHOWN then break end
+    if not v.hidden then nearest[#nearest + 1] = v; keep[v.pid] = true end
+  end
   local heard = PresenceChat.arrivals(self.arrivals, #nearest, self.clock)
   if heard then Page.announce(heard); probe("TM_PRESENCE announce " .. heard) end
   for pid in pairs(self.shown) do if not keep[pid] then forget(self, pid) end end
@@ -281,6 +285,8 @@ function update(self, dt)
         local lift, scale = Here.place(v.d or 0)
         vb = { height = b.height * scale, centerY = b.centerY - b.height / 2 + lift + b.height * scale / 2 }
         z = z - (v.d or 0) * 0.1
+      elseif Session.room == "hall" and v.sit then
+        vb = { height = Sitting.SEAT.height, centerY = Sitting.SEAT.centerY }
       end
       Figure.pose(f, dt, v, vb, z, hop)
       local repeat_n = (names[v.name] or 0) + 1

@@ -29,6 +29,7 @@ export interface Motion {
    */
   top?: string | null
   /** Seated on the beanbag; x is then the seat's. */
+  hidden?: boolean
   sit: boolean
   /** Wearing a helmet from a pedestal, or holding a cup from the café. */
   helm: boolean
@@ -161,10 +162,11 @@ function parseMotion(m: Record<string, unknown>): Motion | null {
   const sit = flag(m.sit)
   const helm = flag(m.helm)
   const cup = flag(m.cup)
-  if (sit === null || helm === null || cup === null) return null
+  const hidden = flag(m.hidden)
+  if (sit === null || helm === null || cup === null || hidden === null) return null
   const { top } = m
   if (top !== undefined && top !== null && !(typeof top === 'string' && CLOTHING_ID.test(top))) return null
-  const worn = top === undefined ? {} : { top: top as string | null }
+  const worn = { ...(top === undefined ? {} : { top: top as string | null }), ...(hidden ? { hidden } : {}) }
   const { d } = m
   if (d === undefined) return { x, vx, facing, look, ...worn, sit, helm, cup, seq }
   if (typeof d !== 'number' || !(d >= 0 && d <= 1)) return null

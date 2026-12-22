@@ -451,9 +451,19 @@ layout_action = function(self, band)
   band = band or toolbar_band(self)
   self.action_toolbar_band = band
   local r = Drawer.action(self.W, self.H, self.safe, tidy, band)
-  -- Both are worded, not drawn: a pill with "Done" or "Decorate", over the same box the old art filled.
-  local pill = { x = r.x, y = r.y + r.h * 0.22, w = r.w, h = r.h * 0.56 }
-  self.action_hit = word_button(self, pill, tidy and "Done" or "Decorate", "action", true, tidy and 17 or 14)
+  if tidy then
+    local pill = { x = r.x, y = r.y + r.h * 0.22, w = r.w, h = r.h * 0.56 }
+    self.action_hit = word_button(self, pill, "Done", "action", true, 17)
+  else
+    cozy(self, r, "btn_round_cream", "action")
+    local size = r.w * 0.47
+    local roller = picture(self, "roller-cream", "action")
+    gui.set_color(roller, INK)
+    place_picture(self, roller, "roller-cream", {
+      x = r.x + (r.w - size) / 2, y = r.y + r.h * 0.46 - size / 2, w = size, h = size,
+    })
+    self.action_hit = hit_area(self, r, "action")
+  end
   self.action_rect = r
   if not tidy then self.enter_rect = r end
   if Session.hooks then

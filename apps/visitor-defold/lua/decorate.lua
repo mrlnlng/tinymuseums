@@ -345,6 +345,7 @@ local PROP_NAMES = {
 }
 
 function M.propLabel(ref)
+  if ref:match("^easel%-[3-6]$") then return "Easel" end
   local spec = COZY.props[ref]
   return PROP_NAMES[ref] or (spec and spec.title) or (ref:gsub("-", " "))
 end
@@ -658,6 +659,7 @@ local function riderSurface(theme, parent, rider)
   for _, surface in ipairs(surfaces) do
     if math.abs(surface.y - (rider.y or 0)) < 0.01 then return surface, surfaces end
   end
+  if s == nil and #surfaces == 1 and parent.zone == "wall" then return surfaces[1], surfaces end
   return nil, surfaces
 end
 

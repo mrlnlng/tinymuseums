@@ -60,11 +60,12 @@ interface RoomDbRow {
   published: unknown
   publishedAt: Date | null
   lastSweptAt: Date | null
+  sweptDustIds: string[]
 }
 
 const ROOM_COLUMNS = `slug, theme, kind,
   owner_member_id as "ownerMemberId", visibility, draft, draft_version as "draftVersion", published,
-  published_at as "publishedAt", last_swept_at as "lastSweptAt"`
+  published_at as "publishedAt", last_swept_at as "lastSweptAt", swept_dust_ids as "sweptDustIds"`
 
 const SLUG_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 
@@ -128,6 +129,7 @@ export async function sweepRoom(
   ids: readonly string[],
   can: RoomAccess,
   now: Date = new Date(),
+  done = true,
 ): Promise<SweepResult> {
   const swept = [...new Set(ids)].filter(isSweepId)
   return transaction(async (client) => {
@@ -140,12 +142,23 @@ export async function sweepRoom(
     if (swept.length === 0) return { ok: false, reason: 'nothing_to_sweep' }
 
     const drop = new Set(swept)
+    let sweptDustIds: string[] = []
+    if (!done) {
+      const { rows: [size] } = await client.query<{ items: string[] }>(
+        `select array(select item_id from wallet_items where member_id = $1 and item_id like 'room:%') as items`,
+        [room.ownerMemberId],
+      )
+      const width = roomSizeFor(size?.items ?? []).width
+      const present = new Set(dustSpotsFor(slug, room.published, row.lastSweptAt, now, width).map((spot) => spot.id))
+      sweptDustIds = [...new Set([...row.sweptDustIds, ...swept.filter((id) => id.startsWith('dust-') && present.has(id))])]
+    }
     const { rows: [updated] } = await client.query<{ draftVersion: number }>(
       `update rooms
           set draft = $2::jsonb, published = $3::jsonb, draft_version = draft_version + 1,
-              last_swept_at = $4, updated_at = now()
+              last_swept_at = case when $5 then $4 else last_swept_at end,
+              swept_dust_ids = $6, updated_at = now()
         where slug = $1 returning draft_version as "draftVersion"`,
-      [slug, JSON.stringify(sweptPlacements(room.draft, drop)), JSON.stringify(sweptPlacements(room.published, drop)), now],
+      [slug, JSON.stringify(sweptPlacements(room.draft, drop)), JSON.stringify(sweptPlacements(room.published, drop)), now, done, sweptDustIds],
     )
     return { ok: true, swept, version: updated!.draftVersion }
   })
@@ -207,7 +220,7 @@ export async function restartInCloset(memberId: string): Promise<RoomRow> {
     const updated = await client.query<RoomDbRow>(
       `update rooms
           set draft = $2::jsonb, published = $2::jsonb, draft_version = draft_version + 1,
-              published_at = now(), last_swept_at = now(), updated_at = now()
+              published_at = now(), last_swept_at = now(), swept_dust_ids = '{}', updated_at = now()
         where slug = $1
         returning ${ROOM_COLUMNS}`,
       [room.slug, placements],
@@ -311,7 +324,10 @@ async function ownershipFor(client: PoolClient, room: RoomRow): Promise<Placemen
   const pieces = await hangablePaintings(client)
   return {
     ownsArtwork: (paintingId) => art.has(paintingId),
-    ownsProp: (propId) => owned.has(`prop:${propId}`),
+    ownsProp: (propId) => {
+      const easel = /^easel-([3-6])$/.exec(propId)
+      return owned.has(easel ? `easel:${easel[1]}` : `prop:${propId}`)
+    },
     hasPainting: (pieceId) => pieces.has(pieceId),
     ownsFinish: (finishId) => owned.has(`finish:${finishId}`),
     width: room.kind === 'personal' ? roomSizeFor(owned).width : FULL_ROOM_WIDTH,
@@ -446,8 +462,9 @@ export async function roomPageView(
     name_seed: number | null
     sizes: string[] | null
     lastSweptAt: Date | null
+    sweptDustIds: string[]
   }>(
-    `select r.slug, r.theme, r.published, r.last_swept_at as "lastSweptAt",
+    `select r.slug, r.theme, r.published, r.last_swept_at as "lastSweptAt", r.swept_dust_ids as "sweptDustIds",
             (r.kind = 'shared'
               or ($2::uuid is not null and r.owner_member_id = $2::uuid)
               or r.visibility = 'open'
@@ -494,6 +511,7 @@ export async function roomPageView(
     ownerName: row.canView && (row.display_name !== null || row.name_seed !== null) ? nameOf(row).name : null,
     open: row.open,
     width,
-    dust: row.canView && row.theme === 'cozy' ? dustSpotsFor(row.slug, saved, row.lastSweptAt, new Date(), width) : [],
+    dust: row.canView && row.theme === 'cozy' ? dustSpotsFor(row.slug, saved, row.lastSweptAt, new Date(), width)
+      .filter((spot) => !row.sweptDustIds.includes(spot.id)) : [],
   }
 }

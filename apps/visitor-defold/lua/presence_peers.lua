@@ -34,6 +34,7 @@ function M:heard(peer, now)
     while #e.samples > SAMPLES do table.remove(e.samples, 1) end
   end
   e.name, e.home, e.look, e.top, e.facing = peer.name, peer.home, peer.look, peer.top, peer.facing
+  e.hidden = peer.hidden
   e.sit, e.helm, e.cup, e.seq, e.heard_at = peer.sit, peer.helm, peer.cup, peer.seq, now
 end
 
@@ -78,7 +79,7 @@ function M:visitors(now)
   for _, e in pairs(self.entries) do
     local x, vx, d = position_at(e.samples, now - M.INTERPOLATION_DELAY)
     list[#list + 1] = { pid = e.pid, name = e.name, home = e.home, look = e.look, top = e.top, facing = e.facing,
-      sit = e.sit, helm = e.helm, cup = e.cup, x = x, vx = vx, d = d, said = e.said, n = e.n }
+      sit = e.sit, helm = e.helm, cup = e.cup, hidden = e.hidden, x = x, vx = vx, d = d, said = e.said, n = e.n }
   end
   table.sort(list, function(a, b) return a.n < b.n end)
   return list

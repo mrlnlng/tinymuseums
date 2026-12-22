@@ -4,7 +4,8 @@
 -- these current:
 --   self   = { x, vx, facing (1 or -1), look = { kind, costume, bow }, top, sit, helm, cup }
 --   camera = { x, y, height (the visible world's height) }
---   figure = { height, centerY, z } -- a character's size and footing in this room
+--   figure = { height, centerY, z } -- standing geometry used to scale peers
+--   avatar = { x, height, centerY, hidden } -- the local avatar's displayed pose for its label
 --   covered = true while a full-screen close-up hides the room (optional)
 -- presence.script adds visitors = { { pid, label, x, head (world y over their head), said, said_at } }
 -- and the local visitor's own_name from their ticket for presence.gui_script, plus say(text) for chat.

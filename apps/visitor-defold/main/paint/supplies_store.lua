@@ -267,7 +267,7 @@ local function easel_card(self, s, root, x, y, w, h, compact, actions)
   local tw = x + w - 12 - tx
   local size = compact and 12 or 13
   left_label(s, root, "Easel", tx, y + 10, tw, compact and 17 or 20)
-  local body = "Holds one canvas while you paint. More easels let you work on more paintings at once."
+  local body = "Holds one canvas. Place purchased easels in your room through Decorate."
   left_label(s, root, body, tx, y + (compact and 32 or 38), tw, size, INK, true)
     local by = y + (compact and 32 or 38) + text_h(body, size, tw) + 4
   chip(s, root, "You have " .. M.easel_slots(owned), tx, by, size)

@@ -192,6 +192,7 @@ type PropSource =
   | { home: AssetName }
 
 function sourceFor(ref: string): PropSource | null {
+  if (/^easel-[3-6]$/.test(ref)) return { url: 'room-easel.png' }
   if (ref === 'starter-succulent') return { home: 'home/coastal-potted-plant' }
   const image = ATELIER_PROPS[ref]
   if (image) return { image }

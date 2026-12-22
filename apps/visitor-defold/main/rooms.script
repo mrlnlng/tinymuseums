@@ -48,22 +48,25 @@ local function abandon_for_route(self)
   if Route.pop_pending() then now = Route.poll(1, Session.hooks) end
   if not now then now = Route.current(Session.hooks) end
   now = now or { room = "hall" }
-  self.loading, self.busy, self.target = nil, false, nil
+  self.loading, self.busy, self.target, self.wait_presentable = nil, false, nil, nil
   if self.cover then
     self.cover = nil
     msg.post(HUD, "passage", { on = false })
   end
   Pack.dismiss()
+  self.retained_pack_cover = nil
   Session.enter(now.room, "pop", now.slug, now.from)
   step(self)
 end
 
 local function start_load(self, want)
   self.pack_failed = nil
-  msg.post("bootstrap:/seasonal#seasonal", "room", { room = want.room })
   if want.room == "personal" then Session.room_slug = want.slug end
   if want.from then Session.from = Route.from_room(want.room, want.from) else Session.from = want.via end
   self.loading = want
+  local side_room = want.room == "atelier" or want.room == "pond"
+  Session.room_loading_overlay = side_room and (self.cover ~= nil or (html5 ~= nil and Pack.needs(want.room)))
+  self.wait_presentable = Session.room_loading_overlay and want.room or nil
   self.load_token = (self.load_token or 0) + 1
   local token = self.load_token
   if not Pack.needs(want.room) then
@@ -82,6 +85,7 @@ local function start_load(self, want)
   Pack.ensure(want.room, function(ok, err)
     if token ~= self.load_token or Session.gen ~= gen or self.loading ~= want then return end
     if ok then
+      self.retained_pack_cover = side_room
       -- Back to the rooms script, which owns the proxy posts: inside this callback msg.post's sender
       -- is the pack script, so a proxy's proxy_loaded would be delivered to pack instead of here.
       -- The 14 MB body is written and hashed on the main thread, which can queue a Back pressed
@@ -107,13 +111,15 @@ local function start_load(self, want)
       self.curtain_hold, self.curtain_loaded, self.curtain_after = nil, nil, nil
       msg.post("bootstrap:/curtain#curtain", "ready")
     end
+    self.wait_presentable = nil
     self.loading, self.busy, self.target, self.pack_failed = nil, false, nil, true
     Session.enter("hall")
     step(self)
-  end)
+  end, side_room)
 end
 
 local function go_to(self, want)
+  self.reveal, self.retained_pack_cover = nil, nil
   Session.gen = Session.gen + 1
   -- A failed pack keeps its Retry overlay over the hall it falls back to; every other change hides it.
   if not self.pack_failed then Pack.dismiss() end
@@ -263,6 +269,14 @@ local function enable_loaded(self)
 end
 
 function on_message(self, message_id, message, sender)
+  if message_id == hash("room_presentable") then
+    if message.room == self.wait_presentable then
+      self.wait_presentable = nil
+      msg.post("bootstrap:/curtain#curtain", "ready")
+      self.reveal = 0.2
+    end
+    return
+  end
   if message_id == hash("pack_ready") then
     -- main/pack_driver's mount callback runs in the pack script; ask the proxy from this script's own
     -- message context so proxy_loaded comes back here. A stale token/gen is a room already left.
@@ -312,13 +326,13 @@ function on_message(self, message_id, message, sender)
     -- enabled. R2-7: the web's curtain, not a one-frame flash.
     if self.curtain_hold then
       self.curtain_loaded = true
-    elseif Session.gen > 1 or self.room ~= "hall" then
+    elseif not self.wait_presentable and (Session.gen > 1 or self.room ~= "hall") then
       msg.post("bootstrap:/curtain#curtain", "ready")
     end
     -- Hold the dark cover for a moment after the proxy says it is enabled: its sprites are still
     -- arriving for the first frames, and the web keeps the new page's loading screen up until it
     -- paints. Lifting here at once showed the bare clear colour under the fade (R2-17).
-    self.reveal = 0.2
+    self.reveal = not self.wait_presentable and 0.2 or nil
   elseif message_id == hash("proxy_unloaded") then
     if self.unloading then
       -- The landing taken down by Start Visit's swap; the hall is already the shown room.
@@ -385,7 +399,14 @@ function update(self, dt)
   end
   if self.reveal then
     self.reveal = self.reveal - dt
-    if self.reveal <= 0 then self.reveal = nil; uncover(self) end
+    if self.reveal <= 0 then
+      self.reveal = nil
+      if self.retained_pack_cover then
+        Pack.dismiss()
+        self.retained_pack_cover = nil
+      end
+      uncover(self)
+    end
   end
   if self.settling then self.settling, self.busy = false, false; step(self) end
   -- Test builds (tiny.test_hooks = 1): window.__tmRoom = "leave" | "enter" | <room> | "personal:<slug>"

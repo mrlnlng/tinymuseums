@@ -29,7 +29,7 @@ end
 local function track(cv, n) cv.nodes[#cv.nodes + 1] = n; return n end
 
 function M.clear(cv)
-  for _, n in ipairs(cv.nodes) do gui.delete_node(n) end
+  for i = #cv.nodes, 1, -1 do gui.delete_node(cv.nodes[i]) end
   cv.nodes, cv.scroll, cv.scroll_base = {}, nil, nil
 end
 
@@ -42,19 +42,19 @@ end
 
 local function box(cv, op, parent, py)
   local s, r = cv.scale, op.r
-  local n = gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w * s, r.h * s, 0))
+  local n = track(cv, gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w * s, r.h * s, 0)))
   if op.art then
     local a = Art.art[op.art]
     Dobo.skin(n, op.art, r.w, r.h, s, a.slice and a.slice[2] == 0)
   end
   gui.set_color(n, v4(op.color))
   if parent then gui.set_parent(n, parent) end
-  return track(cv, n)
+  return n
 end
 
 local function image(cv, op, parent, py)
   local s, r = cv.scale, op.r
-  local n = gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w * s, r.h * s, 0))
+  local n = track(cv, gui.new_box_node(pos(cv, r, py), vmath.vector3(r.w * s, r.h * s, 0)))
   gui.set_texture(n, op.texture)
   gui.play_flipbook(n, op.anim)
   if op.cut then -- nine-slice: `cut` source px become `border` CSS px, like decor.gui_script's editor_art
@@ -65,7 +65,7 @@ local function image(cv, op, parent, py)
   end
   gui.set_color(n, v4(op.color))
   if parent then gui.set_parent(n, parent) end
-  return track(cv, n)
+  return n
 end
 
 local function text(cv, op, parent, py)

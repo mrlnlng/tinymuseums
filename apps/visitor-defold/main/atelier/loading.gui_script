@@ -86,6 +86,8 @@ function init(self)
   gui.set_render_order(1)
   -- Input focus belongs to the "ui" object, shared with the closet's and keeps' GUIs: never released here.
   msg.post(".", "acquire_input_focus")
+  self.under_passage = Session.room_loading_overlay
+  if self.under_passage then return end
   local L = Atelier.loading(self.W, self.H, { phone = self.S.mode == "phone_landscape" })
   local u, a = L.unit, L.art
   self.ts = L.type_scale or 1
@@ -117,7 +119,7 @@ function update(self, dt)
     if f and f.owner == OWNER then back(self) end
   end
   self.t = self.t + dt
-  if self.gone then return end
+  if self.gone or self.under_passage then return end
   local L, u = self.L, self.L.unit
   -- atelier-bow: -4 -> 4 -> -4 degrees, ease-in-out each way.
   local p = (self.t % 2.8) / 2.8
@@ -156,10 +158,14 @@ end
 function on_message(self, message_id, message)
   if message_id == hash("ready") and not self.ready and not self.failed then
     self.ready = true
+    if self.under_passage then
+      self.gone = true
+      probe("TM_ATELIER loaded")
+    end
     if Session.hooks then probe(("TM_ATELIER curtain ready at %.2fs"):format(self.t)) end
   elseif message_id == hash("failed") and not self.failed and not self.fade then
     -- .hall-error: "The atelier could not open. Back to the museum" (the link), bold, 24 px off the bottom.
-    self.failed = true
+    self.failed, self.under_passage = true, nil
     for _, n in ipairs(self.nodes) do gui.delete_node(n) end
     self.nodes = {}
     local page = gui.new_box_node(vmath.vector3(self.W / 2, self.H / 2, 0), vmath.vector3(self.W, self.H, 0))

@@ -172,9 +172,14 @@ end
 
 -- The surface index a legacy rider with no s rests on, found by matching its saved y, as before.
 function M.surfaceIndex(theme, placements, parentId, y, exclude)
+  local only
   for _, surface in ipairs(M.surfaces(theme, placements, exclude)) do
-    if surface.parentId == parentId and math.abs(surface.y - (y or 0)) < 0.01 then return surface.s end
+    if surface.parentId == parentId then
+      if math.abs(surface.y - (y or 0)) < 0.01 then return surface.s end
+      only = only == nil and surface or false
+    end
   end
+  if only and only.parent.zone == "wall" then return only.s end
 end
 
 -- Where a rider sits on a surface: x from its o along the edge (centre if it is wider than the edge),

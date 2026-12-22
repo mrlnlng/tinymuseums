@@ -212,9 +212,11 @@ function surfaceIndexOf(
   placement: Placement,
 ): number | undefined {
   if (placement.on === undefined || placement.y === undefined) return undefined
-  return surfacesOf(theme, placements).find(
-    (surface) => surface.parentId === placement.on && Math.abs(surface.y - placement.y!) < 0.01,
-  )?.s
+  const edges = surfacesOf(theme, placements).filter((surface) => surface.parentId === placement.on)
+  const match = edges.find((surface) => Math.abs(surface.y - placement.y!) < 0.01)
+  if (match) return match.s
+  if (edges.length === 1 && placements.some((p) => p.id === placement.on && p.zone === 'wall')) return edges[0]!.s
+  return undefined
 }
 
 /** The drawn rectangle of a prop, including its size and depth scale. */

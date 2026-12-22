@@ -88,6 +88,14 @@ function M.objects(w, pond)
   for _, row in ipairs(Photo.gadget_rows(w)) do
     if row.id ~= "album" then add("keepsake:" .. row.id, row.name, row.icon, nil, row.id) end
   end
+  local easels = 0
+  for _, id in ipairs(w.items or {}) do
+    if id:match("^easel:[3-6]$") then easels = easels + 1 end
+  end
+  if easels > 0 then
+    out[#out + 1] = { kind = "object", id = "easels", label = "Easel", texture = "easel", anim = "easel",
+      aspect = 337 / 470, count = easels }
+  end
   local bucket = pond and pond.bucket or {}
   for _, row in ipairs(Pond.trade_rows(bucket, nil, pond and pond.fish)) do
     if kept[row.art] then kept[row.art].count = row.count

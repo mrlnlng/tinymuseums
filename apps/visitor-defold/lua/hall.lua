@@ -151,8 +151,8 @@ local function normalize_doors(doors)
       d.label = M.DOOR_LABELS[d.to]
       d.label_fallback = d.label ~= nil
     end
-    if d.to == "pond" and not (type(d.guide) == "table" and type(d.guide.npc) == "string") then
-      d.guide, d.guide_fallback = GuideTalk.pond_guide(), true
+    if d.to == "pond" then
+      d.guide, d.guide_fallback = GuideTalk.pond_guide(), nil
     end
   end
   return doors or {}
@@ -457,21 +457,26 @@ function M:build()
     label(items, "g6-art", "gift-shop-button", x - 0.05, 2.152 + 0.5 / 105 * BUTTON_ART_H, BUTTON_W, BUTTON_ART_H)
   end
   for i, d in ipairs(self.door_defs) do -- lobby-gallery-door.ts createHallDoors; gallery-door.ts
+    local atelier = d.to == "atelier"
     local art = DOOR_ART[d.style] or GALLERY_DOOR_ART
     local h = (d.height or 2.8 * (d.scale or 1))
     -- The owner's redrawn pond door keeps its own wider aspect even when the web's bootstrap sends the
     -- old painted door's width.
-    local w = art[1] == "pond-forest-door" and h * art[2] or (d.width or h * art[2])
+    local w = atelier and h * 198 / 284 or art[1] == "pond-forest-door" and h * art[2] or (d.width or h * art[2])
     local y, z = Layout.HALL_DOOR_FOOT + h / 2, d.under and -0.42 or 0.2 -- INSET_DOOR_Z sits behind the floor
     -- A door kept by a guide does not open: its guide is the way through (lobby-gallery-door.ts locked).
     local guided = type(d.guide) == "table" and type(d.guide.npc) == "string"
-    if art[1] then
+    local interactive = d.to == "pond" or not guided
+    if atelier then
+      items[#items + 1] = { key = "d" .. i, name = "atelier-door", x = d.x, y = y, w = w, h = h, z = z,
+        interactive = interactive, mask = false, to = d.to }
+    elseif art[1] then
       items[#items + 1] = { key = "d" .. i, name = "door-" .. (d.id or i), x = d.x, y = y, w = w, h = h, z = z,
-        interactive = not guided, mask = false, to = d.to, remote = "pieces/scenery-" .. art[1] }
+        interactive = interactive, mask = false, to = d.to, remote = "pieces/scenery-" .. art[1] }
     else
       -- false: the gallery arch from hall.atlas; nil: the front door from hall.atlas.
       local name = art[1] == false and "gallery-door" or "door"
-      items[#items + 1] = { key = "d" .. i, name = name, x = d.x, y = y, w = w, h = h, z = z, interactive = not guided, mask = false, to = d.to }
+      items[#items + 1] = { key = "d" .. i, name = name, x = d.x, y = y, w = w, h = h, z = z, interactive = interactive, mask = false, to = d.to }
     end
     if guided then
       local plaques = {}

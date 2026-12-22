@@ -1,5 +1,5 @@
 images {
-  image: "/assets/room/white.png"
+  image: "/assets/painting-handoff/easel.png"
 }
 images {
   image: "/assets/minigames/round.png"

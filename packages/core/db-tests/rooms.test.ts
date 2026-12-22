@@ -498,3 +498,41 @@ test('visitors see art placements in an open room (switch on); the owner does to
   assert.equal(hung?.painterName, 'Moss')
   assert.equal('title' in (hung ?? {}), false) // untitled painting: no title key
 })
+
+test('a partially swept room keeps the remaining dust across visits', async () => {
+  const owner = await member()
+  const room = await personalRoomFor(owner)
+  const actor = { memberId: owner }
+  const now = new Date()
+  const last = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000)
+  await query('update rooms set last_swept_at = $2 where slug = $1', [room.slug, last])
+
+  await sweepRoom(room.slug, STARTER_DUST.map((spot) => `legacy-${spot.id}`), actor, now, false)
+  const before = await roomPageView(room.slug, actor)
+  assert.deepEqual(before?.dust.map((spot) => spot.id), ['dust-1', 'dust-2'])
+
+  await sweepRoom(room.slug, ['dust-1'], actor, now, false)
+  const after = await roomPageView(room.slug, actor)
+  assert.deepEqual(after?.dust.map((spot) => spot.id), ['dust-2'])
+  assert.equal((await getRoom(room.slug))?.lastSweptAt?.getTime(), last.getTime())
+
+  await sweepRoom(room.slug, ['dust-2'], actor, now)
+  assert.deepEqual((await roomPageView(room.slug, actor))?.dust, [])
+})
+
+test('a purchased easel authorizes its own room placement', async () => {
+  const owner = await member()
+  const room = await personalRoomFor(owner)
+  const actor = { memberId: owner }
+  const easel = { id: 'studio-easel', kind: 'prop', ref: 'easel-3', zone: 'floor', x: 8.5 } as const
+  const draft = [...withoutFreeMesses(room.draft), easel]
+  const unowned = await saveDraft(room.slug, draft, actor)
+  assert.equal(!unowned.ok && unowned.reason, 'not_owned')
+
+  await query('insert into wallet_items (member_id, item_id, price) values ($1, $2, $3)', [owner, 'easel:3', 150])
+  const saved = await saveDraft(room.slug, draft, actor)
+  assert.ok(saved.ok)
+  assert.ok(await publish(room.slug, saved.version))
+  assert.ok((await roomPageView(room.slug, actor))?.published.some((p) => p.ref === 'easel-3'))
+  assert.equal((await getPaintState(owner)).easelSlots, 3)
+})

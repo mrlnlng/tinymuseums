@@ -44,7 +44,7 @@ images {
   image: "/assets/atelier/platform-blue.png"
 }
 images {
-  image: "/assets/atelier/door.png"
+  image: "/assets/atelier/atelier-door.png"
 }
 images {
   image: "/assets/atelier/bruce-tag.png"

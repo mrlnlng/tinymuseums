@@ -517,3 +517,7 @@ images {
 images {
   image: "/assets/room/build-lift-collar.png"
 }
+
+images {
+  image: "/assets/room/prop-easel.png"
+}

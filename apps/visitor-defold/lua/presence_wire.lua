@@ -69,7 +69,7 @@ function M.state(self, seq)
   local look = { json = object({ costume = true, bow = true }, "kind", self.look.kind, "costume", self.look.costume, "bow", self.look.bow) }
   local d = self.d and self.d ~= 0 and math.floor(math.min(1, math.max(0, self.d)) * 1000 + 0.5) / 1000 or nil
   return object({ top = true }, "t", "state", "x", self.x, "vx", self.vx, "facing", self.facing, "look", look, "top", self.top,
-    "sit", self.sit or false, "helm", self.helm or false, "cup", self.cup or false, "d", d, "seq", seq)
+    "sit", self.sit or false, "helm", self.helm or false, "cup", self.cup or false, "hidden", self.hidden == true and true or nil, "d", d, "seq", seq)
 end
 
 -- Checking the room's messages ---------------------------------------------------------------------
@@ -109,10 +109,11 @@ local function parse_motion(m)
   local look = parse_look(m.look)
   if not look or not is_seq(m.seq) then return nil end
   local sit, helm, cup = flag(m.sit), flag(m.helm), flag(m.cup)
-  if sit == nil or helm == nil or cup == nil then return nil end
+  local hidden = flag(m.hidden)
+  if sit == nil or helm == nil or cup == nil or hidden == nil then return nil end
   if m.top ~= nil and not clothing(m.top) then return nil end
   if m.d ~= nil and not (finite(m.d) and m.d >= 0 and m.d <= 1) then return nil end
-  return { x = m.x, vx = m.vx, facing = m.facing, look = look, top = opt(m.top), sit = sit, helm = helm, cup = cup, d = m.d, seq = m.seq }
+  return { x = m.x, vx = m.vx, facing = m.facing, look = look, top = opt(m.top), sit = sit, helm = helm, cup = cup, hidden = hidden or nil, d = m.d, seq = m.seq }
 end
 
 local function parse_peer(m)

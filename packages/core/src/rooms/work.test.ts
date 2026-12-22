@@ -57,20 +57,20 @@ test('building takes 2 to 8 seconds, longer for bigger things', () => {
   assert.ok(buildSecondsFor('armchair') > buildSecondsFor('mug'))
 })
 
-const HOUR = 60 * 60 * 1000
+const DAY = 24 * 60 * 60 * 1000
 const now = new Date('2026-12-04T12:00:00Z')
 
-test('nothing grows in the first hour away; one spot grows each hour, capped at six', () => {
+test('nothing grows in the first day; one spot grows each day, capped at six', () => {
   assert.equal(grownDustCount(now, now), 0)
-  assert.equal(grownDustCount(new Date(now.getTime() - HOUR + 1000), now), 0)
-  assert.equal(grownDustCount(new Date(now.getTime() - HOUR), now), 1)
-  assert.equal(grownDustCount(new Date(now.getTime() - 3 * HOUR), now), 3)
-  assert.equal(grownDustCount(new Date(now.getTime() - 30 * HOUR), now), DUST_MAX)
-  assert.equal(DUST_INTERVAL_MS, HOUR)
+  assert.equal(grownDustCount(new Date(now.getTime() - DAY + 1000), now), 0)
+  assert.equal(grownDustCount(new Date(now.getTime() - DAY), now), 1)
+  assert.equal(grownDustCount(new Date(now.getTime() - 3 * DAY), now), 3)
+  assert.equal(grownDustCount(new Date(now.getTime() - 30 * DAY), now), DUST_MAX)
+  assert.equal(DUST_INTERVAL_MS, DAY)
 })
 
 test('the same room and sweep make the same spots, in bounds and never a placement', () => {
-  const last = new Date(now.getTime() - 4 * HOUR)
+  const last = new Date(now.getTime() - 4 * DAY)
   const first = dustSpotsFor('r-broom01', [], last, now, 12)
   const again = dustSpotsFor('r-broom01', [], last, now, 12)
   assert.deepEqual(first, again)
@@ -81,7 +81,7 @@ test('the same room and sweep make the same spots, in bounds and never a placeme
     assert.equal(spot.y, undefined)
     assert.match(spot.id, /^dust-\d+$/)
   }
-  const later = dustSpotsFor('r-broom01', [], last, new Date(now.getTime() + HOUR), 12)
+  const later = dustSpotsFor('r-broom01', [], last, new Date(now.getTime() + DAY), 12)
   assert.deepEqual(later.slice(0, 4), first)
 })
 
@@ -96,7 +96,7 @@ test('an old saved room shows its everyday junk as free dust until it is swept',
   assert.deepEqual(legacy.map((spot) => spot.id), ['legacy-mess-cobweb-door', 'legacy-mess-dust', 'legacy-mess-canvases'])
   assert.equal(legacy[0].y, 2.85)
 
-  const spots = dustSpotsFor('r-old', saved, now, new Date(now.getTime() + 10 * HOUR), 12)
+  const spots = dustSpotsFor('r-old', saved, now, new Date(now.getTime() + 10 * DAY), 12)
   assert.equal(spots.length, DUST_MAX)
   assert.equal(spots.filter((spot) => spot.id.startsWith('legacy-')).length, 3)
   assert.deepEqual(withoutFreeMesses(saved), [saved[0]])

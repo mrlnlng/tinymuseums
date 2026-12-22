@@ -161,7 +161,7 @@ local function inside(v, x, y)
 end
 
 function M.open(self)
-  if not self.paint_easel or not self.can_edit or not (self.net.member or Session.in_demo) then return end
+  if not self.can_edit or not (self.net.member or Session.in_demo) then return end
   msg.post(EASEL, "open", { memberId = self.net.member or "practice", portfolio = false, practice = Session.in_demo })
 end
 
@@ -174,6 +174,12 @@ function M.tap(self, x, y)
     return true
   end
   if self.paint_easel and inside(self.paint_easel, x, y) then M.open(self); return true end
+  for _, item in ipairs(self.items or {}) do
+    if self.can_edit and item.image == "prop-easel" and inside(item, x, y) then
+      M.open(self)
+      return true
+    end
+  end
   for _, v in pairs(self.paintings or {}) do
     if inside(v, x, y) then
       if self.can_edit then

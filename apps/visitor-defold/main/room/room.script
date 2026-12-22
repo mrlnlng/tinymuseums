@@ -1,7 +1,6 @@
 -- A member's personal room (apps/web/src/features/rooms/personal/room.ts, PersonalRoom.tsx): the room
 -- named by Session.room_slug, as GET /api/bootstrap?room=<slug> describes it, drawn from lua/room.lua.
--- The visitor walks it as in the hall; the door at its left end leads back, and its owner turns the
--- Open sign.
+-- The visitor walks it as in the hall. The door at its left end leads back.
 local Camera = require "lua.camera"
 local Cursor = require "lua.cursor"
 local Overlays = require "lua.overlays"
@@ -36,9 +35,8 @@ local PaintRoom = require "main.room.paint"
 local TAP_PX = 12
 local RADIUS = 9 -- backdrop tiles exist this far either side of the camera
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
-local TAB, ENTER = hash("tab"), hash("enter")
-local RING = { width = 3, offset = 2, color = "fff3d6" }
-local activate_focus, focus_stops, show_cursor
+local TAB = hash("tab")
+local show_cursor
 local AUDIO, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/economy#economy"
 local SHADOW = vmath.vector4(0x2a / 255, 0x14 / 255, 0x0c / 255, 1)
 local SHADE = vmath.vector4(0x22 / 255, 0x10 / 255, 0x0a / 255, 1)
@@ -367,7 +365,7 @@ local function show_arrangement(self)
   self.strips = Room.backdrop(self.arrangement, self.width, image_size)
   paint_shade(self)
   build_atmosphere(self)
-  if self.open_text_scale then shade_signs(self) end
+  if self.plate_ink then shade_signs(self) end
   -- Test builds: how many items actually got a live sprite (a full sprite buffer leaves the game object
   -- without its component), so the room lab can check a redraw drew the whole room.
   if Session.hooks then
@@ -655,24 +653,11 @@ local function place_signs(self)
     go.set_scale(em * Room.name_scale(self.view.ownerName) / 48, "name_text")
     label.set_text("name_text#label", self.view.ownerName)
   end
-  local em = S.open.width * 0.16
-  go.set_position(vmath.vector3(S.open.x, S.open.y, Room.SIGN_Z), "open")
-  go.set("open#sprite", "size", vmath.vector3(S.open.width, S.open.height, 0))
-  go.set_position(vmath.vector3(S.open.x, S.open.y - 1.55 / 2 * em, Room.SIGN_Z + 0.01), "open_text")
-  self.open_text_scale = em / 48
-  go.set_scale(em / 48, "open_text")
 end
 
 local function tint(self, sign, c)
   local r, g, b = Room.sign_tint(self.sign_dark and self.sign_dark[sign] or 0)
   return vmath.vector4(c.x * r, c.y * g, c.z * b, c.w)
-end
-
-local OPEN_INK, CLOSED_INK = vmath.vector4(0xc2 / 255, 0x22 / 255, 0x52 / 255, 1), vmath.vector4(0xf6 / 255, 0xe2 / 255, 0xb8 / 255, 1)
-local function show_face(self, open)
-  sprite.play_flipbook("open#sprite", open and "door-sign-open" or "door-sign-closed")
-  label.set_text("open_text#label", open and "Open" or "Closed")
-  go.set("open_text#label", "color", tint(self, "open", open and OPEN_INK or CLOSED_INK))
 end
 
 -- The signs take the room's light where they hang (room.ts shade signFilter).
@@ -683,33 +668,8 @@ shade_signs = function(self)
   local white = vmath.vector4(1, 1, 1, 1)
   go.set("plate#label", "color", tint(self, "plate", self.plate_ink or go.get("plate#label", "color")))
   go.set("name#sprite", "tint", tint(self, "name", white))
-  go.set("open#sprite", "tint", tint(self, "open", white))
   go.set("name_text#label", "color", tint(self, "name", self.name_ink or go.get("name_text#label", "color")))
-  show_face(self, self.flip and self.flip.face or self.open)
-  probe(("TM_SIGNS dark plate=%.2f name=%.2f open=%.2f"):format(self.sign_dark.plate, self.sign_dark.name, self.sign_dark.open))
-end
-
-local function show_open(self, turning)
-  -- museum.css: reduced motion drops the sign card's turn (.room-open-sign-card { transition: none }).
-  local still = Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
-    Motion.setting(sys.get_config_int("tiny.reduced_motion", 0)))
-  if turning and not still then
-    self.flip = { t = 0, face = not self.open }
-  else
-    self.flip = nil
-    show_face(self, self.open)
-  end
-end
-
-local function step_flip(self, dt)
-  local f = self.flip
-  if not f then return end
-  f.t = f.t + dt
-  local w, turned = Room.flip_at(math.min(f.t, Room.FLIP_SECONDS))
-  if turned and f.face ~= self.open then f.face = self.open; show_face(self, self.open) end
-  go.set_scale(vmath.vector3(w, 1, 1), "open")
-  go.set_scale(vmath.vector3(self.open_text_scale * w, self.open_text_scale, 1), "open_text")
-  if f.t >= Room.FLIP_SECONDS then self.flip = nil end
+  probe(("TM_SIGNS dark plate=%.2f name=%.2f"):format(self.sign_dark.plate, self.sign_dark.name))
 end
 
 local function build(self, view)
@@ -717,6 +677,9 @@ local function build(self, view)
   self.width = tonumber(view.width) or 20
   self.can_edit = view.canEdit == true
   self.open = view.open == true
+  if view.canEdit == true and not Session.in_demo then
+    Session.room_access = { open = self.open }
+  end
   Session.in_own_room = self.can_edit -- the house hides in your own room
   if self.can_edit and type(view.ownerName) == "string" and view.ownerName ~= "" then
     Session.letter_name = view.ownerName -- Wally's [Name], filled in by the global letter sheet
@@ -743,7 +706,6 @@ local function build(self, view)
   end
   place_signs(self)
   self.plate_ink, self.name_ink = go.get("plate#label", "color"), go.get("name_text#label", "color")
-  show_open(self)
   show_arrangement(self)
   self.max_x = self.width - Room.WALK_GAP
   self.ready = true
@@ -824,21 +786,6 @@ local function load_room(self)
       if not Session.in_demo then Session.outfit = { member = id, doc = doc } end
       wear_doc(self, doc)
     end })
-  end })
-end
-
--- The owner turns the sign; it turns back with an error if it could not be saved (room.ts setOpen).
-local function turn_sign(self)
-  if self.turning then return end
-  self.turning = true
-  self.open = not self.open
-  show_open(self, true)
-  self.net:request({ method = "POST", path = "api/rooms/" .. self.view.slug .. "/open", body = json.encode({ open = self.open }), done = function(r)
-    self.turning = false
-    if r.outcome == "ok" then return play(self.open and "unlock" or "lock") end
-    self.open = not self.open
-    show_open(self, true)
-    play("error")
   end })
 end
 
@@ -938,6 +885,7 @@ function init(self)
 end
 
 function final(self)
+  Session.room_access = nil
   Cursor.release("room")
   Cursor.stops("room", nil, nil)
   Broom.release(self)
@@ -952,32 +900,8 @@ function final(self)
   if self.shade_res then resource.release(self.shade_res.atlas); resource.release(self.shade_res.path) end
 end
 
--- The personal room's one element over the stage: the open/closed sign, a button for the owner
--- (button.room-open-sign: pointer and a 3 px #fff3d6 outline at 2 px). The hall door is a canvas
--- hit test, not an element.
-function focus_stops(self)
-  -- self.cam is the camera's {cx, cy}; self.view is the room data from build() (slug, placements,
-  -- ownerName, ...). This used to write the camera into self.view every frame, so Decorate's
-  -- api/rooms/<slug> requests became api/rooms/nil and the broom did nothing.
-  local v = self.cam
-  if not (self.can_edit and v) then Cursor.stops("room", nil, nil); return end
-  local S = Room.SIGNS.open
-  local ww, wh = window.get_size()
-  local css_w, css_h = ww / Screen.display_scale(), wh / Screen.display_scale()
-  local fh = Camera.frustum_height(ww, wh)
-  local k = fh / css_h
-  local sx, sy = css_w / 2 + (S.x - v.cx) / k, css_h / 2 - (S.y - v.cy) / k
-  local w, h = S.width / k, S.height / k
-  Cursor.stops("room", 10, { { id = "open-sign", kind = "button", x = sx - w / 2, y = sy - h / 2, w = w, h = h, ring = RING } })
-end
-
 function show_cursor(self)
-  local kind
-  if not self.decor then
-    kind = self.pointer.down and "grabbing" or self.hover_sign and "pointer" or "grab"
-  else
-    kind = self.pointer.down and "grabbing" or "grab"
-  end
+  local kind = self.pointer.down and "grabbing" or "grab"
   if kind ~= self.cursor_kind then
     self.cursor_kind = kind
     if kind then Cursor.set("room", kind, Cursor.P.world) else Cursor.release("room") end
@@ -1104,12 +1028,6 @@ function update(self, dt)
     Decor.on_message(self, hash("focus"), { id = id })
   end
   bob_items(self, dt)
-  focus_stops(self)
-  local entered = Cursor.poll("room")
-  if entered then
-    local f = Cursor.focused()
-    if f and f.owner == "room" then activate_focus(self) end
-  end
   show_cursor(self)
   if self.ready then
     sync_tiles(self, cx)
@@ -1122,7 +1040,6 @@ function update(self, dt)
         Room.CHARACTER_Z, Room.SHADE.z, Room.MOTE_Z, Room.NPC_LAYERS.body, maxz, t.x))
     end
   end
-  step_flip(self, dt)
 
   local velocity = dt > 0 and (t.x - self.last_x) / dt or 0
   self.facing = dt > 0 and Traversal.face(self.facing, velocity) or self.facing
@@ -1165,15 +1082,36 @@ function update(self, dt)
     if sig ~= self.shade_sig then self.shade_sig = sig; probe(("TM_ROOM shade %s dark=%.3f x=%.3f"):format(sig, dark, t.x)) end
   end
   local o = self.outfit or {}
-  Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top,
+  Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top, hidden = self.dimmed ~= nil,
     look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow } }
+  Here.avatar = { x = t.x, centerY = body.centerY + t.height, height = body.height, hidden = self.dimmed ~= nil }
   Here.camera, Here.figure = { x = cx, y = self.camera_y, height = fh }, body
 end
 
 local function inside(box, x, y) return math.abs(x - box.x) <= box.w / 2 and math.abs(y - box.y) <= box.h / 2 end
 
 function on_message(self, message_id, message)
-  if message_id == hash("paint_wall") and self.can_edit then
+  if message_id == hash("toggle_room_access") then
+    local access = Session.room_access
+    if not (self.ready and self.can_edit and access) or access.saving then return end
+    local open = not self.open
+    access.saving = true
+    self.net:request({
+      method = "POST", path = "api/rooms/" .. self.view.slug .. "/open",
+      body = json.encode({ open = open }),
+      done = function(r)
+        if Session.room_access ~= access then return end
+        access.saving = false
+        if r.outcome == "ok" then
+          self.open, access.open = open, open
+          play(open and "unlock" or "lock")
+        else
+          play("error")
+          msg.post("controls#decor", "toast", { text = "Couldn’t update room access. Try again.", tone = "warning" })
+        end
+      end,
+    })
+  elseif message_id == hash("paint_wall") and self.can_edit then
     self.choose_paint_wall = true
     msg.post("bootstrap:/a11y#a11y", "announce", { text = "Choose a spot on the wall" })
     return
@@ -1210,10 +1148,6 @@ function on_message(self, message_id, message)
   end
 end
 
-function activate_focus(self)
-  if self.can_edit and not self.decor and not self.turning then turn_sign(self) end
-end
-
 -- Test builds: the focused stop, for scripts/lab-cursor-world.mjs (owner, id, ring box).
 local function focus_probe()
   if not Session.hooks then return end
@@ -1241,14 +1175,6 @@ function on_input(self, action_id, action)
     focus_probe()
     return true
   end
-  local focused = Cursor.focused()
-  if focused and focused.owner == "room" then
-    if action_id == ENTER and action.pressed then activate_focus(self); return true end
-    if action_id == JUMP then
-      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then activate_focus(self) end
-      return true
-    end
-  end
   if action_id == LEFT or action_id == RIGHT then
     local name = action_id == LEFT and "left" or "right"
     if action.pressed then t:key(name, true) elseif action.released then t:key(name, false) end
@@ -1273,10 +1199,7 @@ function on_input(self, action_id, action)
           msg.post("npctalk#npctalk", "open", { npc = npc })
           return probe("TM_TALK npc " .. npc)
         end
-        local S = Room.SIGNS.open
-        if self.can_edit and inside({ x = S.x, y = S.y, w = S.width, h = S.height }, wx, wy) then
-          turn_sign(self)
-        elseif inside(self.door, wx, wy) then
+        if inside(self.door, wx, wy) then
           play("click")
           probe("TM_DOOR hall enter")
           -- Out through the hall's member door (lua/hall.lua MEMBER_DOOR, main/hall.script places the arrival).
@@ -1288,12 +1211,6 @@ function on_input(self, action_id, action)
   elseif action_id == nil then
     if self.hold and math.abs(action.screen_x - self.hold.sx) + math.abs(action.screen_y - self.hold.sy) > 10 * Screen.display_scale() then
       hold_cancel(self)
-    end
-    if html5 and action.screen_x and self.cam and self.can_edit and html5.run("window.__tmPointerType||'mouse'") == "mouse" then
-      local S = Room.SIGNS.open
-      local ww, wh = window.get_size()
-      local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.cam.cx, self.cam.cy)
-      self.hover_sign = math.abs(wx - S.x) <= S.width / 2 and math.abs(wy - S.y) <= S.height / 2
     end
     if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * Screen.display_scale()) then t:drag(action.screen_x) end
   end

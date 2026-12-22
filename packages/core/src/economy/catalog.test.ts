@@ -234,6 +234,11 @@ test('the starter props are free and flagged', () => {
 test('every cozy prop except the fish and the retired cat has a catalog item', () => {
   for (const propId of Object.keys(THEMES.cozy.props)) {
     if (propId.startsWith('fish-')) continue
+    const easel = /^easel-([3-6])$/.exec(propId)
+    if (easel) {
+      assert.ok(isCatalogItem(`easel:${easel[1]}`), propId)
+      continue
+    }
     // The standing cat left the shop on 2026-12-08; its theme entry stays so saved rooms still parse.
     if (propId === 'cat') {
       assert.ok(!isCatalogItem('prop:cat'))

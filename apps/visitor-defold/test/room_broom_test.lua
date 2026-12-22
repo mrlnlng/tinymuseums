@@ -12,13 +12,16 @@ test("the chip names the remaining spots, and the six-spot cap is the server's",
   eq(B.count({ {}, {}, {} }), 3)
 end)
 
-test("dust sinks like the room's own dust; cobwebs keep to the wall's top corners", function()
+test("grown dust lies forward of starter dust; cobwebs keep to the wall's top corners", function()
   local dust = B.layout({ id = "dust-1", ref = "dust", zone = "floor", x = 4 }, 12)
   ok(dust)
   eq(dust.image, "prop-dust")
   near(dust.w, COZY.messes.dust.width)
   near(dust.x, 4)
-  near(dust.y - dust.h / 2, COZY.floorY - 0.22 * dust.h)
+  near(dust.y - dust.h / 2, COZY.floorY - 0.98 * dust.h)
+  local starter = B.layout({ id = "legacy-starter-dust-floor", ref = "dust", zone = "floor", x = 4 }, 12)
+  near(starter.y - starter.h / 2, COZY.floorY - 0.22 * starter.h)
+  ok(dust.y < starter.y)
   near(COZY.aspect.dust, 254 / 200, 1e-12)
   near(COZY.messes.dust.height, COZY.messes.dust.width / COZY.aspect.dust, 1e-12)
 

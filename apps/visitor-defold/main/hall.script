@@ -37,13 +37,13 @@ local Wheel = require "lua.wheel"
 local Visit = require "lua.visit"
 local GuideTalk = require "lua.guide_talk"
 local Letters = require "lua.letters"
-Seasonal = require "lua.seasonal"
 local Signs = require "lua.signs"
 local Sitting = require "lua.hall_sitting"
 local Helm = require "lua.hall_helm"
 local FirstVisit = require "lua.first_visit"
 local Opening = require "lua.hall_opening"
 local Motion = require "lua.motion"
+Seasonal = require "lua.seasonal"
 local HallState = require "lua.hall_state"
 local Blur = require "lua.blur"
 local Cursor = require "lua.cursor"
@@ -397,10 +397,7 @@ local function rebuild(self)
   msg.post("npcs#npcs", "guides", { spots = spots })
   msg.post("npcs#npcs", "layout", { layout = { centerX = L.centerX, pedestalX = L.pedestalX, totalLength = L.totalLength,
     cafeX = L.cafeX, giftShopX = L.giftShopX, guestBoardX = L.guestBoardX }, doors = doors })
-  -- Wally's hidden winter things: tucked behind the entrance bay's fixtures (lua/seasonal.lua). They
-  -- appear only once the visitor has tapped the Christmas tree.
-  self.seasonal_items = Seasonal.hall_items()
-  msg.post("bootstrap:/seasonal#seasonal", "items", { room = "hall", items = Seasonal.active(self.seasonal_items) })
+
 end
 
 local function request_page(self)
@@ -1541,7 +1538,7 @@ local function focus_spec(self, ww, wh, fh, cx)
       return (sx - w / per_px / 2) * k, (wh - sy - h / per_px / 2) * k, w / per_px * k, h / per_px * k
     end
     for i, d in ipairs(self.hall.door_defs or {}) do
-      local guided = type(d.guide) == "table" and type(d.guide.npc) == "string"
+      local guided = d.to ~= "pond" and type(d.guide) == "table" and type(d.guide.npc) == "string"
       if d.to and type(d.x) == "number" and math.abs(d.x - cx) <= 1.7 * view_half then
         local sp = { door = d, guided = guided, i = i }
         spec[#spec + 1] = sp
@@ -1638,13 +1635,14 @@ local function a11y_step(self, cx, vw)
   self.a11y_dirty = false
 end
 
--- A door's guide: a guide with `bubble = true` (Wade at the pond door) takes a tap straight through;
--- every other guide opens its full talk card.
+-- Wade greets visitors beside the pond door. The door handles entry.
 local function guide_tap(self, item)
-  if type(item.guide) == "table" and item.guide.bubble then
-    probe("TM_GUIDE bubble go " .. tostring(item.to))
-    return leave_door_to(self, item.to)
+  if item.to == "pond" then
+    play("chat")
+    msg.post("npctalk#npctalk", "open", { npc = "moss" })
+    return
   end
+  if item.guide.bubble then return leave_door_to(self, item.to) end
   play("chat")
   local ask = Letters.account_invite_ready(Session.letters)
   msg.post("guidetalk#guidetalk", "open", { npc = item.guide.npc, lines = GuideTalk.lines(item.guide, self.member_id ~= nil, ask), to = item.to })
@@ -1974,14 +1972,6 @@ function update(self, dt)
   passage_step(self, dt)
   self.camera_y = Camera.center_y(fh)
   go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
-  -- The hidden winter things' tap boxes follow the camera (the sprites are world objects).
-  self.seasonal_rects = Seasonal.rects(self.seasonal_items or {}, Screen.live(), { x = cx, y = self.camera_y }, fh)
-  if self.hooks and socket.gettime() - (self.seasonal_probe or 0) >= 0.5 then
-    self.seasonal_probe = socket.gettime()
-    for _, r in ipairs(self.seasonal_rects) do
-      probe(("TM_SEASONAL box %s %.1f %.1f %.1f %.1f world %.2f %.2f"):format(r.id, r.x, r.y, r.w, r.h, r.world.x, r.world.y))
-    end
-  end
   -- The focus stops and the cursor read this frame's camera (camera_y is first set just above).
   focus_stops(self, ww, wh, fh, cx)
   -- Enter on the focused stop, or a press anywhere that dropped the focus (lua/cursor.lua poll: the page
@@ -2082,7 +2072,10 @@ function update(self, dt)
   Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top,
     look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow }, sit = self.sit ~= nil and self.sit:seated() }
   Here.camera = { x = cx, y = self.camera_y, height = fh }
+  local perch = self.sit and self.sit.perch
   Here.figure = b
+  Here.avatar = perch and { x = perch.x, centerY = perch.y, height = perch.height }
+    or { x = t.x, centerY = b.centerY + t.height, height = b.height }
   hall_atmosphere(self, dt, t, cx, vw, fh)
   record_progress(self, dt, cx)
   carry_cup(self, dt, fh)
@@ -2203,18 +2196,11 @@ end
 
 -- Input beyond walking (lua/hall_input.lua) ------------------------------------------------------------
 
--- The Christmas tree wobbles when tapped, and the first tap starts Wally's winter hunt: the three things
--- appear tucked behind the entrance bay (lua/seasonal.lua).
 local function tree_tap(self)
   self.tree_age = 0
   self.tree_still = Motion.still(Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0)))))
   play("click")
-  if Seasonal.start() then
-    msg.post("bootstrap:/seasonal#seasonal", "items", { room = "hall", items = Seasonal.active(self.seasonal_items) })
-    msg.post("bootstrap:/seasonal#seasonal", "start")
-    probe("TM_SEASONAL start")
-  end
 end
 
 local function world_of(self, action)
@@ -2285,19 +2271,6 @@ function on_input(self, action_id, action)
       if what then t:release() end
       if what == "tap" then
         local ww, wh = window.get_size()
-        -- A hidden winter thing first: it is a small, deliberate tap, not a walk or a door.
-        local S = Screen.live()
-        local css_w, css_h = S.visible_w or S.css_w, S.visible_h or S.css_h
-        local css_x = action.screen_x * css_w / ww
-        local css_y = css_h - action.screen_y * css_h / wh
-        local found = Seasonal.pick(self.seasonal_rects or {}, css_x, css_y)
-        if found and Seasonal.take(found.id) then
-          msg.post("bootstrap:/seasonal#seasonal", "found", { id = found.id })
-          msg.post("bootstrap:/quests#quests", "quest", { kind = "seasonal-item", detail = found.id })
-          play("harp")
-          probe("TM_SEASONAL found " .. found.id)
-          return true
-        end
         local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, t.camera_x, self.camera_y)
         -- A face first: clicking an NPC talks, even when its sprite covers a door or a painting behind it.
         local npc = NpcHit.pick_screen(action, ww, wh, Screen.live())

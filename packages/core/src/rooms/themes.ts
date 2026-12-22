@@ -105,6 +105,10 @@ const COZY_PROPS: Record<string, PropSpec> = {
   'coastal-potted-plant': prop(['floor', 'top'], 0.54, 0.62, { rests: true }),
   'coastal-shell': prop(['floor', 'top'], 0.59, 0.51, { rests: true }),
 
+  'easel-3': prop(['floor'], 1.15, 1.15 * 470 / 337, { footDepth: 0.38 }),
+  'easel-4': prop(['floor'], 1.15, 1.15 * 470 / 337, { footDepth: 0.38 }),
+  'easel-5': prop(['floor'], 1.15, 1.15 * 470 / 337, { footDepth: 0.38 }),
+  'easel-6': prop(['floor'], 1.15, 1.15 * 470 / 337, { footDepth: 0.38 }),
   'starter-cupboard': prop(['floor'], 0.96, 1.225, {
     footDepth: 0.32,
     surfaces: [
@@ -121,7 +125,7 @@ const COZY_PROPS: Record<string, PropSpec> = {
   'cottage-stump': prop(['floor'], 1.02, 0.7426, { footDepth: 0.32, surfaces: [{ y: 0.88, from: 0.20, to: 0.80 }] }),
   'cottage-stump-low': prop(['floor'], 0.94, 0.6843, { footDepth: 0.31, surfaces: [{ y: 0.88, from: 0.20, to: 0.80 }] }),
   'cottage-mushroom-table': prop(['floor'], 1.68, 1.12, { footDepth: 0.40, surfaces: [{ y: 0.94, from: 0.05, to: 0.95 }] }),
-  'cottage-vine-shelf': prop(['wall'], 1.29, 0.4383, { surfaces: [{ y: 0.86, from: 0.04, to: 0.96 }] }),
+  'cottage-vine-shelf': prop(['wall'], 1.29, 0.4383, { surfaces: [{ y: 0.69, from: 0.04, to: 0.96 }] }),
   'space-moon': prop(['floor', 'top'], 0.55, 0.55, { rests: true }),
   'space-window': prop(['wall'], 2.02, 2.1085),
   'space-beanbag': prop(['floor'], 2.37, 1.5432, { footDepth: 0.58 }),
@@ -137,11 +141,11 @@ const COZY_PROPS: Record<string, PropSpec> = {
   'portrait-jiji': prop(['wall'], 0.8, 0.8),
   'portrait-otter': prop(['wall'], 0.8, 0.8),
   'portrait-wink': prop(['wall'], 0.8, 0.67),
-  shelf: prop(['wall'], 1.4, 0.2, { surfaces: [{ y: 0.95, from: 0.03, to: 0.97 }] }),
+  shelf: prop(['wall'], 1.4, 0.2, { surfaces: [{ y: 0.80, from: 0.03, to: 0.97 }] }),
   window: prop(['wall'], 1.45, 1.84),
   'arch-window': prop(['wall'], 1.35, 1.411119936457506),
   'wall-hooks': prop(['wall'], 0.86, 0.4),
-  'wall-shelf': prop(['wall'], 1.43, 0.19, { surfaces: [{ y: 0.95, from: 0.02, to: 0.98 }] }),
+  'wall-shelf': prop(['wall'], 1.43, 0.19, { surfaces: [{ y: 0.80, from: 0.02, to: 0.98 }] }),
   'gold-frame': prop(['wall'], 0.95, 1.12),
   'pressed-fern': prop(['wall'], 0.425, 0.59),
   'midnight-study': prop(['wall'], 0.7, 0.403),

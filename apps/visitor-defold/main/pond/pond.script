@@ -734,7 +734,7 @@ function update(self, dt)
   local look = self.figure.look or {}
   Here.self = { x = w:x(), vx = w.stride, facing = self.facing, d = w:depth(), top = look.top,
     look = { kind = self.figure.kind or "bunny", costume = look.costume, bow = look.bow } }
-  Here.figure = b
+  Here.figure, Here.avatar = b, nil
 
   -- Marlow stands left of the bait counter, facing the water, and greets a visitor who comes close.
   -- While a view covers the room his rig does not need posing again (and the fishing view keeps its
@@ -863,6 +863,7 @@ function update(self, dt)
   if not self.shown and (self.doors_ready or self.clock > 4) then
     self.shown = true
     msg.post(HUD, "ready")
+    msg.post("bootstrap:/rooms#rooms", "room_presentable", { room = "pond" })
   end
 
   if self.hooks then

@@ -79,7 +79,13 @@ end
 -- A guest in the demo room owns the starter items and nothing else (lua/demo_room.lua).
 local function owned_items()
   if Session.in_demo then return Demo.owned(Catalog.STARTER_PROPS) end
-  return Session.wallet and Session.wallet.items or {}
+  local items = {}
+  for _, id in ipairs(Session.wallet and Session.wallet.items or {}) do
+    items[#items + 1] = id
+    local slot = id:match("^easel:([3-6])$")
+    if slot then items[#items + 1] = "prop:easel-" .. slot end
+  end
+  return items
 end
 
 -- PersonalRoom.tsx newRefs: things owned that the drawer has not shown placed yet (tm:room:seen).
@@ -488,7 +494,8 @@ local function show_bounces(self, dt)
       local wave = math.sin(t * math.pi * 2.4) * (1 - t) * (1 - t)
       local sx, sy = 1 + wave * 0.16, 1 - wave * 0.2
       go.set(msg.url(nil, it.go, "sprite"), "size", vmath.vector3(it.w * sx, it.h * sy, 0))
-      go.set_position(vmath.vector3(it.x, it.y - it.h / 2 + it.h * sy / 2, it.z), it.go)
+      local lift = it.placement.zone == "top" and 0.10 * (1 - t) ^ 3 or 0
+      go.set_position(vmath.vector3(it.x, it.y - it.h / 2 + it.h * sy / 2 + lift, it.z), it.go)
     end
   end
 end
@@ -1367,7 +1374,7 @@ local function carry_end(self, c, sx, sy)
     list[#list + 1] = spot
     self.armed = nil
     msg.post(GUI, "prop_placed")
-    apply(self, list)
+    apply(self, list, spot.zone == "top" and spot.id or nil)
     set_seen(self, placement.ref, true)
     select(self, nil)
     if slid then slide_probe() else play("click") end

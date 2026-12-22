@@ -30,7 +30,7 @@ export const WEAR: Record<string, 'wall' | 'floor'> = { 'wall-wear': 'wall', 'fl
 /** Big starting damage is repaired; everyday junk is swept up free with the broom. */
 const DAMAGE = new Set(['stain', 'peeling-paper', 'wall-wear', 'floor-wear'])
 /** Everyday junk: free to clear, and the broom's dust and cobwebs come back while the owner is away. */
-const FREE_REFS = new Set(['cobweb', 'dust', 'old-canvases', 'old-paint'])
+const FREE_REFS = new Set(['cobweb', 'dust', 'dust-shelf', 'old-canvases', 'old-paint'])
 
 export function isRepair(ref: string): boolean {
   return DAMAGE.has(ref)
@@ -90,8 +90,8 @@ export interface DustSpot {
 
 /** At most this many spots, however long the owner is away. */
 export const DUST_MAX = 6
-/** One new spot for each hour away from the room. */
-export const DUST_INTERVAL_MS = 60 * 60 * 1000
+/** One new spot per day since the last sweep. */
+export const DUST_INTERVAL_MS = 24 * 60 * 60 * 1000
 
 /** A stable seed from the room and the last sweep, so the same dust keeps the same spots. */
 function seedOf(seed: string): number {
@@ -148,23 +148,14 @@ export function dustSpotsFor(
   const room = Math.max(0, DUST_MAX - spots.length)
   const count = grownDustCount(lastSweptAt, now, room)
   const random = mulberry32(seedOf(`${slug}:${(lastSweptAt ?? now).getTime()}`))
-  const right = Math.max(1.6, width - 1.6)
+  // Keep the generated positions independent of the old saved junk, which can be swept separately.
+  const spacing = (width - 2) / DUST_MAX
+  const patches = Array.from({ length: DUST_MAX }, (_, i) => ({
+    x: 1 + (i + 0.5) * spacing,
+    order: random(),
+  })).sort((a, b) => a.order - b.order)
   for (let index = 0; index < count; index++) {
-    const cobweb = random() < 0.3
-    const sample = 1.6 + random() * (right - 1.6)
-    if (cobweb) {
-      // Cobwebs keep to a corner, as they always have; the art is pinned to the wall's top edge.
-      const left = sample < width / 2
-      spots.push({
-        id: `dust-${index + 1}`,
-        ref: 'cobweb',
-        zone: 'wall',
-        x: left ? 0.55 : width - 0.55,
-        flip: !left,
-      })
-    } else {
-      spots.push({ id: `dust-${index + 1}`, ref: 'dust', zone: 'floor', x: sample })
-    }
+    spots.push({ id: `dust-${index + 1}`, ref: 'dust', zone: 'floor', x: patches[index]!.x })
   }
   return spots
 }

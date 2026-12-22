@@ -18,7 +18,7 @@ local M = {}
 
 -- One call: both amounts, then reset. The comma keeps it a single html5.run per frame.
 local READ = "var a=window.__tmWheel||0,y=window.__tmWheelY||0;window.__tmWheel=0;window.__tmWheelY=0;a+','+y"
-local DRAIN = "window.__tmWheel=0;window.__tmWheelY=0;window.__tmWheelSheet=0;''"
+local DRAIN = "window.__tmWheel=0;window.__tmWheelY=0;window.__tmWheelSheet=0;window.__tmWheelBackpack=0;''"
 
 -- The signed amount traversal.ts uses for one event: the larger-magnitude axis, so a sideways trackpad
 -- gesture walks the hall too. The template applies it per event; kept here as the rule's reference and
@@ -76,13 +76,17 @@ end
 function M.is_live() return live_written end
 function M._reset_live() live_owners, live_written = {}, false end
 
--- The account sheet's own deltaY (window.__tmWheelSheet), kept apart from __tmWheelY because the
--- backpack reads and resets that one every frame, even closed: two readers of one total would each
--- see only part of the turn. main/sheets/sheets.gui_script reads this once a frame.
+-- Bootstrap panels have their own vertical totals so room updates cannot consume their scroll.
 local READ_SHEET = "var s=window.__tmWheelSheet||0;window.__tmWheelSheet=0;''+s"
 function M.read_sheet()
   if not html5 then return 0 end
   return tonumber(html5.run(READ_SHEET)) or 0
+end
+
+local READ_BACKPACK = "var b=window.__tmWheelBackpack||0;window.__tmWheelBackpack=0;''+b"
+function M.read_backpack()
+  if not html5 then return 0 end
+  return tonumber(html5.run(READ_BACKPACK)) or 0
 end
 
 -- A mouse notch is about 100 CSS px of deltaY in every desktop browser; a trackpad sends many small

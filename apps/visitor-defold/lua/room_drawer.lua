@@ -1,6 +1,7 @@
 -- Personal room editor categories, inventory cards and layout in stage coordinates.
 local Catalog = require "lua.catalog"
 local Decorate = require "lua.decorate"
+local Room = require "lua.room"
 local RoomUI = require "lua.room_ui"
 local M = {}
 
@@ -89,7 +90,7 @@ function M.cards(view, tab, o)
       owned = owned, count = count,
       new = view.new_refs and view.new_refs[ref] == true,
       price = not owned and cost or nil,
-      art = "prop-" .. ref, texture = "room", aspect = (spec.aspect or {})[ref],
+      art = Room.prop_image(ref), texture = "room", aspect = (spec.aspect or {})[ref],
     }
   end
   local function add_finish(zone, ref)
@@ -135,6 +136,10 @@ function M.cards(view, tab, o)
         local ref = item:match("^prop:(.+)$")
         if ref then refs[#refs + 1] = ref end
       end
+    end
+    for _, item in ipairs(view.items or {}) do
+      local ref = item:match("^prop:(easel%-[3-6])$")
+      if ref and (tab == "all" or tab == "furniture") then add_prop(ref) end
     end
     for _, ref in ipairs(refs) do
       if (spec.aspect or {})[ref] ~= nil then

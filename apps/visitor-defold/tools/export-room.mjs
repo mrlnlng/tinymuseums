@@ -30,7 +30,7 @@ window.__room = async () => {
     return c.toDataURL('image/png')
   }
   const all = {}
-  for (const [k, t] of Object.entries(art.props)) all['prop-' + k] = png(t.image)
+  for (const [k, t] of Object.entries(art.props)) if (!/^easel-[3-6]$/.test(k)) all['prop-' + k] = png(t.image)
   for (const [k, t] of Object.entries(art.finishes)) all[k] = png(t.image)
   for (const [k, t] of Object.entries(art.wear)) all[k] = png(t.image)
   all.floor = png(art.floor.image)
@@ -107,6 +107,8 @@ for (const [name, uri] of Object.entries(images)) {
   writeFileSync(join(out, `${name}.png`), await img.png({ compressionLevel: 9 }).toBuffer())
   console.log(name, meta.width, meta.height)
 }
+const easel = await sharp(join(out, 'prop-easel.png')).metadata()
+for (let slot = 3; slot <= 6; slot++) aspect[`easel-${slot}`] = easel.width / easel.height
 for (const [ref, ratio] of Object.entries(KEPT_ASPECT)) if (aspect[ref] == null) aspect[ref] = ratio
 // A white square (cords and flat shapes, tinted) and the glow as white with its light as alpha
 // (cozy.ts uses the glow as an alpha map: contact shadows and the bulbs' halo).

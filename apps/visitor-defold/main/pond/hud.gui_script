@@ -57,6 +57,7 @@ local function paint(self)
     self.link_box = { x = x0 + lw - 6, y = y - 20, w = kw + 12, h = 40 }
     return p
   end
+  if not self.gone and self.under_passage then return p end
   if not self.gone then
     local a = self.fade and math.max(0, 1 - self.fade / 0.45) or 1
     local function A(c) return { c[1], c[2], c[3], (c[4] or 1) * a } end
@@ -128,6 +129,7 @@ function init(self)
   self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
   self.cv = Ops.canvas(self.W, self.H, self.scale, self.ox, self.oy)
   self.clock, self.inbox = 0, {}
+  self.under_passage = Session.room_loading_overlay
   self.ticker = P.ticker()
   gui.set_render_order(1)
   msg.post(".", "acquire_input_focus")
@@ -183,7 +185,7 @@ end
 
 function on_message(self, message_id, message)
   if message_id == hash("ready") and not self.fade and not self.failed then
-    self.fade = 0
+    self.fade = self.under_passage and 0.45 or 0
   elseif message_id == hash("failed") and not self.failed then
     self.failed = true
     msg.post(HUD, "cover", { on = true })

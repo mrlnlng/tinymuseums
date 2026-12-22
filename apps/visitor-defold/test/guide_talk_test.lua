@@ -34,7 +34,15 @@ test("guide talk: Wade's pond-door guide greets in a bubble with a fresh short l
     width = 0.643, height = 0.84, under = true } })
   eq(hall.door_defs[1].guide.npc, "moss")
   eq(hall.door_defs[1].guide.bubble, true)
-  eq(hall.door_defs[1].guide_fallback, true, 'the published door may still name its own guide')
+  local _, items = hall:build()
+  local door, guide_item
+  for _, item in ipairs(items) do
+    if item.key == "d1" then door = item end
+    if item.key == "gd1" then guide_item = item end
+  end
+  ok(door.interactive, "the pond door still accepts a tap")
+  eq(guide_item.guide.npc, "moss")
+  ok(guide_item.spot.x < door.x - door.w / 2, "Wade stands beside the door")
 end)
 
 test("guide talk: the card sits on the bottom of a phone, the buttons wrap when they do not fit", function()

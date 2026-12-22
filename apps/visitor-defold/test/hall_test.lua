@@ -62,7 +62,7 @@ test("hall: the cafe, guest board, gift shop and doors stand where the layout pu
   ok(math.abs((L.x - L.w / 2) + 1.993 - (R.x + R.w / 2)) < 1e-9 and math.abs(L.x + L.w / 2 - (M.x - M.w / 2)) < 1e-9)
   eq(L.w, R.w)
   -- The lobby arch is fixed hall art now (not a streamed piece), so it cannot come back turned.
-  eq(by.d1.remote, nil); eq(by.d1.z, 0.2); eq(by.d1.name, "gallery-door")
+  eq(by.d1.remote, nil); eq(by.d1.z, 0.2); eq(by.d1.name, "atelier-door")
   ok(by.d1.interactive); eq(by.d1.mask, false)
   eq(by.d1.to, "atelier"); eq(by.d2.remote, "pieces/scenery-pond-forest-door"); eq(by.d2.z, -0.42) -- set into the wall, its foot behind the floor
   ok(math.abs(by.d2.y - (Layout.HALL_DOOR_FOOT + 0.42)) < 1e-9)

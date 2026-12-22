@@ -97,3 +97,7 @@ images {
 margin: 0
 extrude_borders: 2
 inner_padding: 0
+
+images {
+  image: "/assets/atelier/atelier-door.png"
+}

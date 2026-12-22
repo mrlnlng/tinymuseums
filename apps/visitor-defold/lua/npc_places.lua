@@ -134,7 +134,7 @@ M.SOTHEBYS_DESK = { dx = 2.55, foot_y = -0.53, h = 0.74, aspect = 198 / 284, top
 local podium = M.SOTHEBYS_DESK
 M.HALL_KEEPERS = {
   { id = "bun", at = "giftShopX", dx = 0.09, facing = -1, floor_y = 0.85, counter_top = 1.1 },
-  { id = "sprig", at = "guestBoardX", dx = podium.dx, facing = -1, floor_y = -0.19,
+  { id = "sprig", at = "guestBoardX", dx = podium.dx, facing = -1, floor_y = -0.08,
     counter_top = podium.foot_y + podium.h * podium.top_at },
   -- Percy waits just inside the Museum Entrance door (the hall's x = LOBBY.startX), turned to the door.
   { id = "percy", x = LOBBY.startX + 0.9, facing = -1 },

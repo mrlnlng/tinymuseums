@@ -473,13 +473,16 @@ function update(self, dt)
       if v.said and on_screen and not Chat.muted(self.chat, v.pid) then show_bubble(self, e, v.said, v.said_at, x, head - 34, v.pid)
       else gui.set_enabled(e.bubble, false) end
     end
-    local me, b = Here.self, Here.figure
-    if me and b and Here.joined and Here.own_name then
-      show_tag(self, self.own, Here.own_name, sx(me.x), sy_css(b.centerY - b.height / 2), true, "own")
+    local b = Here.avatar or Here.figure
+    local me = Here.self
+    local visible = me and b and not b.hidden
+    local x = visible and sx(b.x or me.x)
+    if visible and Here.joined and Here.own_name then
+      show_tag(self, self.own, Here.own_name, x, sy_css(b.centerY - b.height / 2), true, "own")
     else
       gui.set_enabled(self.own.tag, false)
     end
-    if Here.own and me and b then
+    if Here.own and visible then
       local per = self.H / cam.height
       local head_top = sy_css(b.centerY + b.height / 2)
       -- remote-visitors.ts placeOwn: the local bubble's bottom is the figure's drawn top plus 8 % of
@@ -490,7 +493,7 @@ function update(self, dt)
         self.own_probe_at = Here.own.at
         probe(("TM_OWN feet=%.1f head=%.1f h=%.1f bottom=%.1f"):format(sy_css(b.centerY - b.height / 2), head_top, b.height * per, own_bottom))
       end
-      show_bubble(self, self.own, Here.own.text, Here.own.at, sx(me.x), own_bottom, "own")
+      show_bubble(self, self.own, Here.own.text, Here.own.at, x, own_bottom, "own")
     else gui.set_enabled(self.own.bubble, false) end
   else
     gui.set_enabled(self.own.tag, false)

@@ -70,7 +70,7 @@ await picture('wardrobe-closed', 743) // 619 x1.2
 await picture('wardrobe-open', 743)
 await picture('spotlight', 717)
 await picture('platform-blue', 219)
-await picture('door', 448, join(app, 'assets/pieces/scenery-gallery-door@640.png'))
+names.push('atelier-door')             // Owner-supplied artwork, kept at its native size
 // Bruce's booth (atelier-layout.ts COLLECTIONS), x1.6; its hibiscus reuse the closet's head-* pictures.
 await picture('bruce-tag', 650)
 await picture('bruce-frame-blue', 560)

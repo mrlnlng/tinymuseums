@@ -26,7 +26,7 @@ function M.layout(spot, room_width)
       if spot.flip == nil then flip = not left end
     end
   elseif spot.ref == "dust" then
-    base = COZY.floorY - 0.22 * h
+    base = COZY.floorY - (spot.id and spot.id:match("^dust%-%d+$") and 0.98 or 0.22) * h
   end
   x = math.max(w / 2, math.min(room_width - w / 2, x))
   return { image = "prop-" .. spot.ref, x = x, y = base + h / 2, w = w, h = h, flip = flip }

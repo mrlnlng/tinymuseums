@@ -31,6 +31,14 @@ textures {
   name: "atelier"
   texture: "/main/gui/closet_icons.atlas"
 }
+textures {
+  name: "fish"
+  texture: "/assets/pond/pond_fish.atlas"
+}
+textures {
+  name: "easel"
+  texture: "/main/gui/backpack.atlas"
+}
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 512

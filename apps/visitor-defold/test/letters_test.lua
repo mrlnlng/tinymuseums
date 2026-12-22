@@ -33,25 +33,24 @@ local function welcome(account)
   return L.record_event(L.start_progress(account), "welcome")
 end
 
-local function through_letter_3(account)
+local function through_letter_2(account)
   local p = welcome(account)
   for _, piece in ipairs({ "a", "b", "c" }) do p = L.record_event(p, "view-artwork", piece) end
   p = L.record_event(p, "color-recall", L.VALUES.score)
   p = L.record_event(p, "change-outfit")
-  for _, item in ipairs({ "tree", "wreath", "star" }) do p = L.record_event(p, "seasonal-item", item) end
   return p
 end
 
-test("letters: all ten letters are data, with the demo/account split and the chain explicit", function()
-  eq(#L.LETTERS, 10)
-  local ids = { 0, 1, 2, 3, 4, 9, 5, 6, 7, 8 }
+test("letters: all nine active letters are data, with the demo/account split and the chain explicit", function()
+  eq(#L.LETTERS, 9)
+  local ids = { 0, 1, 2, 4, 9, 5, 6, 7, 8 }
   same(ids_of(L.LETTERS), ids)
   for i = 1, #ids do eq(L.LETTERS[i].id, ids[i]) end
-  same(seq(10, function(i) return L.LETTERS[i + 1].version end),
-    { "demo", "demo", "demo", "demo", "demo", "account", "account", "account", "account", "account" })
-  same(seq(10, function(i) return L.LETTERS[i + 1].title end), {
+  same(seq(9, function(i) return L.LETTERS[i + 1].version end),
+    { "demo", "demo", "demo", "demo", "account", "account", "account", "account", "account" })
+  same(seq(9, function(i) return L.LETTERS[i + 1].title end), {
     "Visit the Permanent Collection", "Play a mini-game", "Try on an outfit or character",
-    "Find the seasonal items", "Your room is waiting", "Paint something",
+    "Your room is waiting", "Paint something",
     "Clean up your room", "Place your first decoration", "Catch the fish of the day", "More doors",
   })
   for i = 1, #L.LETTERS do
@@ -62,8 +61,9 @@ test("letters: all ten letters are data, with the demo/account split and the cha
     eq(letter.trigger.kind == "welcome" or letter.trigger.kind == "letter-complete", true)
   end
   for id = 1, 8 do
-    if id ~= 5 then eq(L.letter_by_id(id).trigger.letter, id - 1) end
+    if id ~= 3 and id ~= 4 and id ~= 5 then eq(L.letter_by_id(id).trigger.letter, id - 1) end
   end
+  eq(L.letter_by_id(4).trigger.letter, 2)
   eq(L.letter_by_id(9).trigger.letter, 4)
   eq(L.letter_by_id(5).trigger.letter, 9)
   eq(L.letter_by_id(4).next, 9)
@@ -131,43 +131,39 @@ test("letters: any finished mini-game completes letter 1", function()
   end
 end)
 
-test("letters: an outfit change completes letter 2 and three distinct seasonal items complete 3", function()
-  local progress = welcome()
-  for _, piece in ipairs({ "a", "b", "c" }) do progress = L.record_event(progress, "view-artwork", piece) end
-  progress = L.record_event(progress, "color-recall", L.VALUES.score)
-  progress = L.record_event(progress, "change-outfit")
+test("letters: an outfit change completes letter 2 and delivers the room letter", function()
+  local progress = through_letter_2(false)
   same(progress.completed, { 0, 1, 2 })
-  same(progress.delivered, { 0, 1, 2, 3 })
+  same(progress.delivered, { 0, 1, 2, 4 })
+  eq(L.letter_by_id(3), nil)
 
-  progress = L.record_event(progress, "seasonal-item", "tree")
-  progress = L.record_event(progress, "seasonal-item", "tree")
-  same(progress.completed, { 0, 1, 2 })
-  eq(progress.counters["seasonal-item"], 1)
-  progress = L.record_event(progress, "seasonal-item", "wreath")
-  progress = L.record_event(progress, "seasonal-item", "star")
-  same(progress.completed, { 0, 1, 2, 3 })
-  same(progress.delivered, { 0, 1, 2, 3, 4 })
+  local legacy = L.to_slot(progress)
+  legacy.delivered = { 0, 1, 2, 3 }
+  legacy.opened = { 0, 1, 2, 3 }
+  progress = L.settle(L.from_slot(legacy, false))
+  same(progress.delivered, { 0, 1, 2, 4 })
+  eq(L.account_invite_ready(progress), true)
 end)
 
 test("letters: a guest finishing the demo keeps letter 4, and letter 9 waits for the account", function()
-  local guest = through_letter_3(false)
-  same(guest.delivered, { 0, 1, 2, 3, 4 })
+  local guest = through_letter_2(false)
+  same(guest.delivered, { 0, 1, 2, 4 })
   guest = L.record_event(guest, "account-created")
-  same(guest.completed, { 0, 1, 2, 3, 4 })
-  same(guest.delivered, { 0, 1, 2, 3, 4 }, "account-only letters are not delivered to guests")
+  same(guest.completed, { 0, 1, 2, 4 })
+  same(guest.delivered, { 0, 1, 2, 4 }, "account-only letters are not delivered to guests")
 
   local member = L.settle(L.from_slot(L.merge_slot(L.empty_slot(), L.to_slot(guest))))
-  same(member.delivered, { 0, 1, 2, 3, 4, 9 })
-  same(member.completed, { 0, 1, 2, 3, 4 })
+  same(member.delivered, { 0, 1, 2, 4, 9 })
+  same(member.completed, { 0, 1, 2, 4 })
   eq(L.current_letter(member).id, 9)
 end)
 
 test("letters: a guest who completes letter 4 gets letter 9 next, not 5", function()
-  local guest = through_letter_3(false)
+  local guest = through_letter_2(false)
   guest = L.record_event(guest, "account-created")
-  same(guest.completed, { 0, 1, 2, 3, 4 })
+  same(guest.completed, { 0, 1, 2, 4 })
   local member = L.settle(L.from_slot(L.merge_slot(L.empty_slot(), L.to_slot(guest))))
-  same(member.delivered, { 0, 1, 2, 3, 4, 9 })
+  same(member.delivered, { 0, 1, 2, 4, 9 })
   eq(L.current_letter(member).id, 9)
 end)
 
@@ -178,9 +174,8 @@ test("letters: an account made earlier makes letter 4 complete as soon as it is 
   same(progress.completed, { 0 })
   progress = L.record_event(progress, "color-recall", L.VALUES.score)
   progress = L.record_event(progress, "change-outfit")
-  for _, item in ipairs({ "tree", "wreath", "star" }) do progress = L.record_event(progress, "seasonal-item", item) end
-  same(progress.completed, { 0, 1, 2, 3, 4 })
-  same(progress.delivered, { 0, 1, 2, 3, 4, 9 })
+  same(progress.completed, { 0, 1, 2, 4 })
+  same(progress.delivered, { 0, 1, 2, 4, 9 })
 end)
 
 test("letters: the account is offered only once letter 4 has arrived", function()
@@ -188,40 +183,38 @@ test("letters: the account is offered only once letter 4 has arrived", function(
   eq(L.account_invite_ready(progress), false)
   for _, piece in ipairs({ "a", "b", "c" }) do progress = L.record_event(progress, "view-artwork", piece) end
   progress = L.record_event(progress, "color-recall", L.VALUES.score)
+  eq(L.account_invite_ready(progress), false, "still before the outfit change")
   progress = L.record_event(progress, "change-outfit")
-  for _, item in ipairs({ "tree", "wreath" }) do progress = L.record_event(progress, "seasonal-item", item) end
-  eq(L.account_invite_ready(progress), false, "still before the third seasonal item")
-  progress = L.record_event(progress, "seasonal-item", "star")
   eq(L.account_invite_ready(progress), true, "letter 4 has arrived")
 end)
 
 test("letters: room cleaning is free only while letter 5 is the active quest", function()
-  local progress = through_letter_3(true)
+  local progress = through_letter_2(true)
   progress = L.record_event(progress, "account-created")
   progress = L.record_event(progress, "paint-signed")
   eq(L.current_letter(progress).id, 5)
   eq(L.room_cleaning_free(progress), true)
   progress = L.record_event(progress, "room-clean")
-  same(progress.completed, { 0, 1, 2, 3, 4, 9, 5 })
-  same(progress.delivered, { 0, 1, 2, 3, 4, 9, 5, 6 })
+  same(progress.completed, { 0, 1, 2, 4, 9, 5 })
+  same(progress.delivered, { 0, 1, 2, 4, 9, 5, 6 })
   eq(L.room_cleaning_free(progress), false)
   eq(L.room_cleaning_free(welcome()), false)
 end)
 
 test("letters: placing a decoration then only the configured fish completes 6 and 7", function()
-  local progress = through_letter_3(true)
+  local progress = through_letter_2(true)
   progress = L.record_event(progress, "account-created")
   progress = L.record_event(progress, "paint-signed")
   progress = L.record_event(progress, "room-clean")
   progress = L.record_event(progress, "place-decoration")
-  same(progress.completed, { 0, 1, 2, 3, 4, 9, 5, 6 })
-  same(progress.delivered, { 0, 1, 2, 3, 4, 9, 5, 6, 7 })
+  same(progress.completed, { 0, 1, 2, 4, 9, 5, 6 })
+  same(progress.delivered, { 0, 1, 2, 4, 9, 5, 6, 7 })
 
   local wrong = L.record_event(progress, "fish-caught", "golden fish")
   ok(wrong == progress, "Wade's golden fish is not the fish of the day")
   progress = L.record_event(progress, "fish-caught", L.VALUES["fish of the day"])
-  same(progress.completed, { 0, 1, 2, 3, 4, 9, 5, 6, 7 })
-  same(progress.delivered, { 0, 1, 2, 3, 4, 9, 5, 6, 7, 8 })
+  same(progress.completed, { 0, 1, 2, 4, 9, 5, 6, 7 })
+  same(progress.delivered, { 0, 1, 2, 4, 9, 5, 6, 7, 8 })
   eq(L.current_letter(progress).id, 8)
   eq(L.quest_view(progress, L.letter_by_id(8)).done, 0)
 end)
@@ -504,19 +497,19 @@ test("letters: a guest's device record keeps the active letter and counters, and
 end)
 
 test("letters: a member skips letter 4 (the account letter) and gets letter 9", function()
-  local p = through_letter_3(true)
+  local p = through_letter_2(true)
   local waiting = L.unopened_letters(p)
   for _, l in ipairs(waiting) do ok(l.id ~= 4, "letter 4 must not wait for a member") end
-  same(p.completed, { 0, 1, 2, 3, 4 })
-  same(p.delivered, { 0, 1, 2, 3, 4, 9 })
+  same(p.completed, { 0, 1, 2, 4 })
+  same(p.delivered, { 0, 1, 2, 4, 9 })
   eq(L.current_letter(p).id, 9)
 end)
 
 test("letters: signing a painting completes letter 9 and delivers letter 5", function()
-  local p = through_letter_3(true)
+  local p = through_letter_2(true)
   p = L.record_event(p, "paint-signed")
-  same(p.completed, { 0, 1, 2, 3, 4, 9 })
-  same(p.delivered, { 0, 1, 2, 3, 4, 9, 5 })
+  same(p.completed, { 0, 1, 2, 4, 9 })
+  same(p.delivered, { 0, 1, 2, 4, 9, 5 })
   eq(L.current_letter(p).id, 5)
   eq(L.quest_view(p, L.letter_by_id(9)).completed, true)
 end)

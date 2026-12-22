@@ -9,6 +9,7 @@ local Overlays = require "lua.overlays"
 local Layout = require "lua.room_layout"
 local Room = require "lua.room"
 local Screen = require "lua.screen"
+local Session = require "main.session"
 
 local M = {}
 local GUI = "broom#broom"
@@ -84,8 +85,7 @@ local function draw_spots(self)
   for _, spot in ipairs(M.spots(self)) do
     local layout = Broom.layout(spot, self.width or 12)
     if layout then
-      local z = spot.zone == "wall" and 0.075 or 0.081
-      if spot.id == "legacy-starter-dust-floor" then z = 0.59 end
+      local z = Room.CHARACTER_Z - 0.06
       local shadow = nil
       if spot.zone ~= "wall" then
         shadow = self.spawn("soft", layout.x, layout.y - layout.h / 2 + 0.02, z - 0.002,
@@ -142,7 +142,7 @@ local function finish(self)
   end
   msg.post(GUI, "chip", { left = 0, total = #brush.all })
   probe("TM_BROOM finish spots=" .. tostring(#ids))
-  if not self.net or not self.net.member then
+  if not self.net or not (self.net.member or Session.in_demo) then
     probe("TM_BROOM reward skipped no_member")
     return
   end
@@ -243,7 +243,15 @@ local function remove_spot(self, spot)
   if layout then puff(self, layout.x, layout.y - layout.h * 0.1) end
   play("transition") -- a short swish; the room has no dedicated sweep sound
   probe(("TM_BROOM swept %s left=%d"):format(spot.id, brush.left))
-  if brush.left <= 0 then finish(self) end
+  if brush.left <= 0 then
+    finish(self)
+  elseif self.net and (self.net.member or Session.in_demo) then
+    self.net:request({
+      method = "POST", path = "api/rooms/" .. self.view.slug .. "/sweep",
+      headers = { ["Content-Type"] = "application/json" },
+      body = json.encode({ ids = { spot.id }, done = false }),
+    })
+  end
 end
 
 -- The world geometry of an off-screen arrow. The camera follows the character, so these sit at the

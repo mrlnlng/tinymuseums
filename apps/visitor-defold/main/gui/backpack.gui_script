@@ -101,6 +101,7 @@ local function open(self, tab)
     end
     return
   end
+  Wheel.read_backpack()
   self.open = true
   self.tab = tab or self.tab or "objects"
   self.scroll = 0
@@ -316,8 +317,6 @@ end
 
 function update(self, dt)
   if self.net then self.net:update(dt) end
-  -- Read the wheel every frame, even closed, so a turn made elsewhere does not jump the panel on open.
-  local wheel = Wheel.read_y()
   hook(self)
   if self.account_version and self.account_version ~= Account.version then
     close(self, true)
@@ -325,6 +324,7 @@ function update(self, dt)
     if self.net then self.net:set_member(nil, Account.token) end
   end
   if not self.open then return end
+  local wheel = Wheel.read_backpack()
   self.wallet = self.wallet or Session.wallet
   local S = panel_view()
   local sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)

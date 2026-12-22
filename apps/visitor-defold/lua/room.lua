@@ -148,6 +148,10 @@ end
 -- createPlacementLayer.set: one sprite per placement, its height from its picture's aspect. Wear is a
 -- cover over its whole surface. Each entry: id, image, x, y (centre), z, w, h, flip, and the extras the
 -- web draws with it (a bulb's cord; furniture casts no shadows).
+function M.prop_image(ref)
+  return ref:match("^easel%-[3-6]$") and "prop-easel" or "prop-" .. ref
+end
+
 function M.items(placements, room_width)
   local out = {}
   for index, p in ipairs(placements) do
@@ -160,13 +164,16 @@ function M.items(placements, room_width)
       out[#out + 1] = { id = p.id, placement = p, cover = true, image = p.ref, x0 = 0, x1 = room_width, bottom = bottom, top = top,
         tile_w = surface == "wall" and WALL_WEAR_TILE or FLOOR_TILE, z = surface == "wall" and -0.46 or -0.39 }
     elseif spec and aspect then
+      local legacy_wall_shelf
+      if p.zone == "top" and p.on and not is_v2(p) then
+        local edge = Layout.surfaceFor(SPEC, placements, p.on, p.s)
+        legacy_wall_shelf = edge and edge.parent.zone == "wall"
+      end
       local w, h, base, px, pflip
-      if is_v2(p) then
+      if is_v2(p) or legacy_wall_shelf then
         local k = p.size or 1
         local ds = (p.zone == "floor" and p.d ~= nil) and Layout.depthScale(p.d) or 1
         if p.zone == "top" then
-          local parent
-          for _, e in ipairs(placements) do if e.id == p.on then parent = e end end
           local s = p.s
           if s == nil then s = Layout.surfaceIndex(SPEC, placements, p.on, p.y) end
           local surface = Layout.surfaceFor(SPEC, placements, p.on, s)
@@ -190,7 +197,7 @@ function M.items(placements, room_width)
         base = poseBase or M.base_y(p, h)
       end
       local flip = (pflip == nil) and p.flip == true or pflip
-      local it = { id = p.id, placement = p, image = "prop-" .. p.ref, x = px or p.x, y = base + h / 2,
+      local it = { id = p.id, placement = p, image = M.prop_image(p.ref), x = px or p.x, y = base + h / 2,
         z = M.depth(p, w, placements) + (index - 1) * 0.0005, w = w, h = h, flip = flip }
       if p.ref == "window" then
         -- The drawing is three layers; the frame is the item (its box is also the tap target), the

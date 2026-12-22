@@ -28,7 +28,7 @@ local MOVING = 0.05
 local DENIED_PATIENCE, DENIED_WAIT = 3, 120
 
 local function same_look(a, b) return a.kind == b.kind and a.costume == b.costume and a.bow == b.bow end
-local function same_pose(a, b) return a.sit == b.sit and a.helm == b.helm and a.cup == b.cup and a.top == b.top end
+local function same_pose(a, b) return a.sit == b.sit and a.helm == b.helm and a.cup == b.cup and a.top == b.top and a.hidden == b.hidden end
 local function noop() end
 
 function M.new(o)
@@ -136,7 +136,7 @@ function M:send_state(s, at)
   self.seq = math.max(self.seq + 1, math.floor(self.o.wall()))
   self:send(Wire.state(s, self.seq))
   self.last_sent = { x = s.x, vx = s.vx, facing = s.facing, d = s.d, look = { kind = s.look.kind, costume = s.look.costume, bow = s.look.bow },
-    top = s.top, sit = s.sit, helm = s.helm, cup = s.cup, at = at }
+    top = s.top, sit = s.sit, helm = s.helm, cup = s.cup, hidden = s.hidden, at = at }
 end
 
 function M:maybe_send(at)

@@ -107,7 +107,8 @@ local function finish(name, ok, err)
   local e = entry(name)
   e.status = ok and "ready" or "failed"
   e.err = ok and nil or err
-  hide()
+  if not ok or not e.keep_ui then hide() end
+  e.keep_ui = nil
   notify(name, ok, err)
   if ok then
     tell("TM_PACK ready " .. name)
@@ -396,7 +397,7 @@ end
 
 -- Called when a room is about to load. cb(ok, err) may run synchronously for a base room or a mounted
 -- pack; the caller must set its state before calling.
-function M.ensure(room, cb)
+function M.ensure(room, cb, keep_ui)
   if not M.needs(room) then return cb(true) end
   local name = M.pack_for(room)
   local e = entry(name)
@@ -405,6 +406,7 @@ function M.ensure(room, cb)
   if e.status == "failed" then return cb(false, e.err) end
   M.waiters[name] = M.waiters[name] or {}
   table.insert(M.waiters[name], cb)
+  e.keep_ui = keep_ui
   if e.status == "download" and M.driver.ui_progress then
     M.driver.ui_progress(name, e.received, e.total, "Downloading " .. label(name) .. "…")
   end

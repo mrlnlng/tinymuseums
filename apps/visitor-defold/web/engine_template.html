@@ -3301,7 +3301,8 @@
 		(function () {
 			window.__tmWheel = 0;   // the larger axis per event, CSS px
 			window.__tmWheelY = 0;  // deltaY, CSS px
-			window.__tmWheelSheet = 0; // deltaY again, for the account sheet's birthday wheels only
+			window.__tmWheelSheet = 0; // deltaY for the account sheet
+			window.__tmWheelBackpack = 0;
 			var canvas = document.getElementById('canvas');
 			if (!canvas) return;
 			window.__tmWheelLive = false; // lua/wheel.lua live(): the hall's walk is unlocked (M2)
@@ -3311,6 +3312,7 @@
 				window.__tmWheel += Math.abs(dx) > Math.abs(dy) ? dx : dy;
 				window.__tmWheelY += dy;
 				window.__tmWheelSheet += dy;
+				window.__tmWheelBackpack += dy;
 			}, { passive: false });
 		})();
 	</script>

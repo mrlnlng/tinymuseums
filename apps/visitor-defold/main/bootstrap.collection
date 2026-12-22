@@ -76,10 +76,6 @@ instances {
   prototype: "/main/gui/letter.go"
 }
 instances {
-  id: "seasonal"
-  prototype: "/main/gui/seasonal.go"
-}
-instances {
   id: "blur_quad"
   prototype: "/main/materials/blur/quad.go"
 }

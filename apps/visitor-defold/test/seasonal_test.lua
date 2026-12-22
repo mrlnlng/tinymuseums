@@ -67,22 +67,43 @@ test("seasonal: a found thing stops being a target", function()
   eq(Seasonal.started, false, "a new session starts with no hunt")
 end)
 
-test("seasonal: the tree swings about its foot and settles, and a still device only brightens it", function()
+test("seasonal: the tree swings about its foot and settles", function()
   local S = require "lua.seasonal"
-  local r = 1.55
-  local peak = 0
-  for i = 0, 40 do
-    local age = i * 0.04
-    local turn, dx, dy = S.tree_swing(age, r, false)
-    peak = math.max(peak, math.abs(turn))
+  local r, dt = 1.55, 1 / 60
+  local s, peak, t = S.tree_push(nil, false), 0, 0
+  while true do
+    local turn, dx, dy, glow, done = S.tree_step(s, dt, r)
+    t = t + dt; peak = math.max(peak, math.abs(turn))
     -- the foot (centre minus r along the tilted axis) never leaves its place
-    near(dx + r * math.sin(turn), 0, 1e-9); near(dy + r - r * math.cos(turn), 0, 1e-9)
+    near(dx + r * math.sin(turn), 0, 1e-9); near(dy + r - r * math.cos(turn), 0, 1e-9); eq(glow, 0)
+    if done then break end
+    ok(t < 2, "it settles within two seconds")
   end
   ok(peak > 0.05, "a visible tilt (over 3 degrees at the top)")
-  local turn, dx, dy, glow = S.tree_swing(S.TREE.seconds, r, false)
-  eq(turn, 0); eq(dx, 0); eq(dy, 0); eq(glow, 0)
-  ok(S.tree_done(S.TREE.seconds) and not S.tree_done(0.5))
-  local t2, x2, y2, g2 = S.tree_swing(0.1, r, true)
-  eq(t2, 0); eq(x2, 0); eq(y2, 0); ok(g2 > 0.1, "reduced motion: no movement, a brief glow")
-  eq(select(4, S.tree_swing(S.TREE.flash + 0.01, r, true)), 0)
+end)
+
+test("seasonal: tapping the swinging tree again never makes it jump", function()
+  local S = require "lua.seasonal"
+  local dt, last = 1 / 60, 0
+  local s = nil
+  local most = S.TREE.amp * S.TREE.freq * dt * 1.1
+  for i = 0, 240 do
+    if i % 7 == 0 then s = S.tree_push(s, false) end
+    local turn = S.tree_step(s, dt, 1.55)
+    ok(math.abs(turn - last) <= most, "one frame moves it no more than a full-speed swing")
+    ok(math.abs(turn) <= S.TREE.amp * 1.1, "many taps do not swing it wider")
+    last = turn
+  end
+end)
+
+test("seasonal: a still device only brightens the tree, softly, however often it is tapped", function()
+  local S = require "lua.seasonal"
+  local s, last, top = nil, 0, 0
+  for i = 0, 40 do
+    if i % 5 == 0 then s = S.tree_push(s, true) end
+    local turn, dx, dy, glow, done = S.tree_step(s, 1 / 60, 1.55)
+    eq(turn, 0); eq(dx, 0); eq(dy, 0)
+    ok(math.abs(glow - last) < 0.01, "no flash"); last, top = glow, math.max(top, glow)
+  end
+  ok(top > 0.05 and top <= S.TREE.glow)
 end)

@@ -41,18 +41,45 @@ function M.take(id) if M.found[id] then return false end M.found[id] = true; ret
 function M.start() if M.started then return false end M.started = true; return true end
 
 -- The tree's answer to a tap (main/hall.script): a damped swing about its foot, so the base stays planted and
--- the top sways visibly for about 1.6 s. A device that asks for reduced motion gets no movement at all, only
--- a brief brightening. Returns turn (radians), the tree centre's offset dx, dy for a half height r, and the
--- brightness boost glow (0 when there is none).
-M.TREE = { amp = 0.085, decay = 2.4, freq = 17, seconds = 1.6, flash = 0.5, glow = 0.3 }
-function M.tree_swing(age, r, still)
+-- the top sways visibly for about 1.6 s. A tap adds a push to whatever the tree is doing, so tapping again
+-- mid-swing never snaps it upright. A device that asks for reduced motion gets no movement, only a soft
+-- brightening that rises and falls (never a flash). State: { turn, speed, glow, lit }.
+M.TREE = { amp = 0.085, decay = 2.4, freq = 17, rest = 0.002, glow = 0.12, glow_seconds = 0.9 }
+function M.tree_push(state, still)
   local T = M.TREE
-  if age >= T.seconds then return 0, 0, 0, 0 end
-  if still then return 0, 0, 0, T.glow * math.max(0, 1 - age / T.flash) end
-  local turn = T.amp * math.exp(-T.decay * age) * math.sin(age * T.freq)
-  return turn, -r * math.sin(turn), r * (math.cos(turn) - 1), 0
+  local s = state or { turn = 0, speed = 0 }
+  if still then
+    s.turn, s.speed = 0, 0
+    s.lit = s.lit or 0 -- already glowing: let it finish
+    return s
+  end
+  s.lit = nil
+  -- As fast as it can go from this lean without swinging wider than amp, the way it is already moving.
+  local top = T.freq * math.sqrt(math.max(0, T.amp ^ 2 - s.turn ^ 2))
+  s.speed = s.speed < 0 and -top or top
+  return s
 end
-function M.tree_done(age) return age >= M.TREE.seconds end
+
+-- Moves the swing on by dt and returns turn (radians), the tree centre's offset dx, dy for a half height r,
+-- the brightness boost, and true once it has come to rest.
+function M.tree_step(s, dt, r)
+  local T = M.TREE
+  if s.lit then
+    s.lit = s.lit + dt
+    if s.lit >= T.glow_seconds then return 0, 0, 0, 0, true end
+    return 0, 0, 0, T.glow * math.sin(math.pi * s.lit / T.glow_seconds) ^ 2, false
+  end
+  -- The exact damped oscillation from the current turn and speed, so a slow frame cannot blow it up.
+  local a, b = s.turn, (s.speed + T.decay * s.turn) / T.freq
+  local fade, c, n = math.exp(-T.decay * dt), math.cos(T.freq * dt), math.sin(T.freq * dt)
+  s.turn = fade * (a * c + b * n)
+  s.speed = fade * (T.freq * (b * c - a * n)) - T.decay * s.turn
+  if math.abs(s.turn) < T.rest and math.abs(s.speed) < T.rest * T.freq then
+    s.turn, s.speed = 0, 0
+    return 0, 0, 0, 0, true
+  end
+  return s.turn, -r * math.sin(s.turn), r * (math.cos(s.turn) - 1), 0, false
+end
 
 -- The still-hidden things, or none before the hunt starts.
 function M.active(items)

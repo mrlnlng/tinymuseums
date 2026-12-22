@@ -222,9 +222,9 @@
     "semantic_hash": ""
   },
   "lua/cozy_spec.lua": {
-    "mtime": 1797917963.5534472,
-    "seen": 1797919120.4795237,
-    "ast_hash": "8b14ab9c7ae1bfe57a099633e8884657",
+    "mtime": 1797920622.5402288,
+    "seen": 1797920846.097748,
+    "ast_hash": "cbf102c5b554d43fa12fccc4636e8087",
     "semantic_hash": ""
   },
   "lua/cursor.lua": {
@@ -300,9 +300,9 @@
     "semantic_hash": ""
   },
   "lua/hall_fx.lua": {
-    "mtime": 1797917963.5541556,
-    "seen": 1797919120.4795442,
-    "ast_hash": "4a5f61aecb4794d5e7e71018de28227a",
+    "mtime": 1797920601.0378332,
+    "seen": 1797920846.0977693,
+    "ast_hash": "b52b6d8dce77d6d2d7991af7b8e1f62d",
     "semantic_hash": ""
   },
   "lua/hall_helm.lua": {
@@ -570,9 +570,9 @@
     "semantic_hash": ""
   },
   "lua/room.lua": {
-    "mtime": 1797917963.5581558,
-    "seen": 1797919120.4796267,
-    "ast_hash": "82f0a0ced93a36a39337a71ef1af7d17",
+    "mtime": 1797920622.5391533,
+    "seen": 1797920846.0978441,
+    "ast_hash": "9ab08da585545980c85a4c139b5f570d",
     "semantic_hash": ""
   },
   "lua/route.lua": {
@@ -1506,9 +1506,9 @@
     "semantic_hash": ""
   },
   "scripts/room-lab.mjs": {
-    "mtime": 1797917963.5852551,
-    "seen": 1797919120.479896,
-    "ast_hash": "c83cf303a782d4dde48139f1afbb252f",
+    "mtime": 1797920639.686906,
+    "seen": 1797920846.0981433,
+    "ast_hash": "dc9731384d1d076d790c9d921cf8d9f2",
     "semantic_hash": ""
   },
   "scripts/room-notice-ref.mjs": {
@@ -2352,9 +2352,9 @@
     "semantic_hash": ""
   },
   "assets/SOURCES.md": {
-    "mtime": 1797919052.8087146,
-    "seen": 1797919120.4800882,
-    "ast_hash": "fc57bf7546af8061d3fe1b52c3d446f3",
+    "mtime": 1797920810.6586783,
+    "seen": 1797920846.09837,
+    "ast_hash": "c5eb3e268c78ec463d84335f908abd18",
     "semantic_hash": ""
   },
   "assets/fonts/BethEllen-OFL.txt": {
@@ -8718,9 +8718,9 @@
     "semantic_hash": ""
   },
   "lua/seasonal.lua": {
-    "mtime": 1797917963.5591557,
-    "seen": 1797919120.4796379,
-    "ast_hash": "22858eaff39e1101e76cd560db0226bd",
+    "mtime": 1797920745.299829,
+    "seen": 1797920846.0978603,
+    "ast_hash": "66c840462e11fc9c53a40271160ec0f1",
     "semantic_hash": ""
   },
   "lua/staff_dialogue.lua": {
@@ -9972,9 +9972,9 @@
     "semantic_hash": ""
   },
   "test/seasonal_test.lua": {
-    "mtime": 1797917963.6021564,
-    "seen": 1797919120.480009,
-    "ast_hash": "d402d0f10c2bebb81825bf3de0b45e09",
+    "mtime": 1797920601.0379374,
+    "seen": 1797920846.0982769,
+    "ast_hash": "133903c53003cabc702e8a8618186d79",
     "semantic_hash": ""
   },
   "test/zoom_guard_test.mjs": {
@@ -13776,9 +13776,9 @@
     "semantic_hash": ""
   },
   "assets/decor/editor/surface-floor-cottage.png": {
-    "mtime": 1797917963.3201523,
-    "seen": 1797919120.4803624,
-    "ast_hash": "fd8d1f4b44fa6af68099700b4f5aeb71",
+    "mtime": 1797920622.4460425,
+    "seen": 1797920846.0986955,
+    "ast_hash": "6a0f8aa72c08c6ccf6c0bf504209419c",
     "semantic_hash": ""
   },
   "assets/decor/editor/surface-floor-honey.png": {
@@ -13800,9 +13800,9 @@
     "semantic_hash": ""
   },
   "assets/decor/editor/surface-floor-space.png": {
-    "mtime": 1797917963.3201523,
-    "seen": 1797919120.4803648,
-    "ast_hash": "b71fc03382287da0269a81b45a982abf",
+    "mtime": 1797920622.470043,
+    "seen": 1797920846.0986984,
+    "ast_hash": "517896838a92c06f7b6fba77c9bab5b2",
     "semantic_hash": ""
   },
   "assets/decor/editor/surface-floor-walnut.png": {
@@ -14922,15 +14922,15 @@
     "semantic_hash": ""
   },
   "assets/room/floor-cottage.png": {
-    "mtime": 1797917963.4261537,
-    "seen": 1797919120.4811583,
-    "ast_hash": "af489ddb07b2fb95de874f0860e38fac",
+    "mtime": 1797920622.1860387,
+    "seen": 1797920846.0996654,
+    "ast_hash": "b52ef657f970efa5ceb6cc0ab3361694",
     "semantic_hash": ""
   },
   "assets/room/floor-space.png": {
-    "mtime": 1797917963.4261537,
-    "seen": 1797919120.4811604,
-    "ast_hash": "77f66b4fb5eca33b5ad8302b01abd82a",
+    "mtime": 1797920622.4220421,
+    "seen": 1797920846.0996683,
+    "ast_hash": "a28e63381f168923e400230440207c7a",
     "semantic_hash": ""
   },
   "assets/room/halo-prop-dust-shelf.png": {

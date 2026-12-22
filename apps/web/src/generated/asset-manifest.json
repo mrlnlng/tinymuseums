@@ -2011,21 +2011,21 @@
       }
     },
     "home/floor-cottage": {
-      "w": 1520,
-      "h": 194,
+      "w": 1320,
+      "h": 520,
       "x2": {
-        "w": 1520,
-        "h": 194,
-        "src": "home-floor-cottage@2x.9d48058342.webp"
+        "w": 1320,
+        "h": 520,
+        "src": "home-floor-cottage@2x.e602f28899.webp"
       }
     },
     "home/floor-space": {
-      "w": 1520,
-      "h": 194,
+      "w": 1320,
+      "h": 520,
       "x2": {
-        "w": 1520,
-        "h": 194,
-        "src": "home-floor-space@2x.c2bddb8856.webp"
+        "w": 1320,
+        "h": 520,
+        "src": "home-floor-space@2x.ba19f8edf5.webp"
       }
     }
   },

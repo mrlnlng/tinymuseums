@@ -215,10 +215,13 @@ end
 
 -- The tree -------------------------------------------------------------------------------------------
 
-function M.tree_glow(tree, t, still)
+-- turn: how far the tapped tree leans about its foot (lua/seasonal.lua tree_step); the halo leans with it.
+function M.tree_glow(tree, t, still, turn)
   local T = M.TREE
   local alpha = still and (T.min + T.max) / 2 or T.min + (T.max - T.min) * (0.5 + 0.5 * math.sin(t * 0.35))
-  return { x = tree.x + (T.topper[1] - 0.5) * tree.w, y = tree.y + (0.5 - T.topper[2]) * tree.h, w = T.glow, h = T.glow,
+  local ox, up = (T.topper[1] - 0.5) * tree.w, (1 - T.topper[2]) * tree.h -- from the foot
+  local c, n = math.cos(turn or 0), math.sin(turn or 0)
+  return { x = tree.x + ox * c - up * n, y = tree.y - tree.h / 2 + ox * n + up * c, w = T.glow, h = T.glow,
     z = tree.z + 0.01, alpha = alpha }
 end
 

@@ -134,7 +134,8 @@ function update(self, dt)
   if tree and math.abs(cam.x - tree.x) <= Fx.NEAR then
     self.tree_t = (self.tree_t or 0) + dt
     self.tree_glow = self.tree_glow or make(self, "glow", "tree-glow", tree.z + 0.01)
-    put(self.tree_glow, Fx.tree_glow(tree, self.tree_t, self.still), Fx.tree_glow(tree, self.tree_t, self.still).alpha, Fx.TREE.color)
+    local halo = Fx.tree_glow(tree, self.tree_t, self.still, View.tree_turn)
+    put(self.tree_glow, halo, halo.alpha, Fx.TREE.color)
   end
   -- sitting.ts: the visitor on the beanbag (lua/hall_sitting.lua perch, shared by main/hall.script).
   local perch = View.perch

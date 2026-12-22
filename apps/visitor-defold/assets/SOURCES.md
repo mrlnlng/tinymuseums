@@ -211,3 +211,10 @@ door as `broom-stand`; its floor shadow is part of the drawing. The held broom r
 - `atelier/atelier-door.png` (716x1024): the owner's drawing of the hanger arch (1668x2420), cropped to its paint
   and set on the old gallery arch's canvas, as wide as the old arch and standing on the same foot. Used by the hall
   and the atelier room; `tools/export-atelier.mjs` leaves it as it is.
+
+## Cottage and space floors (2026-12-21)
+
+- `room/floor-cottage.png` (1320x520, one 6.6 x 2.6 unit tile): one whole drift of the owner's moss strip
+  (`room_decor_cottage_core`, Tiny Museum Scenes(25)), laid in staggered rows that wrap left to right. It replaces a
+  copy mirrored top to bottom, which showed a black line and hard cuts. `room/floor-space.png` is the same tile in
+  the owner's plum. The web's `public/assets/home/` copies match, so `tools/export-room.mjs` keeps them.

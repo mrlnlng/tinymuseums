@@ -54,17 +54,6 @@ end
 -- personal/room.ts: the door back to the hall and where visitors may walk.
 M.DOOR_X, M.DOOR_BASE, M.DOOR_CLEAR, M.DOOR_HEIGHT = 1.0, -0.02, 0.85, 2.8
 M.MIN_X, M.WALK_GAP = 0.6, 0.6
-local DOOR_SIGN = { x = M.DOOR_X - 0.006, y = M.DOOR_BASE + 0.627 * M.DOOR_HEIGHT, width = 0.42 }
-local NAME_W = 0.8
-local NAME_H = NAME_W * 548 / 719
-local NAME_SIGN = { x = DOOR_SIGN.x, y = DOOR_SIGN.y - 0.05 - NAME_H / 2, width = NAME_W, height = NAME_H }
-local OPEN_W = 0.56
-local OPEN_H = OPEN_W * 420 / 600
-M.SIGNS = {
-  plate = DOOR_SIGN,
-  name = NAME_SIGN,
-  open = { x = DOOR_SIGN.x, y = NAME_SIGN.y - NAME_H / 2 - 0.02 - OPEN_H / 2, width = OPEN_W, height = OPEN_H },
-}
 
 -- decorate/logic.ts REMOVED_PROCEDURAL_FISH (and the old bare bulb): no longer shown, and dropped from the draft on the next save.
 M.REMOVED = { ["fish-minnow"] = true, ["fish-perch"] = true, ["fish-carp"] = true, ["fish-koi"] = true, ["fish-golden-koi"] = true, cat = true, ["bare-bulb"] = true }
@@ -262,7 +251,7 @@ end
 local TILE_W = {
   ["wallpaper-reading-floral"] = 3.7,
   ["wallpaper-cottage"] = 4.85, ["wallpaper-space"] = 16.2, ["baseboard-cottage"] = 11.8,
-  ["floor-cottage"] = 15.6, ["floor-space"] = 15.6,
+  ["floor-cottage"] = 6.6, ["floor-space"] = 6.6,
   ["wallpaper-coastal"] = 4.85, ["baseboard-coastal"] = 9.8, ["floor-coastal"] = 13,
   ["wallpaper-pink-stripes"] = 1.2, ["wallpaper-blue-floral"] = 5.4, ["wallpaper-ornate"] = 2.1,
   ["baseboard-tall"] = (PANELLING.top - PANELLING.bottom) * (627 / 180), ["baseboard-short"] = SKIRTING.tile,

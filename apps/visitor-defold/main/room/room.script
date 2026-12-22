@@ -89,7 +89,6 @@ local function image_size(name)
   return size[1], size[2]
 end
 
-local shade_signs
 
 -- The dark of a dirty room, as one runtime texture (cozy.ts paintShade).
 local function paint_shade(self)
@@ -365,7 +364,6 @@ local function show_arrangement(self)
   self.strips = Room.backdrop(self.arrangement, self.width, image_size)
   paint_shade(self)
   build_atmosphere(self)
-  if self.plate_ink then shade_signs(self) end
   -- Test builds: how many items actually got a live sprite (a full sprite buffer leaves the game object
   -- without its component), so the room lab can check a redraw drew the whole room.
   if Session.hooks then
@@ -636,42 +634,6 @@ local function sync_tiles(self, cx)
   self.tile_live = used
 end
 
-local function place_signs(self)
-  local S = Room.SIGNS
-  -- placeLabel: a sign's font is its width times a ratio, in world units; the fonts are 32 (ui) and 48 (title) px.
-  go.set_position(vmath.vector3(S.plate.x, S.plate.y, Room.SIGN_Z), "plate")
-  go.set_scale(S.plate.width * 0.2 / 32, "plate")
-  local named = self.view.ownerName ~= nil and type(self.view.ownerName) == "string"
-  msg.post("name#sprite", named and "enable" or "disable")
-  msg.post("name_text#label", named and "enable" or "disable")
-  if named then
-    local em = S.name.width * 0.17
-    go.set_position(vmath.vector3(S.name.x, S.name.y, Room.SIGN_Z), "name")
-    go.set("name#sprite", "size", vmath.vector3(S.name.width, S.name.height, 0))
-    -- The board's text box starts 1.5 em down (the ropes) and ends 0.2 em from the bottom.
-    go.set_position(vmath.vector3(S.name.x, S.name.y - (1.5 - 0.2) / 2 * em, Room.SIGN_Z + 0.01), "name_text")
-    go.set_scale(em * Room.name_scale(self.view.ownerName) / 48, "name_text")
-    label.set_text("name_text#label", self.view.ownerName)
-  end
-end
-
-local function tint(self, sign, c)
-  local r, g, b = Room.sign_tint(self.sign_dark and self.sign_dark[sign] or 0)
-  return vmath.vector4(c.x * r, c.y * g, c.z * b, c.w)
-end
-
--- The signs take the room's light where they hang (room.ts shade signFilter).
-shade_signs = function(self)
-  local light, S = Room.light(self.arrangement), Room.SIGNS
-  self.sign_dark = {}
-  for name, at in pairs(S) do self.sign_dark[name] = Room.darkness(light, self.width, at.x, at.y) end
-  local white = vmath.vector4(1, 1, 1, 1)
-  go.set("plate#label", "color", tint(self, "plate", self.plate_ink or go.get("plate#label", "color")))
-  go.set("name#sprite", "tint", tint(self, "name", white))
-  go.set("name_text#label", "color", tint(self, "name", self.name_ink or go.get("name_text#label", "color")))
-  probe(("TM_SIGNS dark plate=%.2f name=%.2f"):format(self.sign_dark.plate, self.sign_dark.name))
-end
-
 local function build(self, view)
   self.view = view
   self.width = tonumber(view.width) or 20
@@ -704,8 +666,6 @@ local function build(self, view)
     self.door_lock = lock
     msg.post("controls#decor", "toast", { text = "Make an account to unlock your room", tone = "info" })
   end
-  place_signs(self)
-  self.plate_ink, self.name_ink = go.get("plate#label", "color"), go.get("name_text#label", "color")
   show_arrangement(self)
   self.max_x = self.width - Room.WALK_GAP
   self.ready = true

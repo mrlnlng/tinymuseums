@@ -155,7 +155,7 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S)
   local ahead = (self.defer_prefetch or not quiet) and 0 or 1.5 * vw
   local bundled = d.id == "button"
   local on_screen = math.abs(dx) - reach <= vw / 2
-  if not bundled and self.art_base and math.abs(dx) - reach <= ahead then
+  if not bundled and self.art_base and (on_screen or math.abs(dx) - reach <= ahead) then
     load_sheet(self, v, "idle")
     -- Talking to this NPC promotes the sheet it will need; otherwise the walk waits for the wall.
     if quiet or self.talking == d.id then load_sheet(self, v, "walk") end

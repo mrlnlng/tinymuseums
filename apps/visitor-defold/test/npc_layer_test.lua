@@ -51,6 +51,18 @@ test("npc layer: the hall draws at most four NPCs, the residents nearest the ent
   for _, d in ipairs(out) do ok(d.id ~= "opal" and d.id ~= "pip") end
 end)
 
+test("npc layer: a live door assignment removes Wade from the hall's wanderers", function()
+  local layer = Layer.new("hall", function() return 0.6 end)
+  local frame = { dt = 0.1, now = 0, clock = 1795000000000, info = hall_info(), player_x = 2 }
+  layer:update(frame)
+  eq(layer.wanderers[1].id, "moss")
+
+  frame.now, frame.guides = 100, { moss = true }
+  local out = layer:update(frame)
+  eq(#layer.wanderers, 0)
+  for _, d in ipairs(out) do ok(d.id ~= "moss", "only the door guide can draw Wade") end
+end)
+
 test("npc layer: a walk lands on cel 0 at each loop; standing runs the idle timeline from the stop", function()
   local v = { id = "pip" } -- stride 0.355
   local sheet, cel = Layer.cel(v, { length = 0.71, done = 0 }, 0)

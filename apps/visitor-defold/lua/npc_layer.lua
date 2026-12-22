@@ -260,7 +260,10 @@ function M:update(f)
   for i = #self.wanderers, 1, -1 do
     local view = self.wanderers[i]
     local w = view.wanderer
-    if w.mode == "gone" then
+    -- A live door can assign a guide after this room already spawned its local wanderer.
+    if guides[w.id] then
+      table.remove(self.wanderers, i)
+    elseif w.mode == "gone" then
       -- The hall never fades a face away; side rooms fade a wanderer out before removing it.
       if hall or fade_out(view, now) then
         table.remove(self.wanderers, i)

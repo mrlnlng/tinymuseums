@@ -316,7 +316,7 @@ end
 local function claim(e)
   local score = math.floor(tonumber(e.score) or 0)
   if score <= 0 then return end
-  msg.post(ECONOMY, "earn", { source = "game", game = e.game, score = math.min(score, 100) })
+  msg.post(ECONOMY, "earn", { source = "game", game = e.game, score = score })
   probe(("TM_CLAIM %s %d"):format(e.game, score))
 end
 

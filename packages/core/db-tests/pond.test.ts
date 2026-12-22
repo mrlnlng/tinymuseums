@@ -668,6 +668,39 @@ test('a landed junk treasure is kept in the bucket and appears in pond state', a
   assert.deepEqual((await getPondState(id)).bucket, { puffer: 1, [expectedJunk]: 1 })
 })
 
+test('treasure stamps pay in full however many were found today', async () => {
+  const id = await member()
+  const at = new Date()
+  await query(
+    `insert into coin_claims (member_id, claim_key, source, day, amount) values ($1, 'pond-treasure:earlier', 'pondTreasure', $2, 500)`,
+    [id, at.toISOString().slice(0, 10)],
+  )
+  let nonce = ''
+  let stamps = 0
+  for (let attempt = 0; attempt < 500 && stamps === 0; attempt++) {
+    const candidate = `stamps-${randomId()}-${attempt}`
+    const loot = pondTreasureLoot(pondRoll(SECRET, 'loot', candidate), pondRoll(SECRET, 'loot-detail', candidate))
+    if (loot.kind === 'stamps') {
+      nonce = candidate
+      stamps = loot.stamps
+    }
+  }
+  assert.ok(stamps > 0, 'no stamps roll found')
+  const ticket = issuePondTicket(SECRET, id, at.getTime(), 'worm', { nonce, species: 'puffer', treasure: true })
+  const reel = await reelPond(
+    id,
+    { ticket, landed: true, perfectCast: false, perfectHook: false, treasureGrabbed: true },
+    SECRET,
+    reelTime(at),
+  )
+  assert.ok('catch' in reel, JSON.stringify(reel))
+  const paid = await query<{ amount: number }>(
+    `select amount from coin_claims where member_id = $1 and claim_key = $2`,
+    [id, `pond-treasure:${nonce}`],
+  )
+  assert.equal(paid[0]?.amount, stamps)
+})
+
 test('Wade prices junk in stamps and turns the first old tire into a tire swing', async () => {
   const id = await member()
   await query(

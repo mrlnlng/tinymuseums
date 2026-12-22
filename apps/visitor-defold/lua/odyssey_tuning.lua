@@ -6,7 +6,12 @@
 -- 4804x2023 sea scene, like everything in lua/odyssey_data.lua.
 return {
   -- The boat speeds up by `step` of the artist's base speed every `every_s`, up to `max` times it.
-  speed = { every_s = 20, step = 0.1, max = 2 },
+  speed = { every_s = 20, step = 0.1, max = 3 },
+
+  -- Obstacles come more often too (Dec 22, the owner: harder as time goes on): `step` more of the artist's rate
+  -- every `every_s`, up to `max` times it. `min_gap_s` is the least time between obstacles at the boat's speed;
+  -- crossing two lanes takes 0.5 s, so keep it above that or a run can meet a wall it cannot dodge.
+  obstacles = { every_s = 20, step = 0.15, max = 4, min_gap_s = 0.75 },
 
   -- The score multiplier for what is collected: +`step` every `every_s` the boat stays afloat, up to `max`.
   -- Hits never lower it; it only comes from staying alive.
@@ -37,11 +42,10 @@ return {
   -- does not break the chain; only a hit does.
   chain = { every = 5, points_per = 25, max_points = 100 },
 
-  -- At game over the run's points become stamps: one per `points_per_stamp`, at most `max_per_run`. They are
-  -- claimed like the other computer games' stars ("game" in core economy/rules.ts), which has no daily cap
-  -- (the owner chose unlimited, Dec 12), so `max_per_run` is the only ceiling. Dec 12: was 400 and 15, which
-  -- paid one or two stamps for a typical run of under a minute (the owner found it too low). With 150, and the
+  -- At game over the run's points become stamps: one per `points_per_stamp`, with no upper bound
+  -- (the owner, Dec 22; it was 20 a run). They are claimed like the other computer games' stars ("game" in core
+  -- economy/rules.ts), which has no cap either. Dec 12: was 400 points a stamp, which paid one or two stamps for a typical run of under a minute (the owner found it too low). With 150, and the
   -- close-call and chain bonuses above, the same run pays about five (a simulated player: 2 to 8 for the
   -- middle half of runs, against 0 to 2 before).
-  stamps = { points_per_stamp = 150, max_per_run = 20 },
+  stamps = { points_per_stamp = 150 },
 }

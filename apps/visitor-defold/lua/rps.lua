@@ -29,7 +29,7 @@ function M.pick(g, choice, clock)
 end
 
 -- The room's result for this round (a stale or someone else's is ignored). The winner's chip waits
--- for the site's answer: "+3 stamps!" or, past today's five paid wins, "Great game!".
+-- for the site's answer: "+3 stamps!" or, when it did not pay, "Great game!".
 function M.result(g, m, clock)
   if not g.phase or m.with ~= g.with or m.round ~= g.round then return false end
   g.phase, g.result, g.pick, g.again, g.at = "result", m, m.you, false, clock
@@ -38,7 +38,7 @@ function M.result(g, m, clock)
   return true
 end
 
--- The site paid (granted > 0) or did not (capped, or it failed): what the winner's chip reads.
+-- The site paid (granted > 0) or did not (already paid, or it failed): what the winner's chip reads.
 function M.paid(g, granted)
   if g.chip ~= "pending" then return end
   g.chip = (granted or 0) > 0 and "stamps" or "great"

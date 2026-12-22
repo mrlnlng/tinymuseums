@@ -58,7 +58,6 @@ end
 
 -- The stamp meter's words under the points (next: lua/odyssey.lua next_stamp).
 function M.meter_label(next)
-  if next.maxed then return ("Stamps %d · run max"):format(next.stamps) end
   return ("Stamps %d · next in %d"):format(next.stamps, next.to_next)
 end
 
@@ -78,7 +77,7 @@ end
 -- The card's stamp line after a run. When the points ended close to one more stamp it says how close, which is
 -- true and tells the player what one more try is worth; it never claims a stamp the run did not earn.
 function M.result_stamp_line(stamps, next, per)
-  local near = next and not next.maxed and next.to_next <= per / 4
+  local near = next and next.to_next <= per / 4
   if stamps <= 0 then
     if near then return ("Just %d points short of your first stamp!"):format(next.to_next) end
     return ("Every %d points is a stamp."):format(per)

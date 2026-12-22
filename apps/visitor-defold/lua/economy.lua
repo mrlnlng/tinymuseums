@@ -7,12 +7,14 @@
 local M = {}
 
 -- core economy/rules.ts
+-- Not a limit on play: the server turns away a made-up score above this (core economy/rules.ts, same number).
+M.GAME_SCORE_SANITY = 100000
 M.SOURCES = {
   welcome = { amount = 60, limit = "once" },
   coin = { amount = 10, limit = "daily" },
   secret = { amount = 10, limit = "once" },
   art = { amount = 5, limit = "once" },
-  game = { per_score = true, limit = "daily" }, -- no daily cap
+  game = { per_score = true, limit = "daily" }, -- no cap, per run or per day
   note = { amount = 5, limit = "daily" },
 }
 M.SECRET_FEATURES = { statue = true, cafe_cat = true, matcha = true, helm = true, beanbag = true, help = true,
@@ -70,7 +72,7 @@ function M.build_claim(source, detail, now_ms, tz, rand)
     request.runId = request.runId or M.new_run_id(now_ms, rand)
     local s = request.score
     if not M.GAMES[request.game] or type(request.runId) ~= "string" or not request.runId:match("^[%w_-]+$")
-      or #request.runId < 8 or #request.runId > 40 or type(s) ~= "number" or s ~= math.floor(s) or s < 0 or s > 100 then
+      or #request.runId < 8 or #request.runId > 40 or type(s) ~= "number" or s ~= math.floor(s) or s < 0 or s > M.GAME_SCORE_SANITY then
       return nil
     end
     return { key = "game:" .. day .. ":" .. request.runId, day = day, request = request }

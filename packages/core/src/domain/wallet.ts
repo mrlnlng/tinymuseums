@@ -344,7 +344,7 @@ export async function grantSweep(
 
 /**
  * A won rock, paper, scissors round (presence ticket.ts verifyWin gives `round`): three stamps, once per
- * round key whoever presents it, and only the first five wins of the member's local day pay.
+ * round key whoever presents it, and every won round pays.
  */
 export async function grantRpsWin(
   memberId: string,
@@ -354,7 +354,7 @@ export async function grantRpsWin(
 ): Promise<ClaimOutcome> {
   const day = localDay(tzOffset, now)
   const claimKey = `rps:${round}`
-  const parsed: ParsedClaim = { source: 'rps', claimKey, day, requested: SOURCES.rps.amount, dailyCap: SOURCES.rps.cap }
+  const parsed: ParsedClaim = { source: 'rps', claimKey, day, requested: SOURCES.rps.amount, dailyCap: null }
   // Two accounts racing for one round: the unique coin_claims_rps_round index refuses the second insert.
   const run = (): Promise<ClaimOutcome> => transaction(async (client) => {
     const balance = await lockWallet(client, memberId)

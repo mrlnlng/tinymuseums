@@ -1,6 +1,6 @@
 -- The Odyssey Dash's rules (odyssey_scene/HANDOFF.md sections 6-9, GAME_CONCEPT.md): the phases, life rings,
 -- the three lanes, the spawner, collisions, slowdowns and the score. The run is endless: the clock counts up,
--- the boat speeds up as it goes, everything collected scores points (times a multiplier that grows the longer
+-- the boat speeds up and the obstacles thicken as it goes, everything collected scores points (times a multiplier that grows the longer
 -- the boat stays afloat), obstacles cost points, and when the last ring is gone the points become stamps.
 -- The artist's numbers are lua/odyssey_data.lua (game_config.json); the endless run's own numbers are
 -- lua/odyssey_tuning.lua; the few the hand-off leaves to "about" are named below. No Defold calls, no clock:
@@ -157,24 +157,33 @@ end
 -- How many times the artist's base speed the boat sails at now (before a slowdown).
 function G:speed_level() return stepped(self.tuning.speed, self.elapsed) end
 
+-- How many times as often as at the start obstacles appear now.
+function G:obstacle_level() return stepped(self.tuning.obstacles, self.elapsed) end
+
+-- The clear water kept between obstacles in design px. It widens with the boat's speed so there is always
+-- `min_gap_s` to change lanes in: a run gets harder, never impossible.
+function G:obstacle_gap()
+  local cruise = self.cfg.boat.base_speed_px_per_s * self:speed_level()
+  return max(self.cfg.spawning.min_gap_between_obstacles_px, cruise * self.tuning.obstacles.min_gap_s)
+end
+
 -- What a pickup's points are multiplied by now.
 function G:multiplier() return stepped(self.tuning.multiplier, self.elapsed) end
 
--- The run's points as stamps.
+-- The run's points as stamps: no upper bound (the owner's call, Dec 22).
 function M.stamps_for(points, tuning)
   local st = (tuning or Tuning).stamps
-  return min(st.max_per_run, floor(max(0, points) / st.points_per_stamp))
+  return floor(max(0, points) / st.points_per_stamp)
 end
 
 -- How far the points are toward the next stamp, for the HUD's meter and the game-over card:
--- { stamps, frac (0..1 into the next one), to_next (points still needed), maxed (the run's cap is reached) }.
+-- { stamps, frac (0..1 into the next one), to_next (points still needed) }.
 function M.next_stamp(points, tuning)
   local st = (tuning or Tuning).stamps
   local p = max(0, floor(points))
   local stamps = M.stamps_for(p, tuning)
-  if stamps >= st.max_per_run then return { stamps = stamps, frac = 1, to_next = 0, maxed = true } end
   local into = p - stamps * st.points_per_stamp
-  return { stamps = stamps, frac = into / st.points_per_stamp, to_next = st.points_per_stamp - into, maxed = false }
+  return { stamps = stamps, frac = into / st.points_per_stamp, to_next = st.points_per_stamp - into }
 end
 
 local function lose_points(self, n)
@@ -254,9 +263,9 @@ end
 
 local function is_obstacle(o) return o.kind == "minor_obstacle" or o.kind == "big_obstacle" end
 
--- The lanes an obstacle near x already blocks (within the hand-off's minimum gap).
+-- The lanes an obstacle near x already blocks (within the run's gap, G:obstacle_gap).
 local function blocked_lanes(self, x, w)
-  local gap = self.cfg.spawning.min_gap_between_obstacles_px
+  local gap = self:obstacle_gap()
   local blocked = {}
   for _, o in ipairs(self.objects) do
     if is_obstacle(o) and x < o.x + o.w + gap and o.x < x + w + gap then blocked[o.lane] = true end
@@ -311,9 +320,12 @@ end
 local INTERVAL = { loot = "star_every_s", minor_obstacle = "minor_obstacle_every_s", big_obstacle = "big_obstacle_every_s", wind = "wind_every_s" }
 local ORDER = { "loot", "minor_obstacle", "big_obstacle", "wind" }
 
+local HARDER = { minor_obstacle = true, big_obstacle = true } -- the kinds that come more often as the run goes on
+
 local function update_spawner(self, dt, at_x)
+  local level = self:obstacle_level()
   for _, kind in ipairs(ORDER) do
-    local every = self.cfg.spawning[INTERVAL[kind]]
+    local every = self.cfg.spawning[INTERVAL[kind]] / (HARDER[kind] and level or 1)
     self.timers[kind] = self.timers[kind] + dt
     if self.timers[kind] >= every then
       -- A spawn that finds no room (the lanes are crowded) is tried again a moment later.
@@ -441,7 +453,7 @@ local function milestones(self, events)
   local n = M.stamps_for(self.points, self.tuning)
   if n > self.stamp_peak then
     self.stamp_peak = n
-    events[#events + 1] = { kind = "stamp", stamps = n, maxed = n >= self.tuning.stamps.max_per_run }
+    events[#events + 1] = { kind = "stamp", stamps = n }
   end
   if not self.passed_best and self.best > 0 and self.points > self.best then
     self.passed_best = true

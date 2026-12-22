@@ -47,7 +47,7 @@ async function grantPearls(memberId: string, amount: number): Promise<void> {
   await query(`update wallets set balance = balance + $2 where member_id = $1`, [memberId, amount])
 }
 
-function gameRequest(game: 'colorrecall' | 'sketch', score: number, runId = `run-${randomId()}`) {
+function gameRequest(game: 'colorrecall' | 'sketch' | 'odyssey', score: number, runId = `run-${randomId()}`) {
   return { source: 'game', game, runId, score, tzOffsetMinutes: 0 }
 }
 
@@ -176,18 +176,15 @@ test('the broom pays five stamps once per local day', async () => {
   await assertInvariant(id)
 })
 
-test('a rock, paper, scissors win pays three stamps once per round, five wins a day', async () => {
+test('a rock, paper, scissors win pays three stamps once per round, with no daily limit', async () => {
   const id = await member()
   const other = await member()
   assert.deepEqual(await grantRpsWin(id, 'game12345678-1', now, 0), { granted: 3, balance: 3, capped: false })
   // The same round again, by its winner or by anyone else, pays nothing.
   assert.deepEqual(await grantRpsWin(id, 'game12345678-1', now, 0), { granted: 0, balance: 3, capped: false, already: true })
   assert.equal((await grantRpsWin(other, 'game12345678-1', now, 0) as ClaimResult).granted, 0)
-  for (let round = 2; round <= 5; round++) assert.equal((await grantRpsWin(id, `game12345678-${round}`, now, 0) as ClaimResult).granted, 3)
-  // The sixth win today: a great game, no stamps.
-  assert.deepEqual(await grantRpsWin(id, 'game12345678-6', now, 0), { granted: 0, balance: 15, capped: true })
-  // Tomorrow pays again.
-  assert.equal((await grantRpsWin(id, 'game12345678-7', new Date('2026-11-02T12:00:00Z'), 0) as ClaimResult).granted, 3)
+  for (let round = 2; round <= 12; round++) assert.equal((await grantRpsWin(id, `game12345678-${round}`, now, 0) as ClaimResult).granted, 3)
+  assert.deepEqual(await grantRpsWin(id, 'game12345678-13', now, 0), { granted: 3, balance: 39, capped: false })
   // A client cannot claim the game's stamps through the generic claim route.
   assert.deepEqual(await claim(id, { source: 'rps' }, now), { error: 'invalid' })
   await assertInvariant(id)
@@ -231,12 +228,12 @@ test('games have no daily cap: every run pays its full score', async () => {
     balance: 40,
     capped: false,
   })
-  assert.deepEqual(await claim(id, gameRequest('colorrecall', 100), now), {
-    granted: 100,
-    balance: 140,
+  assert.deepEqual(await claim(id, gameRequest('odyssey', 340), now), {
+    granted: 340,
+    balance: 380,
     capped: false,
   })
-  assert.equal((await getWallet(id, today)).today.games, 140)
+  assert.equal((await getWallet(id, today)).today.games, 380)
   await assertInvariant(id)
 })
 
@@ -439,7 +436,7 @@ test('an unknown or free item is rejected', async () => {
   await assertInvariant(id)
 })
 
-test('claimBatch skips invalid entries and handles duplicates and over-cap runs', async () => {
+test('claimBatch skips invalid entries and handles duplicates', async () => {
   const id = await member()
   const result = await claimBatch(
     id,
@@ -458,13 +455,13 @@ test('claimBatch skips invalid entries and handles duplicates and over-cap runs'
       { granted: 10, balance: 10, capped: false },
       { granted: 0, balance: 10, capped: false, already: true },
       { granted: 20, balance: 30, capped: false },
-      { granted: 5, balance: 35, capped: false },
-      { granted: 10, balance: 45, capped: false },
+      { granted: 20, balance: 50, capped: false },
+      { granted: 10, balance: 60, capped: false },
     ],
-    balance: 45,
+    balance: 60,
   })
-  assert.equal(granted(result.results), 45)
-  assert.equal((await getWallet(id, today)).balance, 45)
+  assert.equal(granted(result.results), 60)
+  assert.equal((await getWallet(id, today)).balance, 60)
   await assertInvariant(id)
 })
 

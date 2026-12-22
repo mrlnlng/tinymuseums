@@ -68,6 +68,35 @@ test("odyssey: the clock counts up, a slowdown does not pause it, and time alone
   eq(g.phase, "playing"); eq(g.rings, 3); near(g.elapsed, 602, 1e-6)
 end)
 
+test("odyssey: obstacles come more often the longer the run lasts, and always leave time to dodge", function()
+  local R = Tuning.obstacles
+  local function count(elapsed)
+    local g, n = running(), 0
+    clear(g)
+    g.timers = { loot = 0, minor_obstacle = 0, big_obstacle = 0, wind = 0 }
+    local first = g.next_id
+    for _ = 1, 600 do
+      g.elapsed = elapsed; g.rings, g.invincible = 3, 1
+      g:tick(0.05)
+      for _, o in ipairs(g.objects) do
+        if o.id >= first then
+          first = o.id + 1
+          if o.kind == "minor_obstacle" or o.kind == "big_obstacle" then n = n + 1 end
+        end
+      end
+    end
+    return n
+  end
+  local start, two, five = count(0), count(120), count(300)
+  ok(two > start * 1.3, ("two minutes in: %d against %d"):format(two, start))
+  ok(five > two * 1.1, ("five minutes in: %d against %d"):format(five, two))
+  local g = running()
+  g.elapsed = 0; eq(g:obstacle_level(), 1); eq(g:obstacle_gap(), 900)
+  g.elapsed = 1e5; eq(g:obstacle_level(), R.max)
+  near(g:obstacle_gap() / g:speed(), R.min_gap_s, 1e-9)
+  ok(R.min_gap_s > 2 * g.cfg.boat.lane_switch_seconds, "time to cross two lanes")
+end)
+
 test("odyssey: the boat speeds up every interval, up to the cap", function()
   local T = Tuning.speed
   local g = running(); clear(g)
@@ -184,7 +213,7 @@ end)
 test("odyssey: game over turns the points into stamps", function()
   local S = Tuning.stamps
   eq(O.stamps_for(0), 0); eq(O.stamps_for(S.points_per_stamp - 1), 0); eq(O.stamps_for(S.points_per_stamp), 1)
-  eq(O.stamps_for(S.points_per_stamp * 5 + 7), 5); eq(O.stamps_for(1e9), S.max_per_run); eq(O.stamps_for(-5), 0)
+  eq(O.stamps_for(S.points_per_stamp * 5 + 7), 5); eq(O.stamps_for(S.points_per_stamp * 5000), 5000); eq(O.stamps_for(-5), 0)
   local g = running(); clear(g)
   g.points, g.elapsed, g.rings, g.invincible = S.points_per_stamp * 4 + 30, 95.6, 1, 0
   local big = { id = 900, kind = "big_obstacle", lane = 1, w = 588, h = 603 }
@@ -375,18 +404,17 @@ local function step(g, dt)
   return g:tick(dt)
 end
 
-test("odyssey: a stamp is 150 points now, up to 20 a run", function()
-  eq(Tuning.stamps.points_per_stamp, 150); eq(Tuning.stamps.max_per_run, 20)
-  eq(O.stamps_for(149), 0); eq(O.stamps_for(150), 1); eq(O.stamps_for(800), 5); eq(O.stamps_for(3000), 20); eq(O.stamps_for(9000), 20)
+test("odyssey: a stamp is 150 points, with no most for a run", function()
+  eq(Tuning.stamps.points_per_stamp, 150)
+  eq(O.stamps_for(149), 0); eq(O.stamps_for(150), 1); eq(O.stamps_for(800), 5); eq(O.stamps_for(3000), 20); eq(O.stamps_for(9000), 60); eq(O.stamps_for(45000), 300)
 end)
 
-test("odyssey: the next-stamp meter says how far the points are and when the run's cap is reached", function()
+test("odyssey: the next-stamp meter says how far the points are, however many are earned", function()
   local per = Tuning.stamps.points_per_stamp
-  local n = O.next_stamp(0); eq(n.stamps, 0); near(n.frac, 0, 1e-9); eq(n.to_next, per); eq(n.maxed, false)
+  local n = O.next_stamp(0); eq(n.stamps, 0); near(n.frac, 0, 1e-9); eq(n.to_next, per)
   n = O.next_stamp(per * 2 + per / 2); eq(n.stamps, 2); near(n.frac, 0.5, 1e-9); eq(n.to_next, per / 2)
   n = O.next_stamp(-40); eq(n.stamps, 0); eq(n.to_next, per)
-  n = O.next_stamp(per * Tuning.stamps.max_per_run); eq(n.stamps, Tuning.stamps.max_per_run); eq(n.maxed, true); eq(n.to_next, 0)
-  n = O.next_stamp(9999); ok(n.maxed)
+  n = O.next_stamp(per * 400 + 30); eq(n.stamps, 400); eq(n.to_next, per - 30)
 end)
 
 test("odyssey: pause stops the clock, the sea and steering; resume gives the get-ready pause", function()

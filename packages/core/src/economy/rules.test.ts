@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  GAME_SCORE_SANITY,
   GAMES,
   SECRET_FEATURES,
   stampCostForPearls,
@@ -77,6 +78,12 @@ test('games pay one per score point, keyed by day and run, with no daily cap', (
   assert.equal(at({ source: 'game', game: 'colorrecall', runId: 'run-12345678', score: 0 })?.requested, 0)
 })
 
+test('one run can pay any number of stamps', () => {
+  const run = at({ source: 'game', game: 'odyssey', runId: 'run-12345678', score: 340 })
+  assert.equal(run?.requested, 340)
+  assert.equal(run?.dailyCap, null)
+})
+
 test('games reject unknown games, bad run ids and impossible scores', () => {
   const base = { source: 'game', game: 'colorrecall', runId: 'run-12345678', score: 5 }
   for (const game of ['colorgame', 'sketchguess', '', null]) {
@@ -85,7 +92,7 @@ test('games reject unknown games, bad run ids and impossible scores', () => {
   for (const runId of ['short', 'x'.repeat(41), 'has space', 'has$dollar', '', null]) {
     assert.equal(at({ ...base, runId }), null)
   }
-  for (const score of [-1, 101, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '5', null]) {
+  for (const score of [-1, GAME_SCORE_SANITY + 1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '5', null]) {
     assert.equal(at({ ...base, score }), null)
   }
 })

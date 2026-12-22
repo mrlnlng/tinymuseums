@@ -57,7 +57,7 @@ local function fetch_ticket(room, s, done)
 end
 
 -- A won round's stamps: the room's signed receipt goes to the site (api/presence/rps-win), which pays
--- three stamps once per round, five wins a day. done(granted, capped); granted is 0 when it failed.
+-- three stamps once per round, every round. done(granted, capped); granted is 0 when it failed.
 local function claim_rps_win(win, done)
   local base, gen = Site.base("tiny.api_base"), Session.gen
   if not base then return done(0, false) end

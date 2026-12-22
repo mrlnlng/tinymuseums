@@ -1,32 +1,37 @@
 import { localDay } from './day.ts'
 
+/**
+ * Not a limit on play: a run's score comes from the player's page, so this only turns away made-up numbers
+ * (and keeps the integer columns safe). No real run gets near it. lua/economy.lua keeps the same number.
+ */
+export const GAME_SCORE_SANITY = 100_000
+
 export const SOURCES = {
   welcome: { amount: 60, limit: 'once' },
   coin: { amount: 10, limit: 'daily' },
   secret: { amount: 10, limit: 'once' },
   art: { amount: 5, limit: 'once' },
-  // Games pay one stamp per score point (at most 100 a run) with no daily ceiling: the owner chose
+  // Games pay one stamp per score point with no ceiling, per run or per day: the owner chose
   // unlimited play-to-earn. The day still keys each run's claim and the wallet's per-day tally.
   game: { perScore: true, limit: 'daily' },
   note: { amount: 5, limit: 'daily' },
   // The broom's finishing reward: five stamps, once per local day, however many times the room is swept.
   sweep: { amount: 5, limit: 'daily' },
-  // Pond earnings land in the same wallet. Caps follow the game/note pattern: a daily ceiling on
-  // what one member can earn from each kind of pond reward.
-  pondCatch: { limit: 'daily', cap: 50 },
-  pondTreasure: { limit: 'daily', cap: 20 },
-  pondBounty: { limit: 'daily', cap: 20 },
-  pondSpecial: { limit: 'daily', cap: 10 },
-  // Wade's trade is a conversion of held bucket items, not new earnings: the ceiling is high enough
-  // that the server's listed price is always paid, even for a full batch.
-  pondJunk: { limit: 'daily', cap: 100_000 },
+  // Pond earnings land in the same wallet, with no daily ceiling either. The day still keys the ledger,
+  // and a bounty or the day's special pays once because its claim key names the day.
+  pondCatch: { limit: 'daily' },
+  pondTreasure: { limit: 'daily' },
+  pondBounty: { limit: 'daily' },
+  pondSpecial: { limit: 'daily' },
+  // Wade's trade is a conversion of held bucket items, not new earnings.
+  pondJunk: { limit: 'daily' },
   // The free paint starter kit: one claim per member, recorded in paint_starter_kits (server-internal, no stamps).
   paintkit: { limit: 'once' },
   // Auction payouts: one claim per lot (`auction:<lotId>`), written by the close job, so a retried close pays nothing.
   auction: { limit: 'once' },
-  // Rock, paper, scissors with another player: three stamps a won round, for the first five wins a
-  // day. Server-internal: only the site's rps-win route claims it, with the room's signed receipt.
-  rps: { amount: 3, limit: 'daily', cap: 15 },
+  // Rock, paper, scissors with another player: three stamps for every won round, however many a day.
+  // Server-internal: only the site's rps-win route claims it, with the room's signed receipt.
+  rps: { amount: 3, limit: 'daily' },
 } as const
 
 export type SourceId = keyof typeof SOURCES
@@ -123,7 +128,7 @@ export function validateClaim(request: unknown, now: Date): ParsedClaim | null {
     const score = request.score
     if (!includes(GAMES, game)) return null
     if (typeof runId !== 'string' || !RUN_ID.test(runId)) return null
-    if (!Number.isSafeInteger(score) || (score as number) < 0 || (score as number) > 100) return null
+    if (!Number.isSafeInteger(score) || (score as number) < 0 || (score as number) > GAME_SCORE_SANITY) return null
     const day = localDay(offsetOf(request), now)
     return {
       source,

@@ -63,7 +63,6 @@ import {
   type PondVariant,
   type PondWager,
 } from '../economy/pond.ts'
-import { SOURCES } from '../economy/rules.ts'
 import { hit } from '../infra/rate-limit.ts'
 import { transaction } from '../infra/db.ts'
 
@@ -127,14 +126,6 @@ function utcDay(now: Date): string {
 
 type PondEarnSource = 'pondCatch' | 'pondTreasure' | 'pondBounty' | 'pondSpecial' | 'pondJunk'
 
-const POND_SOURCE_CAP: Record<PondEarnSource, number> = {
-  pondCatch: SOURCES.pondCatch.cap,
-  pondTreasure: SOURCES.pondTreasure.cap,
-  pondBounty: SOURCES.pondBounty.cap,
-  pondSpecial: SOURCES.pondSpecial.cap,
-  pondJunk: SOURCES.pondJunk.cap,
-}
-
 async function walletBalance(client: PoolClient, memberId: string): Promise<number> {
   await client.query(`insert into wallets (member_id) values ($1) on conflict do nothing`, [memberId])
   const { rows } = await client.query<{ balance: number }>(
@@ -173,7 +164,7 @@ async function spendStamps(client: PoolClient, memberId: string, amount: number)
 
 /**
  * Credits a pond reward into the shared wallet and records it in coin_claims, the same ledger the
- * rest of the economy uses. Each source has a daily ceiling following the game/note pattern.
+ * rest of the economy uses. It pays in full, once per claim key: pond rewards have no daily ceiling.
  */
 async function creditPond(
   client: PoolClient,
@@ -184,14 +175,7 @@ async function creditPond(
   amount: number,
 ): Promise<number> {
   if (!Number.isFinite(amount) || amount <= 0) return 0
-  const used = await client.query<{ total: number }>(
-    `select coalesce(sum(amount), 0)::int as total
-       from coin_claims
-      where member_id = $1 and source = $2 and day = $3`,
-    [memberId, source, day],
-  )
-  const remaining = Math.max(0, POND_SOURCE_CAP[source] - used.rows[0].total)
-  const granted = Math.min(Math.floor(amount), remaining)
+  const granted = Math.floor(amount)
   if (granted <= 0) return 0
   const inserted = await client.query(
     `insert into coin_claims (member_id, claim_key, source, day, amount)

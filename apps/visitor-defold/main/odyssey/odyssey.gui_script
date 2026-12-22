@@ -885,7 +885,7 @@ end
 local function claim_stamps(self, result)
   local stamps = result and result.stamps or 0
   if stamps <= 0 then return end
-  msg.post(ECONOMY, "earn", { source = "game", game = "odyssey", score = math.min(stamps, 100) })
+  msg.post(ECONOMY, "earn", { source = "game", game = "odyssey", score = stamps })
   probe(("TM_CLAIM odyssey %d"):format(stamps))
 end
 
@@ -953,7 +953,6 @@ local function on_events(self, events)
         local k = gui.get_scale(self.meter_text)
         gui.animate(self.meter_text, "scale", k * 1.3, gui.EASING_OUTQUAD, 0.16, 0, nil, gui.PLAYBACK_ONCE_PINGPONG)
       end
-      if e.maxed then toast(self, ("%d stamps, the most for one run!"):format(e.stamps), 1.6, "reward") end
     elseif e.kind == "best" then
       play("success"); toast(self, "New best!", 1.2, "reward")
     elseif e.kind == "faster" then
@@ -1138,7 +1137,7 @@ function update(self, dt)
     local nx = Odyssey.next_stamp(g.points)
     local words = UI.meter_label(nx)
     if words ~= self.meter_shown then self.meter_shown = words; gui.set_text(self.meter_text, words) end
-    -- The water eases toward the next stamp (full once the run's cap is reached).
+    -- The water eases toward the next stamp.
     local want = nx.frac
     local f = self.meter_frac or want
     f = (want < f) and want or f + (want - f) * math.min(1, dt * 10)

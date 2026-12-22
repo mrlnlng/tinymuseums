@@ -35,6 +35,6 @@ test('newRunId always meets the server regex', () => {
 
 test('buildClaim rejects invalid details', () => {
   assert.equal(buildClaim('secret', { feature: 'unknown' as never }, now, 0), null)
-  assert.equal(buildClaim('game', { game: 'sketch', score: 101 }, now, 0), null)
+  assert.equal(buildClaim('game', { game: 'sketch', score: 100_001 }, now, 0), null)
   assert.equal(buildClaim('art', { pieceId: '' }, now, 0), null)
 })

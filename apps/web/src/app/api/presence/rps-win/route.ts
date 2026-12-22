@@ -8,7 +8,7 @@ const PER_MEMBER = { limit: 30, windowSeconds: 60 }
 /**
  * A rock, paper, scissors win. The presence room decided the round and signed a receipt into the
  * winner's result (ticket.ts signWin); the winner's page hands it here. The wallet pays three stamps
- * once per round, for the first five wins of the member's day (`capped` after that: "Great game!").
+ * once per round, with no daily limit.
  */
 export async function POST(request: Request) {
   if (!env.presenceSecret) return json({ error: 'off' }, 404)

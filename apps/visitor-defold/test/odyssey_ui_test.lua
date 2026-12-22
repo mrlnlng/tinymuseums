@@ -42,16 +42,16 @@ test("odyssey ui: the card's two buttons sit side by side, centred, without touc
 end)
 
 test("odyssey ui: the stamp words say how far the next stamp is, and when the run's cap is reached", function()
-  eq(U.meter_label({ stamps = 3, to_next = 40, maxed = false }), "Stamps 3 · next in 40")
-  eq(U.meter_label({ stamps = 20, to_next = 0, maxed = true }), "Stamps 20 · run max")
+  eq(U.meter_label({ stamps = 3, to_next = 40 }), "Stamps 3 · next in 40")
+  eq(U.meter_label({ stamps = 340, to_next = 7 }), "Stamps 340 · next in 7")
 end)
 
 test("odyssey ui: the result line is honest about stamps and says when the next one was close", function()
-  eq(U.result_stamp_line(0, { to_next = 150, maxed = false }, 150), "Every 150 points is a stamp.")
-  eq(U.result_stamp_line(0, { to_next = 20, maxed = false }, 150), "Just 20 points short of your first stamp!")
-  eq(U.result_stamp_line(1, { to_next = 100, maxed = false }, 150), "+1 stamp for your points")
-  eq(U.result_stamp_line(4, { to_next = 12, maxed = false }, 150), "+4 stamps for your points  ·  12 more for the next")
-  eq(U.result_stamp_line(20, { to_next = 0, maxed = true }, 150), "+20 stamps for your points")
+  eq(U.result_stamp_line(0, { to_next = 150 }, 150), "Every 150 points is a stamp.")
+  eq(U.result_stamp_line(0, { to_next = 20 }, 150), "Just 20 points short of your first stamp!")
+  eq(U.result_stamp_line(1, { to_next = 100 }, 150), "+1 stamp for your points")
+  eq(U.result_stamp_line(4, { to_next = 12 }, 150), "+4 stamps for your points  ·  12 more for the next")
+  eq(U.result_stamp_line(20, { to_next = 150 }, 150), "+20 stamps for your points")
 end)
 
 test("odyssey ui: the pause card says leaving still pays", function()

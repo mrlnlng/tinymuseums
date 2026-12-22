@@ -8,7 +8,7 @@ local Photo = require "lua.pondphoto"
 local SignIn = require "lua.signin"
 
 local M = {}
-M.WELLS = 12
+M.WELLS = Strokes.WELL_COUNT
 M.BASIC = { 0, 1, 2, 3, 4, 5, 6 }
 -- The postcards are older sizes, kept so a practice painting saved before a size change still loads.
 local CANVAS = { gallery2 = { w = 640, h = 480 }, postcard2 = { w = 320, h = 240 }, postcard = { w = 160, h = 120 } }

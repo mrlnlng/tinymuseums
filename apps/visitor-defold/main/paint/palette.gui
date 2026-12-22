@@ -12,6 +12,10 @@ textures {
   texture: "/assets/paint-art/paintart.atlas"
 }
 textures {
+  name: "handoff"
+  texture: "/assets/painting-handoff/painting-handoff.atlas"
+}
+textures {
   name: "dobo"
   texture: "/assets/dobo/dobo.atlas"
 }

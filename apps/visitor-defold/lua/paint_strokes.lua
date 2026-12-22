@@ -15,7 +15,7 @@ M.MAX_POINTS = 512
 M.MAX_STROKES = 3000
 M.MAX_BYTES = 256 * 1024
 M.T_MAX = 65535
-M.WELL_COUNT = 12
+M.WELL_COUNT = 120
 M.BRUSH_WIDTHS = { 3, 6, 12, 24 }
 
 -- Bounds when no canvas is given: the whole u16 range.

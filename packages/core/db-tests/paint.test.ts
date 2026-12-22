@@ -166,7 +166,9 @@ test('mix errors change nothing: no_paint, bad input', async () => {
   assert.deepEqual(await mixPot(id, 5, [[7, 1]]), { error: 'no_paint' }) // no tube row at all
   assert.deepEqual(await mixPot(id, 5, [[0, 1], [7, 1]]), { error: 'no_paint' }) // one pigment missing is enough
   assert.deepEqual(await mixPot(id, 5, [[0, 1], [0, 2]]), { error: 'bad_recipe' })
-  assert.deepEqual(await mixPot(id, 12, [[0, 1]]), { error: 'bad_well' })
+  assert.deepEqual(await mixPot(id, 120, [[0, 1]]), { error: 'bad_well' })
+  assert.ok('state' in (await mixPot(id, 119, [[0, 9], [1, 1], [2, 1], [3, 1], [4, 1]])), 'the last color of a full palette, five paints in it')
+  assert.ok('state' in (await scrapePot(id, 119)))
   const after = await getPaintState(id)
   assert.deepEqual(after.pots, before.pots)
   assert.deepEqual(after.tubes, before.tubes)
@@ -181,7 +183,7 @@ test('scrape pot empties the well, needs no proof, and leaves tubes and undo alo
     [id],
   )
   assert.deepEqual(await scrapePot(id, 9), { error: 'empty' })
-  assert.deepEqual(await scrapePot(id, 12), { error: 'bad_well' })
+  assert.deepEqual(await scrapePot(id, 120), { error: 'bad_well' })
   const r = await scrapePot(id, 4, 12345) // a stale lostCu is ignored
   assert.ok('state' in r)
   assert.deepEqual(r.state.pots, {})

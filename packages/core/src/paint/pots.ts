@@ -5,7 +5,7 @@ import { CU_PER_UNIT, isPigmentId, pigmentOf, tubeCu } from './pigments.ts'
  * (lua/paint_pots.lua) is checked against fixtures/pot-golden.json.
  *
  * Golden case shape: an array of { "op": <op>, "input": {...}, "expect": {...} | { "error": "<code>" } }.
- * Recipe  = [[pigmentId, parts], ...]  (1-4 distinct pigments, parts 1-10). Pot = { recipe, cu } with the recipe
+ * Recipe  = [[pigmentId, parts], ...]  (1-8 distinct pigments, parts 1-10). Pot = { recipe, cu } with the recipe
  * reduced and sorted by pigment id; an empty well is null.
  *   mixSplit      input { recipe, units }        expect { split }   cu per recipe entry, in the order given
  *   recipeKey     input { recipe }               expect { key, recipe }   reduced + sorted, key "id:parts,id:parts"
@@ -32,7 +32,7 @@ export type PotResult<T> = T | { error: string }
 
 export const POT_CAP_CU = 500 * CU_PER_UNIT
 export const MAX_MIX_UNITS = 200
-export const MAX_RECIPE_PIGMENTS = 4
+export const MAX_RECIPE_PIGMENTS = 8
 export const MAX_PARTS = 10
 
 const err = (error: string) => ({ error })

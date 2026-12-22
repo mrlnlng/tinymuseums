@@ -7,7 +7,7 @@ local Designer = require "lua.paint_designer"
 local M = {}
 
 M.PAINTINGS_PER_TUBE = Data.PAINTINGS_PER_TUBE
-M.MAX_RECIPE_PIGMENTS = 4
+M.MAX_RECIPE_PIGMENTS = 8
 M.MAX_PARTS = 10
 
 local function is_int (v, lo, hi)

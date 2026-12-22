@@ -13,7 +13,8 @@ export type Point = readonly [number, number]
 
 /** Brush widths in px; a stroke stores the index into this list. */
 export const BRUSH_WIDTHS = [3, 6, 12, 24] as const
-export const WELL_COUNT = 12
+/** Colours a member's palette can hold. A stroke stores the well in one byte; 120 leaves the top values free. */
+export const WELL_COUNT = 120
 export const MIN_STROKE_CU = 100
 
 export interface CanvasSize {

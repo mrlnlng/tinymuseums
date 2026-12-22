@@ -1,5 +1,5 @@
 import { BRUSH_WIDTHS, CANVASES, strokeCu, type CanvasSize } from './canvas.ts'
-import { mixColor } from './mix.ts'
+import { appraisalColor } from './mix.ts'
 import { recipeKey, stampsPerCuE6, type Recipe } from './pots.ts'
 import { PAINTINGS_PER_TUBE, pigmentOf } from './pigments.ts'
 import type { Stroke } from './strokes.ts'
@@ -9,7 +9,7 @@ import type { Stroke } from './strokes.ts'
  * on its own (replay.ts does not exist yet) and takes colour through the `colourOf` parameter.
  *
  * Colour seam: `colourOf(recipe)` returns a bin id and an OKLab triple (used for the edge, coherence and speckle
- * delta-E tests). The default, `mixedColour`, is the real mixed colour: mixColor(recipe) -> sRGB -> OKLab, binned 8x8x8.
+ * delta-E tests). The default, `mixedColour`, is the appraiser's mixed colour: appraisalColor(recipe) -> sRGB -> OKLab, binned 8x8x8.
  * Tests may pass their own seam.
  *
  * Choices where the spec is silent (tuned against the fixture corpus):
@@ -72,9 +72,9 @@ export function oklabBin(lab: Lab): string {
   return `${q(lab[0], 0, 1)}.${q(lab[1], -0.3, 0.3)}.${q(lab[2], -0.3, 0.3)}`
 }
 
-/** Default colour: the real mixed colour (mixColor), binned in OKLab 8x8x8. */
+/** Default colour: the appraiser's own mixed colour (appraisalColor), binned in OKLab 8x8x8. */
 export const mixedColour: ColourOf = (recipe) => {
-  const [r, g, b] = mixColor(recipe)
+  const [r, g, b] = appraisalColor(recipe)
   const lab = rgbToOklab(r, g, b)
   return { bin: oklabBin(lab), lab }
 }

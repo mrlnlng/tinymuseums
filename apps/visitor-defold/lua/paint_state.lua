@@ -33,7 +33,7 @@ function M.new(deps)
   return setmetatable({ deps = deps, saved = deps.load() or {}, entries = {}, pending = {}, view = {}, generation = 0 }, mt)
 end
 
--- The server sends the filled wells as an object keyed by well number ("0".."11", JSON keys are strings); the
+-- The server sends the filled wells as an object keyed by well number ("0".."119", JSON keys are strings); the
 -- rest of this module indexes them as pots[well + 1]. Numeric keys (the demo's local table) are already that.
 local function wells(pots)
   local out = {}

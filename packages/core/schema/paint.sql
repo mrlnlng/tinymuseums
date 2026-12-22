@@ -33,12 +33,21 @@ create table if not exists paint_canvases (
 -- cu 0 = empty well. The recipe is GCD-reduced and sorted by pigment id.
 create table if not exists paint_pots (
   member_id  uuid not null references members(id) on delete cascade,
-  well       smallint not null check (well between 0 and 11),
+  well       smallint not null check (well between 0 and 119),
   recipe     jsonb not null default '[]'::jsonb,
   cu         integer not null default 0 check (cu >= 0 and cu <= 50000),
   updated_at timestamptz not null default now(),
   primary key (member_id, well)
 );
+
+-- The palette grew from 12 to 120 colours: widen the check on tables made before that.
+do $$
+begin
+  if exists (select 1 from pg_constraint where conname = 'paint_pots_well_check' and pg_get_constraintdef(oid) not like '%119%') then
+    alter table paint_pots drop constraint paint_pots_well_check;
+    alter table paint_pots add constraint paint_pots_well_check check (well between 0 and 119);
+  end if;
+end $$;
 
 create table if not exists paint_starter_kits (
   member_id  uuid primary key references members(id) on delete cascade,

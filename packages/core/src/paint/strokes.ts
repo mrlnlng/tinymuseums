@@ -3,7 +3,7 @@ import { BRUSH_WIDTHS, WELL_COUNT, type Point } from './canvas.ts'
 /**
  * Stroke codec (spec 4). Integer-only; the Lua mirror must produce and accept identical bytes.
  *
- * Stroke record: { well u8 (0-11), brush u8 (index into BRUSH_WIDTHS), t u16 (deciseconds since the previous
+ * Stroke record: { well u8 (0-119), brush u8 (index into BRUSH_WIDTHS), t u16 (deciseconds since the previous
  * stroke, capped at 65535), points[] (1-512, integer px) }.
  *
  * Byte layout of one stroke:

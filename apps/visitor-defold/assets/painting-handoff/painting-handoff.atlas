@@ -43,4 +43,22 @@ images {
 images {
   image: "/assets/painting-handoff/chevron.png"
 }
+images {
+  image: "/assets/painting-handoff/recipe-book.png"
+}
+images {
+  image: "/assets/painting-handoff/undo.png"
+}
+images {
+  image: "/assets/painting-handoff/plus.png"
+}
+images {
+  image: "/assets/painting-handoff/slot.png"
+}
+images {
+  image: "/assets/painting-handoff/slot-selected.png"
+}
+images {
+  image: "/assets/painting-handoff/sparkles.png"
+}
 extrude_borders: 2

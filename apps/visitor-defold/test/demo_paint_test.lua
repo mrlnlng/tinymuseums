@@ -23,7 +23,7 @@ st, v = call(s, "POST", "/api/paint/pots/mix", { well = 0, recipe = { { 1, 1 } }
 assert(st == 200 and v.pots[1].recipe[1][1] == 1 and v.pots[1].cu == nil)
 st, v = call(s, "POST", "/api/paint/pots/mix", { well = 0, recipe = { { 0, 1 } } })
 assert(st == 200 and v.pots[1].recipe[1][1] == 0 and v.pots[1].cu == nil)
-assert(select(2, call(s, "POST", "/api/paint/pots/mix", { well = 99, recipe = { { 0, 1 } } })).error == "bad_well")
+assert(select(2, call(s, "POST", "/api/paint/pots/mix", { well = 120, recipe = { { 0, 1 } } })).error == "bad_well")
 
 -- painting: one canvas, one slot
 st, v = call(s, "POST", "/api/paint/paintings", { canvasId = "gallery2" })

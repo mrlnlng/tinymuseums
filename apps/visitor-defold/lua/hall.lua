@@ -316,6 +316,25 @@ function M.odyssey_door(known, widths, layout)
   end
 end
 
+-- The hall's layout with The Odyssey Dash's door and its painting standing in it: the paintings after "Jiji
+-- Learns to Fish" make room the way they do for any door, and Jiji itself keeps its place. The studio's door
+-- editor (lua/studio_doors_model.lua) uses this too, so a door dropped under a painting there stands under
+-- the same painting here. apps/web/src/features/studio/game-hall.ts is the web editor's copy.
+-- known: slots ({ display = { pieceId, title } }); doors: spans { x, width, top? }.
+function M.layout_of(known, widths, complete, doors)
+  local layout = Layout.compute(widths, complete, doors)
+  local odyssey = M.odyssey_door(known, widths, layout)
+  if odyssey then
+    local spans = {}
+    for k, d in ipairs(doors) do spans[k] = d end
+    spans[#spans + 1] = { x = odyssey.x, width = odyssey.w }
+    spans[#spans + 1] = { x = odyssey.painting.x, width = odyssey.painting.w }
+    layout = Layout.compute(widths, complete, spans)
+    layout.odysseyX = odyssey.x
+  end
+  return layout, odyssey
+end
+
 -- The doors that main/signs/signs.script hangs a plaque over (lua/signs.lua doors): each room door with its
 -- sign, then The Odyssey Dash's door with its name, sized to its own height, while it stands in the hall.
 function M.door_signs(door_defs, layout, member_sign)
@@ -364,18 +383,7 @@ function M:build()
     widths[i] = canvas.w * C.piece.scale -- scene.ts wallSize: canvas (px / 400) * piece.scale
     heights[i] = canvas.h * C.piece.scale
   end
-  local layout = Layout.compute(widths, self:complete(), self.doors)
-  -- The Odyssey Dash's door stands on the wall just right of "Jiji Learns to Fish": the paintings after
-  -- it make room the way they do for any door, and Jiji itself keeps its place.
-  local odyssey = M.odyssey_door(known, widths, layout)
-  if odyssey then
-    local spans = {}
-    for k, d in ipairs(self.doors) do spans[k] = d end
-    spans[#spans + 1] = { x = odyssey.x, width = odyssey.w }
-    spans[#spans + 1] = { x = odyssey.painting.x, width = odyssey.painting.w }
-    layout = Layout.compute(widths, self:complete(), spans)
-    layout.odysseyX = odyssey.x
-  end
+  local layout, odyssey = M.layout_of(known, widths, self:complete(), self.doors)
   local items = {}
   local plaque_h = PLAQUE.w / PLAQUE.aspect
   local plaque_y = math.max(C.displayBottomY - PLAQUE.gap - plaque_h / 2, BASEBOARD_H + PLAQUE.clearance + plaque_h / 2) -- scene.ts:323-327

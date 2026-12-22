@@ -401,9 +401,10 @@ local function editor_art(self, name, r, group, parent, origin, cut, border)
   return n
 end
 
-local function round_button(self, r, icon, size, group, pink)
+-- bare: the icon alone, with no button drawn under it.
+local function round_button(self, r, icon, size, group, pink, bare)
   size = math.max(size, math.min(r.w, r.h) * 0.38)
-  local bg = editor_art(self, pink and "round_button_pink" or "round_button_cream", r, group)
+  local bg = not bare and editor_art(self, pink and "round_button_pink" or "round_button_cream", r, group) or nil
   local n = editor_art(self, icon, { x = r.x + (r.w - size) / 2, y = r.y + r.h * 0.45 - size / 2, w = size, h = size }, group)
   return hit_area(self, r, group), n, bg
 end
@@ -466,9 +467,9 @@ local function build_tab_buttons(self)
   if not v.can_redo then gui.set_color(redo_icon, rgb("ffffff", 0.3)) end
   self.undo_hit, self.redo_hit = undo, redo
   self.done_hit = round_button(self, L.done, "save", 42 * k, "tabs", true)
-  -- Cancel (close without keeping the changes) stands beside Save as the pack's cross.
+  -- Cancel (close without keeping the changes) stands beside Save as the pack's cross, on no button of its own.
   self.cancel_rect = { x = L.done.x - 10 * k - L.undo.w, y = L.undo.y, w = L.undo.w, h = L.undo.h }
-  self.cancel_hit = round_button(self, self.cancel_rect, "close", 28 * k, "tabs")
+  self.cancel_hit = round_button(self, self.cancel_rect, "close", 34 * k, "tabs", false, true)
 end
 
 local function tab_probe(self)

@@ -23,15 +23,15 @@ local F = Cast.FRAME
 -- through, instead of opening the full talk card.
 -- avoid: optional wall rects { l, r, b, t } (the painting plaques) the guide's drawn body must stand clear of.
 function M.spot(door, width, avoid)
-  -- Wade (moss) waits on the LEFT of the pond door, so he never stands over the painting plaque to its right.
-  local left = door.guide.side == "left" or door.guide.npc == "moss"
-  local x = left and door.x - width / 2 - 0.22 or door.x + width / 2 + 0.22
   local floor_y = door.under and M.GUIDE_AT_WALL or Layout.HALL_DOOR_FOOT
-  -- A plaque the guide would stand in front of pushes the guide along the wall, away from the door, until
-  -- the body (feet to head, M.BODY_HALF either side of the feet) is clear of it and of any plaque beyond.
-  if avoid and #avoid > 0 then
-    local head = floor_y + F.anchorY * WPP
-    for _ = 1, #avoid do
+  local head = floor_y + F.anchorY * WPP
+  -- Where the guide stands on one side, and how far a plaque pushed them from the door. A plaque they would
+  -- stand in front of moves them along the wall until the body (feet to head, M.BODY_HALF either side) is
+  -- clear of it and of any plaque beyond.
+  local function stand(left)
+    local x = left and door.x - width / 2 - 0.22 or door.x + width / 2 + 0.22
+    local beside = x
+    for _ = 1, #(avoid or {}) do
       local moved = false
       for _, r in ipairs(avoid) do
         if r.t > floor_y and r.b < head and x + M.BODY_HALF > r.l and x - M.BODY_HALF < r.r then
@@ -41,6 +41,15 @@ function M.spot(door, width, avoid)
       end
       if not moved then break end
     end
+    return x, math.abs(x - beside)
+  end
+  -- Wade (moss) waits on the left of the pond door; the others on the right. When a plaque would push the
+  -- guide off that side, they take the other side if it keeps them closer to the door.
+  local left = door.guide.side == "left" or door.guide.npc == "moss"
+  local x, pushed = stand(left)
+  if pushed > 0 then
+    local other, other_pushed = stand(not left)
+    if other_pushed < pushed then x = other end
   end
   return { npc = door.guide.npc, x = x, floor_y = floor_y, guide = door.guide, to = door.to }
 end

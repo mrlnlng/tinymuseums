@@ -8,8 +8,9 @@ import {
 import { CONFIG } from '@/features/hall/scene/config'
 import { CAST, castMember, FRAME, WORLD_PER_PX } from '@/features/npcs/cast'
 import { assetUrl, type AssetName } from '@/shared/lib/assets'
-import { computeLayout, hallDoorSpan } from '@/features/hall/scene/layout'
+import { hallDoorSpan } from '@/features/hall/scene/layout'
 import { doorArtUrl } from '@/features/rooms/door-art'
+import { gameHallLayout } from '@/features/studio/game-hall'
 import { discardDoorsAction, publishDoorsAction, saveDoorsAction } from '@/features/studio/actions'
 
 /** A painting in the hall as it is published: its picture and its canvas size before the hall's scale. */
@@ -42,8 +43,8 @@ const REASONS: Record<string, string> = {
 }
 
 const roomLabel = (room: DoorRoom) => doorRoom(room)!.label
-/** Where a door's guide stands, as the hall places them: just past the door's right-hand post. */
-const guideX = (door: MuseumDoor) => door.x + doorWidth(door) / 2 + 0.22
+/** Where a door's guide stands, as the hall places them: just past the right-hand post, or Wade (moss) the left. */
+const guideX = (door: MuseumDoor) => door.x + (doorWidth(door) / 2 + 0.22) * (door.guide?.npc === 'moss' ? -1 : 1)
 /** What a newly chosen guide says until the owner writes their own lines. */
 const firstLines = (door: MuseumDoor) => [`Hello there! This door leads to ${roomLabel(door.to).replace(/^The /, 'the ')}.`, 'Would you like me to show you the way?']
 /** One line per paragraph: a blank line, or a new line, starts the next thing they say. */
@@ -103,9 +104,8 @@ export default function DoorEditor({ initial, published, startRoom, paintings }:
   }
   const here = doors.filter((door) => door.room === room).map(placed)
   // The hall's paintings make room for its doors, so they move as a door is dragged between them.
-  const hall = computeLayout(
-    paintings.map((painting) => painting.w * CONFIG.piece.scale),
-    true,
+  const hall = gameHallLayout(
+    paintings,
     doors.filter((door) => door.room === 'hall').map(placed).map(hallDoorSpan),
   )
   const range = room === 'hall'
@@ -275,7 +275,13 @@ export default function DoorEditor({ initial, published, startRoom, paintings }:
                     </span>
                   )
                 })}
-                {([[hall.cafeX, 'café'], [hall.guestBoardX, 'guest board'], [hall.comingSoonX, 'coming soon'], [hall.giftShopX, 'gift shop']] as const).map(([x, label]) => x === null ? null : (
+                {hall.odyssey ? (
+                  <span className="st-fixture" style={{ left: left(hall.odyssey.paintingX) }} aria-hidden="true">
+                    <span style={{ height: hall.odyssey.paintingHeight * ppu * 0.8, width: hall.odyssey.paintingWidth * ppu }} />
+                    <span>sailing painting</span>
+                  </span>
+                ) : null}
+                {([[hall.odyssey?.x ?? null, 'Odyssey Dash'], [hall.cafeX, 'café'], [hall.guestBoardX, 'guest board'], [hall.comingSoonX, 'coming soon'], [hall.giftShopX, 'gift shop']] as const).map(([x, label]) => x === null ? null : (
                   <span key={label} className="st-fixture" style={{ left: left(x) }} aria-hidden="true">
                     <span style={{ height: 2.6 * ppu * 0.8, width: 90 }} />
                     <span>{label}</span>

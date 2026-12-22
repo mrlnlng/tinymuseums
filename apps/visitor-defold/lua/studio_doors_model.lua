@@ -4,6 +4,9 @@
 --
 -- The server re-checks every save with the same core rules; this copy is what the editor uses to
 -- keep a drag, a size step or a new pair sensible before it is sent.
+local Hall = require "lua.hall"
+local Layout = require "lua.layout"
+
 local M = {}
 
 M.DOOR_ROOMS = {
@@ -52,12 +55,6 @@ M.DOOR_CLEARANCE = 0.45
 M.UNDER_ROOM = 0.08
 M.DISPLAY_BOTTOM_Y = 0.47
 
--- The hall's fixed landmarks (features/hall/scene/layout.ts + config.ts).
-M.LOBBY = { length = 6.75, minX = -3.6 }
-M.CAFE = { lead = 3.4, trail = 3.4 }
-M.GUEST_BOARD = { lead = 1.775, trail = 2.8 }
-M.GIFT_SHOP = { length = 2.25 }
-M.PIECE_GAP = 1.2
 
 -- What already stands in the entrance, drawn faintly so a door is not put in front of it.
 M.ENTRANCE = {
@@ -135,7 +132,9 @@ function M.is_fixed(door)
 end
 
 function M.guide_x(door)
-  return door.x + M.door_width(door) / 2 + 0.22
+  -- Wade (moss) waits on the door's left (lua/guide_talk.lua spot).
+  local side = door.guide and door.guide.npc == "moss" and -1 or 1
+  return door.x + side * (M.door_width(door) / 2 + 0.22)
 end
 
 function M.first_lines(state, door)
@@ -390,77 +389,31 @@ function M.edit_door(state, id, change)
   return checked, nil, reason
 end
 
--- The hall's painting positions (features/hall/scene/layout.ts: computeLayout), enough for the
--- editor's wall: centres, lifts, total length and the fixed fixtures.
+-- The hall's painting positions as the game hangs them (lua/hall.lua layout_of), The Odyssey Dash's door
+-- and its painting included, so a door set under a painting here stands under it in the museum.
 function M.compute_hall(state, doors, paintings)
   doors = doors or state.doors
   paintings = paintings or state.paintings or {}
-  local blocked = {}
+  local spans, widths, known = {}, {}, {}
   for _, door in ipairs(doors) do
-    if door.room == "hall" and not door.under then
-      local width = M.door_width(door)
-      blocked[#blocked + 1] = { start = door.x - width / 2 - M.DOOR_CLEARANCE, stop = door.x + width / 2 + M.DOOR_CLEARANCE }
+    if door.room == "hall" then
+      spans[#spans + 1] = Layout.door_span(door.x, M.door_width(door), door.under, door.scale, M.DOOR_HEIGHT)
     end
   end
-  table.sort(blocked, function(a, b) return a.start < b.start end)
-  local function clear(start, width)
-    for _, span in ipairs(blocked) do
-      if start < span.stop and start + width > span.start then start = span.stop end
-    end
-    return start
+  for i, painting in ipairs(paintings) do
+    widths[i] = (painting.w or 0) * M.PIECE_SCALE
+    known[i] = { display = { title = painting.title } }
   end
-
-  local widths = {}
-  for i, painting in ipairs(paintings) do widths[i] = (painting.w or 0) * M.PIECE_SCALE end
-  local center_x, lift = {}, {}
-  local cafe_x, guest_board_x = nil, nil
-  local after
-  if #widths > 10 then after = 10 else after = #widths end -- 1-based index of the painting whose gap holds the cafe
-
-  local function place_cafe(from)
-    local start = clear(from, M.CAFE.lead + M.CAFE.trail + M.GUEST_BOARD.lead + M.GUEST_BOARD.trail)
-    cafe_x = start + M.CAFE.lead
-    guest_board_x = cafe_x + M.CAFE.trail + M.GUEST_BOARD.lead
-    return guest_board_x + M.GUEST_BOARD.trail
-  end
-
-  local cursor = M.LOBBY.length
-  for i, w in ipairs(widths) do
-    cursor = clear(cursor, w)
-    center_x[i] = cursor + w / 2
-    cursor = cursor + w
-    if i < #widths then
-      if i == after then
-        cursor = place_cafe(cursor)
-      else
-        cursor = cursor + M.PIECE_GAP
-      end
-    end
-  end
-  if after == #widths then cursor = place_cafe(cursor) end
-
-  cursor = clear(cursor, M.GIFT_SHOP.length * 2)
-  local gift_shop_x = cursor + M.GIFT_SHOP.length
-  local total_length = gift_shop_x
-
-  for i, x in ipairs(center_x) do
-    local raised = 0
-    for _, door in ipairs(doors) do
-      if door.room == "hall" and door.under and math.abs(door.x - x) < (widths[i] + M.door_width(door)) / 2 then
-        local top = M.HALL_DOOR_FOOT + M.DOOR_HEIGHT * door.scale
-        raised = math.max(raised, top + M.UNDER_ROOM - M.DISPLAY_BOTTOM_Y)
-      end
-    end
-    lift[i] = raised
-  end
-
+  local layout, odyssey = Hall.layout_of(known, widths, true, spans)
   return {
-    center_x = center_x,
-    lift = lift,
-    total_length = total_length,
-    cafe_x = cafe_x,
-    guest_board_x = guest_board_x,
-    gift_shop_x = gift_shop_x,
+    center_x = layout.centerX,
+    lift = layout.lift,
+    total_length = layout.totalLength,
+    cafe_x = layout.cafeX,
+    guest_board_x = layout.guestBoardX,
+    gift_shop_x = layout.giftShopX,
+    odyssey_x = odyssey and odyssey.x,
+    odyssey_painting_x = odyssey and odyssey.painting.x,
   }
 end
 

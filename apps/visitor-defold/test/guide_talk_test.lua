@@ -74,20 +74,22 @@ test("guide talk: a phone card is the web's 343x158.5 box, its line 15 px and wr
   eq(L.line.px, 15); eq(L.line.lines, 2); near(L.line.w, 249, 0.01)
 end)
 
-test("guide talk: Wade stands left of a painting plaque over the pond door, never in front of it", function()
+test("guide talk: Wade stands beside the pond door, on its other side when a plaque takes his", function()
   local wade = { x = 17.3, under = true, to = "pond", guide = { npc = "moss", bubble = true } }
   -- No plaque in the way: the usual spot just left of the door.
   near(G.spot(wade, 0.643, {}).x, 17.3 - 0.643 / 2 - 0.22)
   -- Totoro's Starry Night hangs over the door; its plaque (x 16.17..17.03, y 0.39..0.81) is where he stood.
   local plaque = { l = 16.17, r = 17.03, b = 0.39, t = 0.81 }
   local s = G.spot(wade, 0.643, { plaque })
-  near(s.x, plaque.l - G.BODY_HALF)
-  ok(s.x + G.BODY_HALF <= plaque.l + 1e-9, "the body ends before the plaque starts")
-  -- A plaque beyond his new spot pushes him on, and a plaque on the wall above his head does not.
-  local second = { l = 15.2, r = 16.0, b = 0.39, t = 0.81 }
-  near(G.spot(wade, 0.643, { plaque, second }).x, second.l - G.BODY_HALF)
+  near(s.x, 17.3 + 0.643 / 2 + 0.22, 1e-9)
+  -- The door under the right half of Mononoke's Meadow: he has room on his own side.
+  local meadow = { l = 20.54, r = 21.4, b = 0.39, t = 0.81 }
+  near(G.spot({ x = 22.35, under = true, to = "pond", guide = wade.guide }, 0.643, { meadow }).x, 22.35 - 0.643 / 2 - 0.22)
+  -- With both sides taken he stands past the plaque nearer the door; one on the wall above his head is no bother.
+  local second = { l = 17.7, r = 19.5, b = 0.39, t = 0.81 }
+  near(G.spot(wade, 0.643, { plaque, second }).x, plaque.l - G.BODY_HALF)
   near(G.spot(wade, 0.643, { { l = 16.17, r = 17.03, b = 2.0, t = 2.4 } }).x, 17.3 - 0.643 / 2 - 0.22)
-  -- A right-hand guide steps right, past the plaque.
-  local right = G.spot({ x = 10, under = true, to = "atelier", guide = { npc = "percy" } }, 1.2, { { l = 10.7, r = 11.6, b = 0, t = 0.5 } })
+  -- A right-hand guide with the left taken too steps right, past the plaque.
+  local right = G.spot({ x = 10, under = true, to = "atelier", guide = { npc = "percy" } }, 1.2, { { l = 10.7, r = 11.6, b = 0, t = 0.5 }, { l = 7, r = 9.5, b = 0, t = 0.5 } })
   near(right.x, 11.6 + G.BODY_HALF)
 end)

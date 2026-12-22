@@ -717,6 +717,8 @@ local function wall_layout(state, x0, y, w, measure, C, ops, hits)
       end
     end
     local landmarks = {
+      { x = hall.odyssey_x, label = "Odyssey Dash" },
+      { x = hall.odyssey_painting_x, label = "sailing painting" },
       { x = hall.cafe_x, label = "café" },
       { x = hall.guest_board_x, label = "guest board" },
       { x = hall.gift_shop_x, label = "gift shop" },

@@ -178,8 +178,8 @@ test("doors model: the hall layout matches computeLayout's painting centres and 
   local s = state({ doors = {} })
   local hall = M.compute_hall(s, {}, {})
   near(hall.total_length, 20.375, 1e-9)
-  near(hall.cafe_x, 10.15, 1e-9)
-  near(hall.guest_board_x, 15.325, 1e-9)
+  near(hall.guest_board_x, 8.525, 1e-9)
+  near(hall.cafe_x, 14.725, 1e-9)
   near(hall.gift_shop_x, 20.375, 1e-9)
   eq(#hall.center_x, 0)
 
@@ -187,8 +187,22 @@ test("doors model: the hall layout matches computeLayout's painting centres and 
   local door_span = M.door_width({ style = "gallery", scale = 1 }) / 2 + M.DOOR_CLEARANCE
   local with_door = M.compute_hall(s, { loose({ id = "block", x = 8 }) }, { { w = 2, h = 1 } })
   near(with_door.center_x[1], 8 + door_span + 2 * M.PIECE_SCALE / 2, 1e-6)
-  -- The café then starts after that painting.
-  near(with_door.cafe_x, with_door.center_x[1] + 2 * M.PIECE_SCALE / 2 + M.CAFE.lead, 1e-6)
+  -- The Fun Zone and then the café start after that painting.
+  local zone = with_door.center_x[1] + 2 * M.PIECE_SCALE / 2
+  near(with_door.guest_board_x, zone + 1.775, 1e-6)
+  near(with_door.cafe_x, zone + 1.775 + 2.8 + 3.4, 1e-6)
+end)
+
+-- The same numbers are in apps/web/src/features/studio/game-hall.test.ts: both editors and the game agree.
+test("doors model: a door set under a painting stands under that painting in the game", function()
+  local paintings = { { title = "Jiji Learns to Fish", w = 2.0525 }, { title = "Totoro's Starry Night", w = 2.0525 }, { title = "Mononoke's Meadow", w = 2.9 } }
+  for i = 4, 14 do paintings[i] = { title = "p" .. i, w = i % 3 == 0 and 2.9 or 2.0525 } end
+  local pond = loose({ id = "pond", room = "hall", x = 22.35, under = true, style = "forest", scale = 0.3 })
+  local hall = M.compute_hall(state({ doors = {} }), { pond }, paintings)
+  for i, x in ipairs({ 8.0636, 16.5989, 20.9685, 28.7131, 32.5403, 42.5099, 46.8795, 50.7067, 55.0763, 59.4459, 63.2731, 67.6427, 72.0123, 75.8395 }) do near(hall.center_x[i], x, 1e-3) end
+  near(hall.guest_board_x, 24.5995, 1e-3); near(hall.cafe_x, 37.2539, 1e-3); near(hall.gift_shop_x, 79.4031, 1e-3)
+  near(hall.odyssey_x, 10.8169, 1e-3)
+  eq(hall.lift[2], 0); ok(hall.lift[3] > 0, "Mononoke's Meadow hangs over the pond door")
 end)
 
 test("doors model: a painting over a door hangs higher, and only a hall door can stand under one", function()

@@ -89,7 +89,11 @@ const DOOR_CLEARANCE = 0.45
 /** Wall kept between a door's top and the frame above it; the plaque stays where it hangs, so set the door beside it. */
 const UNDER_ROOM = 0.08
 
-export function computeLayout(paintings: number[], isComplete = false, doors: readonly DoorSpan[] = []): HallLayout {
+/**
+ * `funZoneAfter`: the Fun Zone (the guest board) stands on its own after the painting with this index,
+ * as the game hangs the hall, instead of behind the café.
+ */
+export function computeLayout(paintings: number[], isComplete = false, doors: readonly DoorSpan[] = [], { funZoneAfter }: { funZoneAfter?: number } = {}): HallLayout {
   const widths = paintings
   const blocked = doors
     .filter((door) => door.top === undefined)
@@ -108,7 +112,18 @@ export function computeLayout(paintings: number[], isComplete = false, doors: re
   let guestBoardX: number | null = null
   const spans: Span[] = [{ kind: 'entrance', startX: CONFIG.lobby.minX, endX: CONFIG.lobby.length }]
 
+  function placeFunZone(from: number): number {
+    guestBoardX = clear(from, CONFIG.guestBoard.lead + CONFIG.guestBoard.trail) + CONFIG.guestBoard.lead
+    return guestBoardX + CONFIG.guestBoard.trail
+  }
+
   function placeCafe(from: number): number {
+    if (funZoneAfter !== undefined) {
+      const start = clear(from, CONFIG.cafe.lead + CONFIG.cafe.trail)
+      cafeX = start + CONFIG.cafe.lead
+      spans.push({ kind: 'cafe', startX: start, endX: cafeX + CONFIG.cafe.trail })
+      return cafeX + CONFIG.cafe.trail
+    }
     const start = clear(from, CONFIG.cafe.lead + CONFIG.cafe.trail + CONFIG.guestBoard.lead + CONFIG.guestBoard.trail)
     cafeX = start + CONFIG.cafe.lead
     const afterCafe = cafeX + CONFIG.cafe.trail
@@ -120,6 +135,8 @@ export function computeLayout(paintings: number[], isComplete = false, doors: re
 
   let cursor = CONFIG.lobby.length
   const after = cafeAfterIndex(widths, isComplete)
+  const funAfter = funZoneAfter === undefined ? null
+    : widths.length > funZoneAfter + 1 ? funZoneAfter : isComplete ? widths.length - 1 : null
   widths.forEach((w, i) => {
     cursor = clear(cursor, w)
     centerX.push(cursor + w / 2)
@@ -127,8 +144,9 @@ export function computeLayout(paintings: number[], isComplete = false, doors: re
     cursor += w
     if (i >= widths.length - 1) return
 
-    if (after === i) {
-      cursor = placeCafe(cursor)
+    if (funAfter === i || after === i) {
+      if (funAfter === i) cursor = placeFunZone(cursor)
+      if (after === i) cursor = placeCafe(cursor)
     } else {
       const pedestal = cursor + CONFIG.piece.gap / 2
       const freeFloor = doors.every((door) => Math.abs(door.x - pedestal) > door.width / 2 + DOOR_CLEARANCE)
@@ -137,6 +155,7 @@ export function computeLayout(paintings: number[], isComplete = false, doors: re
     }
   })
 
+  if (isComplete && funAfter === widths.length - 1) cursor = placeFunZone(cursor)
   if (isComplete && after === widths.length - 1) cursor = placeCafe(cursor)
 
   if (isComplete) cursor = clear(cursor, CONFIG.giftShop.length * 2)

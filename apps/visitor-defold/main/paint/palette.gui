@@ -8,6 +8,10 @@ fonts {
   font: "/main/gui/body.font"
 }
 textures {
+  name: "economy"
+  texture: "/main/gui/economy.atlas"
+}
+textures {
   name: "paintart"
   texture: "/assets/paint-art/paintart.atlas"
 }

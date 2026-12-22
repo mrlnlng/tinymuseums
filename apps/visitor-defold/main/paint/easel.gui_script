@@ -5,6 +5,8 @@ local Net = require "lua.net"
 local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
 local State = require "lua.paint_state"
+local Dabs = require "lua.paint_dabs"
+local Dish = require "lua.paint_dish"
 local Stroke = require "lua.paint_strokes"
 local Pigments = require "lua.paint_pigments"
 local Mix = require "lua.paint_mix"
@@ -21,9 +23,9 @@ local NOTICE = {
   offline = "Waiting for a connection", no_canvas = "You’re out of that canvas.",
   no_slot = "Your easels are full.", portfolio_full = "Make room in your portfolio before taking it down.",
   wall_busy = "Something is already there. Try a different spot.", bad_wall_spot = "Choose a spot farther from the edge.",
-  no_paint = "This well needs more paint.", bad_strokes = "That stroke could not be saved.",
-  seq_conflict = "This canvas changed on another device.", paint_changed = "The palette changed. Check your wells.",
-  below_undo_floor = "Those strokes dried before the well was scraped.", not_active = "This canvas has been finished.",
+  no_paint = "Pick a color first!", bad_strokes = "That stroke could not be saved.",
+  seq_conflict = "This canvas changed on another device.", paint_changed = "Your palette changed. Pick a color!",
+  below_undo_floor = "That paint is dry now.", not_active = "This canvas has been finished.",
 }
 local repaint, draw
 
@@ -93,7 +95,7 @@ end
 local open_palette
 
 -- A canvas has just been put on the easel. With no colour mixed yet there is nothing to draw with, so the
--- mixing table opens first.
+-- "Mix a color" page opens first.
 local function canvas_ready(self, ok)
   self.loading = false
   self.dirty = true
@@ -299,12 +301,6 @@ local function picture_frame(s, root, name, x, y, w, h, k)
   return n, a.slice[1] / DArt.SCALE * k
 end
 
-local function palette_glyph(s, root, cx, cy, size)
-  for _, d in ipairs({ { -0.2, -0.15 }, { 0.12, -0.2 }, { 0.2, 0.1 } }) do
-    UI.circle(s, root, cx + d[1] * size - size * 0.08, cy + d[2] * size - size * 0.08, size * 0.16, CRIMSON)
-  end
-end
-
 local function undo_glyph(s, root, cx, cy, size)
   UI.circle(s, root, cx - size / 2, cy - size / 2, size, UI.INK)
   UI.circle(s, root, cx - size / 2 + 3, cy - size / 2 + 3, size - 6, 0xfff6e8)
@@ -316,19 +312,6 @@ end
 local function rgb_of(recipe)
   local rgb = Mix.mix_color(recipe)
   return rgb[1] * 65536 + rgb[2] * 256 + rgb[3]
-end
-
--- One well drawn as a painted bowl (or the dashed empty well with a plus); the chosen one is ringed with a check.
-local function well_blob(self, root, well, cx, cy, size, hit)
-  local s = self.screen
-  local recipe = self.state:available(well)
-  local n = Art.bowl(s, root, cx, cy, size, recipe and rgb_of(recipe) or nil, recipe and well == self.well)
-  self.buttons[#self.buttons + 1] = { node = n, x = cx - hit / 2, y = cy - hit / 2, w = hit, h = hit, well = well,
-    action = function()
-      self.well = well
-      self.dirty = true
-      if not recipe then open_palette(self, well) end -- an empty well is there to be filled
-    end }
 end
 
 -- A kit pill button (kind = the pack colour: cream | red | green | gray | white | pink) with a `ui` label; taps register
@@ -405,19 +388,10 @@ end
 
 local FRAME_K, GAP, GROUP_GAP, PAD = 0.55, 4, 4, 12
 local FRAME_BORDER = DArt.art.frame_wood.slice[1] / DArt.SCALE * FRAME_K
-local LANDSCAPE_GROUPS, PORTRAIT_GROUPS = { 1, 4, 2, 12 }, { 6, 12 }
+local PANEL_PAD, PANEL_ROW = 10, 46 -- the palette panel: its padding and its bottom row of buttons
 
-local function grid_rows(sizes, cols)
-  local rows = 0
-  for _, n in ipairs(sizes) do rows = rows + math.ceil(n / cols) end
-  return rows
-end
-
--- Height of a grid of cell size c; each group starts a new row.
-local function grid_h(sizes, cols, c)
-  local rows, ng = grid_rows(sizes, cols), #sizes
-  return rows * c + (rows - ng) * GAP + (ng - 1) * (GAP + GROUP_GAP)
-end
+local function palette_h(rows) return 2 * PANEL_PAD + rows * Dabs.CELL + 6 + PANEL_ROW end
+local function palette_rows(room, most) return math.max(1, math.min(most, math.floor((room - palette_h(0)) / Dabs.CELL))) end
 
 local function draw_grid(groups, x, y, cols, c)
   for _, g in ipairs(groups) do
@@ -428,35 +402,34 @@ local function draw_grid(groups, x, y, cols, c)
   end
 end
 
--- Where everything goes: the canvas rect r, its frame border f, and the tool strip (x, y, w, h, cols, c).
+-- Where everything goes: the canvas rect r, its frame border f, the tool strip (x, y, w, h, cols, c) and the palette panel.
 local function plan(width, height, landscape)
   local f = FRAME_BORDER
   if landscape then
-    local m = 12
-    local top = 62
-    local available_h = height - top
-    local inner_h = available_h - 2 * m - 2 * PAD
-    local cols, c = 2, 0
-    for n = 2, 4 do
-      cols = n
-      local rows, ng = grid_rows(LANDSCAPE_GROUPS, n), #LANDSCAPE_GROUPS
-      c = math.min(36, (inner_h - (rows - ng) * GAP - (ng - 1) * (GAP + GROUP_GAP)) / rows)
-      if c >= 28 then break end
-    end
-    local sw = 2 * PAD + cols * c + (cols - 1) * GAP
-    local sh = 2 * PAD + grid_h(LANDSCAPE_GROUPS, cols, c)
-    local w = math.max(60, math.min(width - 2 * m - 12 - sw - 2 * f, (available_h - 2 * m - 2 * f) * 4 / 3))
+    local m, top = 12, 62
+    local room = height - top
+    local c = room >= 420 and 44 or 36
+    local sw = 2 * PAD + 6 * c + 5 * GAP
+    local sh = 2 * (room >= 420 and PAD or 6) + c
+    local rows = palette_rows(room - 2 * (room >= 420 and m or 4) - sh - 6, 6)
+    local ph = palette_h(rows)
+    local w = math.max(60, math.min(width - 2 * m - 12 - sw - 2 * f, (room - 2 * m - 2 * f) * 4 / 3))
     local gx = (width - (w + 2 * f + 12 + sw)) / 2
-    return { x = gx + f, y = top + (available_h - w * 0.75) / 2, w = w, h = w * 0.75 }, f,
-      { x = gx + w + 2 * f + 12, y = top + math.max(m, (available_h - sh) / 2), w = sw, h = sh, cols = cols, c = c }
+    local x, y = gx + w + 2 * f + 12, top + math.max(0, (room - sh - 6 - ph) / 2)
+    return { x = gx + f, y = top + (room - w * 0.75) / 2, w = w, h = w * 0.75 }, f,
+      { x = x, y = y, w = sw, h = sh, cols = 6, c = c, pad = (sh - c) / 2 }, { x = x, y = y + sh + 6, w = sw, h = ph }
   end
-  local c = math.min(44, (width - 16 - 2 * PAD - 5 * GAP) / 6)
-  local sw, sh = 2 * PAD + 6 * c + 5 * GAP, 2 * PAD + grid_h(PORTRAIT_GROUPS, 6, c)
-  local top = 56
-  local w = math.max(60, math.min(width - 16 - 2 * f, (height - top - sh - 16 - 2 * f) * 4 / 3))
-  local block = w * 0.75 + 2 * f + 8 + sh
-  local r = { x = (width - w) / 2, y = top + f + math.max(0, (height - top - 8 - block) * 0.16), w = w, h = w * 0.75 }
-  return r, f, { x = (width - sw) / 2, y = r.y + r.h + f + 8, w = sw, h = sh, cols = 6, c = c }
+  local c = math.min(44, (width - 16 - 2 * PAD - 4 * GAP) / 5)
+  local sw, sh, top = 2 * PAD + 5 * c + 4 * GAP, 2 * 8 + c, 56
+  local w = math.max(60, math.min(width - 16 - 2 * f, (height - top - sh - palette_h(1) - 30 - 2 * f) * 4 / 3))
+  local rows = palette_rows(height - top - w * 0.75 - 2 * f - sh - 30, 4)
+  local ph, pw = palette_h(rows), math.min(width - 16, 520)
+  local block = w * 0.75 + 2 * f + 8 + sh + 6 + ph
+  local y = top + math.max(0, (height - top - 8 - block) * 0.4)
+  local r = { x = (width - w) / 2, y = y + f, w = w, h = w * 0.75 }
+  local sy = r.y + r.h + f + 8
+  return r, f, { x = (width - sw) / 2, y = sy, w = sw, h = sh, cols = 5, c = c, pad = 8 },
+    { x = (width - pw) / 2, y = sy + sh + 6, w = pw, h = ph }
 end
 
 -- Tool cells: each draws itself in the square (x, y, c).
@@ -484,14 +457,6 @@ local function undo_cell(self, root)
   end
 end
 
-local function palette_cell(self, root)
-  return function(x, y, c)
-    self.palette_at = { x = x + c / 2, y = y + c / 2 }
-    disc(self, root, x, y, c, State.palette_ready and function() open_palette(self, self.well) end or nil, "cream")
-    palette_glyph(self.screen, root, x + c / 2, y + c / 2, c * 0.5)
-  end
-end
-
 local function overflow_cell(self, root)
   return function(x, y, c)
     self.overflow_at = { x = x, y = y, c = c }
@@ -500,25 +465,84 @@ local function overflow_cell(self, root)
   end
 end
 
-local function well_cell(self, root, well)
-  return function(x, y, c)
-    local a = DArt.art.slot_wood
-    local sw = c * a.w / a.h
-    Dobo.slot(self.screen, root, x + (c - sw) / 2, y, c)
-    well_blob(self, root, well, x + c / 2, y + c / 2, c * 0.7, c)
-  end
+local function tool_groups(self, root, landscape)
+  local tools = {}
+  if landscape then tools[1] = overflow_cell(self, root) end
+  for i = 1, #Stroke.BRUSH_WIDTHS do tools[#tools + 1] = brush_cell(self, root, i) end
+  tools[#tools + 1] = undo_cell(self, root)
+  return { tools }
 end
 
-local function tool_groups(self, root, landscape)
-  local brushes, wells = {}, {}
-  for i = 1, #Stroke.BRUSH_WIDTHS do brushes[i] = brush_cell(self, root, i) end
-  for well = 0, 11 do wells[#wells + 1] = well_cell(self, root, well) end
-  if landscape then
-    return { { overflow_cell(self, root) }, brushes, { undo_cell(self, root), palette_cell(self, root) }, wells }
+local function open_shop(self)
+  if State.shop_ready then msg.post("bootstrap:/paintshop#paintshop", "open", { page = "paint2" }) end
+end
+
+-- The palette's dab area inside the panel p.
+local function dab_area(p)
+  return { x = p.x + PANEL_PAD, y = p.y + PANEL_PAD, w = p.w - 2 * PANEL_PAD, h = p.h - 2 * PANEL_PAD - 6 - PANEL_ROW }
+end
+
+-- The chosen color stays chosen while it is there; otherwise the first one is. `show` scrolls to it.
+local function settle_color(self, show)
+  local list = Dish.filled(self.state.pots)
+  local at
+  for i, c in ipairs(list) do if c.well == self.well then at = i end end
+  if not at and list[1] then at, self.well = 1, list[1].well end
+  if show and at and self.dabs then self.dab_scroll = Dabs.reveal(at, self.dabs.w, self.dabs.h, #list, self.dab_scroll) end
+  return list
+end
+
+-- My palette: every color mixed so far, a "+" after them, and the ways to more colors under them.
+local function palette_panel(self, root, p)
+  local s = self.screen
+  UI.round(s, root, p.x, p.y + 5, p.w, p.h, 24, 0x1a060d)
+  UI.round(s, root, p.x, p.y, p.w, p.h, 24, 0x70243a)
+  UI.round(s, root, p.x + 4, p.y + 4, p.w - 8, p.h - 8, 20, 0xf7daba)
+  UI.round(s, root, p.x + 9, p.y + 9, p.w - 18, p.h - 18, 16, 0xfce6cc)
+  local a = dab_area(p)
+  self.dabs = a
+  local list = settle_color(self, self.show_color)
+  self.show_color = nil
+  local grid = Dabs.layout(a.w, a.h, #list, self.dab_scroll)
+  self.dab_scroll, self.dab_max = grid.scroll, grid.max_scroll
+  local probe = {}
+  for _, cell in ipairs(grid.cells) do
+    local cx, cy, d = a.x + cell.x + cell.w / 2, a.y + cell.y + cell.h / 2, Dabs.DAB
+    local function disc_at(size, color) return UI.circle(s, root, cx - size / 2, cy - size / 2, size, color) end
+    local c = list[cell.index]
+    if c then
+      local on = c.well == self.well
+      if on then disc_at(d + 10, 0xe0668c); disc_at(d + 5, 0xfefaf1) end
+      disc_at(d, on and 0xe0668c or 0x70243a)
+      disc_at(d - 6, rgb_of(c.recipe))
+      self.buttons[#self.buttons + 1] = { x = a.x + cell.x, y = a.y + cell.y, w = cell.w, h = cell.h, dab = true,
+        action = function() self.well, self.state.notice, self.dirty = c.well, nil, true end }
+      probe[#probe + 1] = ("{x:%f,y:%f,well:%d}"):format(cx, cy, c.well)
+    else
+      disc_at(d, 0xcfa584); disc_at(d - 6, 0xfefaf1)
+      handoff(s, root, "plus", cx - 8.5, cy - 9, 17, 18)
+      self.buttons[#self.buttons + 1] = { x = a.x + cell.x, y = a.y + cell.y, w = cell.w, h = cell.h, dab = true,
+        action = function() open_palette(self, self.well) end }
+    end
   end
-  brushes[#brushes + 1] = undo_cell(self, root)
-  brushes[#brushes + 1] = palette_cell(self, root)
-  return { brushes, wells }
+  if grid.max_scroll > 0 then
+    local h = math.max(14, a.h * grid.rows / (grid.rows + grid.max_scroll))
+    UI.round(s, root, a.x + a.w - 3, a.y + (a.h - h) * grid.scroll / grid.max_scroll, 4, h, 2, 0xcfa584)
+  end
+  local by, bh = p.y + p.h - PANEL_PAD - PANEL_ROW, PANEL_ROW - 2
+  local bw = math.min(158, a.w - 60)
+  UI.round(s, root, a.x + 4, by + 4, bw, bh - 4, 20, 0xcfa584)
+  UI.round(s, root, a.x + 4, by, bw, bh - 4, 20, 0xfefaf1, 0x70243a, 3)
+  handoff(s, root, "plus", a.x + 14, by + (bh - 4 - 27) / 2, 26, 27)
+  UI.label(s, root, "Mix a color", a.x + 48, by + (bh - 4 - 16) / 2 - 2, bw - 50, 16, { color = STUDIO_TITLE })
+  self.buttons[#self.buttons + 1] = { x = a.x + 4, y = by, w = bw, h = bh, action = function() open_palette(self, self.well) end }
+  self.palette_at = { x = a.x + 4 + bw / 2, y = by + bh / 2 }
+  local sx = a.x + a.w - 54
+  handoff(s, root, "shop", sx + 2, by - 1, 47, 44)
+  self.buttons[#self.buttons + 1] = { x = sx, y = by, w = 50, h = bh, action = function() open_shop(self) end }
+  if Session.hooks and html5 then
+    html5.run(("window.__tmPaintDabs=[%s];window.__tmPaintShop={x:%f,y:%f}"):format(table.concat(probe, ","), sx + 25, by + bh / 2))
+  end
 end
 
 -- The overflow panel: the canvas name and the actions that used to fill the card (Sign, Sign up, the easels sheet).
@@ -556,7 +580,8 @@ local function controls(self, width, height)
   toast(self, root, r)
   Dobo.panel(s, root, "box_wood", st.x, st.y, st.w, st.h)
   local groups = tool_groups(self, root, landscape)
-  draw_grid(groups, st.x + PAD, st.y + PAD, st.cols, st.c)
+  draw_grid(groups, st.x + PAD, st.y + st.pad, st.cols, st.c)
+  palette_panel(self, root, self.palette_box)
   disc(self, root, 8, 8, 44, function() show_easels(self) end, "cream")
   handoff(s, root, "back", 23, 19, 13, 21)
   if not landscape then overflow_cell(self, root)(56, 8, 44) end
@@ -1043,7 +1068,7 @@ draw = function(self)
   self.controls, self.buttons = root, {}
   UI.place(self.background, s, 0, 0, width, height)
   gui.set_color(self.background, UI.rgb(STUDIO_WINE))
-  self.art = nil
+  self.art, self.dabs = nil, nil
   local canvas_view = self.state.canvas ~= nil and not self.portfolio and not self.easels and not self.confirm
   if Session.hooks and html5 then
     local view = self.portfolio and "portfolio" or self.confirm and "finish" or canvas_view and "canvas" or "easels"
@@ -1056,15 +1081,8 @@ draw = function(self)
     finish_screen(self, width, height)
   elseif canvas_view then
     self.landscape = width >= height
-    local r, f, strip = plan(width, height, self.landscape)
-    self.strip = strip
-    if self.palette_canvas then
-      local region = self.palette_canvas
-      local y = math.max(65, region.y + 50)
-      local view_h = math.max(60, region.y + region.h - y - 14)
-      local w = math.min(region.w - 24, view_h * 4 / 3)
-      r = { x = region.x + (region.w - w) / 2, y = y, w = w, h = w * 3 / 4 }
-    end
+    local r, f, strip, palette_box = plan(width, height, self.landscape)
+    self.strip, self.palette_box = strip, palette_box
     self.art = r
     if Session.hooks and html5 then
       html5.run(("window.__tmPaintCanvas={x:%.2f,y:%.2f,w:%.2f,h:%.2f}"):format(r.x, r.y, r.w, r.h))
@@ -1201,11 +1219,6 @@ function update(self, dt)
     return
   end
   if self.canvas then self.canvas:step() end
-  local pressed = self.pressed
-  if pressed and pressed.well ~= nil and socket.gettime() - self.pressed_at > 0.5 then
-    self.pressed = nil
-    open_palette(self, pressed.well)
-  end
   local s = Screen.ui_live()
   if self.dirty or not self.screen or s.css_w ~= self.screen.css_w or s.css_h ~= self.screen.css_h then draw(self) end
 end
@@ -1224,10 +1237,9 @@ function on_message(self, id, message, sender)
   elseif id == hash("close") and self.open then close(self)
   elseif id == hash("palette_visible") then
     self.palette_visible = message.open == true
-    self.palette_canvas = self.palette_visible and message.canvas or nil
     self.dirty = true
   elseif id == hash("palette_changed") then
-    if message.well ~= nil then self.well = message.well end
+    if message.well ~= nil then self.well, self.show_color = message.well, true end
     self.dirty = true
   end
 end
@@ -1331,10 +1343,19 @@ local function key(self, id, action)
     elseif id == hash("paint_larger") then self.brush = math.min(3, self.brush + 1); self.dirty = true
     else
       for i = 1, 9 do
-        if id == hash("paint_well_" .. i) then self.well = i - 1; self.dirty = true; break end
+        if id == hash("paint_well_" .. i) then
+          local pick = Dish.filled(self.state.pots)[i]
+          if pick then self.well, self.show_color, self.dirty = pick.well, true, true end
+          break
+        end
       end
     end
   end
+end
+
+local function scroll_dabs(self, to)
+  to = math.max(0, math.min(self.dab_max or 0, to))
+  if to ~= self.dab_scroll then self.dab_scroll, self.dirty = to, true end
 end
 
 function on_input(self, id, action)
@@ -1345,9 +1366,10 @@ function on_input(self, id, action)
     if action.pressed then
       self.focus = 0
       self.pressed = nil
+      self.dab_drag = self.dabs and self.art and not self.confirm and hit(x, y, self.dabs) and { y = y, scroll = self.dab_scroll or 0 } or nil
       for _, b in ipairs(self.buttons) do
         if hit(x, y, b) then
-          self.pressed, self.pressed_at = b, socket.gettime()
+          self.pressed = b
           break
         end
       end
@@ -1359,17 +1381,25 @@ function on_input(self, id, action)
       if self.live then extend(self, x, y); end_stroke(self, false) end
       local pressed = self.pressed
       self.pressed = nil
-      if pressed and hit(x, y, pressed) then pressed.action() end
+      local dragged = self.dab_drag and self.dab_drag.moved
+      self.dab_drag = nil
+      if pressed and not dragged and hit(x, y, pressed) then pressed.action() end
       if not self.gesture then self.touch_blocked = false end
     end
   elseif id == PAN then
     if action.pressed and hit(x, y, self.art) then self.panning = { x, y } end
     if action.released then self.panning = nil end
   elseif id == nil then
-    if self.panning then
+    if self.dab_drag then
+      local drag = self.dab_drag
+      if math.abs(y - drag.y) > 12 then drag.moved = true end
+      scroll_dabs(self, drag.scroll + math.floor((drag.y - y) / Dabs.CELL + 0.5))
+    elseif self.panning then
       zoom(self, 1, x, y, x - self.panning[1], y - self.panning[2])
       self.panning = { x, y }
     elseif self.live then extend(self, x, y) end
+  elseif (id == hash("wheel_up") or id == hash("wheel_down")) and self.art and self.dabs and hit(x, y, self.dabs) then
+    if action.pressed then scroll_dabs(self, (self.dab_scroll or 0) + (id == hash("wheel_down") and 1 or -1)) end
   elseif (id == hash("wheel_up") or id == hash("wheel_down")) and hit(x, y, self.art) then
     zoom(self, id == hash("wheel_up") and 1.12 or 1 / 1.12, x, y)
   else

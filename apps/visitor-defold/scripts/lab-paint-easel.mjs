@@ -24,7 +24,12 @@ let originalOrders = []
 const roomArt = await sharp({
   create: { width: 160, height: 120, channels: 3, background: "#87a8ad" },
 }).png().toBuffer()
-const pots = { 0: { recipe: [[0, 1], [2, 2]] }, 2: { recipe: [[3, 1]] } }
+const pots = { 0: { recipe: [[0, 1], [2, 1]] }, 2: { recipe: [[3, 1]] } }
+// PALETTE plays "Mix a color": it owns eight paints; COLORS=n starts with a palette of n colors.
+if (process.env.COLORS) for (let i = 0; i < Number(process.env.COLORS); i++) pots[i] = { recipe: [[1000 + ((i * 7 % 72) * 21 + 16) * 13 + 4 + i % 5, 1]] }
+const ownTubes = process.env.PALETTE ? { 0: 5, 1: 5, 2: 5, 3: 5, 4: 5, 9: 5, 13: 5, 17: 5, 18: 5, 2432: 5 } : { 0: 5, 2: 5, 7: 5 }
+const sizeId = process.env.PALETTE ? "gallery2" : "postcard"
+let lastMix = null
 const visits = []
 const events = []
 // The fixture's doors, the pond door kept by a guide and named, so the guide and the plaque show.
@@ -49,20 +54,22 @@ const server = createServer(async (req, res) => {
   }
   if (path === "/api/art/fixture-art/image") return res.writeHead(200, { "content-type": "image/png" }).end(roomArt)
   if (path === "/api/paint") return json(200, {
-    tubes: { 0: 5, 2: 5, 7: 5 }, pots, canvases: { gallery2: 4 },
-    slots: { total: 2, used: 1 }, active: [{ id: "canvas", canvasId: "postcard" }],
+    tubes: ownTubes, pots, canvases: { gallery2: 4 },
+    slots: { total: 2, used: 1 }, active: [{ id: "canvas", canvasId: sizeId }],
     portfolio: process.env.ROOMCAP ? Array.from({ length: 24 }, (_, n) => ({
       id: "kept-" + n, canvasId: "postcard", status: "signed",
     })) : [], pigmentsVersion: 1, starterKitClaimed: kit,
   })
   if (path === "/api/paint/pots/mix") {
     const body = await read()
-    if (body.well !== 1 || body.recipe.length !== 2) return json(400, { error: "bad_recipe" })
+    if (pots[body.well]) return json(400, { error: "taken" }) // a new color never replaces one
     mixes++
-    return json(200, { tubes: { 0: 4, 2: 5 }, pots: { ...pots, 1: { recipe: body.recipe } } })
+    lastMix = body
+    pots[body.well] = { recipe: body.recipe }
+    return json(200, { tubes: ownTubes, pots })
   }
   if (path === "/api/paint/paintings/canvas") return json(200, {
-    painting: { id: "canvas", canvasId: "postcard", status: "active", bytes: 0, undoFloor: 0 },
+    painting: { id: "canvas", canvasId: sizeId, status: "active", bytes: 0, undoFloor: 0 },
     batches: roomBatches,
   })
   if (path === "/api/paint/paintings/canvas/sign") {
@@ -392,36 +399,63 @@ for (const [width, height] of SIZES) {
       return { x: r.x + x * scaleX, y: r.y + y * scaleY, w: w * scaleX, h: h * scaleY }
     })
     if (process.env.PALETTE) {
-      const button = await page.evaluate(() => {
+      const view = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 8000 })
+      const place = (pick, onPage) => page.evaluate(({ pick, onPage }) => {
         const r = document.querySelector("canvas").getBoundingClientRect()
-        const p = window.__tmPaintPaletteButton
-        return { x: r.x + p.x * r.width / window.__tmLayout.w, y: r.y + p.y * r.height / window.__tmLayout.h }
-      })
-      if (process.env.LAB_DEBUG) console.log("palette button page coords", button,
-        await page.evaluate(() => ({ layout: window.__tmLayout, probe: window.__tmPaintPaletteButton })))
-      await tap(button.x, button.y)
-      await page.waitForFunction(() => window.__tmPalette?.w > 0, undefined, { timeout: 10000 })
-      await page.waitForTimeout(350)
-      const palettePoint = (xKey, yKey, half) => page.evaluate(({ xKey, yKey, half }) => {
-        const r = document.querySelector("canvas").getBoundingClientRect()
-        const p = window.__tmPalette
-        return {
-          x: r.x + (p[xKey] + (half ? p.w / 2 : 0)) * r.width / p.layoutW,
-          y: r.y + (p[yKey] + (half ? p.h / 2 : 0)) * r.height / p.layoutH,
+        const p = pick.split(".").reduce((v, k) => v[k], window)
+        const w = onPage ? window.__tmPalette.layoutW : window.__tmLayout.w
+        const h = onPage ? window.__tmPalette.layoutH : window.__tmLayout.h
+        return { x: r.x + p.x * r.width / w, y: r.y + p.y * r.height / h }
+      }, { pick, onPage })
+      const press = async (pick, onPage) => {
+        const p = await place(pick, onPage)
+        await tap(p.x, p.y)
+        await page.waitForTimeout(250)
+      }
+      const shot = (name) => page.screenshot({ path: join(out, `${label}-${name}.png`) })
+      const short = () => page.evaluate(() => { const c = window.__tmPaintCanvas; return Math.min(c.w, c.h) })
+      if (await short() < 150) throw new Error("the canvas is only " + await short() + " px on its short side")
+      await page.waitForTimeout(300)
+      await shot("palette")
+      const before = await page.evaluate(() => window.__tmPaintDabs.length)
+      await press("__tmPaintPaletteButton")
+      await view(() => window.__tmPalette?.tubes?.length > 0)
+      await shot("mix-empty")
+      await press("__tmPalette.tubes.0", true)
+      await press("__tmPalette.tubes.1", true)
+      await press("__tmPalette.tubes.1", true)
+      if (await page.evaluate(() => window.__tmPalette.name) !== "Orange") throw new Error("red + 2 yellow should be Orange")
+      await shot("mix-orange")
+      await press("__tmPalette.over", true)
+      if (await page.evaluate(() => window.__tmPalette.name) !== "") throw new Error("Start over should empty the dish")
+      await press("__tmPalette.guide", true)
+      await view(() => window.__tmPalette.rows?.length === 7)
+      await shot("recipes")
+      await press("__tmPalette.rows.2", true)
+      await view(() => window.__tmPalette.rows === null && window.__tmPalette.name === "Purple")
+      await press("__tmPalette.add", true)
+      await view((id) => window.__tmPaintDabs.some((d) => d.well === id), lastMix?.well ?? -1)
+      await page.waitForTimeout(400)
+      await shot("added")
+      if (mixes !== 1 || JSON.stringify(lastMix.recipe) !== "[[1,1],[2,1]]") throw new Error("expected one purple mix, saw " + JSON.stringify(lastMix))
+      if (!process.env.COLORS && await page.evaluate(() => window.__tmPaintDabs.length) !== before + 1) throw new Error("the palette did not grow")
+      await tap(canvas.x + canvas.w * 0.5, canvas.y + canvas.h * 0.5)
+      await page.mouse.move(canvas.x + canvas.w * 0.3, canvas.y + canvas.h * 0.6)
+      await page.mouse.down()
+      await page.mouse.move(canvas.x + canvas.w * 0.7, canvas.y + canvas.h * 0.4, { steps: 12 })
+      await page.mouse.up()
+      await page.waitForTimeout(500)
+      const dpr = touch ? 2 : 1
+      const { data, info } = await sharp(await shot("painted")).raw().toBuffer({ resolveWithObject: true })
+      let purple = 0
+      for (let y = Math.ceil((canvas.y + canvas.h * 0.3) * dpr); y < (canvas.y + canvas.h * 0.7) * dpr; y++) {
+        for (let x = Math.ceil((canvas.x + canvas.w * 0.3) * dpr); x < (canvas.x + canvas.w * 0.7) * dpr; x++) {
+          const i = (y * info.width + x) * info.channels
+          if (data[i] - data[i + 1] > 35 && data[i + 2] - data[i + 1] > 35) purple++
         }
-      }, { xKey, yKey, half })
-      const well = await palettePoint("wellX", "wellY", false)
-      await tap(well.x, well.y)
-      await page.waitForTimeout(350)
-      const tube = await palettePoint("x", "y", true)
-      await tap(tube.x, tube.y)
-      await page.waitForTimeout(350)
-      const primary = await palettePoint("mixX", "mixY", false)
-      const before = mixes
-      await tap(primary.x, primary.y)
-      await page.waitForTimeout(1000)
-      if (mixes <= before || errors.length) throw new Error("the palette mix did not save")
-      await page.screenshot({ path: join(out, label + ".png") })
+      }
+      if (purple < 40) throw new Error("the new color did not paint")
+      if (errors.length) throw new Error(errors.join(" | "))
       console.log("PASS", label)
       continue
     }

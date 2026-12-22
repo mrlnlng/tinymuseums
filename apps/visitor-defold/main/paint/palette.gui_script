@@ -1,26 +1,31 @@
-local PaletteLayout = require "lua.paint_palette_layout"
-local Field = require "lua.paint_field"
-local FieldView = require "lua.paint_field_view"
+-- "Mix a color": drops from the member's tubes meet in a dish; "Add to palette" keeps the mix and goes back to painting.
+-- Logic is in lua/paint_dish.lua, the layout in lua/paint_mix_layout.lua, the words in lua/paint_names.lua.
+local Layout = require "lua.paint_mix_layout"
+local Dish = require "lua.paint_dish"
+local Names = require "lua.paint_names"
 local Mix = require "lua.paint_mix"
 local State = require "lua.paint_state"
 local Screen = require "lua.screen"
 local UI = require "main.paint.ui"
 local Art = require "main.paint.art"
 local Dobo = require "main.ui_kit.dobo"
+local PaintsStore = require "main.paint.paints_store"
 local Session = require "main.session"
-local Motion = require "lua.motion"
 local EASEL = "bootstrap:/easel#easel"
 local PRESS = hash("press")
+local BACKDROP, CREAM, WHITE, PLUM, TITLE, INK = 0x2c0e19, 0xfcf1d1, 0xfefaf1, 0x70243a, 0x7a1f3d, 0x4a2c22
+local LIP, SOFT, BORDER, PINK, TIP = 0xcfa584, 0x8a6a55, 0xead6b8, 0xe0668c, 0xd3ecf5
 local redraw
-local M_WELLS = PaletteLayout.WELLS
 
 local function hit(x, y, r)
   return x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h
 end
 
-local function color(recipe)
-  local rgb = Mix.mix_color(recipe)
-  return rgb[1] * 65536 + rgb[2] * 256 + rgb[3]
+local function hex(rgb) return rgb[1] * 65536 + rgb[2] * 256 + rgb[3] end
+local function color(recipe) return hex(Mix.mix_color(recipe)) end
+
+local function short(id)
+  return Names.short(id) or PaintsStore.nearest_name(Mix.mix_color({ { id, 1 } }))
 end
 
 local function screen()
@@ -29,191 +34,240 @@ local function screen()
   return s
 end
 
+local function tubes()
+  return (State.current and State.current.view.tubes) or {}
+end
+
 local function close(self)
-  self.open, self.drag = false, nil
+  self.open, self.drag, self.sheet = false, nil, nil
   gui.set_enabled(self.root, false)
   msg.post(".", "release_input_focus")
   msg.post(EASEL, "palette_visible", { open = false })
   msg.post(EASEL, "palette_changed", { well = self.well })
 end
 
-local function tubes()
-  return (State.current and State.current.view.tubes) or {}
-end
-
-local function tube_uses(id)
-  return tubes()[tostring(id)] or tubes()[id] or 0
-end
-
-local function well(self, index)
-  self.well = index
-  redraw(self)
-end
-
-local function palette_reply(self, payload, status)
-  self.waiting = false
-  local cleared = self.clearing
-  self.clearing = nil
-  if status == 200 then
-    local state = State.current
-    state.pots = payload.pots and State.wells(payload.pots) or state.pots
-    state.view.pots = state.pots
-    if payload.tubes then state.view.tubes = payload.tubes end
-    if cleared then state.undo_floor = #state.entries end
-    msg.post(EASEL, "palette_changed", { well = self.well })
-    local reduced = Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))
-    if not cleared and not Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil, reduced) then
-      self.pour = true
+local function add_to_palette(self)
+  if self.waiting or #self.drops == 0 then return end
+  local state = State.current
+  local well, how = Dish.place(state.pots, self.drops)
+  if how == "full" then self.note = "Your palette is full!"; return redraw(self) end
+  if how == "have" then self.well = well; return close(self) end
+  self.waiting, self.note = true, nil
+  state:request("POST", "/api/paint/pots/mix", { well = well, recipe = self.drops }, function(payload, status)
+    self.waiting = false
+    if status == 200 then
+      state.pots = payload.pots and State.wells(payload.pots) or state.pots
+      state.view.pots = state.pots
+      if payload.tubes then state.view.tubes = payload.tubes end
+      self.well = well
+      if self.open then close(self) end
+    else
+      self.note = "That didn't work. Try again!"
+      if self.open then redraw(self) end
     end
-  elseif payload.error == "no_paint" then
-    -- the tubes are fresh again: the daubs that ran out are drawn faded
-    State.current:load(function() if self.open then redraw(self) end end)
-  end
-  if self.open then redraw(self) end
-end
-
-local function mix(self)
-  if self.waiting or #self.recipe == 0 then return end
-  for _, part in ipairs(self.recipe) do
-    if tube_uses(part[1]) <= 0 then return end
-  end
-  self.waiting = true
-  State.current:request("POST", "/api/paint/pots/mix",
-    { well = self.well, recipe = self.recipe },
-    function(body, status) palette_reply(self, body, status) end)
+  end)
   redraw(self)
 end
 
-
-local FADED, BACKDROP = 0xc22252, 0xffa0be, 0x6b3f2b, 0xdac8a2, 0x2a0a12
-local WHITE_PAINT, BLACK_PAINT = 0xfbf6ea, 0x2c2523
-local VARIANTS = { "a", "b", "c", "d" }
-
-local function rack_ids()
-  local ids = {}
-  for id in pairs(tubes()) do if tonumber(id) then ids[#ids + 1] = tonumber(id) end end
-  table.sort(ids)
-  return ids
+local function add_drop(self, id)
+  if self.waiting then return end
+  self.note = nil
+  if not Dish.add(self.drops, id) then
+    self.note = Dish.count(self.drops, id) > 0 and "That's lots of " .. short(id):lower() .. "!" or "The dish is full of paints!"
+  end
+  redraw(self)
 end
 
-local function reset_pair(self)
-  self.pair = FieldView.default_pair(rack_ids(), tubes())
-  self.sel = { col = math.ceil(Field.COLS / 2), row = Field.PLAIN_ROW }
+local function try_recipe(self, recipe)
+  local missing = Dish.missing(recipe.drops, tubes())
+  if #missing > 0 then
+    local words = {}
+    for i, id in ipairs(missing) do words[i] = short(id):lower() end
+    self.sheet_note = "You need " .. table.concat(words, " and ") .. " paint. Get it at Ochre's!"
+  else
+    self.drops, self.note, self.sheet = Dish.copy(recipe.drops), nil, nil
+  end
+  redraw(self)
 end
 
-local function selected_recipe(self)
-  local a, b = self.pair.a, self.pair.b
-  if not (a and b) then return nil end
-  if not Field.makeable(a, b, self.sel.col, self.sel.row, tubes()) then return nil end
-  return Field.recipe(a, b, self.sel.col, self.sel.row)
+-- Drawing -----------------------------------------------------------------------------------------------------------
+local function sprite(s, root, name, x, y, w, h, alpha)
+  local n = UI.box(s, root, x, y, w, h, 0xffffff)
+  gui.set_texture(n, "handoff")
+  gui.play_flipbook(n, name)
+  if alpha then gui.set_alpha(n, alpha) end
+  return n
 end
 
-local function pour(self)
-  local recipe = selected_recipe(self)
-  if not recipe then return end
-  self.recipe = recipe
-  mix(self)
+-- A sprite of proportion `ratio` (w / h) as big as fits in r.
+local function fit(s, root, name, r, ratio, alpha)
+  local h = math.min(r.h, r.w / ratio)
+  return sprite(s, root, name, r.x + (r.w - h * ratio) / 2, r.y + (r.h - h) / 2, h * ratio, h, alpha)
 end
 
--- A daub (fill + two highlight dashes) at reduced alpha: Art.daub has no alpha option.
-local function faded_daub(s, root, cx, cy, d, color, variant)
-  local w, h = d * 64 / 50, d * 56 / 50
-  Art.image(s, root, "daub_" .. variant, cx - w / 2, cy - h / 2, w, h, color, 0.3)
-  Art.image(s, root, "daub_hl", cx - w / 2, cy - h / 2, w, h, nil, 0.3)
+-- One centred line, shrunk when it is wider than r.
+local function line(s, root, text, r, size, tone)
+  size = math.min(size, size * r.w / math.max(1, UI.text_width(text, size)))
+  return UI.label(s, root, text, r.x, r.y + (r.h - size) / 2 - size * 0.15, r.w, size, { center = true, color = tone or INK })
 end
 
-local function tube(s, root, x, y, h, rgb, alpha)
-  if not alpha then return Art.tube(s, root, x, y, h, rgb) end
-  local w = h * 44 / 84
-  Art.image(s, root, "tube_body", x, y, w, h, rgb, alpha)
-  Art.image(s, root, "tube_line", x, y, w, h, nil, alpha)
-  Art.image(s, root, "tube_dot", x, y, w, h, rgb, alpha)
+local function ellipse(s, root, x, y, w, h, tone, alpha)
+  local n = UI.circle(s, root, x, y, w, tone)
+  UI.place(n, s, x, y, w, h)
+  if alpha then gui.set_color(n, UI.rgb(tone, alpha)) end
+  return n
 end
 
--- A pack slot filling rect r's width (the art is nearly square), centred on r's height unless `top`.
-local function slot(s, root, name, r, top)
-  local h = r.w * 37 / 34.33
-  return Dobo.image(s, root, name, r.x, top and r.y or r.y + (r.h - h) / 2, r.w, h)
+local function dot(s, root, cx, cy, d, tone, ring)
+  UI.circle(s, root, cx - d / 2, cy - d / 2, d, PLUM)
+  UI.circle(s, root, cx - d / 2 + ring, cy - d / 2 + ring, d - 2 * ring, tone)
 end
 
-local function rack(self, l)
-  local s, root, rk = self.screen, self.content, l.rack
-  local ids = rack_ids()
-  local pages = math.max(1, math.ceil(#ids / rk.per_page))
-  self.page = math.max(1, math.min(pages, self.page))
-  for i, r in ipairs(rk.cells) do
-    local id = ids[(self.page - 1) * rk.per_page + i]
+-- A pill with a lip under it, an icon and a label, centred together.
+local function pill(self, r, text, icon, ratio, fill, lip, tone, size, alpha, action)
+  local s, root = self.screen, self.content
+  local depth = 4
+  local h = r.h - depth
+  UI.round(s, root, r.x, r.y + depth, r.w, h, h / 2, lip)
+  UI.round(s, root, r.x, r.y, r.w, h, h / 2, fill, PLUM, 3)
+  local ih = math.min(h - 12, 30)
+  local iw = ih * ratio
+  size = math.min(size, size * (r.w - iw - 32) / math.max(1, UI.text_width(text, size)))
+  local tw = UI.text_width(text, size)
+  local x = r.x + (r.w - iw - 8 - tw) / 2
+  sprite(s, root, icon, x, r.y + (h - ih) / 2, iw, ih, alpha)
+  local n = UI.label(s, root, text, x + iw + 8, r.y + (h - size) / 2 - size * 0.15, tw + 4, size, { color = tone })
+  if alpha then gui.set_color(n, UI.rgb(tone, alpha)) end
+  if action then UI.hit_area(self, r.x, r.y, r.w, r.h, action) end
+end
+
+local function dish(self, l)
+  local s, root, d = self.screen, self.content, l.dish
+  local k = d.h / 196
+  ellipse(s, root, d.x, d.y + 6 * k, d.w, d.h, LIP)
+  ellipse(s, root, d.x, d.y, d.w, d.h, PLUM)
+  ellipse(s, root, d.x + 4 * k, d.y + 4 * k, d.w - 8 * k, d.h - 8 * k, 0xeadfd3)
+  ellipse(s, root, d.x + 4 * k, d.y + 4 * k, d.w - 8 * k, d.h - 17 * k, 0xf6efe5)
+  ellipse(s, root, d.x + 26 * k, d.y + 18 * k, d.w - 70 * k, d.h - 58 * k, 0xfcf8f2)
+  if #self.drops == 0 then
+    line(s, root, "Your mix goes here", { x = d.x + 20 * k, y = d.y, w = d.w - 40 * k, h = d.h }, 15, SOFT)
+    return
+  end
+  local rgb = color(self.drops)
+  Art.daub(s, root, d.x + d.w / 2, d.y + d.h / 2, 120 * k, rgb, "b", { line = true })
+  local w = 48 * k
+  sprite(s, root, "sparkles", d.x + d.w - w - 8 * k, d.y + 6 * k, w, w * 120 / 123)
+end
+
+local function tube_page(self, l)
+  local s, root, t = self.screen, self.content, l.tubes
+  local ids = Dish.tube_ids(tubes())
+  local pages = math.max(1, math.ceil(#ids / t.per_page))
+  self.pages, self.page = pages, math.max(1, math.min(pages, self.page))
+  local probe = {}
+  for i, r in ipairs(t.cells) do
+    local id = ids[(self.page - 1) * t.per_page + i]
     if id then
-      local uses = tube_uses(id)
-      slot(s, root, (id == self.pair.a or id == self.pair.b) and "slotsel_yellow" or "slot_wood", r, true)
-      local th = rk.tube_h
-      local x, y = r.x + (r.w - th * 44 / 84) / 2, r.y + rk.tube_cy - th / 2
-      tube(s, root, x, y, th, color({ { id, 1 } }), uses <= 0 and 0.4 or nil)
-      UI.hit_area(self, r.x, r.y, r.w, r.h, function()
-        if FieldView.pick(self.pair, id, tubes()) then redraw(self) end
-      end)
+      local n = Dish.count(self.drops, id)
+      sprite(s, root, n > 0 and "slot-selected" or "slot", r.x, r.y, r.w, r.h)
+      local name = short(id)
+      local size = 12
+      local wide = UI.text_width(name, size)
+      size = math.max(9, math.min(size, size * (r.w - 14) / math.max(1, wide)))
+      local ny = r.y + r.h * 0.86 - size - 5
+      local top = r.y + r.h * 0.09
+      local th = ny - top - 2
+      Art.tube(s, root, r.x + (r.w - th * 44 / 84) / 2, top, th, color({ { id, 1 } }))
+      UI.label(s, root, name, r.x, ny, r.w, size, { center = true, color = INK })
+      if n > 0 then
+        UI.circle(s, root, r.x + r.w - 20, r.y - 4, 24, PLUM)
+        UI.circle(s, root, r.x + r.w - 18, r.y - 2, 20, PINK)
+        UI.label(s, root, tostring(n), r.x + r.w - 20, r.y - 1, 24, 13, { center = true, color = WHITE })
+      end
+      UI.hit_area(self, r.x, r.y, r.w, r.h, function() add_drop(self, id) end)
+      probe[#probe + 1] = ("{x:%f,y:%f,id:%d}"):format(r.x + r.w / 2, r.y + r.h / 2, id)
     end
   end
   if pages > 1 then
-    local d = rk.dots
-    for k = 1, pages do
-      UI.circle(s, root, d.x + (d.w - (pages * 7 - 3)) / 2 + (k - 1) * 7, d.y, 4, k == self.page and Dobo.INK or 0xdccbb0)
+    local d = l.dots
+    for i = 1, pages do
+      UI.circle(s, root, d.x + (d.w - (pages * 12 - 6)) / 2 + (i - 1) * 12, d.y, 6, i == self.page and PLUM or BORDER)
     end
   end
-  self.pages = pages
+  return probe
 end
 
-local function cradle(self, r, id, l)
+local function preview(self, r)
   local s, root = self.screen, self.content
-  slot(s, root, "slot_cream", r)
-  if id then
-    local th = l.tube_h
-    tube(s, root, r.x + (r.w - th * 44 / 84) / 2, r.y + (r.h - th) / 2, th, color({ { id, 1 } }))
+  local list = Dish.filled(State.current.pots)
+  local text = ("My palette has %d %s"):format(#list, #list == 1 and "color" or "colors")
+  local shown, d, gap = math.min(8, #list), 16, 5
+  local tw = UI.text_width(text, 13)
+  shown = math.max(0, math.min(shown, math.floor((r.w - tw - 6) / (d + gap))))
+  local x = r.x + (r.w - tw - 6 - shown * (d + gap)) / 2
+  UI.label(s, root, text, x, r.y + 1, tw + 4, 13, { color = INK })
+  for i = 1, shown do
+    dot(s, root, x + tw + 6 + (i - 1) * (d + gap) + d / 2, r.y + r.h / 2, d, color(list[#list - shown + i].recipe), 2)
   end
+  return #list
 end
 
-local function wells(self, l, mix_rgb)
+local function recipe_row(self, r, recipe)
   local s, root = self.screen, self.content
-  for i, r in ipairs(l.wells) do
-    local index = i - 1
-    local pot = State.current.pots[index + 1]
-    local selected = index == self.well
-    local rgb = type(pot) == "table" and color(pot.recipe) or nil
-    if selected and mix_rgb then rgb = mix_rgb end
-    Dobo.image(s, root, selected and "slotsel_yellow" or "slot_wood", r.x, r.y, r.w, r.h)
-    Art.bowl(s, root, r.x + r.w / 2, r.y + r.h / 2, l.well_d, rgb, selected and rgb ~= nil)
-    UI.hit_area(self, r.x, r.y, r.w, r.h, function() well(self, index) end)
+  UI.round(s, root, r.x, r.y, r.w, r.h, 16, CREAM, BORDER, 3)
+  -- measured first at full size, then drawn at the size that fits
+  local parts, width = {}, 0
+  local function put(kind, w, value) parts[#parts + 1] = { kind = kind, w = w, value = value }; width = width + w end
+  for i, d in ipairs(recipe.drops) do
+    if i > 1 then put("sign", 24, "+") end
+    local name = (d[2] > 1 and d[2] .. " " or "") .. short(d[1]):lower()
+    put("dot", 25, color({ { d[1], 1 } }))
+    put("word", UI.text_width(name, 13) + 2, name)
   end
-end
-
-local function field(self, l)
-  local s, root, f = self.screen, self.content, l.field
-  local a, b = self.pair.a, self.pair.b
-  local sel
-  if a and b then
-    for row = 1, #Field.ROWS do
-      for col = 1, Field.COLS do
-        local rgb = Field.color(a, b, col, row)
-        local ok = rgb and Field.makeable(a, b, col, row, tubes())
-        local cx = f.x0 + (col - 1) * f.dx + (row % 2 == 0 and 0.06 or -0.06) * f.dx + ((col * 37 + row * 91) % 100 / 100 - 0.5) * 2.8 * l.k
-        local cy = f.y0 + (row - 1) * f.dy + ((col * 53 + row * 29) % 100 / 100 - 0.5) * 2.8 * l.k
-        local variant = VARIANTS[(col * 3 + row * 5) % 4 + 1]
-        if col == self.sel.col and row == self.sel.row then
-          sel = { cx = cx, cy = cy, rgb = rgb, variant = variant }
-        elseif ok then
-          Art.daub(s, root, cx, cy, f.d, rgb, variant)
-        else
-          faded_daub(s, root, cx, cy, f.d, rgb or FADED, variant)
-        end
-      end
+  put("sign", 26, "=")
+  put("mix", 36, color(recipe.drops))
+  put("name", UI.text_width(recipe.name, 15), recipe.name)
+  local k = math.min(1, (r.w - 22) / width)
+  local x, cy = r.x + 12, r.y + r.h / 2
+  for _, p in ipairs(parts) do
+    local w = p.w * k
+    if p.kind == "dot" then dot(s, root, x + 11 * k, cy, 22 * k, p.value, 2)
+    elseif p.kind == "mix" then dot(s, root, x + 15 * k, cy, 30 * k, p.value, 3)
+    elseif p.kind == "sign" then UI.label(s, root, p.value, x, cy - 9.5 * k, w, 15 * k, { center = true, color = SOFT })
+    else
+      local size = (p.kind == "name" and 15 or 13) * k
+      UI.label(s, root, p.value, x, cy - size * 0.62, w + 6, size, { color = p.kind == "name" and TITLE or INK })
     end
+    x = x + w
   end
-  -- drawn last so its ring sits on top of the neighbours
-  if sel then
-    Art.daub(s, root, sel.cx, sel.cy, f.d * 1.22, sel.rgb or FADED, sel.variant, { ring = true, line = true })
-    local sw = 12 * l.k
-    Art.image(s, root, "sparkle", sel.cx + f.d * 0.75, sel.cy - f.d * 1.1, sw, sw)
+  UI.hit_area(self, r.x, r.y, r.w, r.h, function() try_recipe(self, recipe) end)
+  return ("{x:%f,y:%f}"):format(r.x + r.w / 2, cy)
+end
+
+local function recipe_sheet(self, l)
+  local s, root, sh = self.screen, self.content, l.sheet
+  self.buttons = {} -- nothing behind the sheet can be tapped
+  gui.set_alpha(UI.box(s, root, 0, 0, s.css_w, s.css_h, 0x22060c), 0.55)
+  UI.round(s, root, sh.x, sh.y, sh.w, sh.h, 26, WHITE, PLUM, 4)
+  local t = l.sheet_title
+  sprite(s, root, "recipe-book", t.x, t.y + (t.h - 28) / 2, 32, 28)
+  UI.label(s, root, "Recipe guide", t.x + 40, t.y + (t.h - 21) / 2 - 3, t.w - 40, 21, { color = TITLE })
+  local c = l.sheet_close
+  sprite(s, root, "close", c.x + 2, c.y + 1, 40, 42)
+  UI.hit_area(self, c.x, c.y, c.w, c.h, function() self.sheet = nil; redraw(self) end)
+  local h = l.sheet_hint
+  local text = self.sheet_note or "Tap a recipe to try it in your dish!"
+  local size = math.min(14, 14 * h.w / math.max(1, UI.text_width(text, 14)))
+  UI.label(s, root, text, h.x, h.y, h.w, size, { color = self.sheet_note and TITLE or INK })
+  local rows = {}
+  for i, r in ipairs(l.sheet_rows) do rows[i] = recipe_row(self, r, Dish.RECIPES[i]) end
+  if l.tips then
+    local p = l.tips
+    UI.round(s, root, p.x, p.y, p.w, p.h, 14, TIP)
+    UI.label(s, root, "Tips: more yellow makes a lighter orange. Add white to make any color lighter, and black to make it darker.",
+      p.x + 14, p.y + 7, p.w - 28, 13, { wrap = true, color = INK })
   end
+  return rows
 end
 
 redraw = function(self)
@@ -224,81 +278,56 @@ redraw = function(self)
   self.content = gui.new_box_node(vmath.vector3(), vmath.vector3())
   gui.set_parent(self.content, self.root)
   self.buttons, self.pressed = {}, nil
-  local safe = s.safe or {}
-  local l = PaletteLayout.compute(s.css_w, s.css_h, {
-    safe = { l = safe.left, r = safe.right, t = safe.top, b = safe.bottom },
-  })
+  local root, safe = self.content, s.safe or {}
+  local l = Layout.compute(s.css_w, s.css_h, { safe = { l = safe.left, r = safe.right, t = safe.top, b = safe.bottom } })
   self.layout = l
-  local c = l.canvas
-  local engine = Screen.ui_live()
-  local scale = engine.css_w / s.css_w
-  local key = table.concat({c.x, c.y, c.w, c.h, scale}, "/")
-  if key ~= self.canvas_region then
-    self.canvas_region = key
-    msg.post(EASEL, "palette_visible", { open = true,
-      canvas = { x = c.x * scale, y = c.y * scale, w = c.w * scale, h = c.h * scale } })
+  UI.box(s, root, 0, 0, s.css_w, s.css_h, BACKDROP)
+  UI.round(s, root, l.panel.x, l.panel.y, l.panel.w, l.panel.h, 26, CREAM, LIP, 4)
+
+  local b = l.back
+  local d = math.min(b.w, b.h)
+  Dobo.disc(s, root, "round", "cream", b.x + b.w / 2, b.y + b.h / 2, d)
+  sprite(s, root, "back", b.x + b.w / 2 - d * 0.14, b.y + b.h / 2 - d * 0.27, d * 0.27, d * 0.44)
+  UI.hit_area(self, b.x, b.y, b.w, b.h, function() if not self.waiting then close(self) end end)
+  local rb = l.ribbon
+  sprite(s, root, "ribbon", rb.x, rb.y, rb.w, rb.h)
+  line(s, root, "Mix a color", { x = rb.x + rb.w * 0.2, y = rb.y + rb.h * 0.04, w = rb.w * 0.6, h = rb.h * 0.62 }, math.min(21, rb.h * 0.4), TITLE)
+  fit(s, root, "shop", l.shop, 410 / 385)
+  UI.hit_area(self, l.shop.x, l.shop.y, l.shop.w, l.shop.h, function()
+    if self.waiting or not State.shop_ready then return end
+    close(self)
+    msg.post("bootstrap:/paintshop#paintshop", "open", { page = "paint2" })
+  end)
+  if l.hint then
+    UI.label(s, root, "Tap a paint to add a drop. Mix until you love it!", l.hint.x, l.hint.y, l.hint.w, 15, { wrap = true, color = INK })
   end
-  local k, panel = l.k, l.panel
-  local root = self.content
-  local back = UI.box(s, root, 0, 0, s.css_w, s.css_h, BACKDROP)
-  gui.set_alpha(back, 0.94)
-  -- the upright sheet runs past the bottom edge so only its top corners show as rounded
-  Dobo.panel(s, root, "box_cream", panel.x, panel.y, panel.w, panel.h + (l.mode == "sheet" and 26 * k or 0))
-  if l.handle then Art.image(s, root, "handle", l.handle.x, l.handle.y, l.handle.w, l.handle.h) end
-  if l.title then
-    local t = l.title
-    Dobo.strip(s, root, "header_cream", t.x, t.y, t.w, t.h)
-    UI.label(s, root, "MIXING TABLE", t.x, t.y + t.h * Dobo.RIBBON_CENTER - 11 * k - 3, t.w, 22 * k, { center = true, heading = true, color = Dobo.INK })
-  end
-  local cl = l.close
-  Dobo.glyph(s, root, "close", cl.x + cl.w / 2, cl.y + cl.h / 2, math.min(cl.w, 44))
-  UI.hit_area(self, cl.x, cl.y, cl.w, cl.h, function() close(self) end)
+  pill(self, l.guide, "Recipe guide", "recipe-book", 128 / 112, WHITE, LIP, TITLE, 15, nil, function()
+    self.sheet, self.sheet_note = true, nil
+    redraw(self)
+  end)
 
-  local a, b = self.pair.a, self.pair.b
-  cradle(self, l.cradle_a, a, l)
-  cradle(self, l.cradle_b, b, l)
-  local mixed = a and b and Field.color(a, b, self.sel.col, self.sel.row) or nil
-  local res = l.result
-  Art.daub(s, root, res.cx, res.cy, res.d, mixed or 0xe5d0a9, "b", { line = true })
-  for _, sp in ipairs(l.sparkles) do Art.image(s, root, "sparkle", sp.cx - sp.w / 2, sp.cy - sp.w / 2, sp.w, sp.w) end
+  dish(self, l)
+  local name = ""
+  if #self.drops == 1 then name = short(self.drops[1][1]) elseif #self.drops > 1 then name = Names.name(Mix.mix_color(self.drops)) end
+  if name ~= "" then line(s, root, name .. "!", l.name, l.name.h * 0.92, TITLE) end
+  line(s, root, self.note or Names.recipe(self.drops, short), l.recipe, 14, self.note and TITLE or INK)
+  local tube_probe = tube_page(self, l)
+  local colors = preview(self, l.preview)
+  local ready = #self.drops > 0 and not self.waiting
+  pill(self, l.add, self.waiting and "Adding…" or "Add to palette", "check", 1, ready and 0xf08aab or 0xf7c9d3,
+    ready and PLUM or LIP, WHITE, 18, not ready and 0.7 or nil, ready and function() add_to_palette(self) end or nil)
+  pill(self, l.over, "Start over", "undo", 118 / 128, WHITE, LIP, TITLE, 16, nil, function()
+    if self.waiting then return end
+    self.drops, self.note = {}, nil
+    redraw(self)
+  end)
+  local rows = self.sheet and recipe_sheet(self, l) or nil
 
-  local bd = l.board
-  Dobo.image(s, root, "palette", bd.x, bd.y, bd.w, bd.h)
-  Art.daub(s, root, l.white.cx, l.white.cy, l.white.d, WHITE_PAINT, "c", { line = true, hl = false })
-  Art.daub(s, root, l.black.cx, l.black.cy, l.black.d, BLACK_PAINT, "d", { line = true, hl = false })
-  field(self, l)
-
-  rack(self, l)
-  wells(self, l, mixed)
-
-  if self.pour then
-    self.pour = false
-    local dot = Art.image(s, root, "daub_a", res.cx - res.d * 0.2, res.cy - res.d * 0.2, res.d * 0.4, res.d * 0.35, UI.GOLD)
-    local target = l.wells[self.well + 1] or l.close
-    gui.animate(dot, gui.PROP_POSITION, vmath.vector3(s.left + (target.x + target.w / 2) * s.css,
-      s.top - (target.y + target.h / 2) * s.css, 0), gui.EASING_INOUTQUAD, 0.25)
-    gui.animate(dot, gui.PROP_COLOR, UI.rgb(UI.GOLD, 0), gui.EASING_INQUAD, 0.26)
-  end
-
-  local ready = not self.waiting and selected_recipe(self) ~= nil
-  local p = l.primary
-  local _, frect = Dobo.button(s, root, "pill", ready and "pink" or "gray", p.x, p.y, p.w, p.h)
-  local size = 20 * k
-  local words = self.waiting and "Pouring…" or ("Pour into well " .. (self.well + 1))
-  local tw = UI.text_width(words, size, true)
-  local ck = 16 * k
-  local x0 = p.x + (p.w - (ck + 8 * k + tw)) / 2
-  UI.label(s, root, words, x0 + ck + 8 * k, frect.y + (frect.h - size) / 2 - 3, tw + 4, size, { heading = true, color = Dobo.INK })
-  if ready then Dobo.check(s, root, "on", x0, frect.y + (frect.h - ck) / 2, ck) end
-  if ready then
-    UI.hit_area(self, p.x, p.y, p.w, p.h, function() pour(self) end)
-  end
   if Session.hooks and html5 then
-    local r = l.rack.cells[1]
-    local target = l.wells[2]
-    html5.run(("window.__tmPalette={x:%f,y:%f,w:%f,h:%f,layoutW:%f,layoutH:%f,wellX:%f,wellY:%f,mixX:%f,mixY:%f,fx:%f,fy:%f,fdx:%f,fdy:%f}")
-      :format(r.x, r.y, r.w, r.h, s.css_w, s.css_h, target.x + target.w / 2, target.y + target.h / 2,
-        p.x + p.w / 2, p.y + p.h / 2, l.field.x0, l.field.y0, l.field.dx, l.field.dy))
+    local function at(r) return ("{x:%f,y:%f}"):format(r.x + r.w / 2, r.y + r.h / 2) end
+    html5.run(("window.__tmPalette={layoutW:%f,layoutH:%f,tubes:[%s],add:%s,over:%s,guide:%s,back:%s,rows:%s,name:'%s',colors:%d}"):format(
+      s.css_w, s.css_h, table.concat(tube_probe, ","), at(l.add), at(l.over), at(l.guide), at(l.back),
+      rows and "[" .. table.concat(rows, ",") .. "]" or "null", name, colors))
   end
 end
 
@@ -314,12 +343,12 @@ function final(self) State.palette_ready = nil end
 function on_message(self, id, message)
   if id ~= hash("open") or self.open or not State.current then return end
   self.open, self.waiting = true, false
-  self.well, self.recipe, self.page = message.well or 0, {}, 1
-  reset_pair(self)
+  self.well, self.drops, self.page = message.well or 0, {}, 1
+  self.note, self.sheet, self.sheet_note = nil, nil, nil
   gui.set_enabled(self.root, true)
   msg.post(".", "acquire_input_focus")
-  self.canvas_region = nil
-  well(self, self.well)
+  msg.post(EASEL, "palette_visible", { open = true })
+  redraw(self)
 end
 
 function update(self)
@@ -329,42 +358,29 @@ function update(self)
   if s.css_w ~= self.screen.css_w or s.css_h ~= self.screen.css_h then redraw(self) end
 end
 
--- Move the selection to the daub under (x, y); a faded daub (can't be made) ignores it.
-local function select_at(self, x, y)
-  local col, row = PaletteLayout.cell_at(self.layout, x, y)
-  if not col or (col == self.sel.col and row == self.sel.row) then return end
-  if not (self.pair.a and self.pair.b and Field.makeable(self.pair.a, self.pair.b, col, row, tubes())) then return end
-  self.sel.col, self.sel.row = col, row
-  redraw(self)
-end
-
 function on_input(self, id, action)
   if not self.open then return false end
   if id == hash("back") and action.pressed and not self.waiting then
-    close(self)
+    if self.sheet then self.sheet = nil; redraw(self) else close(self) end
     return true
   end
   local gx, gy = Screen.press(action, self.screen)
   local x, y = UI.point(self.screen, gx, gy)
-  local l = self.layout
+  local area = self.layout.tubes.area
   local function page(dir)
-    if self.pages > 1 then self.page = math.max(1, math.min(self.pages, self.page + dir)); redraw(self); return true end
+    local to = math.max(1, math.min(self.pages, self.page + dir))
+    if to ~= self.page then self.page = to; redraw(self) end
   end
   if id == PRESS and action.pressed then
     self.pressed = nil
-    self.field_drag = hit(x, y, l.field.rect)
-    self.drag = hit(x, y, l.rack.rect) and { x = x } or nil
-    if self.field_drag then select_at(self, x, y) end
+    self.drag = not self.sheet and hit(x, y, area) and x or nil
     for _, b in ipairs(self.buttons) do if hit(x, y, b) then self.pressed = b; break end end
   elseif id == PRESS and action.released then
-    local drag, pressed = self.drag, self.pressed
-    self.drag, self.pressed, self.field_drag = nil, nil, nil
-    local delta = drag and x - drag.x or 0
-    if not (drag and math.abs(delta) > 24 and page(delta < 0 and 1 or -1))
-      and pressed and hit(x, y, pressed) then pressed.action() end
-  elseif self.field_drag then
-    select_at(self, x, y)
-  elseif action.pressed and hit(x, y, l.rack.rect) and (id == hash("wheel_up") or id == hash("wheel_down")) then
+    local delta, pressed = self.drag and x - self.drag or 0, self.pressed
+    self.drag, self.pressed = nil, nil
+    if math.abs(delta) > 24 then page(delta < 0 and 1 or -1)
+    elseif pressed and hit(x, y, pressed) then pressed.action() end
+  elseif action.pressed and not self.sheet and hit(x, y, area) and (id == hash("wheel_up") or id == hash("wheel_down")) then
     page(id == hash("wheel_down") and 1 or -1)
   end
   return true

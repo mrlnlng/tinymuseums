@@ -1,9 +1,9 @@
-// Stage the browser bundle for Amplify, which serves precompressed files with customHttp.yml.
+// Stage the browser bundle for Amplify under content-hashed paths that customHttp.yml caches forever.
+// Files stay uncompressed: Amplify rejects a custom Content-Encoding header, so compression is the CDN's job.
 // Bob's bundle and archive manifest are kept verbatim for other hosts, labs, and native builds.
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { gzipSync } from 'node:zlib'
 import sharp from 'sharp'
 
 const [sourcePath, targetPath] = process.argv.slice(2)
@@ -19,12 +19,9 @@ function write(path, data) {
   writeFileSync(output, data)
 }
 
-function stage(name, data, compress = false) {
-  const encoded = compress ? gzipSync(data, { level: 6 }) : data
-  const encoding = compress && encoded.length < data.length ? 'encoded' : 'raw'
-  const bytes = encoding === 'encoded' ? encoded : data
-  const path = `immutable/${encoding}/${digest(bytes)}/${name}`
-  write(path, bytes)
+function stage(name, data) {
+  const path = `immutable/raw/${digest(data)}/${name}`
+  write(path, data)
   return path
 }
 
@@ -35,17 +32,17 @@ function replaceRequired(text, search, replacement) {
 
 const engine = 'TinyMuseums'
 const engineFiles = ['', '_pthread'].flatMap((variant) => [`${engine}${variant}.wasm`, `${engine}${variant}_wasm.js`])
-const enginePayloads = engineFiles.map((name) => gzipSync(readFileSync(join(source, name)), { level: 6 }))
+const enginePayloads = engineFiles.map((name) => readFileSync(join(source, name)))
 // The generated engine JS resolves its worker and WASM beside itself. Publish both variants together.
-const engineDirectory = `immutable/encoded/${digest(enginePayloads.map(digest).join(''))}`
+const engineDirectory = `immutable/raw/${digest(enginePayloads.map(digest).join(''))}`
 for (const [index, file] of engineFiles.entries()) write(`${engineDirectory}/${file}`, enginePayloads[index])
-const loader = stage('dmloader.js', readFileSync(join(source, 'dmloader.js')), true)
+const loader = stage('dmloader.js', readFileSync(join(source, 'dmloader.js')))
 
 const archiveFiles = readFileSync(join(source, 'archive', 'archive_files.json'))
-const archiveUrls = { '/archive_files.json': stage('archive_files.json', archiveFiles, true) }
+const archiveUrls = { '/archive_files.json': stage('archive_files.json', archiveFiles) }
 for (const file of JSON.parse(archiveFiles).content) {
   for (const piece of file.pieces) {
-    archiveUrls[`/${piece.name}`] = stage(piece.name, readFileSync(join(source, 'archive', piece.name)), true)
+    archiveUrls[`/${piece.name}`] = stage(piece.name, readFileSync(join(source, 'archive', piece.name)))
   }
 }
 

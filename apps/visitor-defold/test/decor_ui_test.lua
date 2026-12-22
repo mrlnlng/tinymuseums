@@ -133,3 +133,12 @@ test("a decorating notice shows as a toast and goes when the room clears it", fu
   eq(UI.notice_step(nil, nil, nil), nil)
   eq(UI.notice_step(nil, "", nil), nil)
 end)
+
+test("Juno's builds pill drops below the toolbar where it reaches it, and below an open chat", function()
+  local UI = require "lua.decor_ui"
+  local phone = { left = 221, header = 56, bottom = 82 }
+  eq(UI.build_top(105, 180, 16, phone, 844), 64)
+  eq(UI.build_top(105, 180, 16, { left = 221, header = 56, bottom = 462 }, 844), 470)
+  eq(UI.build_top(593, 180, 16, { left = 1015, header = 80, bottom = 440 }, 768), 16) -- a computer: clear already
+  eq(UI.build_top(105, 180, 16, nil, 844), 16)
+end)

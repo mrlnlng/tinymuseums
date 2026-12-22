@@ -6,7 +6,7 @@ font fallback supplies added, because Defold has no per-character fallback and d
 dash for them (H2-27):
 
 - ₊ ˚ ⊹ ⋆ ✦ ⭑ ✿ ♬ ⩊ ᐟ ݁ ˖ from DejaVu Sans, FreeSerif and FreeSans (free licences), and
-- 📚 🦭 📺 🐈 🪩 🕺 from Noto Emoji (SIL OFL), plus 🍀 from FreeSerif.
+- 📚 🦭 📺 🐈 🪩 🕺 🌊 🐥 🫧 from Noto Emoji (SIL OFL), plus 🍀 from FreeSerif.
 
 Regenerate with `PYTHONPATH=<fontTools> python3 scripts/export-viewer-body-font.py`; the script
 downloads nothing (Noto Emoji is left in `out/b2/` for the run). Existing Sniglet glyphs and metrics

@@ -423,3 +423,26 @@ test("hall: the member's door carries their room name once it unlocks, never ano
   local accented = Signs.fit("Zoë Åström-Nørgaard-Ünsal-Ångström")[2]
   ok(accented:sub(1, 8) == "Åström" and not accented:find("[\194-\244]%.%.%.$"), "cut on a character, not mid-byte")
 end)
+
+test("hall: the pond door has no sign, and stands in front of the plaque it overlaps", function()
+  local signed = Hall.door_signs({ { x = 1, to = "pond", label = "The Pond" }, { x = 2, to = "atelier", label = "Costume Atelier" } })
+  eq(signed[1].label, nil); eq(signed[2].label, "Costume Atelier")
+  local function plaques(x)
+    local h = Hall.new({ { id = "hall-pond-1", to = "pond", style = "forest", x = x, width = 0.564, height = 0.84, scale = 0.3, under = true } })
+    h:add_page(page(33, 0, 12, 12))
+    local _, items = h:build()
+    local door, near_, far = nil, {}, {}
+    for _, it in ipairs(items) do if it.to == "pond" and not it.guide then door = it end end
+    for _, it in ipairs(items) do
+      if it.name == "plaque" and it.key:match("^q") then
+        local t = math.abs(it.x - door.x) < (it.w + door.w) / 2 and near_ or far
+        t[#t + 1] = it
+      end
+    end
+    return door, near_, far
+  end
+  local _, _, all = plaques(-40)
+  local door, under, rest = plaques(all[2].x)
+  eq(#under, 1); ok(under[1].z + 0.01 < door.z, "the plaque and its words are behind the door"); ok(under[1].z > -0.47, "and in front of the wall")
+  for _, q in ipairs(rest) do eq(q.z, 0.4) end
+end)

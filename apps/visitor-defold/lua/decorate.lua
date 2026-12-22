@@ -139,7 +139,15 @@ end
 local RETIRED = {
   broom = true, ["bare-bulb"] = true,
   ["round-table"] = true, plant = true, chair = true, ["side-table"] = true, cubby = true,
+  -- The owner's crossed-out pieces, 2026-12-22.
+  ["ammonite-display"] = true, ["paint-stained-palette"] = true, sketchbooks = true, ["storeroom-letter"] = true,
+  ["pillow-red"] = true, ["pillow-blue"] = true, shelf = true, ["midnight-study"] = true, ["gold-frame"] = true,
+  ["attic-window"] = true, ["reading-lamp"] = true,
 }
+-- Walls and floors taken out of the drawer the same day. A room wearing one keeps it, and the theme packs built
+-- on the two floors still lay them.
+local RETIRED_FINISHES = { ["wallpaper-plaster"] = true, ["floor-cottage"] = true, ["floor-space"] = true }
+function M.isRetiredFinish(ref) return RETIRED_FINISHES[ref] == true end
 function M.isRetired(ref)
   if RETIRED[ref] then return true end
   local spec = M.COZY.props[ref]
@@ -781,7 +789,8 @@ function M.shopFinishIds(items)
   local out = {}
   for _, itemId in ipairs(Catalog.ORDER) do
     local item = Catalog.ITEMS[itemId]
-    if startsWith(itemId, "finish:") and Catalog.is_buyable(itemId) and item.price > 0 and not owned[itemId] then
+    if startsWith(itemId, "finish:") and Catalog.is_buyable(itemId) and item.price > 0 and not owned[itemId]
+      and not M.isRetiredFinish(itemId:sub(8)) then
       out[#out + 1] = itemId:sub(8)
     end
   end

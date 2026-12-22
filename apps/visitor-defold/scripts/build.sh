@@ -116,7 +116,7 @@ if [ "$1" != android ]; then
     mkdir -p "$toolbar"
     cp -f assets/toolbar/*.png assets/toolbar/*.svg "$toolbar/"
     # The browser controls use the same outlined artwork as the in-game GUI.
-    for name in box_pink btn_rect_cream btn_rect_pink btn_round_cream btn_round_pink i_home i_gear i_mail; do
+    for name in box_pink btn_pill_cream btn_round_cream btn_round_pink i_home i_gear i_mail; do
       cp -f "assets/dobo/$name.png" "$toolbar/"
     done
     # The large sideways cast button belongs to the page and uses the same fishing artwork as the GUI.

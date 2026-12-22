@@ -94,6 +94,7 @@ function M.cards(view, tab, o)
     }
   end
   local function add_finish(zone, ref)
+    if Decorate.isRetiredFinish(ref) then return end
     local current = (finish_at[zone] or spec.finishes[zone].default) == ref
     local owned = current or (counts["finish:" .. ref] or 0) > 0
     if not owned and not (member and Catalog.ITEMS["finish:" .. ref]) then return end
@@ -106,6 +107,7 @@ function M.cards(view, tab, o)
     }
   end
   local function add_floor(ref)
+    if Decorate.isRetiredFinish(ref) then return end
     local zoneSpec = spec.finishes and spec.finishes.flooring
     local default = zoneSpec and zoneSpec.default or "floor-oak"
     local owned = ref == "floor-oak" or (counts["finish:" .. ref] or 0) > 0

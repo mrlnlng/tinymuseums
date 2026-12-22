@@ -27,6 +27,14 @@ local NOTICE = {
 }
 local repaint, draw
 
+-- The line for the state's notice: a code this screen has no words for still says something went wrong.
+local function notice_text(self)
+  local code = self.state.notice
+  if not code then return nil end
+  if code == "unauthorized" then return "Sign in again to paint." end
+  return NOTICE[code] or "Something went wrong. Please try again."
+end
+
 local function point(s, action)
   local x, y = Screen.press(action, s)
   local px, py = UI.point(s, x, y)
@@ -82,31 +90,29 @@ local function close(self)
   msg.post(".", "release_input_focus")
 end
 
+local open_palette
+
+-- A canvas has just been put on the easel. With no colour mixed yet there is nothing to draw with, so the
+-- mixing table opens first.
+local function canvas_ready(self, ok)
+  self.loading = false
+  self.dirty = true
+  if not ok then return end
+  reset_canvas(self)
+  self.easels = false
+  if next(self.state.pots or {}) == nil then open_palette(self, 0) end
+end
+
 local function open_canvas(self, id)
-  if self.loading then return end
+  if self.loading or not id then return end
   self.loading = true
-  local function done(ok)
-    self.loading = false
-    if ok then
-      reset_canvas(self)
-      self.easels = false
-    end
-    self.dirty = true
-  end
-  if id then self.state:resume(id, done) end
+  self.state:resume(id, function(ok) canvas_ready(self, ok) end)
 end
 
 local function create(self, size)
   if self.loading then return end
   self.loading = true
-  self.state:create(size, function(ok)
-    self.loading = false
-    if ok then
-      reset_canvas(self)
-      self.easels = false
-    end
-    self.dirty = true
-  end)
+  self.state:create(size, function(ok) canvas_ready(self, ok) end)
 end
 
 local function show_easels(self)
@@ -239,7 +245,7 @@ local function finish(self, action)
   end)
 end
 
-local function open_palette(self, well)
+open_palette = function(self, well)
   if not State.palette_ready then return end
   self.well = well
   self.state:flush(function()
@@ -318,7 +324,11 @@ local function well_blob(self, root, well, cx, cy, size, hit)
   local recipe = self.state:available(well)
   local n = Art.bowl(s, root, cx, cy, size, recipe and rgb_of(recipe) or nil, recipe and well == self.well)
   self.buttons[#self.buttons + 1] = { node = n, x = cx - hit / 2, y = cy - hit / 2, w = hit, h = hit, well = well,
-    action = function() self.well = well; self.dirty = true end }
+    action = function()
+      self.well = well
+      self.dirty = true
+      if not recipe then open_palette(self, well) end -- an empty well is there to be filled
+    end }
 end
 
 -- A kit pill button (kind = the pack colour: cream | red | green | gray | white | pink) with a `ui` label; taps register
@@ -374,7 +384,7 @@ end
 
 local function toast(self, root, r)
   local s = self.screen
-  local text = NOTICE[self.state.notice]
+  local text = notice_text(self)
   if not text then return end
   local w, h = math.min(r.w - 16, 300), 30
   local x, y = r.x + (r.w - w) / 2, r.y + 8
@@ -628,7 +638,7 @@ local function finish_screen(self, width, height)
   pill(self, root, self.busy and "Saving…" or label, x, action_y, w, h, not self.busy and submit or nil, "pink", 17,
     function(screen, parent, cx, cy, d) handoff(screen, parent, "check", cx - d / 2, cy - d / 2, d, d) end, true)
   pill(self, root, "Keep painting", x, action_y + h + 6, w, 44, keep, "cream", 16, nil, true)
-  local hint = NOTICE[self.state.notice]
+  local hint = notice_text(self)
   if not hint and not compact then
     hint = guest and "Make an account to share your art." or "It comes in a wooden frame."
   end
@@ -816,7 +826,7 @@ local function portfolio_part(self, root, x, y, w, bottom)
       self.portfolio_offset = self.portfolio_offset + per; self.dirty = true
     end, "cream", 13)
   end
-  local notice = NOTICE[self.state.notice] or self.status
+  local notice = notice_text(self) or self.status
   if notice then UI.label(s, root, notice, x + 100, grid_bottom - 28, w - 200, 12, { center = true, wrap = true }) end
   local pick
   for _, item in ipairs(list) do if item.id == self.portfolio_pick then pick = item.id end end
@@ -855,6 +865,18 @@ end
 
 local function shop(self)
   if State.shop_ready then msg.post("bootstrap:/paintshop#paintshop", "open", {}) end
+end
+
+-- resume: go straight back to the canvas in progress.
+local function load_easels(self, resume)
+  self.loading, self.dirty, self.state.notice = true, true, nil
+  self.state:open(function(ok, got_kit)
+    self.loading = false
+    self.dirty = true
+    if got_kit then self.status = "Ochre left you a canvas and five paints." end
+    local first = self.state.view.active and self.state.view.active[1]
+    if ok and resume and first then open_canvas(self, first.id) end
+  end)
 end
 
 local function my_easels(self, width, height)
@@ -918,6 +940,8 @@ local function my_easels(self, width, height)
     elseif #stock > 1 then
       label = "Start painting"
       action = function() self.canvas_picker, self.dirty = true, true end
+    elseif State.shop_ready and not self.practice then
+      action, label = function() shop(self) end, "Get a canvas"
     end
     UI.round(s, root, x, y, w, row_h, 14, 0xfefaf1, 0xead6b8, 2)
     local ih = row_h - 12
@@ -963,10 +987,14 @@ local function my_easels(self, width, height)
     end
   end
 
-  local status = self.loading and "Loading…" or NOTICE[self.state.notice] or self.status
+  local status = self.loading and "Loading…" or notice_text(self) or self.status
   if status then UI.label(s, root, status, x, y + 3, w, 13, { center = true, color = STUDIO_CREAM }) end
+  local failed = not self.loading and not view.slots -- the easels never arrived
+  if failed then
+    pill(self, root, "Try again", (width - 140) / 2, y + 28, 140, 44, function() load_easels(self) end, "cream", 15, nil, true)
+  end
 
-  footer = math.min(footer, y + (status and 24 or 8))
+  footer = math.min(footer, y + (failed and 82 or status and 24 or 8))
   UI.round(s, root, x, footer, w, 56, 12, 0x4a2a32)
   UI.label(s, root, tostring(blank_count) .. (blank_count == 1 and " blank canvas" or " blank canvases"),
     x + 12, footer + 17, w - 70, 15, { color = STUDIO_CREAM })
@@ -1080,13 +1108,7 @@ local function load(self, message, sender)
   gui.set_enabled(self.root, true)
   msg.post(".", "acquire_input_focus")
   Overlays.set("paint", true)
-  self.dirty = true
-  self.state:load(function(ok)
-    self.loading = false
-    self.dirty = true
-    local first = self.state.view.active and self.state.view.active[1]
-    if ok and message.resume == true and first then open_canvas(self, first.id) end
-  end)
+  load_easels(self, message.resume == true)
 end
 
 function init(self)
@@ -1158,7 +1180,11 @@ function update(self, dt)
     self.account = Account.version
     if self.open and self.member ~= Account.member then close(self) end
     self.state:set_member(Account.member)
-    if self.net then self.net:set_member(Account.member, Account.token) end
+    -- Naming the same member again would drop the answers on their way and leave "Loading…" up for good.
+    if self.net and (self.net.member ~= Account.member or self.net.token ~= Account.token) then
+      self.net:set_member(Account.member, Account.token)
+      if self.open and self.loading then load_easels(self) end
+    end
   end
   if Session.hooks and html5 then
     local command = html5.run("(function(){var v=window.__tmPaintOpen||'';window.__tmPaintOpen='';return v})()")

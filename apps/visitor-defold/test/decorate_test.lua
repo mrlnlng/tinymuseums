@@ -100,7 +100,7 @@ test("trayPropIds shows owned props that are not placed, once, without removed f
   local tray = M.trayPropIds(items, placements)
   -- The carpet (a flat floor covering), the broom and the bare bulb are retired from the tray.
   eq(#tray, 0)
-  eq(#M.trayPropIds({ "prop:shelf", "prop:plant" }, {}), 1) -- plant is retired (stock-vector look)
+  eq(#M.trayPropIds({ "prop:wall-shelf", "prop:plant" }, {}), 1) -- plant is retired (stock-vector look)
   for ref in pairs(M.REMOVED_PROCEDURAL_FISH) do
     eq(#M.trayPropIds({ "prop:" .. ref }, {}), 0)
   end
@@ -230,11 +230,11 @@ test("the procedurally drawn fish are gone; the artist-asset fish stay", functio
   eq(M.isRemovedProceduralFish("fish-star-snapper"), false)
   eq(M.isRemovedProceduralFish("shelf"), false)
   eq(M.isRemovedProceduralFish("bare-bulb"), true, "the retired bare bulb leaves a room at the next save")
-  local tray = M.trayPropIds({ "prop:fish-koi", "prop:fish-star-snapper", "prop:fish-blobfish", "prop:shelf" }, {})
+  local tray = M.trayPropIds({ "prop:fish-koi", "prop:fish-star-snapper", "prop:fish-blobfish", "prop:wall-shelf" }, {})
   eq(#tray, 3)
   eq(tray[1], "fish-star-snapper")
   eq(tray[2], "fish-blobfish")
-  eq(tray[3], "shelf")
+  eq(tray[3], "wall-shelf")
 end)
 
 test("propHeight and baseOf place things in world units", function()
@@ -807,4 +807,18 @@ test("a save queues only newly added or relocated props and puts supports before
   eq(queue[2].id, "old")
   eq(queue[3].id, "rider")
   eq(#M.buildChanges(after, after, COZY), 0)
+end)
+
+test("the owner's crossed-out pieces are in neither the tray nor the shop; placed ones stay", function()
+  local gone = { "ammonite-display", "paint-stained-palette", "sketchbooks", "storeroom-letter", "pillow-red", "pillow-blue",
+    "shelf", "midnight-study", "gold-frame", "attic-window", "reading-lamp" }
+  local items = {}
+  for _, ref in ipairs(gone) do items[#items + 1] = "prop:" .. ref end
+  eq(#M.trayPropIds(items, {}), 0)
+  local sold = {}
+  for _, ref in ipairs(M.shopPropIds({})) do sold[ref] = true end
+  for _, ref in ipairs(gone) do ok(not sold[ref], ref) end
+  ok(not M.isRetired("wall-shelf") and not M.isRetired("reading-nook-lamp") and not M.isRetired("starter-window"))
+  for _, ref in ipairs(M.shopFinishIds({})) do ok(ref ~= "floor-cottage" and ref ~= "floor-space" and ref ~= "wallpaper-plaster", ref) end
+  eq(#require("lua.room").kept({ { kind = "prop", ref = "gold-frame" } }), 1)
 end)

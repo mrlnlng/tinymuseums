@@ -223,3 +223,66 @@ test("easels sheet fits the sideways phone and hangs only a picked portfolio pai
   h.redraw()
   ok(h.tap("Hang in room"))
 end)
+
+-- A member who never had Ochre's free kit owns no canvas, paint or mixed colour: opening the easel must leave
+-- them able to paint.
+local function fresh_member()
+  local sent = {}
+  local state = State.new({ load = function() return {} end, save = function() end, redraw = function() end,
+    request = function(method, path, body, done) sent[#sent + 1] = { method = method, path = path, body = body, done = done } end })
+  state:set_member("friend")
+  return state, sent
+end
+
+test("easel: a member without the starter kit gets it on opening, and can then paint", function()
+  local state, sent = fresh_member()
+  local result
+  state:open(function(ok_, kit) result = { ok_, kit } end)
+  sent[1].done(200, { tubes = {}, canvases = {}, pots = {}, active = {}, slots = { total = 2, used = 0 }, starterKitClaimed = false })
+  eq(sent[2].method, "POST"); eq(sent[2].path, "/api/paint/starter-kit"); eq(result, nil)
+  sent[2].done(200, { easelSlots = 2 })
+  eq(sent[3].path, "/api/paint")
+  local tubes = { ["0"] = 5, ["1"] = 5, ["2"] = 5, ["3"] = 5, ["4"] = 5 }
+  sent[3].done(200, { tubes = tubes, canvases = { postcard2 = 1 }, pots = {}, active = {}, slots = { total = 2, used = 0 }, starterKitClaimed = true })
+  eq(result[1], true); eq(result[2], true); eq(state.view.canvases.postcard2, 1); eq(state.view.slots.total, 2)
+  state:create("postcard2", function() end)
+  sent[4].done(201, { paintingId = "first", state = { pots = {}, tubes = tubes } })
+  sent[5].done(200, { painting = { canvasId = "postcard2", status = "active" }, batches = {} })
+  eq(next(state.pots), nil) -- so the easel opens the mixing table
+  state.pots = State.wells({ ["0"] = { recipe = { { 0, 1 } } } })
+  ok(state:add({ well = 0, brush = 0, t = 0, points = { { 8, 9 } } }), "the first stroke is taken")
+end)
+
+test("easel: the kit is asked for once, and a refused one never leaves the easel waiting", function()
+  local state, sent = fresh_member()
+  local calls = 0
+  state:open(function() calls = calls + 1 end)
+  sent[1].done(200, { slots = {}, starterKitClaimed = true })
+  eq(#sent, 1); eq(calls, 1)
+  state:open(function() calls = calls + 1 end)
+  sent[2].done(200, { slots = {}, starterKitClaimed = false })
+  sent[3].done(429, { error = "slow_down" })
+  eq(calls, 2); eq(#sent, 3)
+  state:open(function() calls = calls + 1 end)
+  sent[4].done(0)
+  eq(calls, 3); eq(state.notice, "offline")
+end)
+
+test("easel: with no canvas left the blank easel leads to Ochre's, and a failed load can be tried again", function()
+  State.shop_ready = true
+  local h = sheet_harness(390, 844, { slots = { total = 2, used = 0 }, canvases = {}, active = {}, hung = {} })
+  h.self.portfolio, h.self.easels, h.self.dirty = false, true, true
+  h.redraw()
+  ok(h.tap("Get a canvas"))
+  eq(h.posts[#h.posts].to, "bootstrap:/paintshop#paintshop")
+  State.shop_ready = nil
+  h = sheet_harness(390, 844, {})
+  h.self.portfolio, h.self.easels, h.self.dirty, h.self.state.notice = false, true, true, "unauthorized"
+  h.redraw()
+  ok(table.concat(h.texts, "|"):find("Sign in again to paint.", 1, true))
+  local opened
+  h.self.state.open = function(_, done) opened = done end
+  ok(h.tap("Try again")); ok(opened); eq(h.self.loading, true)
+  opened(true)
+  eq(h.self.loading, false)
+end)

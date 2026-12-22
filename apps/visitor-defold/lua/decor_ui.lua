@@ -195,6 +195,17 @@ function M.toast_clear(r, L)
   return r
 end
 
+-- The top edge of Juno's builds pill, which spans x..x+w and would sit at `top`. `bar` is what the page's
+-- toolbar covers, in the same units: { left, header, bottom } = the pill's left edge, the bottom of the toolbar,
+-- mail and goal, and the bottom of the chat under them (nil while the toolbar is hidden). On an upright phone the
+-- toolbar reaches past the middle of the screen, so the pill drops below it; an open chat panel, which is as wide
+-- as the phone, pushes it further down.
+function M.build_top(x, w, top, bar, H)
+  if not bar or x + w + 8 <= bar.left then return top end
+  local panel = bar.bottom > bar.header + 60 and bar.bottom < H * 0.75
+  return math.max(top, (panel and bar.bottom or bar.header) + 8)
+end
+
 function M.toast(W, text_w)
   local w = text_w + 36 + 4
   return { x = (W - w) / 2, y = 70, w = w, h = 34 }

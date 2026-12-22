@@ -1027,14 +1027,17 @@
     filter: brightness(0) saturate(100%) invert(16%) sepia(24%) saturate(1074%) hue-rotate(325deg);
   }
   #tm-turn button {
+    /* The pack's pill: its round caps are 60 of its 272 px, so the focus ring (radius 24) hugs them. */
+    min-height: 48px;
+    padding: 0 6px 6px;
     background: transparent;
-    border: 2px solid transparent;
-    border-image: url("toolbar/btn_rect_cream.png") 30 33 fill / 10px stretch;
+    border: 0 solid transparent;
+    border-width: 0 24px;
+    border-image: url("toolbar/btn_pill_cream.png") 0 60 fill stretch;
+    border-radius: 24px;
     box-shadow: none;
     color: #502d27;
-    padding-bottom: 4px;
   }
-  #tm-turn-keep { border-image-source: url("toolbar/btn_rect_pink.png"); }
   :is(#tm-toolbar, #tm-chat, #tm-chat-open, #tm-turn) button:focus-visible,
   #tm-toolbar-form:focus-within {
     outline: 2px solid #5d2e48;

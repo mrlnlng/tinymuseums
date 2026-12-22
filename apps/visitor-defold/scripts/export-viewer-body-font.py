@@ -31,7 +31,8 @@ SOURCES = [
 CHARS = ('…’“”•'
          '⊹₊⋆✿˚♬⩊ᐟ݁˖✦⭑'
          'éô'
-         '📚🦭📺🐈🪩🕺🍀')
+         '📚🦭📺🐈🪩🕺🍀'
+         '🌊🐥🫧')  # the sailing painting (lua/hall.lua ODYSSEY_PAINTING)
 ASCII = ''.join(chr(c) for c in range(0x20, 0x7f))
 
 def main():

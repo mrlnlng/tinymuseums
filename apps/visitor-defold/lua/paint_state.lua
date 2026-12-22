@@ -79,6 +79,21 @@ function M:load(done)
   end)
 end
 
+-- What opening the easel asks for: the supplies, and Ochre's free starter kit (five paints and a Postcard
+-- canvas) for a member who never had it. Without the kit a new member has nothing to paint on or with.
+-- done(ok, got_kit).
+function M:open(done)
+  self:load(function(ok)
+    if not ok or self.view.starterKitClaimed ~= false then return done(ok) end
+    self:request("POST", PAINT .. "/starter-kit", nil, function(_, status)
+      -- The reply holds no easels or paintings, so the whole state is asked for again; a kit claimed on another
+      -- device meanwhile (409) is in it too. A kit that could not be claimed leaves the easels as they were.
+      if status ~= 200 and status ~= 409 then return done(true) end
+      self:load(function(again) done(again, status == 200) end)
+    end)
+  end)
+end
+
 function M:resume(id, done)
   self:request("GET", painting_path(id), nil, function(body, status)
     if status ~= 200 or not body.painting then

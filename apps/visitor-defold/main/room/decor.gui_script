@@ -825,6 +825,7 @@ local function build_status(self, status)
   w = math.min(w, right - left)
   local x = math.max(left, math.min(cx - w / 2, right - w))
   local top = L and L.done and L.done.y + L.done.h + 9 or 16 + (self.safe.top or 0)
+  top = UI.build_top(x, w, top, not L and self.page_bar or nil, self.H)
   if self.toast_rect then top = math.max(top, self.toast_rect.y + self.toast_rect.h + 8) end
   local bottom = L and Drawer.room_edge(L) or self.H
   local y = status.batch and top or math.max(top, math.min(status.y - h - 8, bottom - h - 8))
@@ -1739,6 +1740,8 @@ function update(self, dt)
     self.action_toolbar_poll = (self.action_toolbar_poll or 0) + dt
     if self.action_toolbar_poll >= 0.1 then
       self.action_toolbar_poll = 0
+      local left, bottom = Screen.toolbar_corner()
+      self.page_bar = left and { left = left * self.W, bottom = bottom * self.H, header = Screen.toolbar_header() * self.H } or nil
       local band = toolbar_band(self)
       if band ~= self.action_toolbar_band then layout_action(self, band) end
     end

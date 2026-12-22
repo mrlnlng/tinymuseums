@@ -8,6 +8,8 @@ local NpcPlaces = require "lua.npc_places"
 
 local M = {}
 
+-- A door set under a painting: behind the floor (-0.4), in front of the skirting (-0.47).
+local UNDER_DOOR_Z = -0.42
 local PLAQUE = { w = 0.86, aspect = 811 / 400, gap = 0.05, clearance = 0.03, z = 0.4 } -- config.ts:64; @2x plaque
 local BASEBOARD_H = 0.17                                                              -- config.ts:12
 -- pedestal.ts createPedestal: variant i picks the manifest's pedestals[i % 5] (public/assets/manifest.json).
@@ -296,7 +298,7 @@ M.ODYSSEY_DOOR = { piece_id = "af5e9007-78f3-401e-bc52-78dc3e339f50", title = "J
 -- 0.708 aspect, the portrait canvas size) and hung a door's clearance right of the Odyssey Dash door.
 -- Streamed from assets/pieces/scenery-odyssey-painting@<tier>.png.
 M.ODYSSEY_PAINTING = { h = WITHDRAWN_CANVAS.h * C.piece.scale, aspect = 347 / 490, gap = 0.45,
-  title = "Paper Boat Sails", description = "A paper boat carries a little black cat through a sea of colour." }
+  title = "Paper Boat Sails", description = "sailing lessons ˖°🌊\njiji first’s sailing lessons and he’s already trying to make ocean friends … with rubber duckies? 🐥🫧" }
 
 -- Where that door goes in this layout, or nil while its painting is not on the wall (not loaded yet,
 -- or no longer on view): { x, w, h }.
@@ -337,10 +339,11 @@ end
 
 -- The doors that main/signs/signs.script hangs a plaque over (lua/signs.lua doors): each room door with its
 -- sign, then The Odyssey Dash's door with its name, sized to its own height, while it stands in the hall.
+-- The pond's little door has none (owner, 2026-12-22): it stands under a painting, and Wade says where it goes.
 function M.door_signs(door_defs, layout, member_sign)
   local signed = {}
   for _, d in ipairs(door_defs or {}) do
-    signed[#signed + 1] = { x = d.x, scale = d.scale, label = type(d.label) == "string" and d.label or nil }
+    signed[#signed + 1] = { x = d.x, scale = d.scale, label = type(d.label) == "string" and d.to ~= "pond" and d.label or nil }
   end
   if layout and layout.odysseyX then
     signed[#signed + 1] = { x = layout.odysseyX, scale = M.ODYSSEY_DOOR.height / Signs.DOOR_HEIGHT, label = M.ODYSSEY_DOOR.label }
@@ -464,6 +467,10 @@ function M:build()
     button.interactive, button.mask, button.url, button.track = true, false, M.GIFT_SHOP_URL, "gift_shop"
     label(items, "g6-art", "gift-shop-button", x - 0.05, 2.152 + 0.5 / 105 * BUTTON_ART_H, BUTTON_W, BUTTON_ART_H)
   end
+  local plaques = {}
+  for _, q in ipairs(items) do
+    if q.name == "plaque" and q.key:match("^q") then plaques[#plaques + 1] = q end
+  end
   for i, d in ipairs(self.door_defs) do -- lobby-gallery-door.ts createHallDoors; gallery-door.ts
     local atelier = d.to == "atelier"
     local art = DOOR_ART[d.style] or GALLERY_DOOR_ART
@@ -471,7 +478,12 @@ function M:build()
     -- The owner's redrawn pond door keeps its own wider aspect even when the web's bootstrap sends the
     -- old painted door's width.
     local w = atelier and h * 716 / 1024 or art[1] == "pond-forest-door" and h * art[2] or (d.width or h * art[2])
-    local y, z = Layout.HALL_DOOR_FOOT + h / 2, d.under and -0.42 or 0.2 -- INSET_DOOR_Z sits behind the floor
+    local y, z = Layout.HALL_DOOR_FOOT + h / 2, d.under and UNDER_DOOR_Z or 0.2 -- INSET_DOOR_Z sits behind the floor
+    if d.under then -- the door stands in front of the plaque it overlaps, words and all
+      for _, q in ipairs(plaques) do
+        if math.abs(q.x - d.x) < (q.w + w) / 2 and y + h / 2 > q.y - q.h / 2 then q.z = UNDER_DOOR_Z - 0.02 end
+      end
+    end
     -- A door kept by a guide does not open: its guide is the way through (lobby-gallery-door.ts locked).
     local guided = type(d.guide) == "table" and type(d.guide.npc) == "string"
     local interactive = d.to == "pond" or not guided
@@ -487,13 +499,9 @@ function M:build()
       items[#items + 1] = { key = "d" .. i, name = name, x = d.x, y = y, w = w, h = h, z = z, interactive = interactive, mask = false, to = d.to }
     end
     if guided then
-      local plaques = {}
-      for _, q in ipairs(items) do
-        if q.name == "plaque" and q.key:match("^q") then
-          plaques[#plaques + 1] = { l = q.x - q.w / 2, r = q.x + q.w / 2, b = q.y - q.h / 2, t = q.y + q.h / 2 }
-        end
-      end
-      local spot = GuideTalk.spot(d, w, plaques)
+      local rects = {}
+      for k, q in ipairs(plaques) do rects[k] = { l = q.x - q.w / 2, r = q.x + q.w / 2, b = q.y - q.h / 2, t = q.y + q.h / 2 } end
+      local spot = GuideTalk.spot(d, w, rects)
       local b = GuideTalk.box(spot)
       items[#items + 1] = { key = "gd" .. i, name = "door-guide", x = b.x, y = b.y, w = b.w, h = b.h, z = 0.6, interactive = true,
         guide = d.guide, to = d.to, spot = spot, pick_only = true }

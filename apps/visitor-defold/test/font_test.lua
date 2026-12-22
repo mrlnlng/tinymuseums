@@ -113,6 +113,8 @@ local function copy_chars()
           i = i + 1
         end
         local s = table.concat(code)
+        -- A painting's description is only drawn by the viewer, in its own font (checked below).
+        s = s:gsub('description = "[^"]*"', "")
         for a in s:gmatch('"([^"]*)"') do text[#text + 1] = a end
         for a in s:gmatch("'([^']*)'") do text[#text + 1] = a end
       end
@@ -125,6 +127,13 @@ local function copy_chars()
   end
   return used
 end
+
+test("the viewer's font names every character of the sailing painting's description", function()
+  local set = characters("main/gui/viewer-body.font")
+  for _, cp in ipairs(codepoints(require("lua.hall").ODYSSEY_PAINTING.description)) do
+    ok(cp[1] == 10 or set[cp[1]], cp[2])
+  end
+end)
 
 local used = copy_chars()
 for _, font in ipairs({ "main/gui/ui.font", "main/gui/body.font", "main/gui/title.font" }) do

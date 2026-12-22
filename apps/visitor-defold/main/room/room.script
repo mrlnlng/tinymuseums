@@ -687,8 +687,8 @@ end
 
 local function wear_doc(self, doc)
   self.outfit_doc = doc
-  local kind, dress, bow, top = Outfit.worn(doc)
-  self.outfit = { dress = dress, bow = bow, top = top }
+  local kind, dress, bow, top, shoes = Outfit.worn(doc)
+  self.outfit = { dress = dress, bow = bow, top = top, shoes = shoes }
   Walker.load(self, Walker.RIGS[kind] and kind or "bunny")
   Walker.apply_outfit(self)
   if Session.hooks then probe(("TM_ROOM outfit %s %s %s %s"):format(kind, dress or "-", bow or "-", top or "-")) end
@@ -1042,7 +1042,7 @@ function update(self, dt)
     if sig ~= self.shade_sig then self.shade_sig = sig; probe(("TM_ROOM shade %s dark=%.3f x=%.3f"):format(sig, dark, t.x)) end
   end
   local o = self.outfit or {}
-  Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top, hidden = self.dimmed ~= nil,
+  Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top, shoes = o.shoes, hidden = self.dimmed ~= nil,
     look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow } }
   Here.avatar = { x = t.x, centerY = body.centerY + t.height, height = body.height, hidden = self.dimmed ~= nil }
   Here.camera, Here.figure = { x = cx, y = self.camera_y, height = fh }, body

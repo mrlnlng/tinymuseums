@@ -33,8 +33,8 @@ function M.new(kind, ids, facing)
   return f
 end
 
-function M.dress(f, dress, bow, top)
-  local enabled = Rig.costumes(RIGS[f.kind].parts, dress, bow, top)
+function M.dress(f, dress, bow, top, shoes)
+  local enabled = Rig.costumes(RIGS[f.kind].parts, dress, bow, top, shoes)
   for node, on in pairs(enabled) do pcall(model.set_mesh_enabled, f.model, node, on) end
   for _, p in ipairs(f.pins) do
     p.hidden = enabled[p.name] == false

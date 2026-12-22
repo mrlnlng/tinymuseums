@@ -171,7 +171,7 @@ end
 -- enabled[node] = true/false for every costume part and every body part any of them can hide. Every name
 -- in a hides list starts visible, so a body part returns when the costume that hid it comes off; a
 -- dress's under-top copy (under_of) stands in for its original while another costume is worn over it.
-function M.costumes(parts, dress, bow, top)
+function M.costumes(parts, dress, bow, top, shoes)
   local stacked = top ~= nil and top ~= dress
   local enabled = {}
   for _, p in ipairs(parts) do
@@ -187,6 +187,8 @@ function M.costumes(parts, dress, bow, top)
       visible = stacked and dress == p.costume
     elseif p.part == "bow" then
       visible = bow == p.costume
+    elseif p.part == "shoe" then
+      visible = shoes == p.costume
     elseif dress == p.costume and stacked and has_under[p.node] then
       visible = false -- its under-top copy draws instead
     else

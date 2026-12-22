@@ -222,7 +222,7 @@ local function wear_item(self, item)
     look.bow = look.bow ~= item.ref and item.ref or nil
   else
     local layers = Wardrobe.toggle(look, item.ref)
-    look.costume, look.top = layers.costume, layers.top
+    look.costume, look.top, look.shoes = layers.costume, layers.top, layers.shoes
   end
   local doc = Wardrobe.dress(source, look, socket.gettime() * 1000)
   apply_outfit(member, doc)

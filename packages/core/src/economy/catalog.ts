@@ -22,6 +22,7 @@ export const ITEMS: Record<string, CatalogItem> = {
   'bow:blue-cap': { price: 60, kind: 'piece', collection: 'bow' },
   'bow:daisy-clip': { price: 60, kind: 'piece', collection: 'bow' },
   'bow:bow-purple': { price: 60, kind: 'piece', collection: 'bow' },
+  'bow:lure-hat': { price: 60, kind: 'piece', collection: 'bow' },
 
   'costume:cardigan-red': { price: 80, kind: 'piece', collection: 'cardigan' },
   'costume:cardigan-forest-green': { price: 80, kind: 'piece', collection: 'cardigan' },
@@ -31,6 +32,7 @@ export const ITEMS: Record<string, CatalogItem> = {
   'costume:sweater-bear': { price: 80, kind: 'piece', collection: 'cardigan' },
   'costume:shirt-yellow': { price: 80, kind: 'piece', collection: 'cardigan' },
   'costume:scarf-purple': { price: 60, kind: 'piece', collection: 'accessory' },
+  'costume:cowboy-boots': { price: 60, kind: 'piece', collection: 'accessory' },
 
   'costume:kiki': { price: 120, kind: 'piece', collection: 'dress' },
   'costume:blue-floral': { price: 120, kind: 'piece', collection: 'dress' },

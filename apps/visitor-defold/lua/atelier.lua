@@ -148,11 +148,11 @@ function M.entrance(half)
   fit("cabinet", 315, 566, 585, 0.25)
   fit("jewelry-box", 332, 523, 410, 0.27)
   fit("perfume", 497, 520, 560, 0.27)
-  fit("hat-blue", 354, 615, 434, 0.27).tap = "head:blue-cap" -- worn things answer a tap: it puts them on
-  fit("boots", 476, 596, 543, 0.27)
+  fit("hat-blue", 354, 615, 434, 0.27).tap = "head:lure-hat" -- worn things answer a tap: it puts them on
+  fit("boots", 476, 596, 543, 0.27).tap = "piece:cowboy-boots"
   fit("column", 651, 553, 771, 0.3)
   fit("pillow-red", 645, 505, 777, 0.34)
-  fit("tiara", 664, 502, 740, 0.36)
+  fit("tiara", 664, 502, 740, 0.36).tap = "head:flower-crown"
   fit("kiki-frame", 788, 195, 1068, 0.2)
   fit("kiki-card", 867, 588, 980, 0.2)
   fit("spotlight", 1085, 120, 1250, 0.1)

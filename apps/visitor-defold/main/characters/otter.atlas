@@ -103,6 +103,15 @@ images {
 images {
   image: "/assets/characters/otter/sweater_bear_sleeve_R.png"
 }
+images {
+  image: "/assets/characters/otter/cowboy_boot_L.png"
+}
+images {
+  image: "/assets/characters/otter/cowboy_boot_R.png"
+}
+images {
+  image: "/assets/characters/otter/lure_hat.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

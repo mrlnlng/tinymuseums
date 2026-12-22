@@ -269,10 +269,10 @@ function update(self, dt)
     end
     local f = shown.figure
     if f then
-      local worn = (v.look.costume or "-") .. "/" .. (v.look.bow or "-") .. "/" .. (v.top or "-")
+      local worn = (v.look.costume or "-") .. "/" .. (v.look.bow or "-") .. "/" .. (v.top or "-") .. "/" .. (v.shoes or "-")
       if worn ~= shown.worn then
         shown.worn = worn
-        Figure.dress(f, v.look.costume, v.look.bow, v.top)
+        Figure.dress(f, v.look.costume, v.look.bow, v.top, v.shoes)
         probe(("TM_PRESENCE dressed %s %s %s"):format(v.name, v.look.kind, worn))
       end
       local age = v.said and self.clock - v.said.at or math.huge

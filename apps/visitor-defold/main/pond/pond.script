@@ -732,7 +732,7 @@ function update(self, dt)
     speed = math.abs(w.stride) / C.move.maxSpeed, jump = t:jump_pose() })
   -- What others see (room.ts presence.pose): where the visitor stands, at their depth, walking as they do.
   local look = self.figure.look or {}
-  Here.self = { x = w:x(), vx = w.stride, facing = self.facing, d = w:depth(), top = look.top,
+  Here.self = { x = w:x(), vx = w.stride, facing = self.facing, d = w:depth(), top = look.top, shoes = look.shoes,
     look = { kind = self.figure.kind or "bunny", costume = look.costume, bow = look.bow } }
   Here.figure = b
   Here.avatar = { x = self.body.x, centerY = self.body.foot + self.body.h / 2, height = self.body.h }

@@ -460,7 +460,7 @@ function on_message(self, message_id, message)
     self.box = { x = message.x, y = message.y, w = message.w, h = message.h }
     layout(self)
   elseif message_id == hash("look") then
-    self.look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top }
+    self.look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top, shoes = message.shoes }
     refresh(self)
   elseif message_id == hash("wallet") then
     refresh(self)

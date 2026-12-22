@@ -37,6 +37,17 @@ const HIDES = {
   scarf: { bunny: 'bowtie', cat: 'cat_ribbon', otter: '', bruce: '' },
   bow: { bunny: '', cat: '', otter: 'otter_star', bruce: '' },
 }
+// The owner's cowboy boots (2026-12-22), drawn as a pair on the bunny's canvas: each boot is its own pin on
+// its own leg, so they step separately. They go over the body and under the arms and every dress. `foot` is
+// where each body's foot stands on the layer canvas, screen left then right; a boot keeps its place on it.
+const BOOTS = { file: 'cowboy-boots.png', costume: 'cowboy-boots', feet: {
+  bunny: [[660, 2110], [1180, 2120]], cat: [[720, 2120], [1150, 2110]], otter: [[705, 2150], [1200, 2116]], bruce: [[685, 2140], [1133, 2080]],
+} }
+// Marlow's fishing hat (assets/characters/otter/marlow_hat.png), the one on the atelier's shelf: [x, y, w] of
+// its drawing on each body's layer canvas.
+const LURE_HAT = { file: 'lure-hat.png', costume: 'lure-hat', name: 'lure_hat', boxes: {
+  bunny: [221.4, 314.1, 1005.5], cat: [243.4, 148.1, 1005.5], otter: [245.8, 268.1, 1076.4], bruce: [224.9, 173.6, 1206.6],
+} }
 // The two sweaters the owner drew on the cardigan's layer canvas (2026-12-07). Each is one 1604 x 2296
 // master per part, registered like the cardigan's source layers; the trimmed part fills the cardigan
 // part's texture box, and its pin uses that part's fitted box, so it registers like cardigan-red.
@@ -181,6 +192,51 @@ async function sweatersFor(kind) {
   return out
 }
 
+// The two boots of the master, screen left then right: the drawing's two big connected shapes (their boxes
+// overlap, so a straight cut would take a slice of the other boot).
+let boots
+async function bootPair() {
+  if (boots) return boots
+  const { data, info } = await sharp(join(ART, BOOTS.file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+  const { width: W, height: H } = info, label = new Int32Array(W * H), shapes = []
+  for (let start = 0; start < W * H; start++) {
+    if (label[start] || !data[start * 4 + 3]) continue
+    const s = { id: shapes.length + 1, n: 0, x0: W, y0: H, x1: 0, y1: 0 }, queue = [start]
+    label[start] = s.id
+    while (queue.length) {
+      const p = queue.pop(), x = p % W, y = (p - x) / W
+      s.n++; s.x0 = Math.min(s.x0, x); s.x1 = Math.max(s.x1, x); s.y0 = Math.min(s.y0, y); s.y1 = Math.max(s.y1, y)
+      for (let yy = Math.max(0, y - 1); yy <= Math.min(H - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(W - 1, x + 1); xx++) {
+        const q = yy * W + xx
+        if (!label[q] && data[q * 4 + 3]) { label[q] = s.id; queue.push(q) }
+      }
+    }
+    shapes.push(s)
+  }
+  const pair = shapes.sort((a, b) => b.n - a.n).slice(0, 2).sort((a, b) => a.x0 - b.x0)
+  boots = await Promise.all(pair.map(async (s) => {
+    const one = Buffer.from(data)
+    for (let p = 0; p < W * H; p++) if (label[p] !== s.id) one[p * 4 + 3] = 0
+    const w = s.x1 - s.x0 + 1, h = s.y1 - s.y0 + 1
+    const png = await sharp(one, { raw: { width: W, height: H, channels: 4 } }).extract({ left: s.x0, top: s.y0, width: w, height: h }).png().toBuffer()
+    return { data: png, canvas: { x: s.x0 * CANVAS_SCALE, y: s.y0 * CANVAS_SCALE, w: w * CANVAS_SCALE, h: h * CANVAS_SCALE } }
+  }))
+  return boots
+}
+
+async function bootsAndHatFor(kind) {
+  const r = rig(kind)
+  const legs = ['leg_L', 'leg_R'].map((bone) => ({ bone, x: r.at(r.node(bone)).x })).sort((a, b) => a.x - b.x)
+  const out = (await bootPair()).map((source, i) => {
+    const foot = BOOTS.feet[kind][i], own = BOOTS.feet.bunny[i], side = legs[i].bone.slice(-1)
+    const box = { ...source.canvas, x: source.canvas.x + foot[0] - own[0], y: source.canvas.y + foot[1] - own[1] }
+    return { source, box, spec: { name: `cowboy_boot_${side}`, costume: BOOTS.costume, part: 'shoe', bone: legs[i].bone, order: [3.05, 3.1][i], hides: '' } }
+  })
+  const hat = await master(LURE_HAT.file), [x, y, w] = LURE_HAT.boxes[kind]
+  out.push({ source: hat, box: { x, y, w, h: w * hat.bbox.h / hat.bbox.w }, spec: { name: LURE_HAT.name, costume: LURE_HAT.costume, part: 'bow', bone: 'head', order: 18, hides: HIDES.bow[kind] } })
+  return out
+}
+
 async function sweaterTexture(kind, p) {
   const [outW, outH] = SWEATER_OUT[p.key]
   mkdirSync(join(app, 'assets/characters', kind), { recursive: true })
@@ -310,12 +366,12 @@ async function wardrobeArt() {
       .composite([{ input: hanger, left: 0, top: 0 }, ...layers]).png({ compressionLevel: 9 }).toBuffer()
     writeFileSync(join(out, `hanger-${id}.png`), (await sharp(png).trim().toBuffer({ resolveWithObject: true })).data)
   }
-  for (const [name, file] of [['hanger-scarf-purple', 'scarf.png'], ['head-bow-purple', 'bow-purple.png']]) {
+  for (const [name, file] of [['hanger-scarf-purple', 'scarf.png'], ['head-bow-purple', 'bow-purple.png'], ['hanger-cowboy-boots', BOOTS.file], ['head-lure-hat', LURE_HAT.file]]) {
     const p = await master(file)
     await sharp(p.data).resize({ width: 182, height: 182, fit: 'inside', kernel: 'lanczos3' }).png({ compressionLevel: 9 }).toFile(join(out, `${name}.png`))
   }
   const meta = {}
-  for (const n of ['hanger-shirt-yellow', 'hanger-scarf-purple', 'head-bow-purple', ...Object.keys(SWEATERS).map((id) => `hanger-${id}`)]) meta[n] = await sharp(join(out, `${n}.png`)).metadata()
+  for (const n of ['hanger-shirt-yellow', 'hanger-scarf-purple', 'head-bow-purple', 'hanger-cowboy-boots', 'head-lure-hat', ...Object.keys(SWEATERS).map((id) => `hanger-${id}`)]) meta[n] = await sharp(join(out, `${n}.png`)).metadata()
   // main/atelier/atelier.atlas
   const file = join(app, 'main/atelier/atelier.atlas')
   let text = readFileSync(file, 'utf8')
@@ -342,6 +398,7 @@ for (const kind of KINDS) {
     const box = await sweaterTexture(kind, s)
     pins.push(pinFor(kind, { name: s.name, costume: s.costume, part: s.spec.part, bone: s.spec.bone, order: s.spec.order, hides: SWEATER_HIDES[kind] }, box))
   }
+  for (const p of await bootsAndHatFor(kind)) pins.push(pinFor(kind, p.spec, await texture(kind, p.spec, p.box, p.source)))
   updateLua(kind, pins)
   updateAtlas(kind, pins.map((p) => p.name))
   updateCollection(kind, pins)

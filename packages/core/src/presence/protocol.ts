@@ -28,6 +28,8 @@ export interface Motion {
    * so that a room from before clothes stacked still takes the motion and simply drops it.
    */
   top?: string | null
+  /** On the feet; beside the look for the same reason. */
+  shoes?: string | null
   /** Seated on the beanbag; x is then the seat's. */
   hidden?: boolean
   sit: boolean
@@ -164,9 +166,10 @@ function parseMotion(m: Record<string, unknown>): Motion | null {
   const cup = flag(m.cup)
   const hidden = flag(m.hidden)
   if (sit === null || helm === null || cup === null || hidden === null) return null
-  const { top } = m
+  const { top, shoes } = m
   if (top !== undefined && top !== null && !(typeof top === 'string' && CLOTHING_ID.test(top))) return null
-  const worn = { ...(top === undefined ? {} : { top: top as string | null }), ...(hidden ? { hidden } : {}) }
+  if (shoes !== undefined && shoes !== null && !(typeof shoes === 'string' && CLOTHING_ID.test(shoes))) return null
+  const worn = { ...(top === undefined ? {} : { top: top as string | null }), ...(shoes === undefined ? {} : { shoes: shoes as string | null }), ...(hidden ? { hidden } : {}) }
   const { d } = m
   if (d === undefined) return { x, vx, facing, look, ...worn, sit, helm, cup, seq }
   if (typeof d !== 'number' || !(d >= 0 && d <= 1)) return null

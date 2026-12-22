@@ -17,7 +17,7 @@ local LOADING = {}
 local NO_CLIP = vmath.vector4(-1e5, -1e5, 1e5, 1e5)
 local RECT, OVAL = vmath.vector4(0, 0, 0, 0), vmath.vector4(1, 0, 0, 0) -- clip_oval: the window, or its ellipse
 
--- look: { kind, costume, bow, top }; ready(figure) once the rig stands, failed() if it cannot load.
+-- look: { kind, costume, bow, top, shoes }; ready(figure) once the rig stands, failed() if it cannot load.
 function M.new(look, ready, failed)
   local f = setmetatable({ rig = Rig.state("right"), bow = Rig.bow_state(), pins = {}, mesh_on = {}, ready = ready, failed = failed, visible = true }, M)
   f:wear(look)
@@ -30,7 +30,7 @@ end
 local function dress(f)
   if not f.model then return end
   local parts = RIGS[f.kind].parts
-  local enabled = Rig.costumes(parts, f.look.costume, f.look.bow, f.look.top)
+  local enabled = Rig.costumes(parts, f.look.costume, f.look.bow, f.look.top, f.look.shoes)
   local rank = {}
   for _, p in ipairs(parts) do rank[p.node] = p.order or 0 end
   local nodes = {}

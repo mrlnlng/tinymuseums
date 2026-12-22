@@ -200,3 +200,9 @@ test('rock, paper, scissors messages parse only in their own shapes', () => {
   assert.equal(parseServerMessage(JSON.stringify({ ...result, outcome: 'maybe' })), null)
   assert.deepEqual(parseServerMessage(JSON.stringify({ t: 'rps', ev: 'end', with: 'pid-12345678', why: 'quit' })), { t: 'rps', ev: 'end', with: 'pid-12345678', why: 'quit' })
 })
+
+test('shoes travel beside the look like a top', () => {
+  const state = { t: 'state', x: 1, vx: 0, facing: 1, look: { kind: 'cat', costume: null, bow: null }, shoes: 'cowboy-boots', sit: false, helm: false, cup: false, seq: 2 }
+  assert.deepEqual(parseClientMessage(JSON.stringify(state)), state)
+  assert.equal(parseClientMessage(JSON.stringify({ ...state, shoes: '<b>' })), null)
+})

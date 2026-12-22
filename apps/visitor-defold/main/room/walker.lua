@@ -19,7 +19,7 @@ end
 function M.apply_outfit(self)
   if not self.rig_model then return end
   local o = self.outfit or {}
-  local enabled = Rig.costumes(RIGS[self.rig_kind].parts, o.dress, o.bow, o.top)
+  local enabled = Rig.costumes(RIGS[self.rig_kind].parts, o.dress, o.bow, o.top, o.shoes)
   for node, on in pairs(enabled) do
     if not pcall(model.set_mesh_enabled, self.rig_model, node, on) and node ~= "bowtie" then probe("TM_RIG no mesh " .. node) end
   end

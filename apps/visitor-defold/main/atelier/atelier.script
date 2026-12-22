@@ -153,7 +153,7 @@ local function update_scenery(self, dt)
 end
 
 local function look_line(l)
-  return ("%s %s %s %s"):format(l.kind, l.costume or "-", l.bow or "-", l.top or "-")
+  return ("%s %s %s %s %s"):format(l.kind, l.costume or "-", l.bow or "-", l.top or "-", l.shoes or "-")
 end
 
 -- The outfit: the server's merged with what this session already chose (Session.outfit), so a change
@@ -289,7 +289,7 @@ local function sync_slides(self, m)
     if not wanted[at] then s.figure:delete(); self.slides[at] = nil end
   end
   for at in pairs(wanted) do
-    local look = { kind = Wardrobe.kind_at(at), costume = m.costume, bow = m.bow, top = m.top }
+    local look = { kind = Wardrobe.kind_at(at), costume = m.costume, bow = m.bow, top = m.top, shoes = m.shoes }
     local offset = at - m.position
     local x, alpha = offset * self.stage_layout.step, offset == 0 and 1 or 0.42
     local s = self.slides[at]
@@ -565,7 +565,7 @@ function update(self, dt)
       if cmd == "mirror" then self.mirror_seen = true; OutfitStore.set_flag(MIRROR_SEEN)
       else self.closet_seen = true; OutfitStore.set_flag(CLOSET_SEEN) end
       local l = self.look
-      msg.post(UI, "open", { mode = cmd, kind = l.kind, costume = l.costume, bow = l.bow, top = l.top })
+      msg.post(UI, "open", { mode = cmd, kind = l.kind, costume = l.costume, bow = l.bow, top = l.top, shoes = l.shoes })
       probe("TM_ATELIER hook " .. cmd)
     end
   end
@@ -589,7 +589,7 @@ function update(self, dt)
 
   pose_reflection(self, dt, t, velocity, jump)
   local l = self.look or {}
-  Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = l.top,
+  Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = l.top, shoes = l.shoes,
     look = { kind = l.kind or "bunny", costume = l.costume, bow = l.bow } }
   Here.avatar = { x = t.x, centerY = b.centerY + t.height, height = b.height }
   Here.camera, Here.figure, Here.covered = { x = cx, y = cy, height = fh }, b, self.stage ~= nil
@@ -657,13 +657,13 @@ function on_message(self, message_id, message)
     end
     if message.mode == "mirror" then return sync_slides(self, message) end
     -- .closet-pop: each new choice lands with a soft flash on the podium (keyed by what is worn).
-    local key = ("%s|%s|%s"):format(message.costume or "-", message.top or "-", message.bow or "-")
+    local key = ("%s|%s|%s|%s"):format(message.costume or "-", message.top or "-", message.bow or "-", message.shoes or "-")
     if key ~= self.pop_key then
       self.pop_key, self.pop_t = key, nil
       -- museum.css: reduced motion removes the close-up's pop.
       if not Motion.still(self.motion) then self.pop_t = 0 else go.set(self.pop.url, "tint.w", 0) end
     end
-    local look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top }
+    local look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top, shoes = message.shoes }
     if self.stage_figure then self.stage_figure:wear(look) else self.stage_figure = Figure.new(look) end
   elseif message_id == hash("keep") then
     msg.post(ECONOMY, "buy", { item_id = message.item_id }) -- a keep stamp held to the end (store.ts buy)
@@ -678,14 +678,14 @@ function on_message(self, message_id, message)
   elseif message_id == hash("become") then
     msg.post(QUESTS, "quest", { kind = "change-outfit" }) -- MirrorView: any tap on the reflection
     if message.kind ~= self.look.kind then
-      wear(self, { kind = message.kind, costume = self.look.costume, bow = self.look.bow, top = self.look.top }, "character")
+      wear(self, { kind = message.kind, costume = self.look.costume, bow = self.look.bow, top = self.look.top, shoes = self.look.shoes }, "character")
     end
   elseif message_id == hash("dress") then
     msg.post(QUESTS, "quest", { kind = "change-outfit" }) -- ClosetView: every Wear this
     local l = self.look
-    if message.costume == l.costume and message.bow == l.bow and message.top == l.top then return end
-    local bare = message.costume == nil and message.bow == nil and message.top == nil
-    wear(self, { kind = l.kind, costume = message.costume, bow = message.bow, top = message.top }, bare and "costume_off" or "costume_on")
+    if message.costume == l.costume and message.bow == l.bow and message.top == l.top and message.shoes == l.shoes then return end
+    local bare = message.costume == nil and message.bow == nil and message.top == nil and message.shoes == nil
+    wear(self, { kind = l.kind, costume = message.costume, bow = message.bow, top = message.top, shoes = message.shoes }, bare and "costume_off" or "costume_on")
   end
 end
 
@@ -715,7 +715,7 @@ end
 local function open(self, mode)
   play("open")
   local l = self.look
-  msg.post(UI, "open", { mode = mode, kind = l.kind, costume = l.costume, bow = l.bow, top = l.top })
+  msg.post(UI, "open", { mode = mode, kind = l.kind, costume = l.costume, bow = l.bow, top = l.top, shoes = l.shoes })
 end
 
 -- Bruce's booth's two paintings as the web's Walkthrough `works` set (A2-10, atelier.ts roomWork):
@@ -787,13 +787,13 @@ function activate_focus(self, tap)
     open_booth_painting(self, tap)
   elseif tap and tap:sub(1, 6) == "piece:" then
     local l, id = self.look, tap:sub(7)
-    local layers = Wardrobe.toggle({ costume = l.costume, top = l.top }, id)
-    wear(self, { kind = l.kind, costume = layers.costume, bow = l.bow, top = layers.top },
+    local layers = Wardrobe.toggle({ costume = l.costume, top = l.top, shoes = l.shoes }, id)
+    wear(self, { kind = l.kind, costume = layers.costume, bow = l.bow, top = layers.top, shoes = layers.shoes },
       Wardrobe.is_worn(l, id) and "costume_off" or "costume_on")
   elseif tap and tap:sub(1, 5) == "head:" then
     -- A headpiece shown in the booth: a tap puts it on, or gives it back (the bow place, as the closet's wheel).
     local l, id = self.look, tap:sub(6)
-    wear(self, { kind = l.kind, costume = l.costume, bow = l.bow ~= id and id or nil, top = l.top },
+    wear(self, { kind = l.kind, costume = l.costume, bow = l.bow ~= id and id or nil, top = l.top, shoes = l.shoes },
       l.bow == id and "costume_off" or "costume_on")
   end
 end

@@ -39,12 +39,14 @@ M.COSTUME_ART = {
   ["shirt-yellow"] = { "hanger-shirt-yellow", 220 / 156 }, ["scarf-purple"] = { "hanger-scarf-purple", 126 / 182 },
   ["blue-floral"] = { "hanger-blue-floral", 141 / 182 }, ["gold-sequin"] = { "hanger-gold-sequin", 119 / 182 },
   ["gold-cape"] = { "hanger-gold-cape", 154 / 182 }, tutu = { "hanger-tutu", 182 / 174 },
+  ["cowboy-boots"] = { "hanger-cowboy-boots", 182 / 72 },
 }
 M.BOW_ART = {
   kiki = { "head-kiki", 182 / 164 }, ["flower-crown"] = { "head-flower-crown", 182 / 96 },
   ["hibiscus-blue"] = { "head-hibiscus-blue", 175 / 182 }, ["hibiscus-yellow"] = { "head-hibiscus-yellow", 175 / 182 },
   ["hibiscus-pink"] = { "head-hibiscus-pink", 175 / 182 }, ["blue-cap"] = { "head-blue-cap", 182 / 134 },
   ["daisy-clip"] = { "head-daisy-clip", 182 / 128 }, ["bow-purple"] = { "head-bow-purple", 166 / 182 },
+  ["lure-hat"] = { "head-lure-hat", 182 / 119 },
 }
 M.CHARACTER_ART = {
   bunny = { "room", "prop-portrait-bunny", 1 },
@@ -59,6 +61,7 @@ local OUTFIT_LABELS = {
   ["blue-floral"] = "Blue floral", ["gold-sequin"] = "Gold sequin", ["gold-cape"] = "Gold cape", tutu = "Tutu",
   ["flower-crown"] = "Flower crown", ["hibiscus-blue"] = "Blue hibiscus", ["hibiscus-yellow"] = "Yellow hibiscus",
   ["hibiscus-pink"] = "Pink hibiscus", ["blue-cap"] = "Blue cap", ["daisy-clip"] = "Daisy clip", ["bow-purple"] = "Purple bow",
+  ["lure-hat"] = "Fishing hat", ["cowboy-boots"] = "Cowboy boots",
 }
 
 -- What the panel shows: guest, opening, or the wallet's things. A guest sees what this device kept (the
@@ -117,6 +120,7 @@ local function guest_set(look)
   local set = {}
   if look.costume then set["costume:" .. look.costume] = true end
   if look.top then set["costume:" .. look.top] = true end
+  if look.shoes then set["costume:" .. look.shoes] = true end
   if look.bow then set["bow:" .. look.bow] = true end
   -- What this device's guest wore before (lua/guest_items.lua): still theirs after the look changes.
   if type(look.collected) == "table" then for id in pairs(look.collected) do set[id] = true end end

@@ -23,12 +23,13 @@ end
 
 function M.encode(list) return table.concat(list, ",") end
 
--- The ids a worn look (Wardrobe.look_of) puts in the backpack; the top layer is a costume id.
+-- The ids a worn look (Wardrobe.look_of) puts in the backpack; the top layer and shoes are costume ids.
 function M.worn_ids(look)
   local ids = {}
   if type(look) ~= "table" then return ids end
   if look.costume then ids[#ids + 1] = "costume:" .. look.costume end
   if look.top then ids[#ids + 1] = "costume:" .. look.top end
+  if look.shoes then ids[#ids + 1] = "costume:" .. look.shoes end
   if look.bow then ids[#ids + 1] = "bow:" .. look.bow end
   return ids
 end

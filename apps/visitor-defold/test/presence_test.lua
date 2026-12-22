@@ -18,9 +18,9 @@ test("presence wire: client messages are the JSON the room parses", function()
   eq(Wire.claim("helm-2"), '{"t":"claim","item":"helm-2"}')
   -- seq past 2^31 stays whole (HTML5's %d is 32-bit); the look always has its three fields; top null.
   eq(Wire.state({ x = 1.5, vx = -0.25, facing = -1, look = { kind = "bunny" }, sit = false }, 1764400000123),
-    '{"t":"state","x":1.5,"vx":-0.25,"facing":-1,"look":{"kind":"bunny","costume":null,"bow":null},"top":null,"sit":false,"helm":false,"cup":false,"seq":1764400000123}')
-  eq(Wire.state({ x = 0, vx = 0, facing = 1, look = { kind = "cat", costume = "kiki", bow = "kiki" }, top = "cardigan", sit = true, d = 0.12345 }, 1),
-    '{"t":"state","x":0,"vx":0,"facing":1,"look":{"kind":"cat","costume":"kiki","bow":"kiki"},"top":"cardigan","sit":true,"helm":false,"cup":false,"d":0.123,"seq":1}')
+    '{"t":"state","x":1.5,"vx":-0.25,"facing":-1,"look":{"kind":"bunny","costume":null,"bow":null},"top":null,"shoes":null,"sit":false,"helm":false,"cup":false,"seq":1764400000123}')
+  eq(Wire.state({ x = 0, vx = 0, facing = 1, look = { kind = "cat", costume = "kiki", bow = "kiki" }, top = "cardigan", shoes = "cowboy-boots", sit = true, d = 0.12345 }, 1),
+    '{"t":"state","x":0,"vx":0,"facing":1,"look":{"kind":"cat","costume":"kiki","bow":"kiki"},"top":"cardigan","shoes":"cowboy-boots","sit":true,"helm":false,"cup":false,"d":0.123,"seq":1}')
 end)
 
 test("presence wire: the room's messages are checked", function()
@@ -33,6 +33,8 @@ test("presence wire: the room's messages are checked", function()
   eq(Wire.parse(peer({ t = "state", x = 2e5 })), nil)
   eq(Wire.parse(peer({ t = "state", sit = "yes" })), nil)
   eq(Wire.parse(peer({ t = "state", top = "Bad Id" })), nil)
+  eq(Wire.parse(peer({ t = "state", shoes = "Bad Id" })), nil)
+  eq(Wire.parse(peer({ t = "state", shoes = "cowboy-boots" })).shoes, "cowboy-boots")
   eq(Wire.parse(peer({ t = "state", d = 1.5 })), nil)
   local s = Wire.parse(peer({ t = "state", top = N, home = "not-a-home" }))
   eq(s.t, "state"); eq(s.top, nil); eq(s.home, nil)

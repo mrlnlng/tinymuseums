@@ -1,6 +1,6 @@
 -- The atelier's close-ups: the closet (ClosetView.tsx: two wheels, surprise me, wear this) and the mirror
 -- (MirrorView.tsx: swipe or turn through the characters, tap the one in the glass to become them).
--- The room posts "open" { mode, kind, costume, bow, top }; this posts back "stage" with what to show
+-- The room posts "open" { mode, kind, costume, bow, top, shoes }; this posts back "stage" with what to show
 -- the visitor in (mode nil when closed), then "dress" or "become". Layout: lua/atelier.lua, CSS px.
 local Atelier = require "lua.atelier"
 local Wardrobe = require "lua.wardrobe"
@@ -28,11 +28,13 @@ local PICTURES = {
     ["sweater-carrot"] = { "hanger-sweater-carrot", 220 / 156 }, ["sweater-bear"] = { "hanger-sweater-bear", 220 / 161 },
     ["shirt-yellow"] = { "hanger-shirt-yellow", 220 / 156 }, ["scarf-purple"] = { "hanger-scarf-purple", 126 / 182 },
     ["blue-floral"] = { "hanger-blue-floral", 141 / 182 }, ["gold-sequin"] = { "hanger-gold-sequin", 119 / 182 },
-    ["gold-cape"] = { "hanger-gold-cape", 154 / 182 }, tutu = { "hanger-tutu", 182 / 174 } },
+    ["gold-cape"] = { "hanger-gold-cape", 154 / 182 }, tutu = { "hanger-tutu", 182 / 174 },
+    ["cowboy-boots"] = { "hanger-cowboy-boots", 182 / 72 } },
   bow = { kiki = { "head-kiki", 182 / 164 }, ["flower-crown"] = { "head-flower-crown", 182 / 96 },
     ["hibiscus-blue"] = { "head-hibiscus-blue", 175 / 182 }, ["hibiscus-yellow"] = { "head-hibiscus-yellow", 175 / 182 },
     ["hibiscus-pink"] = { "head-hibiscus-pink", 175 / 182 }, ["blue-cap"] = { "head-blue-cap", 182 / 134 },
-    ["daisy-clip"] = { "head-daisy-clip", 182 / 128 }, ["bow-purple"] = { "head-bow-purple", 166 / 182 } },
+    ["daisy-clip"] = { "head-daisy-clip", 182 / 128 }, ["bow-purple"] = { "head-bow-purple", 166 / 182 },
+    ["lure-hat"] = { "head-lure-hat", 182 / 119 } },
 }
 local LISTS = { costume = Wardrobe.OUTFITS, bow = Wardrobe.HEADPIECES }
 
@@ -100,7 +102,7 @@ local function worn(self) return Wardrobe.settle_clash(self.wish, self.wish.last
 
 local function draft(self)
   local w = worn(self)
-  return { costume = w.costume, top = w.top, bow = Wardrobe.choice_at(Wardrobe.HEADPIECES, self.position.bow) }
+  return { costume = w.costume, top = w.top, shoes = w.shoes, bow = Wardrobe.choice_at(Wardrobe.HEADPIECES, self.position.bow) }
 end
 
 -- A sideways phone draws the close-up at 65% of the page's CSS size; its buttons must still be 44
@@ -117,7 +119,7 @@ end
 
 local function show_closet(self)
   local L, d = self.L, draft(self)
-  msg.post(ROOM, "stage", { mode = "closet", kind = self.kind, costume = d.costume, bow = d.bow, top = d.top })
+  msg.post(ROOM, "stage", { mode = "closet", kind = self.kind, costume = d.costume, bow = d.bow, top = d.top, shoes = d.shoes })
   for i, s in ipairs({ "costume", "bow" }) do
     local on = self.slot == s
     gui.play_flipbook(self.tabs[i], on and "tab-on" or "tab-off")
@@ -175,9 +177,9 @@ local function open_closet(self, look)
   local L = Atelier.closet(self.S.css_w, self.S.css_h, nil, closeup_opts(self.S))
   self.L = L
   self.slot = "costume"
-  self.position = { costume = Wardrobe.position_of(Wardrobe.OUTFITS, look.costume or look.top),
+  self.position = { costume = Wardrobe.position_of(Wardrobe.OUTFITS, look.costume or look.top or look.shoes),
     bow = Wardrobe.position_of(Wardrobe.HEADPIECES, look.bow) }
-  self.wish = { costume = look.costume, top = look.top, last = "top" }
+  self.wish = { costume = look.costume, top = look.top, shoes = look.shoes, last = "top" }
   self.drag = 0
   self.close = node(self, "close"); place(self, self.close, L.close)
   self.tabs, self.tab_icons = {}, {}
@@ -200,14 +202,19 @@ local function open_closet(self, look)
   show_closet(self)
 end
 
--- Landing on a dress (or nothing) sets the dress layer; a top goes on only when tapped.
+-- Landing on a dress (or nothing) sets the dress layer; a top or shoes go on only when tapped.
 local function wear_at(self, at, tapped)
   local id = Wardrobe.choice_at(Wardrobe.OUTFITS, at)
-  if id and Wardrobe.layer_of(id) == "top" then
-    if tapped then self.wish = { costume = self.wish.costume, top = id, last = "top" } end
+  local layer = id and Wardrobe.layer_of(id)
+  if layer == "shoes" then
+    if tapped then self.wish = { costume = self.wish.costume, top = self.wish.top, shoes = id, last = self.wish.last } end
     return
   end
-  self.wish = { costume = id, top = self.wish.top, last = "costume" }
+  if layer == "top" then
+    if tapped then self.wish = { costume = self.wish.costume, top = id, shoes = self.wish.shoes, last = "top" } end
+    return
+  end
+  self.wish = { costume = id, top = self.wish.top, shoes = self.wish.shoes, last = "costume" }
 end
 
 local function turn(self, by, tapped)
@@ -224,8 +231,12 @@ local function tap_middle(self)
   if id == nil then self.wish = { last = "costume" } return end
   local place_ = Wardrobe.layer_of(id)
   local w = self.wish
-  local nxt = { costume = w.costume, top = w.top, last = w.last }
-  if Wardrobe.is_worn(worn(self), id) then nxt[place_] = nil else nxt[place_] = id; nxt.last = place_ end
+  local nxt = { costume = w.costume, top = w.top, shoes = w.shoes, last = w.last }
+  if Wardrobe.is_worn(worn(self), id) then nxt[place_] = nil
+  else
+    nxt[place_] = id
+    if place_ ~= "shoes" then nxt.last = place_ end
+  end
   self.wish = nxt
 end
 
@@ -233,13 +244,14 @@ local function shuffle(self)
   hprobe("TM_ATELIER tap shuffle")
   local dresses, tops = {}, {}
   for _, id in ipairs(Wardrobe.OUTFITS) do
-    if id then if Wardrobe.layer_of(id) == "top" then tops[#tops + 1] = id else dresses[#dresses + 1] = id end end
+    local layer = id and Wardrobe.layer_of(id)
+    if layer == "top" then tops[#tops + 1] = id elseif layer == "costume" then dresses[#dresses + 1] = id end
   end
   play("select")
   local dress = dresses[math.random(#dresses)]
   local l = Wardrobe.put_on({}, dress)
   if math.random() < 0.5 and #tops > 0 then l = Wardrobe.put_on(l, tops[math.random(#tops)]) end
-  self.wish = { costume = l.costume, top = l.top, last = l.top == nil and "costume" or "top" }
+  self.wish = { costume = l.costume, top = l.top, shoes = self.wish.shoes, last = l.top == nil and "costume" or "top" }
   local n = #Wardrobe.OUTFITS
   local p = self.position.costume
   self.position.costume = p - (p % n) + Wardrobe.position_of(Wardrobe.OUTFITS, l.costume) + n
@@ -250,7 +262,7 @@ end
 
 local function show_mirror(self)
   local kind = Wardrobe.kind_at(self.position)
-  msg.post(ROOM, "stage", { mode = "mirror", kind = kind, costume = self.look.costume, bow = self.look.bow, top = self.look.top, drag = self.drag, position = self.position })
+  msg.post(ROOM, "stage", { mode = "mirror", kind = kind, costume = self.look.costume, bow = self.look.bow, top = self.look.top, shoes = self.look.shoes, drag = self.drag, position = self.position })
   local kept = 0
   for i, g in ipairs(self.gems) do
     local lit = Wardrobe.MIRROR_KINDS[i] == kind
@@ -392,7 +404,7 @@ function on_message(self, message_id, message)
     clear(self)
     sync(self)
     self.mode = message.mode
-    local look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top }
+    local look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top, shoes = message.shoes }
     self.kind = look.kind
     if self.mode == "closet" then open_closet(self, look) else open_mirror(self, look) end
     probe("TM_ATELIER open " .. self.mode)

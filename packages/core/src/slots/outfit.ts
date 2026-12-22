@@ -11,6 +11,8 @@ export interface Outfit {
   bow: Latest<string | null>
   /** The outer layer worn over the dress, such as a cardigan. */
   top: Latest<string | null>
+  /** On the feet, under everything else worn. */
+  shoes: Latest<string | null>
 }
 
 /** Pieces worn over the dress rather than in place of it. */
@@ -36,25 +38,27 @@ function isLatest(value: unknown, valid: (v: unknown) => boolean): boolean {
 function parseOutfit(raw: unknown): Outfit | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const doc = raw as Record<string, unknown>
-  if (Object.keys(doc).length !== 4) return null
+  if (Object.keys(doc).length !== 5) return null
   const character = isLatest(doc.character, (v) => (CHARACTERS as readonly unknown[]).includes(v))
   // Costume ids stay open so a new costume needs no version bump; unknown ones are worn as none.
   const costume = isLatest(doc.costume, (v) => v === null || (typeof v === 'string' && COSTUME_ID.test(v)))
   const bow = isLatest(doc.bow, (v) => v === null || (typeof v === 'string' && COSTUME_ID.test(v)))
   const top = isLatest(doc.top, (v) => v === null || (typeof v === 'string' && COSTUME_ID.test(v)))
-  return character && costume && bow && top ? (doc as unknown as Outfit) : null
+  const shoes = isLatest(doc.shoes, (v) => v === null || (typeof v === 'string' && COSTUME_ID.test(v)))
+  return character && costume && bow && top && shoes ? (doc as unknown as Outfit) : null
 }
 
 export const outfit = defineSlot<Outfit>({
   name: 'outfit',
-  version: 3,
-  maxBytes: 384,
+  version: 4,
+  maxBytes: 480,
   sync: true,
   empty: () => ({
     character: { v: 'bunny', at: 0 },
     costume: { v: null, at: 0 },
     bow: { v: null, at: 0 },
     top: { v: null, at: 0 },
+    shoes: { v: null, at: 0 },
   }),
   parse: parseOutfit,
   migrations: {
@@ -74,13 +78,18 @@ export const outfit = defineSlot<Outfit>({
       if (!costume || !isTopPiece(costume.v)) return { ...old, top: { v: null, at: 0 } }
       return { ...old, costume: { v: null, at: costume.at }, top: { v: costume.v, at: costume.at } }
     },
+    3: (raw) => {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+      const old = raw as Record<string, unknown>
+      return Object.keys(old).length === 4 ? { ...old, shoes: { v: null, at: 0 } } : null
+    },
   },
-  merge: record<Outfit>({ character: latest, costume: latest, bow: latest, top: latest }),
+  merge: record<Outfit>({ character: latest, costume: latest, bow: latest, top: latest, shoes: latest }),
   samples: [
-    { character: { v: 'bunny', at: 0 }, costume: { v: null, at: 0 }, bow: { v: null, at: 0 }, top: { v: null, at: 0 } },
-    { character: { v: 'cat', at: 5 }, costume: { v: 'kiki', at: 7 }, bow: { v: 'kiki', at: 8 }, top: { v: null, at: 0 } },
-    { character: { v: 'bunny', at: 5 }, costume: { v: null, at: 7 }, bow: { v: 'kiki', at: 9 }, top: { v: null, at: 0 } },
-    { character: { v: 'cat', at: 9 }, costume: { v: 'some-future-costume', at: 3 }, bow: { v: null, at: 4 }, top: { v: null, at: 0 } },
-    { character: { v: 'otter', at: 4 }, costume: { v: 'blue-floral', at: 6 }, bow: { v: null, at: 0 }, top: { v: 'cardigan-red', at: 7 } },
+    { character: { v: 'bunny', at: 0 }, costume: { v: null, at: 0 }, bow: { v: null, at: 0 }, top: { v: null, at: 0 }, shoes: { v: null, at: 0 } },
+    { character: { v: 'cat', at: 5 }, costume: { v: 'kiki', at: 7 }, bow: { v: 'kiki', at: 8 }, top: { v: null, at: 0 }, shoes: { v: null, at: 0 } },
+    { character: { v: 'bunny', at: 5 }, costume: { v: null, at: 7 }, bow: { v: 'kiki', at: 9 }, top: { v: null, at: 0 }, shoes: { v: null, at: 0 } },
+    { character: { v: 'cat', at: 9 }, costume: { v: 'some-future-costume', at: 3 }, bow: { v: null, at: 4 }, top: { v: null, at: 0 }, shoes: { v: null, at: 0 } },
+    { character: { v: 'otter', at: 4 }, costume: { v: 'blue-floral', at: 6 }, bow: { v: null, at: 0 }, top: { v: 'cardigan-red', at: 7 }, shoes: { v: 'cowboy-boots', at: 8 } },
   ],
 })

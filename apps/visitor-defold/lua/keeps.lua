@@ -29,6 +29,7 @@ function M.stamps(look, s)
   if look.costume and not Owned.owns(s, Owned.item_id("costume", look.costume)) then add("costume", look.costume) end
   if look.bow and not Owned.owns(s, Owned.item_id("bow", look.bow)) then add("bow", look.bow) end
   if look.top and not Owned.owns(s, Owned.item_id("costume", look.top)) then add("costume", look.top) end
+  if look.shoes and not Owned.owns(s, Owned.item_id("costume", look.shoes)) then add("costume", look.shoes) end
   return out
 end
 

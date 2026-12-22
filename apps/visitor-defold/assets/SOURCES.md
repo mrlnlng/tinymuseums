@@ -218,3 +218,11 @@ door as `broom-stand`; its floor shadow is part of the drawing. The held broom r
   (`room_decor_cottage_core`, Tiny Museum Scenes(25)), laid in staggered rows that wrap left to right. It replaces a
   copy mirrored top to bottom, which showed a black line and hard cuts. `room/floor-space.png` is the same tile in
   the owner's plum. The web's `public/assets/home/` copies match, so `tools/export-room.mjs` keeps them.
+
+## Cowboy boots and fishing hat (2026-12-22)
+
+- `closet/cowboy-boots.png` (1604x2296): the owner's own drawing of a pair of boots, on the closet canvas.
+  `tools/export-closet-pieces.mjs` cuts it into its two boots (`characters/<kind>/cowboy_boot_L.png` and `_R.png`),
+  one pin on each leg, and draws `atelier/hanger-cowboy-boots.png`.
+- `closet/lure-hat.png` (532x349): Marlow's hat, copied from `characters/otter/marlow_hat.png`; the same tool fits it
+  to every body (`characters/<kind>/lure_hat.png`) and draws `atelier/head-lure-hat.png`.

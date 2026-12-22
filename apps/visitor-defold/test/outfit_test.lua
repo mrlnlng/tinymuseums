@@ -23,7 +23,7 @@ end)
 
 test("outfit: parse accepts unknown clothing ids and validates each register", function()
   local function valid()
-    return { character = { v = "cat", at = 1 }, costume = { v = "a-new-costume", at = 2 }, bow = { v = N, at = 0 }, top = { v = N, at = 0 } }
+    return { character = { v = "cat", at = 1 }, costume = { v = "a-new-costume", at = 2 }, bow = { v = N, at = 0 }, top = { v = N, at = 0 }, shoes = { v = N, at = 0 } }
   end
   ok(O.parse(valid()))
   local d = valid(); d.character = { v = "dog", at = 1 }; eq(O.parse(d), nil)
@@ -32,33 +32,41 @@ test("outfit: parse accepts unknown clothing ids and validates each register", f
   d = valid(); d.bow = { v = "Bad Bow", at = 2 }; eq(O.parse(d), nil)
   d = valid(); d.bow = { v = N, at = -1 }; eq(O.parse(d), nil)
   d = valid(); d.top = { v = "Bad Top", at = 2 }; eq(O.parse(d), nil)
+  d = valid(); d.shoes = { v = "Bad Shoes", at = 2 }; eq(O.parse(d), nil)
   d = valid(); d.extra = 1; eq(O.parse(d), nil)
   d = valid(); d.top = nil; eq(O.parse(d), nil)
   d = valid(); d.character = { v = "cat", at = 1, extra = 1 }; eq(O.parse(d), nil)
 end)
 
 test("outfit: merging two devices keeps each field's own latest choice", function()
-  local phone = { character = { v = "cat", at = 20 }, costume = { v = N, at = 5 }, bow = { v = "kiki", at = 40 }, top = { v = "cardigan-red", at = 50 } }
-  local laptop = { character = { v = "bunny", at = 10 }, costume = { v = "kiki", at = 30 }, bow = { v = N, at = 10 }, top = { v = N, at = 60 } }
-  ok(same(O.merge(phone, laptop), { character = { v = "cat", at = 20 }, costume = { v = "kiki", at = 30 }, bow = { v = "kiki", at = 40 }, top = { v = N, at = 60 } }))
+  local phone = { character = { v = "cat", at = 20 }, costume = { v = N, at = 5 }, bow = { v = "kiki", at = 40 }, top = { v = "cardigan-red", at = 50 }, shoes = { v = "cowboy-boots", at = 70 } }
+  local laptop = { character = { v = "bunny", at = 10 }, costume = { v = "kiki", at = 30 }, bow = { v = N, at = 10 }, top = { v = N, at = 60 }, shoes = { v = N, at = 0 } }
+  ok(same(O.merge(phone, laptop), { character = { v = "cat", at = 20 }, costume = { v = "kiki", at = 30 }, bow = { v = "kiki", at = 40 }, top = { v = N, at = 60 }, shoes = { v = "cowboy-boots", at = 70 } }))
 end)
 
 test("outfit: version one outfits retain both Kiki pieces when upgraded", function()
   ok(same(O.upgrade(1, { character = { v = "cat", at = 2 }, costume = { v = "kiki", at = 7 } }),
-    { character = { v = "cat", at = 2 }, costume = { v = "kiki", at = 7 }, bow = { v = "kiki", at = 7 }, top = { v = N, at = 0 } }))
+    { character = { v = "cat", at = 2 }, costume = { v = "kiki", at = 7 }, bow = { v = "kiki", at = 7 }, top = { v = N, at = 0 }, shoes = { v = N, at = 0 } }))
   ok(same(O.upgrade(1, { character = { v = "bunny", at = 2 }, costume = { v = N, at = 7 } }),
-    { character = { v = "bunny", at = 2 }, costume = { v = N, at = 7 }, bow = { v = N, at = 7 }, top = { v = N, at = 0 } }))
+    { character = { v = "bunny", at = 2 }, costume = { v = N, at = 7 }, bow = { v = N, at = 7 }, top = { v = N, at = 0 }, shoes = { v = N, at = 0 } }))
   eq(O.upgrade(1, { character = { v = "dog", at = 2 }, costume = { v = N, at = 7 } }), nil)
 end)
 
 test("outfit: version two outfits move a worn cardigan onto the top layer over no dress", function()
   ok(same(O.upgrade(2, { character = { v = "otter", at = 2 }, costume = { v = "cardigan-red", at = 9 }, bow = { v = "kiki", at = 4 } }),
-    { character = { v = "otter", at = 2 }, costume = { v = N, at = 9 }, bow = { v = "kiki", at = 4 }, top = { v = "cardigan-red", at = 9 } }))
+    { character = { v = "otter", at = 2 }, costume = { v = N, at = 9 }, bow = { v = "kiki", at = 4 }, top = { v = "cardigan-red", at = 9 }, shoes = { v = N, at = 0 } }))
   eq(O.upgrade(2, { character = { v = "cat", at = 1 }, costume = { v = "cardigan-navy-blue", at = 3 }, bow = { v = N, at = 0 } }).top.v, "cardigan-navy-blue")
   ok(same(O.upgrade(2, { character = { v = "cat", at = 1 }, costume = { v = "blue-floral", at = 3 }, bow = { v = N, at = 0 } }),
-    { character = { v = "cat", at = 1 }, costume = { v = "blue-floral", at = 3 }, bow = { v = N, at = 0 }, top = { v = N, at = 0 } }))
+    { character = { v = "cat", at = 1 }, costume = { v = "blue-floral", at = 3 }, bow = { v = N, at = 0 }, top = { v = N, at = 0 }, shoes = { v = N, at = 0 } }))
   eq(O.upgrade(2, { character = { v = "cat", at = 1 }, costume = { v = N, at = 3 } }), nil)
-  eq(O.upgrade(4, O.empty()), nil)
+  eq(O.upgrade(5, O.empty()), nil)
+end)
+
+test("outfit: version three outfits keep everything worn and have bare feet", function()
+  local old = { character = { v = "cat", at = 1 }, costume = { v = "tutu", at = 3 }, bow = { v = "kiki", at = 4 }, top = { v = "cardigan-red", at = 5 } }
+  local new = O.upgrade(3, old)
+  eq(new.costume.v, "tutu"); eq(new.bow.v, "kiki"); eq(new.top.v, "cardigan-red"); eq(new.shoes.v, N); eq(new.shoes.at, 0)
+  old.extra = 1; eq(O.upgrade(3, old), nil)
 end)
 
 test("outfit: a shirt is a top layer like a cardigan, a scarf is not", function()
@@ -67,6 +75,6 @@ test("outfit: a shirt is a top layer like a cardigan, a scarf is not", function(
 end)
 
 test("outfit: what the rig wears", function()
-  local c, dress, bow, top = O.worn({ character = { v = "otter", at = 4 }, costume = { v = "blue-floral", at = 6 }, bow = { v = N, at = 0 }, top = { v = "cardigan-red", at = 7 } })
-  eq(c, "otter"); eq(dress, "blue-floral"); eq(bow, nil); eq(top, "cardigan-red")
+  local c, dress, bow, top, shoes = O.worn({ character = { v = "otter", at = 4 }, costume = { v = "blue-floral", at = 6 }, bow = { v = N, at = 0 }, top = { v = "cardigan-red", at = 7 }, shoes = { v = "cowboy-boots", at = 8 } })
+  eq(c, "otter"); eq(dress, "blue-floral"); eq(bow, nil); eq(top, "cardigan-red"); eq(shoes, "cowboy-boots")
 end)

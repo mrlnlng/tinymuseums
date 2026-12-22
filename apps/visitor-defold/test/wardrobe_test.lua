@@ -4,7 +4,7 @@ local O = require "lua.outfit"
 local N = O.NULL
 
 local function look_eq(a, b)
-  for _, k in ipairs({ "kind", "costume", "bow", "top" }) do eq(a[k], b[k], k) end
+  for _, k in ipairs({ "kind", "costume", "bow", "top", "shoes" }) do eq(a[k], b[k], k) end
 end
 
 test("wardrobe: the wheels turn any number of steps either way and find each choice again", function()
@@ -13,7 +13,7 @@ test("wardrobe: the wheels turn any number of steps either way and find each cho
     eq(W.choice_at(W.OUTFITS, W.position_of(W.OUTFITS, id)), id)
   end
   eq(W.choice_at(W.OUTFITS, 0), nil)
-  eq(W.choice_at(W.OUTFITS, -1), "tutu")
+  eq(W.choice_at(W.OUTFITS, -1), "cowboy-boots")
   eq(W.choice_at(W.HEADPIECES, #W.HEADPIECES * 3 + 1), "kiki")
   eq(W.position_of(W.HEADPIECES, "cape"), 0)
 end)
@@ -64,15 +64,48 @@ test("wardrobe: the yellow shirt stacks over the purple scarf, and both are know
   eq(l.costume, "scarf-purple"); eq(l.top, "shirt-yellow")
   eq(W.is_worn(l, "shirt-yellow"), true); eq(W.is_worn(l, "scarf-purple"), true)
   local look = W.look_of({ character = { v = "bunny", at = 0 }, costume = { v = "scarf-purple", at = 1 },
-    bow = { v = "bow-purple", at = 2 }, top = { v = "shirt-yellow", at = 3 } })
+    bow = { v = "bow-purple", at = 2 }, top = { v = "shirt-yellow", at = 3 }, shoes = { v = N, at = 0 } })
   look_eq(look, { kind = "bunny", costume = "scarf-purple", bow = "bow-purple", top = "shirt-yellow" })
   eq(W.position_of(W.OUTFITS, "shirt-yellow") >= 0, true)
   eq(W.position_of(W.OUTFITS, "scarf-purple") >= 0, true)
   eq(W.position_of(W.HEADPIECES, "bow-purple") >= 0, true)
 end)
 
+test("wardrobe: boots go on under anything and come off alone", function()
+  eq(W.layer_of("cowboy-boots"), "shoes")
+  local l = W.toggle({ costume = "gold-cape" }, "cowboy-boots")
+  eq(l.costume, "gold-cape"); eq(l.shoes, "cowboy-boots"); eq(W.is_worn(l, "cowboy-boots"), true)
+  l = W.put_on(l, "cardigan-red") -- swaps the cape, keeps the boots
+  eq(l.costume, nil); eq(l.top, "cardigan-red"); eq(l.shoes, "cowboy-boots")
+  l = W.put_on(l, "tutu"); eq(l.shoes, "cowboy-boots")
+  l = W.toggle(l, "cowboy-boots")
+  eq(l.shoes, nil); eq(l.costume, "tutu"); eq(l.top, "cardigan-red")
+  local doc = W.dress(O.empty(), { kind = "cat", bow = "lure-hat", shoes = "cowboy-boots" }, 1000)
+  look_eq(W.look_of(doc), { kind = "cat", bow = "lure-hat", shoes = "cowboy-boots" })
+end)
+
+test("wardrobe: each body has two boots, one pinned to each leg, and only the boots show them", function()
+  local Rig = require "lua.rig"
+  for _, kind in ipairs({ "bunny", "cat", "otter", "bruce" }) do
+    local rig = require("main.characters." .. kind .. "_rig")
+    local bones = {}
+    for _, p in ipairs(rig.pins) do if p.name:match("^cowboy_boot_") then bones[p.name] = p.bone end end
+    eq(bones.cowboy_boot_L, "leg_L", kind); eq(bones.cowboy_boot_R, "leg_R", kind)
+    local on = Rig.costumes(rig.parts, "tutu", "lure-hat", nil, "cowboy-boots")
+    eq(on.cowboy_boot_L and on.cowboy_boot_R and on.lure_hat, true, kind)
+    local off = Rig.costumes(rig.parts, "tutu", "blue-cap", nil, nil)
+    eq(off.cowboy_boot_L or off.cowboy_boot_R or off.lure_hat, false, kind)
+  end
+end)
+
+test("wardrobe: the shelf's hat, boots and crown each put on the piece they show", function()
+  local tap = {}
+  for _, it in ipairs(require("lua.atelier").entrance(2)) do if it.name then tap[it.name] = it.tap end end
+  eq(tap["hat-blue"], "head:lure-hat"); eq(tap.boots, "piece:cowboy-boots"); eq(tap.tiara, "head:flower-crown")
+end)
+
 test("wardrobe: the PUT body is the slot route's JSON, with null and big stamps", function()
   local doc = W.dress(O.empty(), { kind = "otter", top = "cardigan-red" }, 1732900000123)
-  eq(W.body(doc), '{"version":3,"doc":{"character":{"v":"otter","at":1732900000123},"costume":{"v":null,"at":0},'
-    .. '"bow":{"v":null,"at":0},"top":{"v":"cardigan-red","at":1732900000123}}}')
+  eq(W.body(doc), '{"version":4,"doc":{"character":{"v":"otter","at":1732900000123},"costume":{"v":null,"at":0},'
+    .. '"bow":{"v":null,"at":0},"top":{"v":"cardigan-red","at":1732900000123},"shoes":{"v":null,"at":0}}}')
 end)

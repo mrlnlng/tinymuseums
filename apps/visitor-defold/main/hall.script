@@ -746,7 +746,7 @@ end
 local function apply_outfit(self)
   if not self.rig_model then return end
   local o = self.outfit or {}
-  local enabled = Rig.costumes(RIGS[self.rig_kind].parts, o.dress, o.bow, o.top)
+  local enabled = Rig.costumes(RIGS[self.rig_kind].parts, o.dress, o.bow, o.top, o.shoes)
   for node, on in pairs(enabled) do
     if not pcall(model.set_mesh_enabled, self.rig_model, node, on) and node ~= "bowtie" then probe("TM_RIG no mesh " .. node) end
   end
@@ -812,8 +812,8 @@ end
 
 local function wear_doc(self, doc)
   self.outfit_doc = doc
-  local kind, dress, bow, top = Outfit.worn(doc)
-  self.outfit = { dress = dress, bow = bow, top = top }
+  local kind, dress, bow, top, shoes = Outfit.worn(doc)
+  self.outfit = { dress = dress, bow = bow, top = top, shoes = shoes }
   load_rig(self, RIGS[kind] and kind or "bunny")
   apply_outfit(self)
 end
@@ -1235,7 +1235,7 @@ end
 -- character.ts canSit: the sitting art is of the plain bunny.
 local function can_sit(self)
   local o = self.outfit or {}
-  return (self.rig_kind or "bunny") == "bunny" and not o.dress and not o.bow and not o.top
+  return (self.rig_kind or "bunny") == "bunny" and not o.dress and not o.bow and not o.top and not o.shoes
 end
 
 -- sitting.ts perch: the rig steps aside for the idle frame on the way up, then the sitting art
@@ -2076,7 +2076,7 @@ function update(self, dt)
   go.set_rotation(vmath.quat_rotation_z(math.rad(-pose.flip)), "bunny")
   show_perch(self, self.sit and self.sit.perch)
   local o = self.outfit or {}
-  Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top,
+  Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top, shoes = o.shoes,
     look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow }, sit = self.sit ~= nil and self.sit:seated() }
   Here.camera = { x = cx, y = self.camera_y, height = fh }
   local perch = self.sit and self.sit.perch
@@ -2173,7 +2173,7 @@ function update(self, dt)
       -- Test builds only: the outfit doc arriving for another body (a member's otter, say) while the
       -- visitor sits; lua/outfit.lua's doc shape, nothing else worn.
       local kind = hook:sub(6)
-      if RIGS[kind] then wear_doc(self, { character = { v = kind }, costume = { v = nil }, bow = { v = nil }, top = { v = nil } }) end
+      if RIGS[kind] then wear_doc(self, { character = { v = kind }, costume = { v = nil }, bow = { v = nil }, top = { v = nil }, shoes = { v = nil } }) end
     elseif hook == "pins" then
       -- Test builds only: which of the rig's painted pins are showing (hidden by the outfit or the perch).
       local shown = {}
@@ -2364,8 +2364,8 @@ function on_message(self, message_id, message)
     if saved and saved.member == self.member_id and saved.doc ~= self.outfit_doc then
       wear_doc(self, saved.doc)
       if Session.hooks then
-        local kind, costume, bow, top = Outfit.worn(saved.doc)
-        probe(("TM_HALL outfit %s %s %s %s"):format(kind, costume or "-", bow or "-", top or "-"))
+        local kind, costume, bow, top, shoes = Outfit.worn(saved.doc)
+        probe(("TM_HALL outfit %s %s %s %s %s"):format(kind, costume or "-", bow or "-", top or "-", shoes or "-"))
       end
     end
   elseif message_id == hash("guide_go") then self.guide_go = { to = message.to, frames = 1 }

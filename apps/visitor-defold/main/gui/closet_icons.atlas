@@ -26,6 +26,12 @@ images {
   image: "/assets/atelier/hanger-tutu.png"
 }
 images {
+  image: "/assets/atelier/hanger-cowboy-boots.png"
+}
+images {
+  image: "/assets/atelier/head-lure-hat.png"
+}
+images {
   image: "/assets/atelier/head-kiki.png"
 }
 images {

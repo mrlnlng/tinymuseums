@@ -140,22 +140,22 @@ web hall loads for atlas sprites. Rect is x,y,w,h in that sheet.
 - LuaJIT 2.1 at commit 63c8f1a9b479ba5518cf6a170ff7729178bc3cfd (2026-11-11), built from source by
   `tools/parity.mjs` into `apps/visitor-defold/tools/.luajit/` (gitignored) on first run.
 
-## Atelier sweaters (2026-12-07)
+## Atelier sweaters (2026-12-07, redrawn 2026-12-21)
 
-Added by hand after the generated sections above. The owner's two sweaters are three transparent layers
-each on one 1604x2296 canvas, registered like the red cardigan's source layers. `tools/export-closet-pieces.mjs`
-trims each layer, stretches it to the cardigan part texture's output size and pins it to that part's
-fitted box on every character. The texture is the same file on all four bodies. The closet hangers
-`assets/atelier/hanger-sweater-{carrot,bear}.png` are built from the same layers by the same tool.
+Added by hand after the generated sections above. The owner's two sweaters are three transparent layers each,
+redrawn on the bunny's own 1668x2388 layer canvas. `tools/export-closet-pieces.mjs` trims each layer and pins it
+where it is drawn on the bunny, and by the yellow shirt's fit on the other bodies, always in proportion. The new
+green body came without its carrots; it is the 2026-12-07 body otherwise, so the carrots are carried over from
+that drawing. The closet hangers `assets/atelier/hanger-sweater-{carrot,bear}.png` come from the same layers.
 
-| Id | Source | Source size | Source sha256 | Output | Output size |
+| Id | Source | Source size | Source sha256 | Output | Output size (bunny, cat, otter, bruce) |
 | --- | --- | --- | --- | --- | --- |
-| sweater-carrot body | `apps/visitor-defold/assets/closet/sweater-body.png` | 1604x2296 | `9e8aa35b11a1429da399916692b09eb607c8c97e4f24949d00669c52c529c20e` | `apps/visitor-defold/assets/characters/{bunny,cat,otter,bruce}/sweater_carrot_body.png` | 447x314 |
-| sweater-carrot sleeve L | `apps/visitor-defold/assets/closet/sweater-sleeve-a.png` | 1604x2296 | `f3104e702461b9055a2611ae41ccad636957dcb14ea356045585b925bec2dfbc` | `apps/visitor-defold/assets/characters/{bunny,cat,otter,bruce}/sweater_carrot_sleeve_L.png` | 169x147 |
-| sweater-carrot sleeve R | `apps/visitor-defold/assets/closet/sweater-sleeve-b.png` | 1604x2296 | `ec4d0f63cf0bc5a99c276562c137473fa2ef75cd3193c4b5ae2d409ff361e4d9` | `apps/visitor-defold/assets/characters/{bunny,cat,otter,bruce}/sweater_carrot_sleeve_R.png` | 168x161 |
-| sweater-bear body | `apps/visitor-defold/assets/closet/sweater2-body.png` | 1604x2296 | `6d78d83bc424d7009b0eb3f13cd333f0257d9119f1d32d00869f02d45b415946` | `apps/visitor-defold/assets/characters/{bunny,cat,otter,bruce}/sweater_bear_body.png` | 447x314 |
-| sweater-bear sleeve L | `apps/visitor-defold/assets/closet/sweater2-sleeve-a.png` | 1604x2296 | `25b8db61276962a53cacb75ab2a8275343116f0fae19df35d2814d4c361889b6` | `apps/visitor-defold/assets/characters/{bunny,cat,otter,bruce}/sweater_bear_sleeve_L.png` | 169x147 |
-| sweater-bear sleeve R | `apps/visitor-defold/assets/closet/sweater2-sleeve-b.png` | 1604x2296 | `0ad24d974f86ad61616439bd7507b7c163042e7f25556331533889366c8afd73` | `apps/visitor-defold/assets/characters/{bunny,cat,otter,bruce}/sweater_bear_sleeve_R.png` | 168x161 |
+| sweater-carrot body | `apps/visitor-defold/assets/closet/sweater-body.png` | 1668x2388 | `68524c0bf7aaeb317e62119dc256700c265f31a3cc360380bb3428eda453567f` | `apps/visitor-defold/assets/characters/{bunny,cat,otter,bruce}/sweater_carrot_body.png` | 419x333, 395x314, 414x329, 405x322 |
+| sweater-carrot sleeve L | `apps/visitor-defold/assets/closet/sweater-sleeve-a.png` | 1668x2388 | `99f55a010fc45bd4f31e67216316e91b04e1eab28139bf5c014eba819780c7e6` | `apps/visitor-defold/assets/characters/{bunny,cat,otter,bruce}/sweater_carrot_sleeve_L.png` | 145x161, 136x152, 143x159, 140x156 |
+| sweater-carrot sleeve R | `apps/visitor-defold/assets/closet/sweater-sleeve-b.png` | 1668x2388 | `b3cb61bff233b258d5b9dd08c25940bc5204678bdc9a2749e027e0e63bdbd55b` | `apps/visitor-defold/assets/characters/{bunny,cat,otter,bruce}/sweater_carrot_sleeve_R.png` | 146x170, 137x160, 144x168, 141x164 |
+| sweater-bear body | `apps/visitor-defold/assets/closet/sweater2-body.png` | 1668x2388 | `047c1ffde0d903a546b870ac1c2cbe1ba3f4aff2fd3bc4c590dae9d155f0f01f` | `apps/visitor-defold/assets/characters/{bunny,cat,otter,bruce}/sweater_bear_body.png` | 408x335, 385x316, 404x331, 394x324 |
+| sweater-bear sleeve L | `apps/visitor-defold/assets/closet/sweater2-sleeve-a.png` | 1668x2388 | `4f183e870585087c901c43cc084d34968ca6da34546638210fb8b8721c108d69` | `apps/visitor-defold/assets/characters/{bunny,cat,otter,bruce}/sweater_bear_sleeve_L.png` | 145x168, 136x158, 143x166, 140x162 |
+| sweater-bear sleeve R | `apps/visitor-defold/assets/closet/sweater2-sleeve-b.png` | 1668x2388 | `3eca9665c42fc15ba5a76b773dabdf134892f086b3a5cc65c20ddc3aa627296f` | `apps/visitor-defold/assets/characters/{bunny,cat,otter,bruce}/sweater_bear_sleeve_R.png` | 142x180, 134x169, 140x178, 137x174 |
 
 ## Wade's pond junk and tire swing (2026-12-08; old tire, tire swing and disco ball replaced with the owner's art the same day)
 

@@ -48,22 +48,19 @@ const BOOTS = { file: 'cowboy-boots.png', costume: 'cowboy-boots', feet: {
 const LURE_HAT = { file: 'lure-hat.png', costume: 'lure-hat', name: 'lure_hat', boxes: {
   bunny: [221.4, 314.1, 1005.5], cat: [243.4, 148.1, 1005.5], otter: [245.8, 268.1, 1076.4], bruce: [224.9, 173.6, 1206.6],
 } }
-// The two sweaters the owner drew on the cardigan's layer canvas (2026-12-07). Each is one 1604 x 2296
-// master per part, registered like the cardigan's source layers; the trimmed part fills the cardigan
-// part's texture box, and its pin uses that part's fitted box, so it registers like cardigan-red.
+// The two sweaters, redrawn by the owner on the bunny's own 1668 x 2388 layer canvas (2026-12-21), one
+// master per part. They go over both arms' shoulders, sleeves last, so no body shows at the seams. The bunny wears them exactly where they are drawn; the other bodies as the yellow shirt.
 const SWEATERS = {
   'sweater-carrot': { name: 'sweater_carrot', body: 'sweater-body.png', sleeve_L: 'sweater-sleeve-a.png', sleeve_R: 'sweater-sleeve-b.png' },
   'sweater-bear': { name: 'sweater_bear', body: 'sweater2-body.png', sleeve_L: 'sweater2-sleeve-a.png', sleeve_R: 'sweater2-sleeve-b.png' },
 }
 const SWEATER_PARTS = {
-  body: { cardigan: 'body', part: 'body', bone: 'chest', order: 3.5 },
-  sleeve_L: { cardigan: 'left', part: 'sleeve_L', bone: 'arm_L', order: 3.7 },
-  sleeve_R: { cardigan: 'right', part: 'sleeve_R', bone: 'arm_R', order: 4.5 },
+  body: { part: 'body', bone: 'chest', order: 4.2 },
+  sleeve_L: { part: 'sleeve_L', bone: 'arm_L', order: 4.4 },
+  sleeve_R: { part: 'sleeve_R', bone: 'arm_R', order: 4.5 },
 }
-// Every cardigan texture in assets/characters (all four bodies) is one of these three sizes.
-const SWEATER_OUT = { body: [447, 314], sleeve_L: [169, 147], sleeve_R: [168, 161] }
-// cardigan-red hides the bunny's chest ribbon; the others leave their own neckwear visible.
-const SWEATER_HIDES = { bunny: 'bowtie', cat: '', otter: '', bruce: '' }
+// A sweater hides the chest ribbon, as the shirt does: it would cover the bear and the carrots.
+const SWEATER_HIDES = HIDES.body
 
 // --- glTF helpers, as tools/export-characters.mjs uses them -------------------------------------
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 }
@@ -146,7 +143,8 @@ async function master(file) {
   const meta = await sharp(join(ART, file)).metadata()
   const { data, info } = await sharp(join(ART, file)).trim().toBuffer({ resolveWithObject: true })
   const bbox = { x: -info.trimOffsetLeft, y: -info.trimOffsetTop, w: info.width, h: info.height }
-  return { meta, data, info, bbox, canvas: { x: bbox.x * CANVAS_SCALE, y: bbox.y * CANVAS_SCALE, w: bbox.w * CANVAS_SCALE, h: bbox.h * CANVAS_SCALE } }
+  const k = 2388 / meta.height // a master may be drawn on the 1604 x 2296 canvas or on the layer canvas itself
+  return { meta, data, info, bbox, canvas: { x: bbox.x * k, y: bbox.y * k, w: bbox.w * k, h: bbox.h * k } }
 }
 
 async function piecesFor(kind) {
@@ -178,15 +176,13 @@ async function piecesFor(kind) {
   return out
 }
 
-// The sweaters, one pin per cardigan part. The source layer is trimmed, then stretched to the cardigan
-// part texture's own output size; the pin box is the cardigan part's fitted box from the rig glb, so the
-// body and sleeves register exactly like cardigan-red on every body.
 async function sweatersFor(kind) {
+  const m = fit(CARDIGAN.bunny.body, CARDIGAN[kind].body)
   const out = []
   for (const [costume, set] of Object.entries(SWEATERS)) {
     for (const [key, spec] of Object.entries(SWEATER_PARTS)) {
       const source = await master(set[key])
-      out.push({ costume, name: `${set.name}_${key}`, key, spec, source, box: CARDIGAN[kind][spec.cardigan] })
+      out.push({ costume, name: `${set.name}_${key}`, key, spec, source, box: kind === 'bunny' ? source.canvas : moving(source.canvas, m) })
     }
   }
   return out
@@ -235,14 +231,6 @@ async function bootsAndHatFor(kind) {
   const hat = await master(LURE_HAT.file), [x, y, w] = LURE_HAT.boxes[kind]
   out.push({ source: hat, box: { x, y, w, h: w * hat.bbox.h / hat.bbox.w }, spec: { name: LURE_HAT.name, costume: LURE_HAT.costume, part: 'bow', bone: 'head', order: 18, hides: HIDES.bow[kind] } })
   return out
-}
-
-async function sweaterTexture(kind, p) {
-  const [outW, outH] = SWEATER_OUT[p.key]
-  mkdirSync(join(app, 'assets/characters', kind), { recursive: true })
-  await sharp(p.source.data).resize(outW, outH, { fit: 'fill', kernel: 'lanczos3' })
-    .png({ compressionLevel: 9, adaptiveFiltering: true }).toFile(join(app, 'assets/characters', kind, `${p.name}.png`))
-  return { x: Math.round(p.box.x * 10) / 10, y: Math.round(p.box.y * 10) / 10, w: p.box.w, h: p.box.h }
 }
 
 // --- writing a pin texture ------------------------------------------------------------------------
@@ -395,7 +383,7 @@ for (const kind of KINDS) {
     pins.push(pinFor(kind, { ...p.spec, costume: COSTUME[p.key], hides }, box))
   }
   for (const s of await sweatersFor(kind)) {
-    const box = await sweaterTexture(kind, s)
+    const box = await texture(kind, s, s.box, s.source)
     pins.push(pinFor(kind, { name: s.name, costume: s.costume, part: s.spec.part, bone: s.spec.bone, order: s.spec.order, hides: SWEATER_HIDES[kind] }, box))
   }
   for (const p of await bootsAndHatFor(kind)) pins.push(pinFor(kind, p.spec, await texture(kind, p.spec, p.box, p.source)))

@@ -66,8 +66,8 @@ local OTTER_HEAD, OTTER_MOUTH = 8, 11
 local PLAYER_PIN_ORDERS = {
   shirt_yellow_body = 3.5, shirt_yellow_sleeve_a = 4.5, shirt_yellow_sleeve_b = 4.4,
   scarf_purple = 4.8, bow_purple = 18,
-  sweater_carrot_body = 3.5, sweater_carrot_sleeve_L = 3.7, sweater_carrot_sleeve_R = 4.5,
-  sweater_bear_body = 3.5, sweater_bear_sleeve_L = 3.7, sweater_bear_sleeve_R = 4.5,
+  sweater_carrot_body = 4.2, sweater_carrot_sleeve_L = 4.4, sweater_carrot_sleeve_R = 4.5,
+  sweater_bear_body = 4.2, sweater_bear_sleeve_L = 4.4, sweater_bear_sleeve_R = 4.5,
 }
 
 test("rig art: Marlow's body clothing stays under the otter's head and face", function()

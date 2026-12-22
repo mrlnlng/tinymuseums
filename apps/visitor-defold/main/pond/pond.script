@@ -734,7 +734,8 @@ function update(self, dt)
   local look = self.figure.look or {}
   Here.self = { x = w:x(), vx = w.stride, facing = self.facing, d = w:depth(), top = look.top,
     look = { kind = self.figure.kind or "bunny", costume = look.costume, bow = look.bow } }
-  Here.figure, Here.avatar = b, nil
+  Here.figure = b
+  Here.avatar = { x = self.body.x, centerY = self.body.foot + self.body.h / 2, height = self.body.h }
 
   -- Marlow stands left of the bait counter, facing the water, and greets a visitor who comes close.
   -- While a view covers the room his rig does not need posing again (and the fishing view keeps its

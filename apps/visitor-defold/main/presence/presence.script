@@ -298,3 +298,8 @@ function update(self, dt)
   end
   Here.visitors, Here.clock = visitors, self.clock
 end
+
+-- Send after the room and remote rigs have finished posing for this render frame.
+function late_update(self, dt)
+  if not Here.covered then msg.post("#interface", "presence_frame", { dt = dt }) end
+end

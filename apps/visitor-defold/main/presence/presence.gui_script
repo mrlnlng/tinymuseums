@@ -94,13 +94,13 @@ local function show_tag(self, e, name, x, feet, visible, who)
   if e.label ~= name then
     e.label = name
     gui.set_text(e.name, name)
-    e.tag_w = text_width(gui.get_font(e.name), name) * TAG_PX / FONT_PX + 16 + 3
-    gui.set_size(e.tag, vmath.vector3(e.tag_w * 3, TAG_HEIGHT * 3, 0))
+    local width = text_width(gui.get_font(e.name), name) * TAG_PX / FONT_PX + 16 + 3
+    gui.set_size(e.tag, vmath.vector3(width * 3, TAG_HEIGHT * 3, 0))
     gui.set_position(e.name, vmath.vector3(0, -0.5 * 3, 0))
     e.tag_logged = nil
   end
   local top = feet + TAG_GAP
-  gui.set_position(e.tag, vmath.vector3(inside(x, e.tag_w, self.left, self.right), self.H - top - TAG_HEIGHT / 2, 0))
+  gui.set_position(e.tag, vmath.vector3(x, self.H - top - TAG_HEIGHT / 2, 0))
   if Session.hooks and not e.tag_logged then
     e.tag_logged = true
     probe(("TM_PRESENCE tag %s feet=%.1f top=%.1f %s"):format(who, feet, top, name))
@@ -399,10 +399,6 @@ function init(self)
   self.hits, self.clock = {}, 0
 end
 
-function on_message(self, message_id)
-  if message_id == hash("open_chat") then Chat.open_chat(self.chat) end
-end
-
 function final(self)
   if Here.strip_chat == self.chat then Here.strip_chat = nil end
   Here.asked, Here.answered, Here.left, Here.rps_invite, Here.rps_event = nil, nil, nil, nil, nil
@@ -434,7 +430,7 @@ local function drop_test_say(self)
   Here.say, self.test_say, self.test_prev_say = self.test_prev_say, nil, nil
 end
 
-function update(self, dt)
+local function update_interface(self, dt)
   self.clock = self.clock + dt
   -- Input focus after the room's own, so a press reaches the chat first.
   if not self.focused then self.focused = true; msg.post(".", "acquire_input_focus") end
@@ -444,9 +440,14 @@ function update(self, dt)
   local S = Screen.ui_live()
   self.left, self.right = S.left, S.right
   if cam then
-    local per = self.H / cam.height
-    local function sx(x) return self.W / 2 + (x - cam.x) * per end
-    local function sy_css(y) return self.H / 2 - (y - cam.y) * per end
+    -- Map the room camera into the full canvas, including any area outside the GUI design rectangle.
+    local per = (S.top - S.bottom) / cam.height
+    local cx, cy = (S.left + S.right) / 2, (S.top + S.bottom) / 2
+    local function sx(x) return cx + (x - cam.x) * per end
+    local function sy_css(y) return self.H - cy - (y - cam.y) * per end
+    local function in_view(x, half_width)
+      return x + half_width > S.left and x - half_width < S.right
+    end
     for _, v in ipairs(Here.visitors or {}) do
       keep[v.pid] = true
       local e = self.entries[v.pid]
@@ -458,11 +459,11 @@ function update(self, dt)
         gui.move_below(e.bubble, self.card.root)
       end
       local x, head = sx(v.x), sy_css(v.head)
-      local on_screen = x + 40 > self.left and x - 40 < self.right
+      local stand = v.height * per
+      local on_screen = in_view(x, stand * 0.31)
       show_tag(self, e, v.label, x, sy_css(v.center - v.height / 2), on_screen and not v.behind, "peer")
       -- .visitor-hit: 62 % of their height wide, over a visitor whose tag shows.
       if on_screen and not v.behind then
-        local stand = v.height * per
         hits[#hits + 1] = { pid = v.pid, label = v.label, home = v.home, kind = v.kind, x = x, y = sy_css(v.center), w = stand * 0.62, h = stand }
       end
       -- The card points at the top of their head, in CSS px.
@@ -475,15 +476,14 @@ function update(self, dt)
     end
     local b = Here.avatar or Here.figure
     local me = Here.self
-    local visible = me and b and not b.hidden
-    local x = visible and sx(b.x or me.x)
+    local x = me and b and sx(b.x or me.x)
+    local visible = x and not b.hidden and in_view(x, b.height * per * 0.31)
     if visible and Here.joined and Here.own_name then
       show_tag(self, self.own, Here.own_name, x, sy_css(b.centerY - b.height / 2), true, "own")
     else
       gui.set_enabled(self.own.tag, false)
     end
     if Here.own and visible then
-      local per = self.H / cam.height
       local head_top = sy_css(b.centerY + b.height / 2)
       -- remote-visitors.ts placeOwn: the local bubble's bottom is the figure's drawn top plus 8 % of
       -- the drawn height (its rig canvas has ~9 % padding over the head, and is 1.157x tall), so it
@@ -663,6 +663,14 @@ function update(self, dt)
   focus_stops(self)
   local entered = Cursor.poll("presence")
   if entered then activate_stop(self, Cursor.focused()) end
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("presence_frame") then
+    if not Here.covered then update_interface(self, message.dt) end
+  elseif message_id == hash("open_chat") then
+    Chat.open_chat(self.chat)
+  end
 end
 
 local PRESS = hash("press")

@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from 'next'
-import { Beth_Ellen, Noto_Sans, Sniglet } from 'next/font/google'
 import localFont from 'next/font/local'
 import { BRAND } from '@tiny/core'
 import { SITE_DESCRIPTION } from '@/shared/lib/site-meta'
@@ -22,23 +21,26 @@ const inspiratiq = localFont({
   variable: '--font-inspiratiq',
 })
 
-const sniglet = Sniglet({
-  weight: ['400', '800'],
-  subsets: ['latin'],
+// Google Fonts' latin subsets, kept here so a build never depends on fonts.googleapis.com (licences beside them).
+const sniglet = localFont({
+  src: [
+    { path: '../../public/fonts/Sniglet-Regular-latin.woff2', weight: '400' },
+    { path: '../../public/fonts/Sniglet-ExtraBold-latin.woff2', weight: '800' },
+  ],
   display: 'swap',
   variable: '--font-sniglet',
 })
 
-const bethEllen = Beth_Ellen({
+const bethEllen = localFont({
+  src: '../../public/fonts/BethEllen-Regular-latin.woff2',
   weight: '400',
-  subsets: ['latin'],
   display: 'swap',
   variable: '--font-beth-ellen',
 })
 
-const notoSans = Noto_Sans({
-  weight: ['400', '600'],
-  subsets: ['latin'],
+const notoSans = localFont({
+  src: '../../public/fonts/NotoSans-latin.woff2', // one variable file covers both weights
+  weight: '400 600',
   display: 'swap',
   preload: false,
   variable: '--font-noto-sans',

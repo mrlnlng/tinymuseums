@@ -205,3 +205,9 @@ door as `broom-stand`; its floor shadow is part of the drawing. The held broom r
 - `atelier/mirror-rug.png` (416x140): the owner's own drawing of a scalloped pink rug (572x192, already on a
   transparent ground), scaled down. Laid in front of the mirror from the owner's mock (`lua/atelier.lua` `M.RUG`);
   `tools/export-atelier.mjs` leaves it as it is.
+
+## Atelier door (2026-12-21)
+
+- `atelier/atelier-door.png` (716x1024): the owner's drawing of the hanger arch (1668x2420), cropped to its paint
+  and set on the old gallery arch's canvas, as wide as the old arch and standing on the same foot. Used by the hall
+  and the atelier room; `tools/export-atelier.mjs` leaves it as it is.

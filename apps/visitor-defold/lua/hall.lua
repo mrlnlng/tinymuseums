@@ -462,7 +462,7 @@ function M:build()
     local h = (d.height or 2.8 * (d.scale or 1))
     -- The owner's redrawn pond door keeps its own wider aspect even when the web's bootstrap sends the
     -- old painted door's width.
-    local w = atelier and h * 198 / 284 or art[1] == "pond-forest-door" and h * art[2] or (d.width or h * art[2])
+    local w = atelier and h * 716 / 1024 or art[1] == "pond-forest-door" and h * art[2] or (d.width or h * art[2])
     local y, z = Layout.HALL_DOOR_FOOT + h / 2, d.under and -0.42 or 0.2 -- INSET_DOOR_Z sits behind the floor
     -- A door kept by a guide does not open: its guide is the way through (lobby-gallery-door.ts locked).
     local guided = type(d.guide) == "table" and type(d.guide.npc) == "string"

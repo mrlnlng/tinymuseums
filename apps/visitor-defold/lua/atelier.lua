@@ -37,7 +37,7 @@ end
 M.CARPET_RISE = (690 - 651) * PS
 
 M.CEILING = 4.97
-M.DOOR = { x = -3.1, foot = -0.056, h = 2.8, aspect = 198 / 284, clear = 0.4 } -- gallery-door.ts, doors.ts; foot and clear from the mock
+M.DOOR = { x = -3.1, foot = -0.056, h = 2.8, aspect = 716 / 1024, clear = 0.4 } -- gallery-door.ts, doors.ts; foot and clear from the mock
 M.END = X(2330)                                 -- the entrance ends past the wardrobe: the first collection room
 M.ENTRANCE_PX = ox(2330)                        -- the same, in the older mock's pixels (the booth's origin)
 -- atelier-layout.ts: one collection room (Bruce's booth) two swags wide; the camera stops 120 px short of its end.
@@ -65,14 +65,14 @@ M.ASPECT = { wallpaper = 721 / 718, carpet = 978 / 201, curtains = 874 / 1512, [
   chandelier = 291 / 296, ["brioche-text"] = 896 / 592, ["brioche-frame"] = 269 / 320, ["sign-atelier"] = 227 / 50, ["sign-beauty"] = 210 / 60,
   ["kiki-frame"] = 280 / 368, ["kiki-sign"] = 260 / 180, ["kiki-card"] = 113 / 47, tiara = 76 / 32,
   ["bunny-portrait"] = 65 / 87, ["hat-blue"] = 80 / 54, boots = 67 / 73, ["mannequin-kiki"] = 248 / 525,
-  ["portrait-jiji"] = 100 / 98, ["head-kiki"] = 182 / 164, ["atelier-door"] = 198 / 284 }
+  ["portrait-jiji"] = 100 / 98, ["head-kiki"] = 182 / 164, ["atelier-door"] = 716 / 1024 }
 
 -- Where an art's painted part sits in its image, as fractions { left, top, right, bottom } (transparent margins).
 local FR = {
   cabinet = { 8 / 557, 56 / 388, 549 / 557, 339 / 388 }, ["jewelry-box"] = { 26 / 275, 2 / 173, 271 / 275, 164 / 173 },
   perfume = { 13 / 206, 32 / 205, 187 / 206, 196 / 205 }, ["pillow-red"] = { 1 / 225, 2 / 118, 216 / 225, 114 / 118 },
   ["portrait-jiji"] = { 4 / 100, 2 / 98, 97 / 100, 96 / 98 }, ["head-kiki"] = { 22 / 182, 42 / 164, 160 / 182, 118 / 164 },
-  ["atelier-door"] = { 0, 0, 197 / 198, 283 / 284 }, spotlight = { 171 / 717, 0, 540 / 717, 426 / 692 },
+  ["atelier-door"] = { 46 / 716, 163 / 1024, 669 / 716, 1000 / 1024 }, spotlight = { 171 / 717, 0, 540 / 717, 426 / 692 },
 }
 local FULL = { 0, 0, 1, 1 }
 

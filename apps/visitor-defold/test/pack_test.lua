@@ -170,6 +170,30 @@ test("download failure falls back and Retry downloads again", function()
   eq(#retried, 1); eq(retried[1], "pond")
 end)
 
+test("a fingerprinted pack uses its cached URL and refreshes the manifest on a 404", function()
+  local first = "immutable/raw/" .. string.rep("a", 64) .. "/pond.zip"
+  local next = "immutable/raw/" .. string.rep("b", 64) .. "/pond.zip"
+  local d = fake()
+  ready(d)
+  local function manifest(file)
+    return { format = 1, engine = ENGINE, packs = {
+      pond = { file = file, bytes = #body, digest = good.packs.pond.digest },
+    } }
+  end
+  Pack.manifest = manifest(first)
+  Pack.ensure("pond", function() end)
+  eq(d.download_url, first)
+  d.download_cb(false, "HTTP 404")
+  eq(Pack.retry("pond"), true)
+  eq(d.downloads, 1)
+  d.document = manifest(next)
+  d.manifest_cb("raw")
+  ok(d.download_url:sub(1, #next + 3) == next .. "?t=", d.download_url)
+  d.files[d.download_path] = body
+  d.download_cb(true)
+  eq(Pack.status("pond"), "ready")
+end)
+
 test("a late answer from an older attempt changes nothing", function()
   local d = fake()
   ready(d)

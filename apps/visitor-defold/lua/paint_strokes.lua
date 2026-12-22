@@ -1,8 +1,8 @@
 -- Lua mirror of packages/core/src/paint/strokes.ts.
 -- Integer-only; produces and accepts the same bytes as the TypeScript reference.
 --
--- Stroke: { well = 0..11, brush = 0..3, t = 0..65535, points = { {x,y}, ... } }.
--- Bytes: well(1) brush(1) t_lo(1) t_hi(1) varint(n) then n * (zigzag(dx) varint, zigzag(dy) varint).
+-- Stroke: { well = 0..119 or ERASER_WELL, brush = 0..80, opacity = nil or 1..99 (percent), t = 0..65535, points = { {x,y}, ... } }.
+-- Bytes: well(1, +128 when an opacity follows) brush(1) t_lo(1) t_hi(1) [opacity(1)] varint(n) then n * (zigzag(dx) varint, zigzag(dy) varint).
 -- A painting is varint(stroke count) followed by the strokes, with nothing after them.
 --
 -- Error convention: encode/decode functions never throw for bad input; they return
@@ -16,7 +16,9 @@ M.MAX_STROKES = 3000
 M.MAX_BYTES = 256 * 1024
 M.T_MAX = 65535
 M.WELL_COUNT = 120
-M.BRUSH_WIDTHS = { 3, 6, 12, 24 }
+M.ERASER_WELL = 127 -- an eraser stroke: bare canvas, no recipe
+M.BRUSH_WIDTHS = { 3, 6, 12, 24 } -- brush 0..3; from 4 on the brush is its own width in px
+M.MAX_BRUSH = 80
 
 -- Bounds when no canvas is given: the whole u16 range.
 M.U16_BOUNDS = { w = 65536, h = 65536 }
@@ -62,22 +64,32 @@ local function unzigzag(z)
   return -(z + 1) / 2
 end
 
+function M.brush_width(brush)
+  return M.BRUSH_WIDTHS[brush + 1] or brush
+end
+
+local function valid_well(well)
+  return well < M.WELL_COUNT or well == M.ERASER_WELL
+end
+
 -- Returns true, or nil, code.
 local function write_stroke(out, s, bounds)
   local bw = bounds and bounds.w or U16.w
   local bh = bounds and bounds.h or U16.h
-  if not is_int(s.well, 0, M.WELL_COUNT - 1)
-    or not is_int(s.brush, 0, #M.BRUSH_WIDTHS - 1)
-    or not is_int(s.t, 0, M.T_MAX) then
+  if not is_int(s.well, 0, M.ERASER_WELL) or not valid_well(s.well)
+    or not is_int(s.brush, 0, M.MAX_BRUSH)
+    or not is_int(s.t, 0, M.T_MAX)
+    or (s.opacity ~= nil and (s.well == M.ERASER_WELL or not is_int(s.opacity, 1, 99))) then
     return nil, 'bad_stroke'
   end
   local points = s.points
   if type(points) ~= 'table' or #points == 0 then return nil, 'bad_stroke' end
   if #points > M.MAX_POINTS then return nil, 'too_many_points' end
-  out[#out + 1] = s.well
+  out[#out + 1] = s.well + (s.opacity and 128 or 0)
   out[#out + 1] = s.brush
   out[#out + 1] = s.t % 256
   out[#out + 1] = math.floor(s.t / 256)
+  if s.opacity then out[#out + 1] = s.opacity end
   put_varint(out, #points)
   local px, py = 0, 0
   for i = 1, #points do
@@ -102,8 +114,11 @@ local function read_stroke(bytes, start, bounds)
   local well = string.byte(bytes, start)
   local brush = string.byte(bytes, start + 1)
   local t = string.byte(bytes, start + 2) + 256 * string.byte(bytes, start + 3)
-  if well >= M.WELL_COUNT or brush >= #M.BRUSH_WIDTHS then return nil, 'bad_stroke' end
-  local n, pos = read_varint(bytes, start + 4)
+  local opacity
+  if well >= 128 then well, opacity = well - 128, string.byte(bytes, start + 4) or 0 end
+  if not valid_well(well) or brush > M.MAX_BRUSH then return nil, 'bad_stroke' end
+  if opacity and (well == M.ERASER_WELL or opacity < 1 or opacity > 99) then return nil, 'bad_stroke' end
+  local n, pos = read_varint(bytes, start + (opacity and 5 or 4))
   if n == nil then return nil, pos end
   if n == 0 then return nil, 'bad_stroke' end
   if n > M.MAX_POINTS then return nil, 'too_many_points' end
@@ -120,7 +135,7 @@ local function read_stroke(bytes, start, bounds)
     if x < 0 or x >= bw or y < 0 or y >= bh then return nil, 'out_of_bounds' end
     points[i] = { x, y }
   end
-  return { well = well, brush = brush, t = t, points = points }, pos
+  return { well = well, brush = brush, opacity = opacity, t = t, points = points }, pos
 end
 
 -- table.concat of byte values in bounded chunks so large encodings do not hit the

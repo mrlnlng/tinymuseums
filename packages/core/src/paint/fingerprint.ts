@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { GRID_W, GRID_H, type Lab, type Painting } from './analyze.ts'
+import { ERASER_WELL } from './canvas.ts'
 import type { Tone } from './buyers.ts'
 import { recipeKey, type Recipe } from './pots.ts'
 import type { Stroke } from './strokes.ts'
@@ -17,18 +18,23 @@ export function appraisalInput(canvas: Painting['canvas'], batches: Batch[]) {
   const hash = createHash('sha256').update(canvas)
   for (const batch of batches) {
     for (const stroke of batch.strokes) {
+      if (stroke.well === ERASER_WELL) {
+        strokes.push(stroke)
+        hash.update(JSON.stringify(['eraser', stroke.brush, stroke.points]))
+        continue
+      }
       const recipe = batch.recipes[stroke.well]
       if (!recipe) throw new Error(`Missing snapshot for well ${stroke.well}`)
       const key = recipeKey(recipe)
       let slot = slots.get(key)
       if (slot === undefined) {
-        slot = slots.size
+        slot = slots.size < ERASER_WELL ? slots.size : slots.size + 1
         slots.set(key, slot)
         wells[slot] = recipe
       }
       strokes.push({ ...stroke, well: slot })
       // Geometry and recipe identify a stroke regardless of timing, batch boundaries or palette layout.
-      hash.update(JSON.stringify([key, stroke.brush, stroke.points]))
+      hash.update(JSON.stringify([key, stroke.brush, stroke.points, ...(stroke.opacity ? [stroke.opacity] : [])]))
     }
   }
   return { painting: { canvas, wells, strokes }, strokeHash: hash.digest() }

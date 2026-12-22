@@ -1,7 +1,7 @@
 import type { PoolClient } from 'pg'
 import { transaction } from '../infra/db.ts'
 import { enqueue } from '../infra/jobs.ts'
-import { CANVAS_ID, CANVASES, SHOP_CANVAS_IDS, WELL_COUNT } from '../paint/canvas.ts'
+import { CANVAS_ID, CANVASES, ERASER_WELL, SHOP_CANVAS_IDS, WELL_COUNT } from '../paint/canvas.ts'
 import { priceOf } from '../economy/catalog.ts'
 import { PAINTINGS_PER_TUBE, pigmentOf } from '../paint/pigments.ts'
 import { reduceRecipe, validRecipe, type Recipe } from '../paint/pots.ts'
@@ -407,7 +407,7 @@ export async function appendStrokes(
     const recipes: Record<number, Recipe> = {}
     const checked = new Set<number>()
     for (const s of strokes) {
-      if (checked.has(s.well)) continue
+      if (s.well === ERASER_WELL || checked.has(s.well)) continue
       checked.add(s.well)
       const recipe = pots.get(s.well)
       if (!recipe?.length || !(await ownsRecipe(client, memberId, recipe))) {
@@ -611,6 +611,7 @@ export async function importPracticePainting(
     }
     if (strokes.length === 0 || strokes.length > MAX_BATCH_STROKES) return { error: 'bad_strokes' }
     for (const s of strokes) {
+      if (s.well === ERASER_WELL) continue
       const recipe = batch.recipes?.[String(s.well)]
       if (!recipe || !validRecipe(recipe)) return { error: 'bad_strokes' }
     }

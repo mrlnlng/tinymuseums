@@ -129,7 +129,9 @@ await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 const SIZES = [
   [375, 667], [390, 844], [430, 932], [828, 309], [757, 283], [820, 1180], [1440, 900],
+  [844, 280], [844, 390], [667, 375], [1180, 820], [1024, 768], [1366, 768], [1920, 1080],
 ].filter(([w, h]) => !process.env.ONLY || process.env.ONLY === `${w}x${h}`)
+if (!SIZES.length) throw new Error("ONLY names a size this lab does not have: " + process.env.ONLY)
 let failed = false
 for (const [width, height] of SIZES) {
   const label = `${width}x${height}`
@@ -455,6 +457,48 @@ for (const [width, height] of SIZES) {
         }
       }
       if (purple < 40) throw new Error("the new color did not paint")
+      // Size, Water, Eraser and Undo: each is used on the canvas and its pixels are read back.
+      const px = async (fx, fy, name) => {
+        const { data: d, info: n } = await sharp(await shot(name)).raw().toBuffer({ resolveWithObject: true })
+        const i = (Math.round((canvas.y + canvas.h * fy) * dpr) * n.width + Math.round((canvas.x + canvas.w * fx) * dpr)) * n.channels
+        return [d[i], d[i + 1], d[i + 2]]
+      }
+      const line = async (x0, y0, x1, y1) => {
+        await page.mouse.move(canvas.x + canvas.w * x0, canvas.y + canvas.h * y0)
+        await page.mouse.down()
+        await page.mouse.move(canvas.x + canvas.w * x1, canvas.y + canvas.h * y1, { steps: 10 })
+        await page.mouse.up()
+        await page.waitForTimeout(400)
+      }
+      const slide = async (share) => {
+        const a = await place("__tmPaintSlider", false)
+        const w = await page.evaluate(() => window.__tmPaintSlider.w * document.querySelector("canvas").getBoundingClientRect().width / window.__tmLayout.w)
+        await page.mouse.move(a.x + w * 0.2, a.y)
+        await page.mouse.down()
+        await page.mouse.move(a.x + w * share, a.y, { steps: 5 })
+        await page.mouse.up()
+        await page.waitForTimeout(250)
+        return page.evaluate(() => window.__tmPaintSlider.value)
+      }
+      const tool = async (id) => { await press("__tmPaintTools." + id); await view((t) => window.__tmPaintTool === t, id) }
+      const white = (c) => c.every((v) => v > 250)
+      if (await slide(1) !== 40) throw new Error("the size slider did not reach 40")
+      await line(0.2, 0.85, 0.8, 0.85)
+      const full = await px(0.5, 0.79, "big")
+      if (white(full)) throw new Error("the biggest brush is too thin")
+      await tool("water")
+      if (Math.abs(await slide(0.33) - 40) > 2) throw new Error("the opacity slider is off")
+      await line(0.2, 0.15, 0.8, 0.15)
+      const thin = await px(0.5, 0.15, "water")
+      const want = full.map((v) => 255 + (v - 255) * 0.4)
+      if (thin.some((v, i) => Math.abs(v - want[i]) > 9)) throw new Error("water: saw " + thin + ", wanted about " + want)
+      await tool("eraser")
+      await line(0.4, 0.85, 0.6, 0.85)
+      if (!white(await px(0.5, 0.85, "eraser"))) throw new Error("the eraser left paint")
+      await press("__tmPaintTools.undo")
+      await page.waitForTimeout(400)
+      const back = await px(0.5, 0.85, "undone")
+      if (back.some((v, i) => Math.abs(v - full[i]) > 3)) throw new Error("undo did not bring the paint back: " + back)
       if (errors.length) throw new Error(errors.join(" | "))
       console.log("PASS", label)
       continue

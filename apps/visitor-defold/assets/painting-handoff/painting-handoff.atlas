@@ -1,4 +1,16 @@
 images {
+  image: "/assets/painting-handoff/water.png"
+}
+images {
+  image: "/assets/painting-handoff/eraser.png"
+}
+images {
+  image: "/assets/painting-handoff/round-cream.png"
+}
+images {
+  image: "/assets/painting-handoff/round-pink.png"
+}
+images {
   image: "/assets/painting-handoff/ochre.png"
 }
 images {

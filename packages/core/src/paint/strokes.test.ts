@@ -115,11 +115,11 @@ test('truncated, trailing and bad fields are rejected', () => {
   rejects(() => decodeStroke(fromHex('000000')), 'truncated')
   rejects(() => decodeStroke(fromHex('0000000001' + '00' + '00' + '00')), 'trailing')
   rejects(() => decodeStroke(fromHex('78000000010000')), 'bad_stroke') // well 120
-  rejects(() => decodeStroke(fromHex('00040000010000')), 'bad_stroke') // brush 4
+  rejects(() => decodeStroke(fromHex('00510000010000')), 'bad_stroke') // brush 81
   rejects(() => decodeStroke(fromHex('00000000000000')), 'bad_stroke') // zero points
   rejects(() => decodeStrokes(fromHex('02' + VECTORS[0]!.hex)), 'truncated')
   rejects(() => encodeStroke({ well: 120, brush: 0, t: 0, points: [[0, 0]] }), 'bad_stroke')
-  rejects(() => encodeStroke({ well: 0, brush: 4, t: 0, points: [[0, 0]] }), 'bad_stroke')
+  rejects(() => encodeStroke({ well: 0, brush: 81, t: 0, points: [[0, 0]] }), 'bad_stroke')
   rejects(() => encodeStroke({ well: 0, brush: 0, t: 65536, points: [[0, 0]] }), 'bad_stroke')
   rejects(() => encodeStroke({ well: 0, brush: 0, t: 0, points: [[1.5, 0]] }), 'out_of_bounds')
 })
@@ -133,4 +133,21 @@ test('out-of-bounds points are rejected on both sides', () => {
   rejects(() => encodeStroke(s(65536, 0)), 'out_of_bounds')
   rejects(() => decodeStroke(encodeStroke(s(160, 0)), CARD), 'out_of_bounds')
   rejects(() => decodeStroke(fromHex('00000000' + '01' + '01' + '00'), CARD), 'out_of_bounds') // x = -1
+})
+
+test('any brush size, an opacity and the eraser round-trip; the bytes match the Lua test', () => {
+  const points: Stroke['points'] = [[10, 10], [12, 10]]
+  const cases: [Stroke, string][] = [
+    [{ well: 3, brush: 30, t: 12, points }, '031e0c000214140400'],
+    [{ well: 3, brush: 30, opacity: 50, t: 12, points }, '831e0c00320214140400'],
+    [{ well: 127, brush: 80, t: 12, points }, '7f500c000214140400'],
+  ]
+  for (const [stroke, hex] of cases) {
+    assert.equal(toHex(encodeStroke(stroke)), hex)
+    assert.deepEqual(decodeStroke(fromHex(hex)), stroke)
+  }
+  for (const hex of ['831e0c00000214140400', '831e0c00640214140400', 'ff1e0c00320214140400', '7e1e0c000214140400']) {
+    rejects(() => decodeStroke(fromHex(hex)), 'bad_stroke')
+  }
+  rejects(() => encodeStroke({ well: 127, brush: 9, opacity: 50, t: 0, points }), 'bad_stroke')
 })

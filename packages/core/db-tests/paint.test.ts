@@ -370,6 +370,22 @@ test('strokes never debit paint, snapshot the recipe and advance seq', async () 
   assert.equal(await usesOf(id, 0), 5)
 })
 
+test('watered-down and eraser strokes are saved; the eraser needs no paint and is stored without a recipe', async () => {
+  const { id, pid } = await painter()
+  const points: Stroke['points'] = [[20, 20], [60, 40]]
+  const water: Stroke = { well: 0, brush: 30, opacity: 40, t: 0, points }
+  const eraser: Stroke = { well: 127, brush: 75, t: 0, points }
+  assert.ok('seq' in (await appendStrokes(id, pid, 0, batch([water, eraser]))))
+  const row = await queryOne<{ recipes: unknown }>('select recipes from painting_strokes where painting_id = $1', [pid])
+  assert.deepEqual(row!.recipes, { 0: [[0, 1]] })
+  assert.ok('seq' in (await undoStrokes(id, pid, 1)))
+  assert.ok('seq' in (await appendStrokes(id, pid, 1, batch([eraser]))))
+  const guest = await importPracticePainting(await member(), 'gallery2', [
+    { data: encodeStrokes([water, eraser]), recipes: { '0': [[0, 1]] } }, { data: encodeStrokes([eraser]), recipes: {} },
+  ])
+  assert.ok('paintingId' in guest, JSON.stringify(guest))
+})
+
 test('a batch on an empty well, or a malformed one, changes nothing', async () => {
   const { id, pid } = await painter()
   assert.deepEqual(await appendStrokes(id, pid, 0, batch([stroke(0), stroke(1)])), { error: 'no_paint', well: 1 })

@@ -1,13 +1,14 @@
-import { BRUSH_WIDTHS, WELL_COUNT, type Point } from './canvas.ts'
+import { ERASER_WELL, MAX_BRUSH, WELL_COUNT, type Point } from './canvas.ts'
 
 /**
  * Stroke codec (spec 4). Integer-only; the Lua mirror must produce and accept identical bytes.
  *
- * Stroke record: { well u8 (0-119), brush u8 (index into BRUSH_WIDTHS), t u16 (deciseconds since the previous
+ * Stroke record: { well u8 (0-119, or 127 for the eraser), brush u8 (0-80, see brushWidth), opacity (1-99 percent, only on
+ * watered-down paint), t u16 (deciseconds since the previous
  * stroke, capped at 65535), points[] (1-512, integer px) }.
  *
  * Byte layout of one stroke:
- *   well(1) brush(1) t_lo(1) t_hi(1)  n varint  then n points, each  zigzag(dx) varint, zigzag(dy) varint
+ *   well(1, +128 when an opacity follows) brush(1) t_lo(1) t_hi(1) [opacity(1)]  n varint  then n points, each  zigzag(dx) varint, zigzag(dy) varint
  *   where dx, dy are deltas from the previous point (the first point is a delta from (0,0)).
  * A painting is  varint(stroke count)  followed by that many strokes, and nothing after them.
  *
@@ -20,6 +21,8 @@ import { BRUSH_WIDTHS, WELL_COUNT, type Point } from './canvas.ts'
 export interface Stroke {
   well: number
   brush: number
+  /** Percent, 1-99. Missing means full-strength paint. */
+  opacity?: number
   t: number
   points: Point[]
 }
@@ -87,13 +90,18 @@ function readVarint(bytes: Uint8Array, pos: number): [number, number] {
 const zigzag = (d: number): number => (d >= 0 ? 2 * d : -2 * d - 1)
 const unzigzag = (z: number): number => (z % 2 === 0 ? z / 2 : -(z + 1) / 2)
 
+const validWell = (well: number): boolean => well < WELL_COUNT || well === ERASER_WELL
+
 function writeStroke(out: number[], s: Stroke, bounds: Bounds): void {
-  if (!isInt(s.well, 0, WELL_COUNT - 1) || !isInt(s.brush, 0, BRUSH_WIDTHS.length - 1) || !isInt(s.t, 0, T_MAX)) {
+  if (!isInt(s.well, 0, ERASER_WELL) || !validWell(s.well) || !isInt(s.brush, 0, MAX_BRUSH) || !isInt(s.t, 0, T_MAX)) {
     fail('bad_stroke')
   }
+  const watered = s.opacity !== undefined
+  if (watered && (s.well === ERASER_WELL || !isInt(s.opacity, 1, 99))) fail('bad_stroke')
   if (!Array.isArray(s.points) || s.points.length === 0) fail('bad_stroke')
   if (s.points.length > MAX_POINTS) fail('too_many_points')
-  out.push(s.well, s.brush, s.t % 256, Math.floor(s.t / 256))
+  out.push(s.well + (watered ? 128 : 0), s.brush, s.t % 256, Math.floor(s.t / 256))
+  if (watered) out.push(s.opacity!)
   putVarint(out, s.points.length)
   let px = 0
   let py = 0
@@ -109,11 +117,14 @@ function writeStroke(out: number[], s: Stroke, bounds: Bounds): void {
 
 function readStroke(bytes: Uint8Array, start: number, bounds: Bounds): [Stroke, number] {
   if (start + 4 > bytes.length) fail('truncated')
-  const well = bytes[start]!
+  const watered = bytes[start]! >= 128
+  const well = bytes[start]! % 128
   const brush = bytes[start + 1]!
   const t = bytes[start + 2]! + 256 * bytes[start + 3]!
-  if (well >= WELL_COUNT || brush >= BRUSH_WIDTHS.length) fail('bad_stroke')
-  let [n, pos] = readVarint(bytes, start + 4)
+  if (!validWell(well) || brush > MAX_BRUSH) fail('bad_stroke')
+  const opacity = watered ? bytes[start + 4] : undefined
+  if (watered && (well === ERASER_WELL || !isInt(opacity, 1, 99))) fail('bad_stroke')
+  let [n, pos] = readVarint(bytes, start + (watered ? 5 : 4))
   if (n === 0) fail('bad_stroke')
   if (n > MAX_POINTS) fail('too_many_points')
   const points: Point[] = []
@@ -128,7 +139,7 @@ function readStroke(bytes: Uint8Array, start: number, bounds: Bounds): [Stroke, 
     if (x < 0 || x >= bounds.w || y < 0 || y >= bounds.h) fail('out_of_bounds')
     points.push([x, y])
   }
-  return [{ well, brush, t, points }, pos]
+  return [opacity === undefined ? { well, brush, t, points } : { well, brush, opacity, t, points }, pos]
 }
 
 export function encodeStroke(s: Stroke, bounds: Bounds = U16_BOUNDS): Uint8Array {

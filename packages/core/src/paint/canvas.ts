@@ -11,10 +11,15 @@
  */
 export type Point = readonly [number, number]
 
-/** Brush widths in px; a stroke stores the index into this list. */
+/** The first four brushes, in px. A stroke stores brush 0-3 as an index into this list and 4-80 as the width itself. */
 export const BRUSH_WIDTHS = [3, 6, 12, 24] as const
+export const MAX_BRUSH = 80
+/** Width in px of a stroke's brush. */
+export const brushWidth = (brush: number): number => BRUSH_WIDTHS[brush] ?? brush
 /** Colours a member's palette can hold. A stroke stores the well in one byte; 120 leaves the top values free. */
 export const WELL_COUNT = 120
+/** The "well" of an eraser stroke: it paints the bare canvas and has no recipe. */
+export const ERASER_WELL = 127
 export const MIN_STROKE_CU = 100
 
 export interface CanvasSize {

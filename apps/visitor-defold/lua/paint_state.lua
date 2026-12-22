@@ -119,7 +119,9 @@ function M:resume(id, done)
       local strokes = Strokes.decode_strokes(Photo.base64_decode(batch.data) or "", canvas) or {}
       for _, stroke in ipairs(strokes) do
         local recipe = batch.recipes[tostring(stroke.well)] or batch.recipes[stroke.well]
-        if recipe then self.entries[#self.entries + 1] = { stroke = stroke, recipe = recipe } end
+        if recipe or stroke.well == Strokes.ERASER_WELL then
+          self.entries[#self.entries + 1] = { stroke = stroke, recipe = recipe }
+        end
       end
       self.seq = batch.seq + 1
       if saved and saved.seq == batch.seq then
@@ -137,8 +139,9 @@ function M:resume(id, done)
     if restored then
       for _, entry in ipairs(saved.pending) do
         local pot = self.pots[entry.stroke.well + 1]
-        if type(pot) ~= "table" or Pots.recipe_key(pot.recipe) ~= Pots.recipe_key(entry.recipe)
-          or not self:add(entry.stroke, true) then
+        local same = entry.stroke.well == Strokes.ERASER_WELL
+          or type(pot) == "table" and Pots.recipe_key(pot.recipe) == Pots.recipe_key(entry.recipe)
+        if not same or not self:add(entry.stroke, true) then
           self.notice = "paint_changed"
           break
         end
@@ -175,8 +178,12 @@ end
 
 function M:add(stroke, restoring)
   if not self.canvas or #self.entries >= Strokes.MAX_STROKES then return nil end
-  local recipe, missing = self:available(stroke.well)
-  if not recipe or #missing > 0 then return nil end
+  local recipe
+  if stroke.well ~= Strokes.ERASER_WELL then
+    local missing
+    recipe, missing = self:available(stroke.well)
+    if not recipe or #missing > 0 then return nil end
+  end
   local encoded = Strokes.encode_strokes({ stroke }, self.canvas)
   if not encoded then return nil end
   local estimated = self.bytes + #encoded
@@ -295,6 +302,9 @@ function M:finish(action, body, done)
   if action == "sign" then self:flush(submit, function() done(false, { error = self.notice }) end) else submit() end
 end
 
-function M.color(entry) return Mix.mix_color(entry.recipe) end
+function M.color(entry)
+  if entry.stroke.well == Strokes.ERASER_WELL then return { 255, 255, 255 } end
+  return Mix.mix_color(entry.recipe)
+end
 
 return M

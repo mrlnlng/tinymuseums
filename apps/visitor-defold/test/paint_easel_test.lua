@@ -139,7 +139,7 @@ local function sheet_harness(W, H, view)
   local chunk = assert(loadfile("main/paint/easel.gui_script"))
   setfenv(chunk, env)
   chunk()
-  package.loaded["main.paint.ui"] = nil
+  package.loaded["main.paint.ui"], package.loaded["lua.paint_tools"] = nil, nil
   for _, n in ipairs(stubs) do package.loaded[n] = saved[n] end
   local state = { view = view, update = function() end, set_member = function() end, notice = nil,
     resume = function(_, id) h.resumed[#h.resumed + 1] = id end,

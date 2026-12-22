@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { analyze, qOf, type ColourOf } from './analyze.ts'
+import { analyze, qOf, type ColourOf, type Painting } from './analyze.ts'
 import { CANVASES } from './canvas.ts'
 import { adversarialSet, dotSpam, noiseScribble } from './fixtures/generators.ts'
 import { loadHand } from './fixtures/q-table.ts'
@@ -79,4 +79,20 @@ test('Q does not fall as meaningful strokes rise', () => {
     assert.ok(q >= last)
     last = q
   }
+})
+
+test('the eraser leaves bare canvas, and thin watercolor does not hide the painting under it', () => {
+  const wells: Painting['wells'] = { '0': [[1, 1]], '1': [[2, 1]] }
+  const across = (well: number, y: number, opacity?: number): Painting['strokes'][number] =>
+    ({ well, brush: 60, t: 0, points: [[40, y], [600, y]], ...(opacity ? { opacity } : {}) })
+  const grid = (strokes: Painting['strokes']) => {
+    let cells: unknown[] = []
+    analyze({ canvas: 'gallery2', wells, strokes }, { onGrid: (g) => { cells = [...g] } })
+    return cells
+  }
+  const base = [across(0, 100), across(1, 300)]
+  assert.equal(grid([...base, across(127, 100), across(127, 300)]).filter(Boolean).length, 0)
+  assert.deepEqual(grid([...base, across(1, 100, 20)]), grid(base))
+  assert.notDeepEqual(grid([...base, across(1, 100, 80)]), grid(base))
+  assert.ok(grid([across(0, 100, 20)]).some(Boolean))
 })

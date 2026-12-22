@@ -81,9 +81,11 @@ local function append(state, p, body)
   if p.strokeCount + #strokes > Strokes.MAX_STROKES then return 400, { error = "too_many_strokes" } end
   local recipes = {}
   for _, s in ipairs(strokes) do
-    local pot = state.pots[s.well + 1]
-    if not pot then return 409, { error = "no_paint", well = s.well } end
-    recipes[tostring(s.well)] = pot.recipe
+    if s.well ~= Strokes.ERASER_WELL then
+      local pot = state.pots[s.well + 1]
+      if not pot then return 409, { error = "no_paint", well = s.well } end
+      recipes[tostring(s.well)] = pot.recipe
+    end
   end
   p.batches[#p.batches + 1] = { seq = #p.batches, data = body.data, recipes = recipes }
   p.strokeCount, p.bytes = p.strokeCount + #strokes, p.bytes + #bytes

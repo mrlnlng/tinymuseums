@@ -10,7 +10,7 @@ test("every color and the + can be reached at 0 to 120 colors", function()
         local spots = {}
         for _, c in ipairs(Dabs.layout(w, h, count, scroll).cells) do
           seen[c.index] = true
-          ok(c.w >= 44 and c.h >= 44)
+          ok(c.w >= 40 and c.h >= 44)
           ok(c.x >= 0 and c.x + c.w <= w and c.y >= 0 and c.y + c.h <= h, "inside")
           ok(not spots[c.x .. "," .. c.y], "no overlap"); spots[c.x .. "," .. c.y] = true
         end
@@ -23,9 +23,10 @@ test("every color and the + can be reached at 0 to 120 colors", function()
 end)
 
 test("reveal scrolls only as far as it must", function()
-  local w, h = 350, 88 -- 7 across, 2 rows
+  local w, h = 350, 88 -- 8 across, 2 rows
   eq(Dabs.reveal(3, w, h, 40, 0), 0)
-  eq(Dabs.reveal(15, w, h, 40, 0), 1)
+  eq(Dabs.layout(w, h, 40, 0).cols, 8)
+  eq(Dabs.reveal(17, w, h, 40, 0), 1)
   eq(Dabs.reveal(1, w, h, 40, 3), 0)
   for index = 1, 41 do
     local found = false

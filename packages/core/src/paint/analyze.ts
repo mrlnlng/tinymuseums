@@ -1,4 +1,4 @@
-import { BRUSH_WIDTHS, CANVASES, strokeCu, type CanvasSize } from './canvas.ts'
+import { brushWidth, CANVASES, ERASER_WELL, strokeCu, type CanvasSize } from './canvas.ts'
 import { appraisalColor } from './mix.ts'
 import { recipeKey, stampsPerCuE6, type Recipe } from './pots.ts'
 import { PAINTINGS_PER_TUBE, pigmentOf } from './pigments.ts'
@@ -163,6 +163,9 @@ export function qOf(f: Features, sim = 1, literal = false): { qRaw: number; q: n
   return { qRaw, q, norm: { Cn, Vn, Xn, Dt, Nf, S, Mn } }
 }
 
+/** Four size groups for the diversity score: the four old brushes, or a quarter of the size slider each. */
+const sizeClass = (brush: number): number => (brush < 4 ? brush : brush < 14 ? 0 : brush < 26 ? 1 : brush < 46 ? 2 : 3)
+
 export function analyze(p: Painting, opts: AnalyzeOptions = {}): Analysis {
   const colourOf = opts.colourOf ?? mixedColour
   const sim = opts.sim ?? 1
@@ -207,8 +210,11 @@ export function analyze(p: Painting, opts: AnalyzeOptions = {}): Analysis {
   let bucketTotal = 0
 
   for (const s of p.strokes) {
-    const w = BRUSH_WIDTHS[s.brush]!
-    const idx = entryFor(s.well)
+    const w = brushWidth(s.brush)
+    const erases = s.well === ERASER_WELL
+    const idx = erases ? -1 : entryFor(s.well)
+    // Thin watercolor lets the paint under it show through, so it only counts where the canvas was bare.
+    const thin = s.opacity !== undefined && s.opacity < 50
     const cu = strokeCu(s.points, w)
     const r = Math.max(w / 2, reach)
     const r2 = r * r
@@ -232,9 +238,11 @@ export function analyze(p: Painting, opts: AnalyzeOptions = {}): Analysis {
     let changed = 0
     const newBin = binOf(idx)
     for (const c of touched) {
+      if (thin && grid[c]! >= 0) continue
       if (binOf(grid[c]!) !== newBin) changed++
       grid[c] = idx
     }
+    if (erases) continue // rubbing out is not a mark of its own
     if (changed >= 4) Ms++
 
     // Diversity bucket.
@@ -249,7 +257,7 @@ export function analyze(p: Painting, opts: AnalyzeOptions = {}): Analysis {
       const ang = (Math.atan2(dy, dx) + Math.PI) % Math.PI
       dir = Math.floor(ang / (Math.PI / 4) + 0.5) % 4
     }
-    buckets[(s.brush * 4 + lc) * 4 + dir]! += cu
+    buckets[(sizeClass(s.brush) * 4 + lc) * 4 + dir]! += cu
     bucketTotal += cu
   }
 

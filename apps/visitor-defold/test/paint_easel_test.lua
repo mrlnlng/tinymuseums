@@ -171,7 +171,7 @@ local function sheet_harness(W, H, view)
 end
 
 local sheet_view = {
-  slots = { total = 3, used = 2 }, canvases = { postcard2 = 1 },
+  slots = { total = 3, used = 2 }, canvases = { gallery2 = 1 },
   active = { { id = "a1", canvasId = "postcard2" } },
   hung = { { id = "h1", canvasId = "postcard2", title = "Sunny Pot" } },
   portfolio = { { id = "p1", canvasId = "postcard2", title = "Golden Field" }, { id = "p2", canvasId = "postcard2" } },
@@ -181,7 +181,7 @@ test("easels sheet shows the strip, the cards, the free easel and the price row"
   local h = sheet_harness(390, 844, sheet_view)
   local shown = table.concat(h.texts, "|")
   for _, word in ipairs({ "YOUR EASELS", "2 of 3 in use", "Easels 2/3", "On the easel", "Uses an easel", "A free easel",
-    "1 Postcard canvas in stock", "Want another easel? The 4th costs", "300", "Portfolio", "2 / 24", "Golden Field" }) do
+    "1 blank canvas", "Want another easel? The 4th costs", "300", "Portfolio", "2 / 24", "Golden Field" }) do
     ok(shown:find(word, 1, true), word)
   end
   for _, label in ipairs({ "Continue", "Take down", "Start", "At Ochre's" }) do
@@ -208,7 +208,7 @@ test("easels sheet keeps every action and every tap target is at least 44px", fu
   eq(h.posts[#h.posts].path, "/api/paint/paintings/h1/hang")
   h = sheet_harness(390, 844, sheet_view)
   h.tap("Start")
-  eq(h.created[1], "postcard2")
+  eq(h.created[1], "gallery2")
   h = sheet_harness(390, 844, sheet_view)
   h.tap("At Ochre's")
   eq(h.posts[#h.posts].m.page, "easels")

@@ -7,11 +7,14 @@ local M = {}
 
 M.EASELS = { 150, 300, 500, 800 } -- the price of easel:3 .. easel:6, bought in order
 M.BASE_EASELS = 2
-M.MAX_CANVAS = 20 -- per size, per visit
-M.MAX_TUBE = 10 -- per tube, per visit
-M.CANVAS_ORDER = { "postcard2", "study2", "gallery2" }
+M.MAX_CANVAS = 20 -- per visit
+M.MAX_TUBE = 1 -- paint never runs out, so one tube of a colour is all anyone needs
+M.CANVAS_ID = "gallery2" -- the one canvas on sale
 
 function M.new_basket() return { easels = 0, canvases = {}, tubes = {} } end
+
+-- Whether the paint is already the member's. `tubes` is the inventory's map, keyed by pigment id (a string from JSON).
+function M.owns_paint(tubes, id) return tubes ~= nil and (tubes[id] or tubes[tostring(id)]) ~= nil end
 
 -- Easels owned beyond the two every painter starts with. `owned` is the wallet's set of item ids.
 function M.extra_easels(owned)
@@ -109,9 +112,9 @@ function M.queue(basket, owned)
   for k = 1, basket.easels do
     list[#list + 1] = { kind = "easel", id = extra + k, item = "easel:" .. (extra + k + 2), qty = 1 }
   end
-  for _, id in ipairs(M.CANVAS_ORDER) do
-    local q = basket.canvases[id]
-    if q and q > 0 then list[#list + 1] = { kind = "canvas", id = id, item = "canvas:" .. id, qty = q } end
+  local canvases = basket.canvases[M.CANVAS_ID] or 0
+  if canvases > 0 then
+    list[#list + 1] = { kind = "canvas", id = M.CANVAS_ID, item = "canvas:" .. M.CANVAS_ID, qty = canvases }
   end
   local ids = {}
   for id in pairs(basket.tubes) do ids[#ids + 1] = id end
@@ -260,7 +263,7 @@ end
 local function easel_card(self, s, root, x, y, w, h, compact, actions)
   local owned, q = self.owned, self.basket.easels
   card_box(s, root, x, y, w, h, q > 0)
-  local ah = math.min(h - 24, 150, w * 0.4 / 0.717)
+  local ah = math.min(h - 24, 150, w * (compact and 0.34 or 0.4) / 0.717)
   local aw = ah * 337 / 470
   sprite(s, root, "handoff", "easel", x + 12, y + (h - ah) / 2, aw, ah)
   local tx = x + 12 + aw + 14
@@ -280,7 +283,7 @@ local function easel_card(self, s, root, x, y, w, h, compact, actions)
   end
   local px = x + w - 12 - 116
   local at_max = q >= M.easel_max(owned)
-  return controls(self, s, root, math.max(px, tx + 90), cy, q,
+  return controls(self, s, root, math.max(px, tx + 70), cy, q,
     q > 0 and function() actions.change("easel", nil, -1) end or nil,
     not at_max and function() actions.change("easel", nil, 1) end or nil)
 end
@@ -291,77 +294,56 @@ local function canvas_total(self)
   return total
 end
 
-local function canvas_any(self)
-  for _, id in ipairs(M.CANVAS_ORDER) do if (self.basket.canvases[id] or 0) > 0 then return true end end
-  return false
-end
-
--- The three size rows: name | price pill | − qty +, starting at (x, y) and `w` wide.
-local function canvas_rows(self, s, root, x, y, w, row_h, small, actions)
-  local points = {}
-  for i, id in ipairs(M.CANVAS_ORDER) do
-    local c = Paint.CANVASES[id]
-    local ry = y + (i - 1) * row_h
-    local q = self.basket.canvases[id] or 0
-    local ctl_w = small and 94 or 116
-    local ctl_h = small and 36 or 44
-    local oy = (row_h - ctl_h) / 2
-    if small then
-      left_label(s, root, c.label, x, ry + row_h / 2 - 9, 60, 13, PLUM)
-      stamp_price(s, root, x + 58, ry + row_h / 2 - 13, 26, c.price, 12, INK, 0xf7ccd0)
-    else
-      left_label(s, root, c.label, x, ry + row_h / 2 - 8, 70, 14, PLUM)
-      stamp_price(s, root, x + 66, ry + row_h / 2 - 14, 28, c.price, 13, INK, 0xf7ccd0)
-    end
-    points[id] = controls(self, s, root, x + w - ctl_w, ry + oy, q,
-      q > 0 and function() actions.change("canvas", id, -1) end or nil,
-      q < M.MAX_CANVAS and function() actions.change("canvas", id, 1) end or nil, small)
-  end
-  return points
-end
-
--- Short sideways phones: title and chip, then the rows. No art, no description.
-local function canvas_card_short(self, s, root, x, y, w, h, actions)
-  card_box(s, root, x, y, w, h, canvas_any(self))
-  left_label(s, root, "Canvas", x + 10, y + 3, 90, 16)
-  chip(s, root, "You have " .. canvas_total(self), x + 10 + UI.text_width("Canvas", 16, true) + 14, y + 2, 12)
-  return canvas_rows(self, s, root, x + 10, y + 25, w - 20, 33, true, actions)
-end
-
--- Upright phones: a small canvas stack beside the title, the rows use the full card width.
-local function canvas_card_narrow(self, s, root, x, y, w, h, actions)
-  card_box(s, root, x, y, w, h, canvas_any(self))
-  local aw, ah = 36, 29
+-- Three blank sheets, one behind the other, in a box `w` wide.
+local function canvas_stack(s, root, x, y, w)
+  local bw, bh, off = w * 0.8, w, w * 0.1
   for i = 1, 3 do
-    UI.round(s, root, x + 14 + (3 - i) * 4, y + 10 + (i - 1) * 3, aw * 0.76, ah * 0.8, 3, i == 3 and WHITE or CREAM, OUTLINE, 2)
+    UI.round(s, root, x + (3 - i) * off, y + (i - 1) * off, bw, bh, 3, i == 3 and WHITE or CREAM, OUTLINE, 2.5)
   end
-  local tx = x + 14 + aw + 12
-  left_label(s, root, "Canvas", tx, y + 12, 90, 17)
-  chip(s, root, "You have " .. canvas_total(self), tx + UI.text_width("Canvas", 17, true) + 14, y + 12, 12)
-  return canvas_rows(self, s, root, x + 14, y + 50, w - 28, 46, false, actions)
+  return bh + 2 * off
+end
+
+local function canvas_controls(self, s, root, x, y, small, actions)
+  local q = self.basket.canvases[M.CANVAS_ID] or 0
+  return controls(self, s, root, x, y, q,
+    q > 0 and function() actions.change("canvas", M.CANVAS_ID, -1) end or nil,
+    q < M.MAX_CANVAS and function() actions.change("canvas", M.CANVAS_ID, 1) end or nil, small)
+end
+
+-- The canvas card, laid out like the easel card beside it.
+local function canvas_card_short(self, s, root, x, y, w, h, actions)
+  card_box(s, root, x, y, w, h, (self.basket.canvases[M.CANVAS_ID] or 0) > 0)
+  local aw = math.min((h - 24) / 1.2, 74, w * 0.3)
+  canvas_stack(s, root, x + 12, y + (h - aw * 1.2) / 2, aw)
+  local tx = x + 12 + aw + 12
+  left_label(s, root, "Canvas", tx, y + 8, w - (tx - x) - 6, 16)
+  chip(s, root, "You have " .. canvas_total(self), tx, y + 30, 12)
+  local cy = y + h - 44
+  stamp_price(s, root, tx, cy - 32, 28, Paint.CANVASES[M.CANVAS_ID].price, 14, INK, 0xf7ccd0)
+  return canvas_controls(self, s, root, x + w - 6 - 94, cy, true, actions)
 end
 
 local function canvas_card(self, s, root, x, y, w, h, compact, actions)
-  card_box(s, root, x, y, w, h, canvas_any(self))
-  local aw = math.min(w * 0.26, 100)
-  local ah = aw * 0.8
-  local ax, ay = x + 14, y + (h - ah) / 2
-  for i = 1, 3 do
-    local bw, bh = aw * 0.76, ah * 0.8
-    UI.round(s, root, ax + (3 - i) * aw * 0.12, ay + (i - 1) * ah * 0.1, bw, bh, 3, i == 3 and WHITE or CREAM, OUTLINE, 2.5)
-  end
-  local tx = x + 14 + aw + 14
+  card_box(s, root, x, y, w, h, (self.basket.canvases[M.CANVAS_ID] or 0) > 0)
+  local slot = math.min(h - 24, 150, w * (compact and 0.34 or 0.4) / 0.717) * 337 / 470 -- the easel's picture width, so both texts line up
+  local aw = math.min(slot * 0.86, (h - 36) / 1.2)
+  canvas_stack(s, root, x + 12 + (slot - aw) / 2, y + (h - aw * 1.2) / 2, aw)
+  local tx = x + 12 + slot + 14
   local tw = x + w - 12 - tx
-  left_label(s, root, "Canvas", tx, y + 8, 90, compact and 17 or 20)
-  chip(s, root, "You have " .. canvas_total(self), tx + UI.text_width("Canvas", compact and 17 or 20, true) + 26, y + 9, 12)
-  local rows_h = 3 * 46
-  local cursor = y + 8 + (compact and 24 or 28)
-  local body = "Each painting needs a canvas. Swap canvases on your easel anytime and finish later."
-  if h - (cursor - y) - rows_h - 10 >= text_h(body, 12, tw) then
-    left_label(s, root, body, tx, cursor, tw, 12, INK, true)
-    cursor = cursor + text_h(body, 12, tw) + 2
+  local size = compact and 12 or 13
+  local price = Paint.CANVASES[M.CANVAS_ID].price
+  left_label(s, root, "Canvas", tx, y + 10, tw, compact and 17 or 20)
+  local body = "Each painting needs a canvas."
+  local by = y + (compact and 32 or 38)
+  left_label(s, root, body, tx, by, tw, size, INK, true)
+  by = by + text_h(body, size, tw) + 4
+  local cw = chip(s, root, "You have " .. canvas_total(self), tx, by, size)
+  if tw - cw - 10 >= UI.text_width(price .. " stamps each", size) then
+    left_label(s, root, price .. " stamps each", tx + cw + 10, by + 4, tw - cw - 10, size, INK)
   end
-  return canvas_rows(self, s, root, tx, math.min(cursor, y + h - 8 - rows_h), x + w - 12 - tx, 46, false, actions)
+  local cy = y + h - 54
+  stamp_price(s, root, tx, cy + 7, 30, price, 15, INK, 0xf7ccd0)
+  return canvas_controls(self, s, root, math.max(x + w - 12 - 116, tx + 70), cy, false, actions)
 end
 
 local function basket_bar(self, s, root, x, y, w, h, narrow, actions)
@@ -409,7 +391,13 @@ function M.draw(self, s, root, actions, body)
   if self.balance then
     tag = math.min(87, w * 0.24)
     UI.round(s, root, x + w - 55 - tag, y + 13, tag, 30, 9, WHITE, REST, 1)
-    label(s, root, tostring(self.balance) .. " stamps", x + w - 55 - tag, y + 17, tag, 13)
+    local text = tostring(self.balance)
+    local iw = 20 * STAMP
+    local tx = x + w - 55 - tag + (tag - iw - 6 - UI.text_width(text, 15)) / 2
+    local icon = UI.box(s, root, tx, y + 18, iw, 20, 0xffffff)
+    gui.set_texture(icon, "economy")
+    gui.play_flipbook(icon, "stamp")
+    left_label(s, root, text, tx + iw + 6, y + 19, tag, 15, INK)
   end
   local row_y
   if compact then row_y = y + 6 else
@@ -463,19 +451,18 @@ function M.draw(self, s, root, actions, body)
   if step == 1 then
     local gapc = 12
     if short then
-      local ew = math.floor((cw - gapc) * 0.42)
+      local ew = math.floor((cw - gapc) / 2)
       points.easel = easel_card_short(self, s, root, cx, top, ew, area_h, actions)
-      points.canvases = canvas_card_short(self, s, root, cx + ew + gapc, top, cw - ew - gapc, area_h, actions)
+      points.canvas = canvas_card_short(self, s, root, cx + ew + gapc, top, cw - ew - gapc, area_h, actions)
     elseif narrow then
-      local ch = 50 + 3 * 46 + 10
-      local eh = math.max(150, math.min(240, area_h - ch - gapc))
-      points.easel = easel_card(self, s, root, cx, top, cw, eh, true, actions)
-      points.canvases = canvas_card_narrow(self, s, root, cx, top + eh + gapc, cw, ch, actions)
+      local ch = math.min(240, (area_h - gapc) / 2)
+      points.easel = easel_card(self, s, root, cx, top, cw, ch, true, actions)
+      points.canvas = canvas_card(self, s, root, cx, top + ch + gapc, cw, ch, true, actions)
     else
       local card_w = (cw - gapc) / 2
       local ch = math.min(300, area_h)
       points.easel = easel_card(self, s, root, cx, top, card_w, ch, compact, actions)
-      points.canvases = canvas_card(self, s, root, cx + card_w + gapc, top, card_w, ch, compact, actions)
+      points.canvas = canvas_card(self, s, root, cx + card_w + gapc, top, card_w, ch, compact, actions)
     end
   else
     points.paints = body(cx, top, cw, area_h, narrow, compact, short)

@@ -275,7 +275,10 @@ function M.draw(self, s, root, actions)
   if self.balance then
     local tag = math.min(87, w * 0.24)
     UI.round(s, root, x + w - 55 - tag, y + 13, tag, 30, 9, WHITE, REST, 1)
-    label(s, root, tostring(self.balance) .. " stamps", x + w - 55 - tag, y + 17, tag, 13)
+    local text = tostring(self.balance)
+    local tx = x + w - 55 - tag + (tag - 17.5 - 6 - UI.text_width(text, 15)) / 2
+    stamp(s, root, tx, y + 18, 20)
+    UI.label(s, root, text, tx + 23.5, y + 19, tag, 15, { color = INK })
   end
   if self.shop_page == "start" then
     return start(self, s, root, x + 12, y + 60, w - 24, h - 72, actions)

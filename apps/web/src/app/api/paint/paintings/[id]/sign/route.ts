@@ -15,5 +15,5 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
   const { id } = await context.params
   const result = await signPainting(guard.memberId, id, title, spot)
-  return 'error' in result ? paintError(result, ['not_active', 'choose_wall_spot', 'wall_busy', 'no_paint']) : json({ ok: true, status: 'appraising' })
+  return 'error' in result ? paintError(result, ['not_active', 'choose_wall_spot', 'wall_busy']) : json({ ok: true, status: 'appraising' })
 }

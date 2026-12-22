@@ -1,5 +1,5 @@
 -- The guest's practice easel: answers the /api/paint routes the easel and palette call, from a table kept on the
--- device (lua/demo_room.lua keeps it in the demo state). Basic paints that never run out, one Postcard, one
+-- device (lua/demo_room.lua keeps it in the demo state). Basic paints that never run out, one canvas, one
 -- slot; paint is unlimited and nothing is ever consumed (no uses, no stroke cost). Pure: no Defold calls.
 -- On sign-up the signed painting is posted once to /api/paint/import-practice (main/room/demo.lua carry).
 local Pots = require "lua.paint_pots"
@@ -10,8 +10,8 @@ local SignIn = require "lua.signin"
 local M = {}
 M.WELLS = 12
 M.BASIC = { 0, 1, 2, 3, 4, 5, 6 }
--- postcard is the legacy size, kept so a practice painting saved before the size change still loads.
-local CANVAS = { postcard2 = { w = 320, h = 240 }, postcard = { w = 160, h = 120 } }
+-- The postcards are older sizes, kept so a practice painting saved before a size change still loads.
+local CANVAS = { gallery2 = { w = 640, h = 480 }, postcard2 = { w = 320, h = 240 }, postcard = { w = 160, h = 120 } }
 local MAX_UNDO = 30
 local MAX_BATCH_BYTES = 32 * 1024
 
@@ -53,7 +53,7 @@ end
 
 local function view(state)
   local active = state.painting and { summary(state.painting) } or {}
-  return { tubes = tubes(), canvases = { postcard2 = state.postcards }, pots = state.pots, starterKitClaimed = true,
+  return { tubes = tubes(), canvases = { gallery2 = state.postcards }, pots = state.pots, starterKitClaimed = true,
     active = active, portfolio = {}, hung = {}, slots = { total = 1, used = #active }, pigmentsVersion = 1 }
 end
 

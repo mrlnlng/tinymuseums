@@ -30,12 +30,16 @@ export const CANVASES = {
   postcard: { w: 160, h: 120, price: 12, artMax: 40, priceCap: 150, legacy: true },
   study: { w: 240, h: 180, price: 30, artMax: 120, priceCap: 350, legacy: true },
   gallery: { w: 320, h: 240, price: 60, artMax: 300, priceCap: 700, legacy: true },
-  postcard2: { w: 320, h: 240, price: 12, artMax: 40, priceCap: 150 },
-  study2: { w: 480, h: 360, price: 30, artMax: 120, priceCap: 350 },
-  gallery2: { w: 640, h: 480, price: 60, artMax: 300, priceCap: 700 },
+  postcard2: { w: 320, h: 240, price: 12, artMax: 40, priceCap: 150, legacy: true },
+  study2: { w: 480, h: 360, price: 30, artMax: 120, priceCap: 350, legacy: true },
+  // The value limits follow the price (between the old 12 and 30 stamp canvases), so a scribble never appraises above its cost.
+  gallery2: { w: 640, h: 480, price: 20, artMax: 75, priceCap: 230 },
 } as const satisfies Record<string, CanvasSize>
 
 export type CanvasId = keyof typeof CANVASES
+
+/** The one canvas players buy and paint on. Blank canvases of the older sizes count as this one. */
+export const CANVAS_ID = 'gallery2' satisfies CanvasId
 
 /** Canvases sold in the shop and used for new paintings (legacy ids are excluded). */
 export const SHOP_CANVAS_IDS = (Object.keys(CANVASES) as CanvasId[]).filter((id) => !('legacy' in CANVASES[id]))

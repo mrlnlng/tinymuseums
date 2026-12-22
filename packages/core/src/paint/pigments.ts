@@ -161,5 +161,5 @@ export const isPigmentId = (v: unknown): v is number =>
 
 export const tubeCu = (p: Pigment): number => p.tubeUnits * CU_PER_UNIT
 
-/** One bought tube covers this many paintings: signing a painting uses up one painting of each distinct colour in it. */
+/** A tube used to cover this many paintings. Paint is unlimited now; it is still the amount clients are told an owned tube holds, and the share of a tube's price an appraisal counts as paint cost. */
 export const PAINTINGS_PER_TUBE = 5

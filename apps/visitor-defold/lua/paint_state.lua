@@ -1,4 +1,4 @@
--- Easel state and member-scoped autosave outbox. Paint is only used up when a painting is signed (server side).
+-- Easel state and member-scoped autosave outbox. Paint never runs out.
 local Strokes = require "lua.paint_strokes"
 local Pots = require "lua.paint_pots"
 local Mix = require "lua.paint_mix"
@@ -12,12 +12,13 @@ M.CANVASES = {
   postcard = { w = 160, h = 120, label = "Postcard", price = 12, legacy = true },
   study = { w = 240, h = 180, label = "Study", price = 30, legacy = true },
   gallery = { w = 320, h = 240, label = "Gallery", price = 60, legacy = true },
-  postcard2 = { w = 320, h = 240, label = "Postcard", price = 12 },
-  study2 = { w = 480, h = 360, label = "Study", price = 30 },
-  gallery2 = { w = 640, h = 480, label = "Gallery", price = 60 },
+  postcard2 = { w = 320, h = 240, label = "Postcard", price = 12, legacy = true },
+  study2 = { w = 480, h = 360, label = "Study", price = 30, legacy = true },
+  gallery2 = { w = 640, h = 480, label = "Canvas", price = 20 },
 }
--- New paintings and the shop use only these (never the legacy ids).
-M.ORDER = { "postcard2", "study2", "gallery2" }
+-- The one canvas new paintings and the shop use (never the legacy ids).
+M.CANVAS_ID = "gallery2"
+M.ORDER = { M.CANVAS_ID }
 local BATCH = 20
 local IDLE = 10
 local PAINT = "/api/paint"
@@ -79,7 +80,7 @@ function M:load(done)
   end)
 end
 
--- What opening the easel asks for: the supplies, and Ochre's free starter kit (five paints and a Postcard
+-- What opening the easel asks for: the supplies, and Ochre's free starter kit (five paints and a
 -- canvas) for a member who never had it. Without the kit a new member has nothing to paint on or with.
 -- done(ok, got_kit).
 function M:open(done)
@@ -164,8 +165,8 @@ function M:create(canvas_id, done)
   end)
 end
 
--- The recipe in a well, or nil. Strokes cost nothing inside a painting; only an empty well or a colour with
--- no paintings left (tubes[pid] == 0) refuses one. Returns recipe, then the pigment ids that ran out.
+-- The recipe in a well, or nil. Strokes cost nothing inside a painting; only an empty well or a paint
+-- the member does not own refuses one. Returns recipe, then the pigment ids that are missing.
 function M:available(well)
   local pot = self.pots[well + 1]
   if type(pot) ~= "table" then return nil, {} end

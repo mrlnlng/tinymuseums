@@ -5,6 +5,7 @@ import { buy } from '../src/domain/wallet.ts'
 import { deleteMember, signUp } from '../src/domain/members.ts'
 import {
   appendStrokes,
+  buyBasket,
   buyPaint,
   claimStarterKit,
   createPainting,
@@ -50,30 +51,53 @@ async function member(balance = 0): Promise<string> {
 const balanceOf = async (id: string) =>
   (await queryOne<{ balance: number }>(`select balance from wallets where member_id = $1`, [id]))!.balance
 
-test('buying tubes and canvases debits the price and adds stock', async () => {
-  const id = await member(172)
+test('a paint is bought once and canvases add up, each debiting its price', async () => {
+  const id = await member(100)
   const r = await buyPaint(id, 'tube:0', 3)
   assert.ok('state' in r)
-  assert.equal(r.state.tubes[0], 15) // 5 paintings per tube
-  let expectedBalance = 142
-  assert.equal(await balanceOf(id), expectedBalance)
-  const canvases = [['postcard2', 1, 12], ['study2', 2, 30], ['gallery2', 1, 60]] as const
-  for (const [canvas, count, price] of canvases) {
-    const c = await buyPaint(id, 'canvas:' + canvas, count)
-    assert.ok('state' in c)
-    assert.equal(c.state.canvases[canvas], count)
-    expectedBalance -= price * count
-    assert.equal(await balanceOf(id), expectedBalance)
-  }
-  assert.equal(await balanceOf(id), 10)
-  const h = await buyPaint(id, 'tube:13', 1) // heritage tube: 60 stamps
-  assert.deepEqual(h, { error: 'insufficient' })
+  assert.deepEqual(r.state.tubes, { 0: 5 })
+  assert.equal(await balanceOf(id), 90) // one tube lasts forever, so three cost one
+  assert.ok('state' in (await buyPaint(id, 'tube:0', 1)))
+  assert.equal(await balanceOf(id), 90) // already owned
+  const c = await buyPaint(id, 'canvas:gallery2', 2)
+  assert.ok('state' in c)
+  assert.deepEqual(c.state.canvases, { gallery2: 2 })
+  assert.equal(await balanceOf(id), 50)
+  assert.deepEqual(await buyPaint(id, 'canvas:postcard2', 1), { error: 'unknown_item' }) // no longer sold
+  assert.deepEqual(await buyPaint(id, 'tube:13', 1), { error: 'insufficient' }) // heritage tube: 60 stamps
+})
+
+test('a basket never charges for a paint already owned, or twice for the same one', async () => {
+  const id = await member(200)
+  assert.ok('state' in (await buyPaint(id, 'tube:0', 1)))
+  const r = await buyBasket(id, [
+    { item: 'tube:0', qty: 1 }, { item: 'tube:1', qty: 2 }, { item: 'tube:1', qty: 1 }, { item: 'canvas:gallery2', qty: 3 },
+  ])
+  assert.ok('state' in r, JSON.stringify(r))
+  assert.equal(r.balance, 200 - 10 - 10 - 60)
+  assert.deepEqual(r.state.tubes, { 0: 5, 1: 5 })
+  assert.deepEqual(r.state.canvases, { gallery2: 3 })
+})
+
+test('blank canvases of the older sizes count as the one size and start it', async () => {
+  const id = await member(0)
+  await query(`insert into paint_canvases (member_id, canvas_id, count) values ($1, 'postcard', 1), ($1, 'study2', 1), ($1, 'gallery2', 1)`, [id])
+  assert.deepEqual((await getPaintState(id)).canvases, { gallery2: 3 })
+  const first = await createPainting(id, 'postcard2')
+  assert.ok('paintingId' in first)
+  assert.equal(first.canvasId, 'gallery2')
+  assert.deepEqual(first.state.canvases, { gallery2: 2 })
+  const second = await createPainting(id, 'gallery2') // from an older blank
+  assert.ok('paintingId' in second)
+  assert.deepEqual(second.state.canvases, { gallery2: 1 })
+  const row = await queryOne<{ canvas_id: string }>('select canvas_id from paintings where id = $1', [second.paintingId])
+  assert.equal(row!.canvas_id, 'gallery2')
 })
 
 test('buy without enough stamps, or with bad input, changes nothing', async () => {
   const id = await member(5)
   assert.deepEqual(await buyPaint(id, 'tube:0', 1), { error: 'insufficient' })
-  assert.deepEqual(await buyPaint(id, 'canvas:postcard2', 1), { error: 'insufficient' })
+  assert.deepEqual(await buyPaint(id, 'canvas:gallery2', 1), { error: 'insufficient' })
   assert.deepEqual(await buyPaint(id, 'tube:99', 1), { error: 'unknown_item' })
   assert.deepEqual(await buyPaint(id, 'canvas:huge', 1), { error: 'unknown_item' })
   assert.deepEqual(await buyPaint(id, 'tube:0', 11), { error: 'bad_qty' })
@@ -85,12 +109,12 @@ test('buy without enough stamps, or with bad input, changes nothing', async () =
 })
 
 test('two concurrent buys with funds for one: exactly one succeeds, balance never negative', async () => {
-  const id = await member(12)
-  const results = await Promise.all([buyPaint(id, 'canvas:postcard2', 1), buyPaint(id, 'canvas:postcard2', 1)])
+  const id = await member(20)
+  const results = await Promise.all([buyPaint(id, 'canvas:gallery2', 1), buyPaint(id, 'canvas:gallery2', 1)])
   assert.equal(results.filter((r) => 'state' in r).length, 1)
   assert.equal(results.filter((r) => 'error' in r && r.error === 'insufficient').length, 1)
   assert.equal(await balanceOf(id), 0)
-  assert.equal((await getPaintState(id)).canvases.postcard2, 1)
+  assert.equal((await getPaintState(id)).canvases.gallery2, 1)
 })
 
 test('starter kit is free and once only', async () => {
@@ -98,14 +122,14 @@ test('starter kit is free and once only', async () => {
   const r = await claimStarterKit(id)
   assert.ok('state' in r)
   assert.deepEqual(r.state.tubes, { 0: 5, 1: 5, 2: 5, 3: 5, 4: 5 })
-  assert.deepEqual(r.state.canvases, { postcard2: 1 })
+  assert.deepEqual(r.state.canvases, { gallery2: 1 })
   assert.equal(r.state.starterKitClaimed, true)
   assert.deepEqual(await claimStarterKit(id), { error: 'already_claimed' })
   const again = await Promise.all([claimStarterKit(id), claimStarterKit(id)])
   assert.ok(again.every((x) => 'error' in x))
   const s = await getPaintState(id)
   assert.deepEqual(s.tubes, r.state.tubes)
-  assert.deepEqual(s.canvases, { postcard2: 1 })
+  assert.deepEqual(s.canvases, { gallery2: 1 })
   assert.equal(await balanceOf(id), 0)
 })
 
@@ -141,13 +165,11 @@ test('mix errors change nothing: no_paint, bad input', async () => {
   const before = await getPaintState(id)
   assert.deepEqual(await mixPot(id, 5, [[7, 1]]), { error: 'no_paint' }) // no tube row at all
   assert.deepEqual(await mixPot(id, 5, [[0, 1], [7, 1]]), { error: 'no_paint' }) // one pigment missing is enough
-  await query('update paint_tubes set uses = 0 where member_id = $1 and pigment_id = 1', [id])
-  assert.deepEqual(await mixPot(id, 5, [[1, 1]]), { error: 'no_paint' }) // row at 0 uses
   assert.deepEqual(await mixPot(id, 5, [[0, 1], [0, 2]]), { error: 'bad_recipe' })
   assert.deepEqual(await mixPot(id, 12, [[0, 1]]), { error: 'bad_well' })
   const after = await getPaintState(id)
   assert.deepEqual(after.pots, before.pots)
-  assert.deepEqual(after.tubes, { ...before.tubes, 1: 0 })
+  assert.deepEqual(after.tubes, before.tubes)
 })
 
 test('scrape pot empties the well, needs no proof, and leaves tubes and undo alone', async () => {
@@ -196,7 +218,7 @@ test('deleting a member cascades to every paint table', async () => {
 
 // ---- painting ----
 
-const POSTCARD = { w: 320, h: 240 }
+const POSTCARD = { w: 640, h: 480 }
 /** A brush-24 stroke of 100 px. */
 const stroke = (well: number, x = 10, brush = 3, len = 100): Stroke => ({ well, brush, t: 5, points: [[x, 10], [x, 10 + len]] })
 const batch = (strokes: Stroke[]) => encodeStrokes(strokes, POSTCARD)
@@ -206,40 +228,38 @@ async function painter(): Promise<{ id: string; pid: string }> {
   const id = await member(0)
   await claimStarterKit(id)
   assert.ok('state' in (await mixPot(id, 0, [[0, 1]])))
-  const r = await createPainting(id, 'postcard2')
+  const r = await createPainting(id, 'gallery2')
   assert.ok('paintingId' in r, JSON.stringify(r))
   return { id, pid: r.paintingId }
 }
 
 const usesOf = async (id: string, pigment: number) =>
   (await getPaintState(id)).tubes[pigment] ?? 0
-const statusOf = async (pid: string) =>
-  (await queryOne<{ status: string }>(`select status from paintings where id = $1`, [pid]))!.status
 
 test('create consumes a canvas, needs one, and respects easel slots', async () => {
   const id = await member(200)
   assert.deepEqual(await createPainting(id, 'huge'), { error: 'bad_canvas' })
-  assert.deepEqual(await createPainting(id, 'postcard2'), { error: 'no_canvas' })
-  await buyPaint(id, 'canvas:postcard2', 4)
-  const a = await createPainting(id, 'postcard2')
+  assert.deepEqual(await createPainting(id, 'gallery2'), { error: 'no_canvas' })
+  await buyPaint(id, 'canvas:gallery2', 4)
+  const a = await createPainting(id, 'gallery2')
   assert.ok('paintingId' in a)
-  assert.equal(a.state.canvases.postcard2, 3)
-  assert.ok('paintingId' in (await createPainting(id, 'postcard2')))
-  assert.deepEqual(await createPainting(id, 'postcard2'), { error: 'no_slot' })
-  assert.equal((await getPaintState(id)).canvases.postcard2, 2)
+  assert.equal(a.state.canvases.gallery2, 3)
+  assert.ok('paintingId' in (await createPainting(id, 'gallery2')))
+  assert.deepEqual(await createPainting(id, 'gallery2'), { error: 'no_slot' })
+  assert.equal((await getPaintState(id)).canvases.gallery2, 2)
   // A third easel frees a slot; scraping frees one too.
   await query(`insert into wallet_items (member_id, item_id, price) values ($1, 'easel:3', 150)`, [id])
-  assert.ok('paintingId' in (await createPainting(id, 'postcard2')))
-  assert.deepEqual(await createPainting(id, 'postcard2'), { error: 'no_slot' })
+  assert.ok('paintingId' in (await createPainting(id, 'gallery2')))
+  assert.deepEqual(await createPainting(id, 'gallery2'), { error: 'no_slot' })
   assert.deepEqual(await scrapePainting(id, a.paintingId), { ok: true })
-  assert.ok('paintingId' in (await createPainting(id, 'postcard2')))
+  assert.ok('paintingId' in (await createPainting(id, 'gallery2')))
 })
 
 test('two concurrent creates with one slot left: one wins', async () => {
   const id = await member(200)
-  await buyPaint(id, 'canvas:postcard2', 4)
-  assert.ok('paintingId' in (await createPainting(id, 'postcard2')))
-  const rs = await Promise.all([createPainting(id, 'postcard2'), createPainting(id, 'postcard2')])
+  await buyPaint(id, 'canvas:gallery2', 4)
+  assert.ok('paintingId' in (await createPainting(id, 'gallery2')))
+  const rs = await Promise.all([createPainting(id, 'gallery2'), createPainting(id, 'gallery2')])
   assert.equal(rs.filter((r) => 'paintingId' in r).length, 1)
   assert.equal(rs.filter((r) => 'error' in r && r.error === 'no_slot').length, 1)
 })
@@ -249,9 +269,9 @@ test('Sothebys buys a finished painting from the wall and pays exactly once', as
   const other = await member()
   const room = await personalRoomFor(id)
   const price = SOTHEBYS_SALE_PRICE
-  await buyPaint(id, 'canvas:postcard2', 2)
-  const draft = await createPainting(id, 'postcard2')
-  const finished = await createPainting(id, 'postcard2')
+  await buyPaint(id, 'canvas:gallery2', 2)
+  const draft = await createPainting(id, 'gallery2')
+  const finished = await createPainting(id, 'gallery2')
   assert.ok('paintingId' in draft && 'paintingId' in finished)
   assert.deepEqual(await signPainting(id, finished.paintingId, 'Sunny Hills', { x: 9, y: 2 }), { ok: true })
   assert.deepEqual(await paintingsForSothebys(id), [{ id: finished.paintingId, title: 'Sunny Hills' }])
@@ -289,7 +309,7 @@ test('a full portfolio can start a canvas, which needs a wall spot to sign', asy
   const draftOnly = { id: 'draft-only', kind: 'prop', ref: 'shelf', zone: 'wall', x: 7, y: 1.3 }
   const cabinet = { id: 'cabinet', kind: 'prop', ref: 'cabinet', zone: 'floor', x: 3 }
   await query('update rooms set draft = draft || $2::jsonb where slug = $1', [room.slug, JSON.stringify([draftOnly, cabinet])])
-  await buyPaint(id, 'canvas:postcard2', 3)
+  await buyPaint(id, 'canvas:gallery2', 3)
   for (const status of ['listed', 'sold', 'scraped']) {
     await query(`insert into paintings (painter_id, owner_id, canvas_id, status) values ($1, $1, 'postcard', $2)`, [id, status])
   }
@@ -298,11 +318,11 @@ test('a full portfolio can start a canvas, which needs a wall spot to sign', asy
       id, i % 2 ? 'signed' : 'appraising',
     ])
   }
-  const last = await createPainting(id, 'postcard2')
+  const last = await createPainting(id, 'gallery2')
   assert.ok('paintingId' in last)
   assert.deepEqual(await signPainting(id, last.paintingId), { ok: true }) // the 24th portfolio painting
 
-  const next = await createPainting(id, 'postcard2')
+  const next = await createPainting(id, 'gallery2')
   assert.ok('paintingId' in next)
   assert.deepEqual(await signPainting(id, next.paintingId), { error: 'choose_wall_spot' })
   assert.deepEqual(await signPainting(id, next.paintingId, undefined, { x: 0, y: 2 }), { error: 'bad_wall_spot' })
@@ -310,8 +330,8 @@ test('a full portfolio can start a canvas, which needs a wall spot to sign', asy
   assert.deepEqual(await signPainting(id, next.paintingId, undefined, { x: 3, y: 0.4 }), { error: 'wall_busy' }) // behind the cabinet
   assert.deepEqual(await signPainting(id, next.paintingId, 'Direct to the wall', { x: 9, y: 2 }), { ok: true })
   assert.deepEqual(await placeSignedPainting(id, next.paintingId, null), { error: 'portfolio_full' })
-  assert.ok('paintingId' in (await createPainting(id, 'postcard2'))) // 1 hung, 1 active
-  assert.deepEqual(await createPainting(id, 'postcard2'), { error: 'no_slot' })
+  assert.ok('paintingId' in (await createPainting(id, 'gallery2'))) // 1 hung, 1 active
+  assert.deepEqual(await createPainting(id, 'gallery2'), { error: 'no_slot' })
   const saved = (await getRoom(room.slug))!
   assert.ok(saved.draft.some((p) => p.id === 'draft-only'))
   assert.ok(!saved.published.some((p) => p.id === 'draft-only'))
@@ -348,14 +368,11 @@ test('strokes never debit paint, snapshot the recipe and advance seq', async () 
   assert.equal(await usesOf(id, 0), 5)
 })
 
-test('a batch on an empty well or a well out of paint, or a malformed one, changes nothing', async () => {
+test('a batch on an empty well, or a malformed one, changes nothing', async () => {
   const { id, pid } = await painter()
   assert.deepEqual(await appendStrokes(id, pid, 0, batch([stroke(0), stroke(1)])), { error: 'no_paint', well: 1 })
-  await query('update paint_tubes set uses = 0 where member_id = $1 and pigment_id = 0', [id])
-  assert.deepEqual(await appendStrokes(id, pid, 0, batch([stroke(0)])), { error: 'no_paint', well: 0 })
-  await query('update paint_tubes set uses = 5 where member_id = $1 and pigment_id = 0', [id])
-  // Out of canvas bounds (valid u16 but outside 320x240), truncated bytes, empty and oversize input.
-  const oob = encodeStrokes([{ well: 0, brush: 0, t: 0, points: [[400, 10]] }])
+  // Out of canvas bounds (valid u16 but outside 640x480), truncated bytes, empty and oversize input.
+  const oob = encodeStrokes([{ well: 0, brush: 0, t: 0, points: [[700, 10]] }])
   assert.deepEqual(await appendStrokes(id, pid, 0, oob), { error: 'bad_strokes' })
   assert.deepEqual(await appendStrokes(id, pid, 0, batch([stroke(0)]).slice(0, 5)), { error: 'bad_strokes' })
   assert.deepEqual(await appendStrokes(id, pid, 0, new Uint8Array(0)), { error: 'bad_strokes' })
@@ -424,18 +441,18 @@ test('undo limits: at most 30 strokes back', async () => {
   assert.equal(await usesOf(id, 0), 5)
 })
 
-test('sign only works on active paintings and spends one use of the colour', async () => {
+test('sign only works on active paintings and uses up no paint', async () => {
   const { id, pid } = await painter()
   await appendStrokes(id, pid, 0, batch([stroke(0)]))
   assert.deepEqual(await signPainting(id, pid, 'x'.repeat(41)), { error: 'bad_title' })
   assert.equal(await usesOf(id, 0), 5)
   assert.deepEqual(await signPainting(id, pid, '  Dusk  '), { ok: true })
-  assert.equal(await usesOf(id, 0), 4)
+  assert.equal(await usesOf(id, 0), 5)
   assert.deepEqual(await signPainting(id, pid), { error: 'not_active' })
   assert.deepEqual(await scrapePainting(id, pid), { error: 'not_active' })
   assert.deepEqual(await appendStrokes(id, pid, 1, batch([stroke(0)])), { error: 'not_active' })
   assert.deepEqual(await undoStrokes(id, pid, 0), { error: 'not_active' })
-  assert.equal(await usesOf(id, 0), 4)
+  assert.equal(await usesOf(id, 0), 5)
 })
 
 test('scraping a canvas costs nothing and refuses further strokes', async () => {
@@ -447,58 +464,15 @@ test('scraping a canvas costs nothing and refuses further strokes', async () => 
   assert.deepEqual(await appendStrokes(id, pid, 1, batch([stroke(0)])), { error: 'not_active' })
 })
 
-test('sign takes one use per distinct pigment, once each, even over several wells and batches', async () => {
+test('paint never runs out: a tube at zero uses still mixes, paints and signs', async () => {
   const { id, pid } = await painter()
-  await mixPot(id, 1, [[0, 1], [2, 1]]) // Lemon + Blue
-  await mixPot(id, 2, [[2, 3]]) // Blue again, reduces to [[2,1]]
-  await appendStrokes(id, pid, 0, batch([stroke(0, 10), stroke(1, 30)]))
-  await appendStrokes(id, pid, 1, batch([stroke(2, 50), stroke(0, 70)]))
-  assert.deepEqual(await signPainting(id, pid), { ok: true })
-  const s = await getPaintState(id)
-  assert.equal(s.tubes[0], 4)
-  assert.equal(s.tubes[2], 4)
-  assert.equal(s.tubes[1], 5)
-})
-
-test('an undone-away pigment is not charged at signing', async () => {
-  const { id, pid } = await painter()
-  await mixPot(id, 1, [[1, 1]])
-  await appendStrokes(id, pid, 0, batch([stroke(0, 10)]))
-  await appendStrokes(id, pid, 1, batch([stroke(1, 30)]))
-  assert.ok('seq' in (await undoStrokes(id, pid, 1)))
-  assert.deepEqual(await signPainting(id, pid), { ok: true })
-  assert.equal(await usesOf(id, 0), 4)
-  assert.equal(await usesOf(id, 1), 5)
-})
-
-test('sign with a colour out of paint fails with no_paint, the painting stays active and nothing is spent', async () => {
-  const { id, pid } = await painter()
-  await mixPot(id, 1, [[1, 1]])
-  await appendStrokes(id, pid, 0, batch([stroke(0, 10), stroke(1, 30)]))
-  await query('update paint_tubes set uses = 0 where member_id = $1 and pigment_id = 1', [id])
-  assert.deepEqual(await signPainting(id, pid), { error: 'no_paint', pigments: [1] })
-  assert.equal(await statusOf(pid), 'active')
+  await query('update paint_tubes set uses = 0 where member_id = $1', [id])
   assert.equal(await usesOf(id, 0), 5)
-  assert.equal((await query('select 1 from jobs where kind = $1 and payload->>$2 = $3', ['appraise_painting', 'paintingId', pid])).length, 0)
-  await query('update paint_tubes set uses = 1 where member_id = $1 and pigment_id = 1', [id])
+  assert.ok('state' in (await mixPot(id, 1, [[0, 1], [1, 1]])))
+  assert.ok('seq' in (await appendStrokes(id, pid, 0, batch([stroke(0, 10), stroke(1, 30)]))))
   assert.deepEqual(await signPainting(id, pid), { ok: true })
-  assert.equal(await usesOf(id, 0), 4)
-  assert.equal(await usesOf(id, 1), 0)
-})
-
-test('two signs racing for the last use of a colour: exactly one wins', async () => {
-  const { id, pid } = await painter()
-  await query('update wallets set balance = 20 where member_id = $1', [id])
-  assert.ok('state' in (await buyPaint(id, 'canvas:postcard2', 1)))
-  const second = await createPainting(id, 'postcard2')
-  assert.ok('paintingId' in second)
-  await appendStrokes(id, pid, 0, batch([stroke(0, 10)]))
-  await appendStrokes(id, second.paintingId, 0, batch([stroke(0, 30)]))
-  await query('update paint_tubes set uses = 1 where member_id = $1 and pigment_id = 0', [id])
-  const results = await Promise.all([signPainting(id, pid), signPainting(id, second.paintingId)])
-  assert.equal(results.filter((r) => 'ok' in r).length, 1)
-  assert.equal(results.filter((r) => 'error' in r && r.error === 'no_paint').length, 1)
-  assert.equal(await usesOf(id, 0), 0)
+  assert.equal(await usesOf(id, 0), 5)
+  assert.equal(await usesOf(id, 1), 5)
 })
 
 test('the uses backfill converts leftover cu once and is safe to re-run', async () => {
@@ -563,7 +537,7 @@ test('signing enqueues appraisal, writes auction-compatible features and renders
   assert.equal(appraisalFromRow(row)?.a0, row.appraisal)
   const png = await getStorage().get(row.render_key)
   const meta = await sharp(png).metadata()
-  assert.deepEqual([meta.width, meta.height], [320, 240])
+  assert.deepEqual([meta.width, meta.height], [1280, 960])
   await runJob(job)
   assert.deepEqual(await read(), row)
 })
@@ -576,8 +550,8 @@ test('an exact replay stays signed with zero quality even when its batch boundar
   await runJob({ id: 0, kind: 'appraise_painting', payload: { paintingId: pid }, attempts: 0 })
 
   await query('update wallets set balance = 20 where member_id = $1', [id])
-  assert.ok('state' in (await buyPaint(id, 'canvas:postcard2', 1)))
-  const replay = await createPainting(id, 'postcard2')
+  assert.ok('state' in (await buyPaint(id, 'canvas:gallery2', 1)))
+  const replay = await createPainting(id, 'gallery2')
   assert.ok('paintingId' in replay)
   const copyId = replay.paintingId
   assert.ok('state' in (await mixPot(id, 0, [[0, 1]])))

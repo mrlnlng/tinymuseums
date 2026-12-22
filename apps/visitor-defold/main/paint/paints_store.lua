@@ -179,17 +179,26 @@ end
 
 -- A tube's tile: tube art over its name; in the basket it gets the pink outline and a green tick.
 local function tube_tile(self, s, root, x, y, w, h, id, name, qty, size, points)
+  local owned = Store.owns_paint(self.inventory.tubes, id)
   local picked = qty > 0
   UI.round(s, root, x, y, w, h, 12, picked and SELECTED or WHITE, picked and PINK or REST, picked and 3 or 2)
   local lh = text_h(name, size, w - 8)
-  local th = clamp(h - lh - 14, 20, 74)
+  local drop = owned and 15 or 0 -- room for the "Yours" tag above the tube
+  local th = clamp(h - lh - 14 - drop, 20, 74)
   local tw = th * 132 / 252
-  tube(s, root, x + (w - tw) / 2, y + 6, th, id)
+  tube(s, root, x + (w - tw) / 2, y + 6 + drop, th, id)
   if Pigments.PIGMENTS[id + 1] and Pigments.PIGMENTS[id + 1].sheen then
     local sw = math.min(th * 0.62, w * 0.3)
-    sprite(s, root, "sparkles", x + w / 2 + tw / 2 - sw * 0.15, y + 4, sw, sw)
+    sprite(s, root, "sparkles", x + w / 2 + tw / 2 - sw * 0.15, y + 4 + drop, sw, sw)
   end
-  label(s, root, name, x + 4, y + 6 + th + 3, w - 8, size, INK, true, true)
+  label(s, root, name, x + 4, y + 6 + drop + th + 3, w - 8, size, INK, true, true)
+  if owned then
+    local cw = UI.text_width("Yours", 11) + 12
+    UI.round(s, root, x + (w - cw) / 2, y + 4, cw, 16, 8, 0xcfe6d8)
+    label(s, root, "Yours", x + (w - cw) / 2, y + 5, cw, 11, 0x2f5d46, true)
+    points.tubes[#points.tubes + 1] = { x = x + w / 2, y = y + h / 2, id = id, owned = true }
+    return
+  end
   if picked then UI.tick(s, root, x + w - 10, y + 12, 26, TICK) end
   add(self, x, y, w, h, function()
     if self.waiting then return end
@@ -311,10 +320,11 @@ local function swatches(self, s, root, x, y, per_row, cell, dot, state, points)
 end
 
 local function add_button(self, s, root, x, y, w, h, state, id, points)
-  local can = #state.mixes < M.MAX_MIXES and not self.waiting
+  local owned = Store.owns_paint(self.inventory.tubes, id)
+  local can = #state.mixes < M.MAX_MIXES and not self.waiting and not owned
   local action = can and function() M.add_mix(self.basket, state.mixes, id, self.owned) end or nil
   local _, face = Dobo.button(s, root, "pill", can and "pink" or "gray", x, y, w, h)
-  local text = "Add to basket"
+  local text = owned and "You have this" or "Add to basket"
   local size = h < 44 and 13 or 17
   local d = h * 0.62
   local tw = UI.text_width(text, size)

@@ -60,17 +60,17 @@ test('new canvases are double the old pixels; legacy ids keep their old sizes', 
   assert.deepEqual(dims(CANVASES.postcard), [160, 120])
   assert.deepEqual(dims(CANVASES.study), [240, 180])
   assert.deepEqual(dims(CANVASES.gallery), [320, 240])
-  for (const [old, next] of [['postcard', 'postcard2'], ['study', 'study2'], ['gallery', 'gallery2']] as const) {
-    assert.equal(CANVASES[next].price, CANVASES[old].price)
+  for (const [old, next] of [['postcard', 'postcard2'], ['study', 'study2']] as const) {
     assert.equal(CANVASES[next].artMax, CANVASES[old].artMax)
     assert.equal(CANVASES[next].priceCap, CANVASES[old].priceCap)
   }
 })
 
 test('legacy canvases are not in the shop list or the starter kit', () => {
-  assert.deepEqual([...SHOP_CANVAS_IDS], ['postcard2', 'study2', 'gallery2'])
-  assert.deepEqual([...STARTER_KIT.canvases], ['postcard2'])
-  for (const id of ['postcard', 'study', 'gallery'] as const) assert.ok('legacy' in CANVASES[id])
+  assert.deepEqual([...SHOP_CANVAS_IDS], ['gallery2'])
+  assert.equal(CANVASES.gallery2.price, 20)
+  assert.deepEqual([...STARTER_KIT.canvases], ['gallery2'])
+  for (const id of ['postcard', 'study', 'gallery', 'postcard2', 'study2'] as const) assert.ok('legacy' in CANVASES[id])
 })
 
 test('strokes outside the canvas are rejected for old and new sizes', () => {

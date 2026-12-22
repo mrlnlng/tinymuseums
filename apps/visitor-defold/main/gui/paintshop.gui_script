@@ -809,7 +809,7 @@ local function open(self, message)
   self.open, self.loading, self.waiting = true, true, false
   self.generation = self.generation + 1
   self.was_paint = Overlays.open.paint
-  self.shop_page = message.page == "originals" and "originals" or message.page and "supplies" or "start"
+  self.shop_page = message.page == "originals" and "originals" or message.page and "paint1" or "start"
   self.painting_index, self.frame_index = 1, 1
   self.tab = message.page == "canvases" and 2 or (message.page == "easels" and 3 or 1)
   self.inventory, self.owned, self.sample, self.paints = {}, {}, {}, nil

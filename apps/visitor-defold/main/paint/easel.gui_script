@@ -751,7 +751,7 @@ local function easel_part(self, root, x, y, w)
     picture_frame(s, root, "frame_cream", x + 12, y + 8, 80, 60, 0.5)
     UI.label(s, root, "+", x + 12, y + 20, 80, 30, { center = true, heading = true, color = 0xc2a77c })
     UI.label(s, root, "A free easel", x + 104, y + 17, w - 104 - 96, 14, { heading = true })
-    UI.label(s, root, stock and (stock .. " " .. State.CANVASES[stock_id].label .. " canvas" .. (stock == 1 and "" or "es") .. " in stock")
+    UI.label(s, root, stock and (stock .. " blank canvas" .. (stock == 1 and "" or "es"))
       or "No canvas in stock", x + 104, y + 37, w - 104 - 96, 12, { color = 0x8a5a3c, wrap = true })
     pill(self, root, "Start", x + w - 82, y + 16, 74, 44, stock_id and function()
       self.portfolio = false

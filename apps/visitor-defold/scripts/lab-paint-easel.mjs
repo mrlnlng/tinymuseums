@@ -49,7 +49,7 @@ const server = createServer(async (req, res) => {
   }
   if (path === "/api/art/fixture-art/image") return res.writeHead(200, { "content-type": "image/png" }).end(roomArt)
   if (path === "/api/paint") return json(200, {
-    tubes: { 0: 4, 2: 5, 7: 2 }, pots, canvases: { postcard: 2, study: 1, gallery: 1 },
+    tubes: { 0: 5, 2: 5, 7: 5 }, pots, canvases: { gallery2: 4 },
     slots: { total: 2, used: 1 }, active: [{ id: "canvas", canvasId: "postcard" }],
     portfolio: process.env.ROOMCAP ? Array.from({ length: 24 }, (_, n) => ({
       id: "kept-" + n, canvasId: "postcard", status: "signed",
@@ -81,13 +81,13 @@ const server = createServer(async (req, res) => {
   }
   if (path === "/api/paint/starter-kit") {
     kit = true
-    return json(200, { tubes: { 0: 5, 1: 5, 2: 5, 3: 5, 4: 5 }, pots, canvases: { postcard: 1 }, starterKitClaimed: true, easelSlots: 2 })
+    return json(200, { tubes: { 0: 5, 1: 5, 2: 5, 3: 5, 4: 5 }, pots, canvases: { gallery2: 1 }, starterKitClaimed: true, easelSlots: 2 })
   }
   if (path === "/api/paint/buy-basket") {
     const order = await read()
     if (!Array.isArray(order?.items) || !order.items.length) return json(400, { error: "bad_items" })
     basketOrders.push(order)
-    return json(200, { tubes: { 0: 5, 1: 5 }, pots, canvases: { postcard: 3 }, starterKitClaimed: kit, balance: 400 })
+    return json(200, { tubes: { 0: 5, 1: 5 }, pots, canvases: { gallery2: 3 }, starterKitClaimed: kit, balance: 400 })
   }
   if (path === "/api/wallet") return json(200, {
     balance: 1000 - originalOrders.reduce((sum, item) => sum + item.maxPrice, 0),
@@ -338,13 +338,14 @@ for (const [width, height] of SIZES) {
       await page.waitForTimeout(450)
       await shot("step1")
       await tapPath("easel", "plus")
-      await tapPath("canvases", "postcard2", "plus")
+      await tapPath("canvas", "plus")
       // Short sideways phones drop the Next button; the step bar jumps to Paints instead.
       if (await page.evaluate(() => !!window.__tmArtStore.next)) await tapStore("next")
       else await tapStore("steps", 1)
       await page.waitForFunction(() => window.__tmArtStore?.page === "paint2" && window.__tmArtStore?.paints?.tubes?.length === 5, undefined, { timeout: 8000 })
       await tapPath("paints", "tubes", 0)
-      await tapPath("paints", "tubes", 1)
+      await tapPath("paints", "tubes", 1) // already owned: stays out of the basket
+      await tapPath("paints", "tubes", 3)
       await page.waitForTimeout(250)
       await shot("primary")
       await tapPath("paints", "tabs", "designer")
@@ -375,7 +376,7 @@ for (const [width, height] of SIZES) {
       await page.waitForTimeout(500)
       if (basketOrders.length !== 1) throw new Error("expected one buy-basket request, saw " + basketOrders.length)
       const items = basketOrders[0].items.map((i) => i.item)
-      if (items.length !== 6 || items[0] !== "easel:3" || items[1] !== "canvas:postcard2" || !items.includes("tube:17")
+      if (items.length !== 6 || items[0] !== "easel:3" || items[1] !== "canvas:gallery2" || !items.includes("tube:17")
         || !items.some((i) => /^tube:\d{4,}$/.test(i))) throw new Error("unexpected basket request " + JSON.stringify(items))
       if (errors.length) throw new Error(errors.join(" | "))
       console.log("PASS", label)

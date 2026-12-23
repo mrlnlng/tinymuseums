@@ -19,6 +19,6 @@ return {
   },
   cheese = {
     matcha = { bone = "arm_R", rotation = 14, at = { -0.04722, 0.35752, 0 }, right = { 0.153563, 0.61941, 0 } },
-    helm = { bone = "head", rotation = -20, at = { 0.05, 0.99, 0 }, right = { -1.14, 0.99, 0 } },
+    helm = { bone = "head", rotation = -9.2, tall = 0.9128, at = { 0.177, 0.841, 0 }, right = { -1.524, 0.841, 0 } },
   },
 }

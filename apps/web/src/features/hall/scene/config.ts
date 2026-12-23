@@ -183,7 +183,7 @@ export const CONFIG = {
         cat: { bone: 'head', x: 660, y: 418, width: 1060, rotation: -14 },
         otter: { bone: 'head', x: 800, y: 370, width: 1080, rotation: -12 },
         bruce: { bone: 'head', x: 840, y: 400, width: 1190, rotation: -22 },
-        cheese: { bone: 'head', x: 790, y: 440, width: 1190, rotation: -20 },
+        cheese: { bone: 'head', x: 663, y: 589, width: 1701, rotation: -9.2 },
       },
       facing: 'left' as const,
       width: 446,

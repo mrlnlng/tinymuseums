@@ -1295,6 +1295,7 @@ local function wear_helm(self, dt, fh)
     local facing = self.mirror_sx < 0 and -1 or 1
     if facing < 0 then a.x, r.x = 2 * self.mirror_ox - a.x, 2 * self.mirror_ox - r.x end
     paw = Carried.on_paw(a, r, facing, socket.rotation, Helm.SPEC)
+    paw.tall = socket.tall
   end
   local pose = Helm.update(h, dt, paw, fh)
   local worn = Helm.worn(h)

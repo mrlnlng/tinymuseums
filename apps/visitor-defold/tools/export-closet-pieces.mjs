@@ -46,7 +46,7 @@ const BOOTS = { file: 'cowboy-boots.png', costume: 'cowboy-boots', fits: {
   cat: [[480, 1820, 0.84, 0], [956, 1812, 0.8, -8]],
   otter: [[476, 1820, 0.92, 0], [944, 1792, 0.92, -8]],
   bruce: [[500, 1900, 0.68, 0], [1012, 1836, 0.68, -8]],
-  cheese: [[452, 1820, 1, -8], [932, 1824, 0.92, -8]],
+  cheese: [[473, 1795, 1.066, 0], [928, 1773, 1.045, 0]],
 } }
 // Marlow's fishing hat (assets/characters/otter/marlow_hat.png), the one on the atelier's shelf: [x, y, w] of
 // its drawing on each body's layer canvas.
@@ -80,6 +80,18 @@ const CHEESE_PARTS = [
   { name: 'cheese_straps', file: 'cheese-straps.png', part: 'straps', bone: 'chest', order: 4.6 },
 ]
 const FISH_CAP = { file: 'cheese-cap.png', costume: 'fish-cap', name: 'fish_cap' }
+
+// The owner's hand fits from the costume fitter: per body and node, on the layer canvas, a scale (sx, sy; flip
+// mirrors it) and a clockwise turn about the piece's own box centre, then a move (dx, dy). A glTF piece also
+// keeps `base`, its box before the fit [x, y, w, h]: the other bodies' pieces are still placed from that box,
+// and it tells an unfitted export from one already fitted, so running this twice changes nothing.
+const FITS_FILE = join(app, 'tools/costume-fits.json')
+const FITS = JSON.parse(readFileSync(FITS_FILE, 'utf8'))
+const fitMatrix = (f, b) => {
+  const a = (f.turn ?? 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), sx = (f.sx ?? 1) * (f.flip ? -1 : 1), sy = f.sy ?? 1
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2
+  return (x, y) => { const u = (x - cx) * sx, v = (y - cy) * sy; return [cx + c * u - s * v + (f.dx ?? 0), cy + s * u + c * v + (f.dy ?? 0)] }
+}
 
 // --- glTF helpers, as tools/export-characters.mjs uses them -------------------------------------
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 }
@@ -132,10 +144,12 @@ function rig(kind) {
     }
     return { x: 834 + lo[0] * 1000, y: 1194 - hi[1] * 1000, w: (hi[0] - lo[0]) * 1000, h: (hi[1] - lo[1]) * 1000 }
   }
+  const drawn = box
+  const based = (i) => { const b = FITS[kind]?.[j.nodes[i].name]?.base; return b ? { x: b[0], y: b[1], w: b[2], h: b[3] } : drawn(i) }
   const at = (i) => { const m = world(i); return { x: 834 + m[12] * 1000, y: 1194 - m[13] * 1000 } }
   const quat = (i) => { let q = [0, 0, 0, 1]; for (let n = i; n !== undefined; n = parent.get(n)) q = qmul(j.nodes[n].rotation ?? [0, 0, 0, 1], q); return q }
   const joints = new Set(j.skins?.[0]?.joints ?? [])
-  return { j, node, box, at, world, quat, parent, joints, floats }
+  return { b, bytes: j.buffers[0].byteLength, j, node, drawn, box: based, at, world, quat, parent, joints, floats }
 }
 
 // A body's cardigan, the fit the shirt follows.
@@ -332,7 +346,11 @@ function updateCollection(kind, pins) {
 }
 
 // --- pins ----------------------------------------------------------------------------------------
-function pinFor(kind, spec, box) {
+function pinFor(kind, spec, drawn) {
+  const f = FITS[kind]?.[spec.name] ?? {}
+  if (f.flip) throw new Error(`${kind} ${spec.name}: a pin cannot be mirrored, mirror its drawing`)
+  const w1 = drawn.w * (f.sx ?? 1), h1 = drawn.h * (f.sy ?? 1), turn = -(f.turn ?? 0) * Math.PI / 360
+  const box = { x: drawn.x + drawn.w / 2 - w1 / 2 + (f.dx ?? 0), y: drawn.y + drawn.h / 2 - h1 / 2 + (f.dy ?? 0), w: w1, h: h1 }
   const r = rig(kind)
   const bone = r.node(spec.bone)
   const w = r.world(bone), back = invert(w)
@@ -343,7 +361,7 @@ function pinFor(kind, spec, box) {
   const q = r.quat(bone)
   const chain = []
   for (let n = bone; n !== undefined && r.joints.has(n); n = r.parent.get(n)) chain.push(r.j.nodes[n].name)
-  return { ...spec, lx, ly, lz, knot, chain, q: [-q[0], -q[1], -q[2], q[3]], w: box.w / 1000 / sx, h: box.h / 1000 / sy }
+  return { ...spec, lx, ly, lz, knot, chain, q: turn ? qmul([-q[0], -q[1], -q[2], q[3]], [0, 0, Math.sin(turn), Math.cos(turn)]) : [-q[0], -q[1], -q[2], q[3]], w: box.w / 1000 / sx, h: box.h / 1000 / sy }
 }
 
 // The catalog id each pin belongs to; the shirt is a top, the scarf a costume layer, the bow a headpiece.
@@ -410,6 +428,45 @@ async function wardrobeArt() {
   console.log('atelier bubbles', Object.fromEntries(Object.entries(meta).map(([n, m]) => [n, `${m.width}x${m.height}`])))
 }
 
+// Moves the fitted glTF pieces' vertices (an under-top copy shares its original's fit). Pieces of one shape share
+// their bytes in the file, so each fitted piece gets vertices of its own at the end of the buffer.
+function fitMeshes(kind) {
+  const r = rig(kind), fits = FITS[kind] ?? {}, done = new Map(), added = []
+  let bytes = r.j.buffers[0].byteLength
+  const plain = new Set(r.j.nodes.filter((n) => n.mesh !== undefined && !fits[n.name.replace(/__under_top$/, '')]).map((n) => r.j.meshes[n.mesh].primitives[0].attributes.POSITION))
+  r.j.nodes.forEach((n, i) => {
+    const f = n.mesh === undefined ? null : fits[n.name.replace(/__under_top$/, '')]
+    if (!f) return
+    const prim = r.j.meshes[n.mesh].primitives[0], acc = prim.attributes.POSITION
+    if (plain.has(acc) || (done.has(acc) && done.get(acc) !== f)) throw new Error(`${kind} ${n.name}: its vertices belong to another piece too`)
+    if (done.has(acc)) return
+    done.set(acc, f)
+    const now = r.drawn(i), near = (b) => Math.abs(now.x - b.x) + Math.abs(now.y - b.y) + Math.abs(now.w - b.w) + Math.abs(now.h - b.h) < 1
+    const base = f.base ? { x: f.base[0], y: f.base[1], w: f.base[2], h: f.base[3] } : now
+    if (f.base && !near(base)) return // already fitted
+    f.base = [now.x, now.y, now.w, now.h].map((v) => Math.round(v * 1e6) / 1e6)
+    const to = fitMatrix(f, base), w = r.world(i), back = invert(w), v = Float32Array.from(r.floats(acc)), a = r.j.accessors[acc]
+    a.min = [Infinity, Infinity, Infinity]; a.max = [-Infinity, -Infinity, -Infinity]
+    for (let k = 0; k < v.length; k += 3) {
+      const [x, y, z] = apply(w, [v[k], v[k + 1], v[k + 2]]), [cx, cy] = to(834 + x * 1000, 1194 - y * 1000)
+      v.set(apply(back, [(cx - 834) / 1000, (1194 - cy) / 1000, z]), k)
+      for (let c = 0; c < 3; c++) { a.min[c] = Math.min(a.min[c], v[k + c]); a.max[c] = Math.max(a.max[c], v[k + c]) }
+    }
+    const pad = (4 - bytes % 4) % 4
+    a.bufferView = r.j.bufferViews.push({ buffer: 0, byteOffset: bytes + pad, byteLength: v.byteLength, target: 34962 }) - 1
+    delete a.byteOffset
+    added.push(Buffer.alloc(pad), Buffer.from(v.buffer))
+    bytes += pad + v.byteLength
+  })
+  if (!added.length) return
+  r.j.buffers[0].byteLength = bytes
+  const len = r.b.readUInt32LE(12), text = Buffer.from(JSON.stringify(r.j)), json = Buffer.concat([text, Buffer.alloc((4 - text.length % 4) % 4, 32)])
+  const head = Buffer.from(r.b.subarray(0, 20)), binHead = Buffer.from(r.b.subarray(20 + len, 28 + len)), old = r.b.subarray(28 + len, 28 + len + r.bytes)
+  const bin = Buffer.concat([old, ...added, Buffer.alloc((4 - bytes % 4) % 4)])
+  head.writeUInt32LE(28 + json.length + bin.length, 8); head.writeUInt32LE(json.length, 12); binHead.writeUInt32LE(bin.length, 0)
+  writeFileSync(join(app, 'assets/characters', kind, 'rig.glb'), Buffer.concat([head, json, binHead, bin]))
+}
+
 const all = {}
 for (const kind of KINDS) {
   const list = await piecesFor(kind)
@@ -431,5 +488,7 @@ for (const kind of KINDS) {
   all[kind] = pins.map((p) => ({ name: p.name, bone: p.bone, part: p.part, box: [p.lx, p.ly], order: p.order }))
   console.log(kind, pins.map((p) => `${p.name}:${p.bone}@${p.order}`).join(' '))
 }
+for (const kind of KINDS) fitMeshes(kind)
+writeFileSync(FITS_FILE, `{\n${Object.entries(FITS).map(([k, set]) => `  ${JSON.stringify(k)}: {\n${Object.entries(set).map(([n, f]) => `    ${JSON.stringify(n)}: ${JSON.stringify(f)}`).join(',\n')}\n  }`).join(',\n')}\n}\n`)
 await wardrobeArt()
 console.log(JSON.stringify(all, null, 1))

@@ -153,7 +153,7 @@ function update(self, dt)
   if helm then
     self.helm = self.helm or make(self, "fx", "helm", helm.z)
     go.set_position(vmath.vector3(helm.x, helm.y, helm.z), self.helm.id)
-    go.set(self.helm.url, "size", vmath.vector3(helm.width, helm.width * 330 / 322, 0))
+    go.set(self.helm.url, "size", vmath.vector3(helm.width, helm.width * 330 / 322 * (helm.tall or 1), 0))
     go.set_rotation(vmath.quat_rotation_z(math.rad(helm.flip * helm.rotation)), self.helm.id)
     sprite.set_hflip(self.helm.url, helm.flip < 0)
   elseif self.helm then

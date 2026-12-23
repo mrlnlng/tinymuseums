@@ -54,6 +54,7 @@ function M.between(from, to, progress, view_h)
     y = u * u * from.y + 2 * u * t * cy + t * t * to.y,
     width = from.width + (to.width - from.width) * t,
     flip = t < 0.5 and from.flip or to.flip,
+    tall = (from.tall or 1) + ((to.tall or 1) - (from.tall or 1)) * t,
     rotation = from.rotation + (to.rotation - from.rotation) * t - turn,
   }
 end

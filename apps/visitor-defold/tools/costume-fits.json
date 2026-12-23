@@ -1,0 +1,29 @@
+{
+  "cheese": {
+    "costume_daisy-clip_bow": {"dx":549.6,"dy":-38.8,"sx":1.109,"turn":-11.1,"flip":true,"base":[382.999997,627.000028,328.000002,279.999971]},
+    "fish_cap": {"sx":1.251,"sy":1.251},
+    "lure_hat": {"dx":18.3,"dy":152.3,"sx":1.158,"sy":1.158,"turn":3.6},
+    "bow_purple": {"dx":249.7,"dy":872.2},
+    "costume_kiki__body": {"dx":-25,"dy":-35.3,"sx":0.891,"sy":0.891,"base":[376.712711,1143.773631,1145.433848,906.63339]},
+    "costume_blue-cap_bow": {"dx":15.9,"dy":26.4,"turn":31.2,"base":[481.000016,369.000012,738.999993,541.999996]},
+    "costume_hibiscus-pink_bow": {"dx":678.7,"dy":-67.3,"sx":1.448,"sy":1.459,"turn":-25.1,"flip":true,"base":[431.000004,630.999977,248.999998,272.000015]},
+    "costume_hibiscus-yellow_bow": {"dx":618.8,"dy":-66,"sx":1.331,"sy":1.331,"turn":-18.5,"flip":true,"base":[431.000004,630.999977,248.999998,272.000015]},
+    "costume_hibiscus-blue_bow": {"dx":689.6,"dy":-62.9,"sx":1.451,"sy":1.451,"turn":-24,"flip":true,"base":[431.000004,630.999977,248.999998,272.000015]},
+    "costume_flower-crown_bow": {"dx":-29.2,"dy":51.4,"sx":1.329,"sy":1.329,"turn":2,"base":[399.527828,454.396361,820.944339,471.207261]},
+    "costume_kiki__bow": {"dx":-9,"dy":-37.1,"sx":1.117,"sy":1.117,"turn":4.1,"base":[335.249989,381.500055,721.500009,554.99994]},
+    "costume_gold-sequin_body": {"dx":-27.3,"dy":-117.8,"base":[506.380239,1225.207906,956.059903,887.309385]},
+    "costume_blue-floral_body": {"dx":-30.6,"dy":-75.7,"base":[494.901874,1279.245922,1030.032724,812.322661]},
+    "shirt_yellow_body": {"dx":-53.9,"dy":-44.7},
+    "shirt_yellow_sleeve_a": {"dx":-53.9,"dy":-44.7},
+    "shirt_yellow_sleeve_b": {"dx":-53.9,"dy":-44.7},
+    "sweater_bear_body": {"dx":-67.1,"dy":-60},
+    "sweater_bear_sleeve_L": {"dx":-67.1,"dy":-60},
+    "sweater_bear_sleeve_R": {"dx":-67.1,"dy":-60},
+    "sweater_carrot_body": {"dx":-72.3,"dy":-42.7},
+    "sweater_carrot_sleeve_L": {"dx":-72.3,"dy":-42.7},
+    "sweater_carrot_sleeve_R": {"dx":-72.3,"dy":-42.7},
+    "costume_cardigan__body_cardigan-red": {"dx":9.7,"dy":-77.6,"sx":0.814,"base":[478.120536,1296.292023,915.356781,673.631608]},
+    "costume_cardigan__sleeve_L_cardigan-red": {"dx":-56.1,"dy":-47,"base":[423.25379,1408.081587,349.357528,310.281698]},
+    "costume_cardigan__sleeve_R_cardigan-red": {"dx":-56.1,"dy":-47,"base":[1148.446952,1284.262648,350.225288,336.594168]}
+  }
+}

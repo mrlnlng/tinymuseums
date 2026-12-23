@@ -21,11 +21,11 @@ const SOCKETS = {
     cheese: { bone: 'arm_R', x: 1470, y: 1590, width: 330, rotation: 14 },
   },
   helm: {
-    bunny: { bone: 'head', x: 830, y: 470, width: 1450, rotation: 0 },
-    cat: { bone: 'head', x: 790, y: 600, width: 1250, rotation: 0 },
-    otter: { bone: 'head', x: 830, y: 500, width: 1180, rotation: 10 },
-    bruce: { bone: 'head', x: 840, y: 470, width: 1400, rotation: 0 },
-    cheese: { bone: 'head', x: 800, y: 520, width: 1400, rotation: 0 },
+    bunny: { bone: 'head', x: 700, y: 400, width: 1100, rotation: -14 },
+    cat: { bone: 'head', x: 660, y: 418, width: 1060, rotation: -14 },
+    otter: { bone: 'head', x: 800, y: 370, width: 1080, rotation: -12 },
+    bruce: { bone: 'head', x: 840, y: 400, width: 1190, rotation: -22 },
+    cheese: { bone: 'head', x: 790, y: 440, width: 1190, rotation: -20 },
   },
 }
 

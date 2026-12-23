@@ -38,10 +38,15 @@ const HIDES = {
   bow: { bunny: '', cat: '', otter: 'otter_star', bruce: '', cheese: '' },
 }
 // The owner's cowboy boots (2026-12-22), drawn as a pair on the bunny's canvas: each boot is its own pin on
-// its own leg, so they step separately. They go over the body and under the arms and every dress. `foot` is
-// where each body's foot stands on the layer canvas, screen left then right; a boot keeps its place on it.
-const BOOTS = { file: 'cowboy-boots.png', costume: 'cowboy-boots', feet: {
-  bunny: [[660, 2110], [1180, 2120]], cat: [[720, 2120], [1150, 2110]], otter: [[705, 2150], [1200, 2116]], bruce: [[685, 2140], [1133, 2080]], cheese: [[715, 2175], [1200, 2150]],
+// its own leg, so they step separately. They go over the body and under the arms and every dress. `fits` is
+// each boot on each body's layer canvas, screen left then right: [x, y, scale, clockwise degrees], x and y the
+// top left of the turned drawing. The shaft is centred on the leg and the boot just covers the foot.
+const BOOTS = { file: 'cowboy-boots.png', costume: 'cowboy-boots', fits: {
+  bunny: [[424, 1776, 0.92, -4], [948, 1780, 0.96, 0]],
+  cat: [[480, 1820, 0.84, 0], [956, 1812, 0.8, -8]],
+  otter: [[476, 1820, 0.92, 0], [944, 1792, 0.92, -8]],
+  bruce: [[500, 1900, 0.68, 0], [1012, 1836, 0.68, -8]],
+  cheese: [[452, 1820, 1, -8], [932, 1824, 0.92, -8]],
 } }
 // Marlow's fishing hat (assets/characters/otter/marlow_hat.png), the one on the atelier's shelf: [x, y, w] of
 // its drawing on each body's layer canvas.
@@ -245,7 +250,7 @@ async function bootPair() {
     for (let p = 0; p < W * H; p++) if (label[p] !== s.id) one[p * 4 + 3] = 0
     const w = s.x1 - s.x0 + 1, h = s.y1 - s.y0 + 1
     const png = await sharp(one, { raw: { width: W, height: H, channels: 4 } }).extract({ left: s.x0, top: s.y0, width: w, height: h }).png().toBuffer()
-    return { data: png, canvas: { x: s.x0 * CANVAS_SCALE, y: s.y0 * CANVAS_SCALE, w: w * CANVAS_SCALE, h: h * CANVAS_SCALE } }
+    return { data: png }
   }))
   return boots
 }
@@ -253,11 +258,12 @@ async function bootPair() {
 async function bootsAndHatFor(kind) {
   const r = rig(kind)
   const legs = ['leg_L', 'leg_R'].map((bone) => ({ bone, x: r.at(r.node(bone)).x })).sort((a, b) => a.x - b.x)
-  const out = (await bootPair()).map((source, i) => {
-    const foot = BOOTS.feet[kind][i], own = BOOTS.feet.bunny[i], side = legs[i].bone.slice(-1)
-    const box = { ...source.canvas, x: source.canvas.x + foot[0] - own[0], y: source.canvas.y + foot[1] - own[1] }
-    return { source, box, spec: { name: `cowboy_boot_${side}`, costume: BOOTS.costume, part: 'shoe', bone: legs[i].bone, order: [3.05, 3.1][i], hides: '' } }
-  })
+  const out = await Promise.all((await bootPair()).map(async (boot, i) => {
+    const [x, y, scale, turn] = BOOTS.fits[kind][i], side = legs[i].bone.slice(-1), k = scale * CANVAS_SCALE
+    const turned = await sharp(boot.data).rotate(turn, { background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer()
+    const { data, info } = await sharp(turned).trim().toBuffer({ resolveWithObject: true })
+    return { source: { data }, box: { x, y, w: info.width * k, h: info.height * k }, spec: { name: `cowboy_boot_${side}`, costume: BOOTS.costume, part: 'shoe', bone: legs[i].bone, order: [3.05, 3.1][i], hides: '' } }
+  }))
   const hat = await master(LURE_HAT.file), [x, y, w] = LURE_HAT.boxes[kind]
   out.push({ source: hat, box: { x, y, w, h: w * hat.bbox.h / hat.bbox.w }, spec: { name: LURE_HAT.name, costume: LURE_HAT.costume, part: 'bow', bone: 'head', order: 18, hides: HIDES.bow[kind] } })
   return out

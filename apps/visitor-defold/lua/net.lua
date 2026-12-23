@@ -57,12 +57,13 @@ function M.new(transport, base)
 end
 
 -- In-flight and queued member writes across every client (the account card's unsaved-changes warning).
+-- unsaved: changes a client's owner still holds between its own tries (main/advent/advent.script).
 -- skip: a client left out (the account card's own, whose name read is a PUT).
 function M.pending_writes(skip)
   local n = 0
   for instance in pairs(M.instances) do
     if instance ~= skip then
-      n = n + (instance.inflight_write or 0)
+      n = n + (instance.inflight_write or 0) + (instance.unsaved or 0)
       for _, job in ipairs(instance.pending) do if job.write then n = n + 1 end end
     end
   end

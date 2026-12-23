@@ -5,6 +5,7 @@
 -- the world, in front of the room, so the figure is a live rig. A change is worn at once, kept in
 -- Session.outfit for the hall, and written to the member's outfit slot (PUT /api/me/slots/outfit).
 local Camera = require "lua.camera"
+local Treats = require "main.advent.treats"
 local Traversal = require "lua.traversal"
 local Joystick = require "lua.joystick"
 local Pointer = require "lua.pointer"
@@ -389,6 +390,7 @@ local function pose_reflection(self, dt, t, velocity, jump)
 end
 
 function init(self)
+  self.treats = Treats.new("atelier", "#treats")
   msg.post(".", "acquire_input_focus")
   msg.post(UI, "focus") -- the close-ups' controls take input before the room
   self.t = Traversal.new()
@@ -511,6 +513,7 @@ end
 
 function update(self, dt)
   if self.net then self.net:update(dt) end
+  Treats.update(self.treats)
   local saved = Session.outfit
   if saved and saved.member == self.member and saved.doc ~= self.outfit_doc then
     adopt(self, saved.member, saved.doc)
@@ -848,6 +851,7 @@ function on_input(self, action_id, action)
           return probe("TM_TALK npc " .. npc)
         end
         local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.view.cx, self.view.cy)
+        if Treats.tap(self.treats, wx, wy) then return probe("TM_PICK treat") end
         local tap = Atelier.tap(self.items, wx, wy)
         probe(("TM_TAP %.4f %.4f %s"):format(wx, wy, tap or "none"))
         if tap == "door" then

@@ -3,6 +3,12 @@ components {
   component: "/main/atelier/atelier.script"
 }
 embedded_components {
+  id: "treats"
+  type: "factory"
+  data: "prototype: \"/main/advent/treat.go\"\n"
+  ""
+}
+embedded_components {
   id: "items"
   type: "factory"
   data: "prototype: \"/main/atelier/item.go\"\n"

@@ -3,6 +3,12 @@ components {
   component: "/main/pond/pond.script"
 }
 embedded_components {
+  id: "treats"
+  type: "factory"
+  data: "prototype: \"/main/advent/treat.go\"\n"
+  ""
+}
+embedded_components {
   id: "ambient"
   type: "factory"
   data: "prototype: \"/main/pond/ambient.go\"\n"

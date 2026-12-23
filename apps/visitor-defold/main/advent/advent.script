@@ -1,0 +1,94 @@
+-- The Advent Hunt over every room (lua/advent_store.lua), in the bootstrap collection. Rooms and the tree
+-- screen read Session.advent { state, doc, rev }; rev moves on every change. Messages:
+--   tree                  -- the hall's Christmas tree was tapped: main/gui/advent.gui_script answers
+--   start                 -- START on the card: the 22 treats come out
+--   find { day }          -- a room's treat was tapped
+--   hang { day, x, y }    -- hung or moved
+--   take_down { day }
+local Store = require "lua.advent_store"
+local Advent = require "lua.advent"
+local Net = require "lua.net"
+local Site = require "main.site"
+local Account = require "main.account"
+local Session = require "main.session"
+
+local VIEW = "#gui"
+local ASK_AGAIN, NO_ANSWER = 10, 45 -- seconds until /api/me is asked again: after a failure, after silence
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+-- As main/quests/quests.script load_member: only an account switch makes the answer stale.
+local function load_member(self)
+  local version = Account.version
+  self.account_version, self.ask_in = version, NO_ANSWER
+  self.net:set_member(nil, Account.token)
+  Session.me(version, function(reply)
+    self.net:request({ path = "api/me", done = reply })
+  end, function(r)
+    if version ~= Account.version then return end
+    -- Not knowing who this is does not make them a guest.
+    if r.outcome ~= "ok" then self.ask_in = ASK_AGAIN; return end
+    self.ask_in = nil
+    local ok, me = pcall(json.decode, r.body or "")
+    local id = ok and type(me) == "table" and type(me.member) == "table" and me.member.id or nil
+    if type(id) ~= "string" then id = nil end
+    self.net:set_member(id, Account.token)
+    self.store:set_member(id)
+  end)
+end
+
+function init(self)
+  self.base = Site.base("tiny.api_base")
+  self.net = Net.new(function(method, url, headers, body, done)
+    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+  end, self.base or "")
+  Session.advent = { state = "unknown", rev = 0 }
+  self.store = Store.new({
+    probe = probe,
+    now = function() return socket.gettime() * 1000 end,
+    request = function(method, path, body, done)
+      self.net:request({ method = method, path = path, body = body,
+        headers = body and { ["Content-Type"] = "application/json" } or nil, done = function(r)
+        local ok, decoded = pcall(json.decode, r.body or "")
+        done(r.status, ok and decoded or nil)
+      end })
+    end,
+    on_change = function(store)
+      Session.advent = { state = store.state, doc = store.doc, rev = Session.advent.rev + 1 }
+      if Session.hooks then
+        local n = store.doc and Advent.counts(store.doc)
+        probe(("TM_ADVENT state=%s started=%s found=%d hung=%d"):format(store.state,
+          tostring(store.doc ~= nil and store.doc.started ~= 0), n and n.found or 0, n and n.hung or 0))
+      end
+      msg.post(VIEW, "advent")
+    end,
+  })
+  if Advent.ON and self.base then load_member(self) end
+end
+
+function update(self, dt)
+  if not (Advent.ON and self.base) then return end
+  self.net:update(dt)
+  self.store:update(dt)
+  self.net.unsaved = self.store.dirty and 1 or 0
+  if self.ask_in then self.ask_in = self.ask_in - dt end
+  if self.account_version ~= Account.version or (self.ask_in and self.ask_in <= 0) then load_member(self) end
+end
+
+function on_message(self, message_id, message)
+  if not Advent.ON then return end
+  if message_id == hash("tree") then
+    self.store:reload()
+    msg.post(VIEW, "tree")
+  elseif message_id == hash("start") then
+    self.store:apply("start")
+  elseif message_id == hash("find") then
+    if self.store:apply("find", message.day) then msg.post(VIEW, "found", { day = message.day }) end
+  elseif message_id == hash("hang") then
+    self.store:apply("hang", message.day, message.x, message.y)
+  elseif message_id == hash("take_down") then
+    self.store:apply("take_down", message.day)
+  end
+end

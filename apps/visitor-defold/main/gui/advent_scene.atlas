@@ -1,0 +1,7 @@
+images {
+  image: "/assets/advent/tree_base.png"
+}
+images {
+  image: "/assets/advent/tree_carpet.png"
+}
+extrude_borders: 2

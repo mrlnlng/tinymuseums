@@ -68,3 +68,10 @@ test("net: route rules see a path with or without the /api slash", function()
   eq(Net.rule("POST", "api/pond/cast"), "never")
   eq(Net.rule("GET", "api/pond/cast"), "safe")
 end)
+
+test("net: changes an owner still holds count as unsaved", function()
+  local n = Net.new(function() end, "")
+  local base = Net.pending_writes()
+  n.unsaved = 1
+  eq(Net.pending_writes(), base + 1)
+end)

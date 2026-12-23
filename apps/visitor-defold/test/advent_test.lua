@@ -1,0 +1,195 @@
+-- lua/advent.lua, lua/advent_store.lua and lua/advent_layout.lua: the Advent Hunt's rules, saves and screens.
+local A = require "lua.advent"
+local Store = require "lua.advent_store"
+local Layout = require "lua.advent_layout"
+
+local function doc(started, found, hung) return { started = started, found = found or {}, hung = hung or {} } end
+local function at(x, y, t) return { v = x and { x = x, y = y } or false, at = t } end
+
+test("advent: every treat hides in exactly one room", function()
+  local seen, n = {}, 0
+  for room, spots in pairs(A.SPOTS) do
+    for _, s in ipairs(spots) do
+      ok(A.ITEMS[s.day], room .. " has a real treat")
+      ok(not seen[s.day], "treat " .. s.day .. " hides once")
+      seen[s.day], n = true, n + 1
+    end
+  end
+  eq(n, A.COUNT)
+  eq(#A.ITEMS, A.COUNT)
+end)
+
+test("advent: nothing hides until the member starts, then all of a room's treats do", function()
+  eq(#A.active(nil, "pond"), 0, "no doc")
+  eq(#A.active(A.empty(), "pond"), 0, "not started")
+  local d = A.start(A.empty(), 5)
+  eq(d.started, 5)
+  eq(A.start(d, 9), nil, "it starts once")
+  eq(#A.active(d, "pond"), #A.SPOTS.pond)
+  eq(#A.active(A.find(d, A.SPOTS.pond[1].day), "pond"), #A.SPOTS.pond - 1, "a found one is gone")
+  eq(A.find(A.empty(), 1), nil, "nothing is found before the start")
+end)
+
+test("advent: hall treats wait for the part of the hall they hide in", function()
+  local d = A.start(A.empty(), 5)
+  local few = #A.active(d, "hall", { pedestalX = {} })
+  local all = A.active(d, "hall", { pedestalX = { 18 }, guestBoardX = 24, cafeX = 37, giftShopX = 80 })
+  eq(#all, #A.SPOTS.hall)
+  ok(few < #all and few > 0, "the entrance's are there from the first")
+end)
+
+test("advent: a small treat still has a 44 px tap box", function()
+  local treat = { { day = 1, hit = { x = 0, y = 0, w = 0.1, h = 0.1 } } }
+  ok(A.pick(treat, 0.2, 0, 100), "0.22 units each way at 100 px a unit")
+  eq(A.pick(treat, 0.3, 0, 100), nil)
+end)
+
+test("advent: hanging, moving and taking down", function()
+  local d = A.find(A.start(A.empty(), 5), 3)
+  eq(A.state(d, 3), "ready")
+  eq(A.hang(d, 4, 1, 1, 10), nil, "not found yet")
+  local up = A.hang(d, 3, 400.4, 1200, 10)
+  eq(A.place(up, 3).x, 400); eq(A.place(up, 3).y, 1000)
+  eq(A.state(up, 3), "hung")
+  local moved = A.hang(up, 3, 1, 2, 4)
+  eq(moved.hung["3"].at, 11, "a slow clock still counts as later")
+  local down = A.take_down(moved, 3, 50)
+  eq(A.state(down, 3), "ready")
+  eq(A.take_down(down, 3, 60), nil)
+  eq(A.state(d, 3), "ready", "the old doc is untouched")
+end)
+
+test("advent: two devices merge the same way round either way", function()
+  local a = doc(9, { 1, 3 }, { ["1"] = at(5, 5, 10), ["3"] = at(1, 1, 7) })
+  local b = doc(4, { 1, 2 }, { ["1"] = at(nil, nil, 11), ["3"] = at(2, 1, 7) })
+  local ab, ba = A.merge_slot(a, b), A.merge_slot(b, a)
+  eq(A.encode_slot(ab), A.encode_slot(ba))
+  eq(A.encode_slot(ab), '{"started":4,"found":[1,2,3],"hung":{"1":{"v":null,"at":11},"3":{"v":{"x":2,"y":1},"at":7}}}')
+  eq(A.merge_slot(A.empty(), a).started, 9)
+  eq(A.encode_slot(A.empty()), '{"started":0,"found":[],"hung":{}}')
+  eq(A.encode_slot(doc(1766400000000)), '{"started":1766400000000,"found":[],"hung":{}}', "a time in ms is written whole")
+end)
+
+test("advent: a bad doc is refused", function()
+  for i, raw in ipairs({ {}, doc(-1), doc(1, { 0 }), doc(1, { 23 }), doc(1, { 2, 2 }), doc(1, {}, { x = at(1, 1, 1) }),
+    doc(1, {}, { ["1"] = at(1, 1001, 1) }), doc(1, {}, { ["1"] = { v = { x = 1, y = 1 } } }), doc(1, {}, { ["1"] = { v = "a", at = 1 } }) }) do
+    eq(A.parse_slot(raw), nil, "case " .. i)
+  end
+  ok(A.parse_slot(doc(1, { 1 }, { ["1"] = { at = 3 } })), "a missing v is JSON's null")
+end)
+
+test("advent: a drop lands on the tree, slides in from beside it, or misses", function()
+  local x, y = A.land(500, 450)
+  eq(x, 500); eq(y, 450)
+  x = A.land(150, 450)
+  ok(x and x > 180, "just beside the branches it slides onto them")
+  eq(A.land(-50, 100), nil, "the wall is a miss")
+  for day, it in ipairs(A.ITEMS) do ok(A.land(it.x, it.y), "treat " .. day .. "'s own spot is on the tree") end
+end)
+
+test("advent: the words follow the tree", function()
+  local d = A.start(A.empty(), 5)
+  eq(A.tip(d), "Wally says: 22 treats are still hiding. Go and look!")
+  d = A.find(d, 14)
+  eq(A.tip(d), "Wally says: Put your treat on the tree!")
+  eq(A.found_line(14), "You found Santa! Hang it on your tree.")
+  eq(A.found_line(1), "You found the snowman! Hang it on your tree.")
+  eq(A.pill(A.hang(d, 14, 1, 1, 6)), "My tree · 1 treat")
+  for day = 1, 22 do d = A.hang(A.find(d, day) or d, day, 1, 1, 6) end
+  ok(A.complete(d))
+  eq(A.tip(d), "Wally says: Your tree is beautiful!")
+end)
+
+local function store()
+  local s = { sent = {}, clock = 100 }
+  s.store = Store.new({ now = function() return s.clock end, on_change = function() end,
+    request = function(method, path, body, done) s.sent[#s.sent + 1] = { method = method, path = path, body = body, done = done } end })
+  return s, s.store
+end
+
+test("advent store: a guest has no doc and changes nothing", function()
+  local s, st = store()
+  st:set_member(nil)
+  eq(st.state, "guest"); eq(st:apply("start"), false); eq(#s.sent, 0)
+end)
+
+test("advent store: a failed save goes again by itself, with what came after it", function()
+  local s, st = store()
+  st:set_member("m")
+  eq(st:apply("start"), false, "not before the slot is read")
+  s.sent[1].done(200, { slots = {} })
+  ok(st:apply("start"))
+  ok(st:apply("find", 7))
+  eq(#s.sent, 2, "one save at a time")
+  s.sent[2].done(503)
+  st:update(Store.RETRY - 1); eq(#s.sent, 2)
+  st:update(2); eq(#s.sent, 3)
+  ok(s.sent[3].body:find('"found":[7]', 1, true))
+  s.sent[3].done(200, { doc = doc(50, { 2, 7 }) })
+  eq(#st.doc.found, 2, "another device's find joins in")
+  eq(st.doc.started, 50)
+end)
+
+test("advent store: a change made during a save is sent after it and never undone", function()
+  local s, st = store()
+  st:set_member("m")
+  s.sent[1].done(200, { slots = { advent = { doc = doc(1, { 1 }) } } })
+  st:apply("hang", 1, 10, 10)
+  s.clock = 200
+  st:apply("hang", 1, 20, 20)
+  s.sent[2].done(200, { doc = doc(1, { 1 }, { ["1"] = at(10, 10, 100) }) })
+  eq(A.place(st.doc, 1).x, 20)
+  eq(#s.sent, 3)
+end)
+
+test("advent store: an answer for the last member is dropped, and a failed read can go again", function()
+  local s, st = store()
+  st:set_member("a"); st:set_member("b")
+  s.sent[1].done(200, { slots = { advent = { doc = doc(1, { 1 }) } } })
+  eq(st.doc, nil)
+  s.sent[2].done(500)
+  eq(st.state, "failed"); eq(st:apply("start"), false)
+  st:update(Store.RETRY + 1)
+  s.sent[3].done(200, { slots = {} })
+  eq(st.state, "ready")
+end)
+
+test("advent store: naming the same member again resends what the client dropped", function()
+  local s, st = store()
+  st:set_member("m"); st:set_member("m")
+  eq(#s.sent, 2, "the read goes again")
+  s.sent[2].done(200, { slots = {} })
+  st:apply("start"); st:apply("find", 2)
+  eq(#s.sent, 3)
+  st:set_member("m")
+  eq(#s.sent, 4, "so does the save")
+  ok(s.sent[4].body:find('"found":[2]', 1, true))
+end)
+
+test("advent store: a doc this build cannot read is left alone", function()
+  local s, st = store()
+  st:set_member("m")
+  s.sent[1].done(200, { slots = { advent = { doc = { started = "later" } } } })
+  eq(st.state, "failed"); st:update(500); eq(#s.sent, 1)
+end)
+
+test("advent layout: everything is inside the window at every size", function()
+  for _, size in ipairs({ { 375, 553 }, { 375, 667 }, { 390, 844 }, { 430, 932 }, { 820, 1180 }, { 1298, 600 }, { 1024, 768 }, { 1366, 768 }, { 3440, 1440 } }) do
+    for _, view in ipairs({ "ask", "decorate", "full" }) do
+      local L = Layout.build(view, size[1], size[2], { top = 10, bottom = 20 })
+      local F = L.frame
+      local boxes = { L.panel, L.pill, L.note, L.tree, L.done, L.move, L.card, L.yes, L.no, L.tip, L.badge }
+      for i = 1, 11 do
+        local r = boxes[i]
+        if r then
+          local where = ("%s %dx%d box %d"):format(view, size[1], size[2], i)
+          ok(F.ox + r.x * F.k >= -0.5 and F.ox + (r.x + r.w) * F.k <= size[1] + 0.5, where .. " across")
+          ok(F.oy + r.y * F.k >= 9.5 and F.oy + (r.y + r.h) * F.k <= size[2] - 19.5, where .. " down")
+        end
+      end
+      for _, t in ipairs(L.tiles or {}) do
+        ok(t.x >= L.panel.x and t.x + t.w <= L.panel.x + L.panel.w and t.y + t.h <= L.tip.y, "tiles stay in the panel")
+      end
+    end
+  end
+end)

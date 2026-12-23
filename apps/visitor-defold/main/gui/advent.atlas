@@ -1,0 +1,76 @@
+images {
+  image: "/assets/advent/berry_sprig.png"
+}
+images {
+  image: "/assets/advent/big_stocking.png"
+}
+images {
+  image: "/assets/advent/gift_box.png"
+}
+images {
+  image: "/assets/advent/gingerbread_house.png"
+}
+images {
+  image: "/assets/advent/holiday_card.png"
+}
+images {
+  image: "/assets/advent/holly.png"
+}
+images {
+  image: "/assets/advent/holly_cupcake.png"
+}
+images {
+  image: "/assets/advent/hot_cocoa.png"
+}
+images {
+  image: "/assets/advent/little_tree.png"
+}
+images {
+  image: "/assets/advent/lollipop.png"
+}
+images {
+  image: "/assets/advent/reindeer.png"
+}
+images {
+  image: "/assets/advent/round.png"
+}
+images {
+  image: "/assets/advent/santa.png"
+}
+images {
+  image: "/assets/advent/snow_globe.png"
+}
+images {
+  image: "/assets/advent/snowman.png"
+}
+images {
+  image: "/assets/advent/snowman_stamp.png"
+}
+images {
+  image: "/assets/advent/star_cookie.png"
+}
+images {
+  image: "/assets/advent/star_ornament.png"
+}
+images {
+  image: "/assets/advent/stocking_ornament.png"
+}
+images {
+  image: "/assets/advent/tick.png"
+}
+images {
+  image: "/assets/advent/tile_dash.png"
+}
+images {
+  image: "/assets/advent/tree_cookie.png"
+}
+images {
+  image: "/assets/advent/tree_stamp.png"
+}
+images {
+  image: "/assets/advent/wrapped_candies.png"
+}
+images {
+  image: "/assets/advent/wreath.png"
+}
+extrude_borders: 2

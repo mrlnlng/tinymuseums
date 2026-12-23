@@ -3,6 +3,12 @@ components {
   component: "/main/hall.script"
 }
 embedded_components {
+  id: "treats"
+  type: "factory"
+  data: "prototype: \"/main/advent/treat.go\"\n"
+  ""
+}
+embedded_components {
   id: "items"
   type: "factory"
   data: "prototype: \"/main/item.go\"\n"

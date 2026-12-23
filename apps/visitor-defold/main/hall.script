@@ -45,6 +45,7 @@ local FirstVisit = require "lua.first_visit"
 local Opening = require "lua.hall_opening"
 local Motion = require "lua.motion"
 Seasonal = require "lua.seasonal"
+local Treats = require "main.advent.treats"
 local HallState = require "lua.hall_state"
 local Blur = require "lua.blur"
 local Cursor = require "lua.cursor"
@@ -1891,6 +1892,8 @@ function update(self, dt)
   local now = self.clock.now()
   self.age = self.age + dt
   self.frames = (self.frames or 0) + 1
+  self.treats = self.treats or Treats.new("hall", "#treats")
+  Treats.update(self.treats, self.layout)
   self.cost_frames = self.cost_frames + 1
   -- Art and pages start once the lobby has drawn its first frame, so they never delay it.
   if self.frames == 2 then
@@ -2212,6 +2215,7 @@ local function tree_tap(self)
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0)))))
   self.tree_swing = Seasonal.tree_push(self.tree_swing, still)
   play("click")
+  msg.post("bootstrap:/advent#advent", "tree")
 end
 
 local function world_of(self, action)
@@ -2290,6 +2294,7 @@ function on_input(self, action_id, action)
           msg.post("npctalk#npctalk", "open", { npc = npc })
           return probe("TM_TALK npc " .. npc)
         end
+        if Treats.tap(self.treats, wx, wy) then return probe("TM_PICK treat") end
         local item = hit.pick(self.items or fixture.items, wx, wy)
         -- stage.ts handleClick: a tap on the character itself jumps, ahead of whatever stands behind it
         -- (but not a door's guide: on the web that is a button over the canvas).

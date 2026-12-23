@@ -1,0 +1,529 @@
+-- The Advent Hunt's screens (mocks: advent_hunt_handoff), opened by a tap on the hall's Christmas tree:
+--   ask       the first time: START or Not now
+--   decorate  the member's tree and the 22-tile calendar; drag a treat onto the tree, move it, or drag it back
+--   full      all 22 hung: the big tree
+-- and a small line at the bottom of any room (a treat found, a guest at the tree).
+-- Messages, from main/advent/advent.script: tree, advent (the doc changed), found { day }.
+-- Everything is laid out in a frame of mock px (lua/advent_layout.lua) and drawn afresh when the doc, the
+-- view or the window changes; only a dragged treat moves between draws.
+local Advent = require "lua.advent"
+local Layout = require "lua.advent_layout"
+local Screen = require "lua.screen"
+local Session = require "main.session"
+local Overlays = require "lua.overlays"
+local Cursor = require "lua.cursor"
+
+local AUDIO, STORE = "bootstrap:/audio#audio", "#advent"
+local PRESS, BACK, TAB, ENTER, JUMP = hash("press"), hash("back"), hash("tab"), hash("enter"), hash("jump")
+local FONT_PX = 32 -- both fonts
+local SLOP = 6 -- frame px a press may wander and still be a tap
+local HINT_SECONDS = 3.2
+
+local C = {
+  cream = 0xFFF6E6, wall = 0xF4E3C8, stripe = 0xEFD9B8, ink = 0x4A2C22, burgundy = 0x7A1F3D, floor = 0x8A5A3B,
+  board = 0x6E4636, pink = 0xF7B8CF, red = 0xC8384F, green = 0x5D9A46, gold = 0xF5DC8A, tip = 0xD3ECF5,
+  hung = 0xEFE6D6, dash = 0xA08A78, dim = 0x6E5A4C, white = 0xFFFFFF, scrim = 0x2A0710,
+}
+
+local function rgb(hex, a)
+  return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1)
+end
+
+local function probe(line)
+  if not Session.hooks then return end
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+local function announce(text) msg.post(AUDIO, "announce", { text = text }) end
+
+-- Drawing: frame px, y down ---------------------------------------------------------------------------------
+
+local function pos(self, x, y)
+  local F = self.F
+  return vmath.vector3(self.S.left + (F.ox + x * F.k) * self.S.css, self.S.top - (F.oy + y * F.k) * self.S.css, 0)
+end
+
+local function add(self, n)
+  self.nodes[#self.nodes + 1] = n
+  return n
+end
+
+local function rect(self, x, y, w, h, color, alpha)
+  local u = self.F.k * self.S.css
+  local n = add(self, gui.new_box_node(pos(self, x + w / 2, y + h / 2), vmath.vector3(w * u, h * u, 0)))
+  gui.set_color(n, rgb(color, alpha))
+  return n
+end
+
+-- A rounded box: the 96 px disc cut in nine, scaled so its corners have radius r.
+local function round(self, x, y, w, h, r, color, alpha)
+  r = math.min(r, w / 2, h / 2)
+  local s = r / 48
+  local u = self.F.k * self.S.css
+  local n = add(self, gui.new_box_node(pos(self, x + w / 2, y + h / 2), vmath.vector3(w / s, h / s, 0)))
+  gui.set_texture(n, "advent")
+  gui.play_flipbook(n, "round")
+  gui.set_slice9(n, vmath.vector4(48, 48, 48, 48))
+  gui.set_size(n, vmath.vector3(w / s, h / s, 0))
+  gui.set_scale(n, vmath.vector3(s * u, s * u, 1))
+  gui.set_color(n, rgb(color, alpha))
+  return n
+end
+
+-- The mocks' outlined box: a dark rounded box with a lighter one inside it.
+local function outlined(self, x, y, w, h, r, line, fill, edge)
+  round(self, x, y, w, h, r, edge or C.ink)
+  round(self, x + line, y + line, w - 2 * line, h - 2 * line, r - line, fill)
+end
+
+local function image(self, texture, anim, x, y, w, h, color, alpha)
+  local u = self.F.k * self.S.css
+  local n = add(self, gui.new_box_node(pos(self, x + w / 2, y + h / 2), vmath.vector3(w * u, h * u, 0)))
+  gui.set_texture(n, texture)
+  gui.play_flipbook(n, anim)
+  gui.set_size(n, vmath.vector3(w * u, h * u, 0))
+  gui.set_color(n, rgb(color or C.white, alpha))
+  return n
+end
+
+-- A treat centred on cx, cy in an s x s square, keeping its shape.
+local function treat(self, day, cx, cy, s, color, alpha)
+  local it = Advent.ITEMS[day]
+  local k = s / math.max(it.w, it.h)
+  return image(self, "advent", it.id, cx - it.w * k / 2, cy - it.h * k / 2, it.w * k, it.h * k, color, alpha)
+end
+
+-- Text centred on y. align: "left" (default), "center" or "right". max: it shrinks to stay this wide.
+local function text(self, s, x, y, px, o)
+  o = o or {}
+  local font = o.title and "title" or "body"
+  local n = add(self, gui.new_text_node(pos(self, x, y), s))
+  gui.set_font(n, font)
+  local k = px / FONT_PX
+  if o.wrap then
+    gui.set_line_break(n, true)
+    gui.set_size(n, vmath.vector3(o.wrap / k, 0, 0))
+  end
+  local m = resource.get_text_metrics(gui.get_font_resource(font), s, { width = o.wrap and o.wrap / k or nil, line_break = o.wrap ~= nil })
+  if o.max and m.width * k > o.max then k = o.max / m.width end
+  gui.set_scale(n, vmath.vector3(k * self.F.k * self.S.css, k * self.F.k * self.S.css, 1))
+  gui.set_pivot(n, o.align == "center" and gui.PIVOT_CENTER or o.align == "right" and gui.PIVOT_E or gui.PIVOT_W)
+  gui.set_position(n, pos(self, x, y))
+  gui.set_color(n, rgb(o.color or C.ink))
+  gui.set_outline(n, vmath.vector4(0))
+  gui.set_shadow(n, vmath.vector4(0))
+  return n, m.width * k
+end
+
+local function button(self, id, r, label, fill, px, tick)
+  outlined(self, r.x, r.y, r.w, r.h, math.min(20, r.h / 2), 3, fill)
+  local cx, cy = r.x + r.w / 2, r.y + r.h / 2
+  local mark = tick and px * 0.85 or 0
+  local _, w = text(self, label, cx - mark * 0.62, cy, px, { title = true, align = "center", max = r.w - 24 - mark })
+  if tick then image(self, "advent", "tick", cx - mark * 0.62 + w / 2 + mark * 0.25, cy - mark / 2, mark, mark, C.ink) end
+  self.stops[#self.stops + 1] = { id = id, r = r }
+end
+
+-- The views ---------------------------------------------------------------------------------------------------
+
+local function draw_room(self)
+  local F = self.F
+  local x0, x1, y0, y1 = -F.ox / F.k, F.w + F.ox / F.k, -F.oy / F.k, F.h + F.oy / F.k
+  local base = self.L.baseboard
+  rect(self, x0, y0, x1 - x0, base - y0 + 2, C.wall)
+  local x = math.floor(x0 / 88) * 88 + 44
+  while x < x1 do
+    local a, b = math.max(x, x0), math.min(x + 44, x1)
+    if b > a then rect(self, a, y0, b - a, base - y0 + 2, C.stripe) end
+    x = x + 88
+  end
+  rect(self, x0, base + 14, x1 - x0, math.max(1, y1 - base - 14), C.floor)
+  local y = base + 14 + 38
+  while y < y1 do rect(self, x0, y, x1 - x0, 4, C.board); y = y + 42 end
+  rect(self, x0, base, x1 - x0, 14, C.burgundy)
+end
+
+local function tree_point(self, x, y)
+  local B = self.L.tree
+  return B.x + x / 1000 * B.w, B.y + y / 1000 * B.h
+end
+
+local function draw_tree(self, doc)
+  local B, box = self.L.tree, Advent.BOX
+  local k = B.h / box.h
+  for _, p in ipairs({ { "tree_carpet", box.carpet }, { "tree_base", box.tree } }) do
+    image(self, "scene", p[1], B.x + p[2].x * k, B.y + p[2].y * k, p[2].w * k, p[2].h * k)
+  end
+  self.on_tree = {}
+  for _, h in ipairs(Advent.hung_list(doc)) do
+    if not (self.drag and self.drag.moved and self.drag.day == h.day) then
+      local cx, cy = tree_point(self, h.x, h.y)
+      treat(self, h.day, cx, cy, B.h * Advent.TREAT)
+      self.on_tree[#self.on_tree + 1] = { day = h.day, x = cx, y = cy }
+    end
+  end
+end
+
+local function draw_tile(self, doc, day)
+  local T, state = self.L.tiles[day], Advent.state(doc, day)
+  local cx, cy, s = T.x + T.w / 2, T.y + T.h / 2, self.L.tile_scale
+  local art = math.min(T.w, T.h) * 0.68
+  if state == "ready" then
+    round(self, T.x - 4 * s, T.y - 4 * s, T.w + 8 * s, T.h + 8 * s, 20 * s, C.pink)
+    outlined(self, T.x, T.y, T.w, T.h, 16 * s, 4 * s, C.white, C.red)
+  elseif state == "hung" then
+    outlined(self, T.x, T.y, T.w, T.h, 16 * s, 3 * s, C.hung)
+  else
+    round(self, T.x, T.y, T.w, T.h, 16 * s, C.wall)
+    image(self, "advent", "tile_dash", T.x, T.y, T.w, T.h, C.dash)
+  end
+  local dragging = self.drag and self.drag.moved and self.drag.day == day
+  if state == "hidden" then treat(self, day, cx, cy + 3 * s, art * 0.92, 0x000000, 0.16)
+  else treat(self, day, cx, cy + 3 * s, art * (state == "ready" and 1.08 or 1), nil, (state == "hung" or dragging) and 0.45 or 1) end
+  text(self, tostring(day), T.x + 8 * s, T.y + 13 * s, 13 * s, { title = true, color = state == "hidden" and C.dim or C.ink })
+  if state == "hung" then
+    local d = 24 * s
+    outlined(self, T.x + T.w - d + 6 * s, T.y - 6 * s, d, d, d / 2, 2 * s, C.green)
+    image(self, "advent", "tick", T.x + T.w - d + 11 * s, T.y - 1 * s, d - 10 * s, d - 10 * s, C.cream)
+  elseif state == "ready" then
+    local w, h = 46 * s, 20 * s
+    outlined(self, T.x + T.w - w + 8 * s, T.y - 10 * s, w, h, 10 * s, 2 * s, C.red)
+    text(self, "NEW!", T.x + T.w - w / 2 + 8 * s, T.y, 12 * s, { title = true, align = "center", color = C.cream })
+  end
+  if state == "ready" then self.stops[#self.stops + 1] = { id = "treat", day = day, r = T } end
+end
+
+local function pill(self, r, s, px, fill, line)
+  outlined(self, r.x, r.y, r.w, r.h, math.min(20, r.h / 2), line or 3, fill)
+  text(self, s, r.x + r.w / 2, r.y + r.h / 2, px, { title = true, align = "center", max = r.w - 20 })
+end
+
+local function draw_decorate(self, doc)
+  local L = self.L
+  draw_room(self)
+  draw_tree(self, doc)
+  pill(self, L.pill, Advent.pill(doc), L.pill.px, C.cream)
+  local P = L.panel
+  outlined(self, P.x, P.y, P.w, P.h, 28, 4, C.cream)
+  text(self, Advent.TITLE, L.title.x, L.title.y, L.title.px, { title = true, color = C.burgundy })
+  if L.subtitle then text(self, Advent.SUBTITLE, L.subtitle.x, L.subtitle.y, 16, { wrap = L.subtitle.w }) end
+  pill(self, L.badge, Advent.badge(doc), L.badge.px, C.gold)
+  for day = 1, Advent.COUNT do draw_tile(self, doc, day) end
+  if L.legend then
+    local x, y = L.legend.x, L.legend.y
+    for _, key in ipairs({ "hung", "ready", "hidden" }) do
+      if key == "hung" then outlined(self, x, y - 8, 16, 16, 8, 2, C.green)
+      elseif key == "ready" then outlined(self, x, y - 8, 16, 16, 6, 3, C.white, C.red)
+      else outlined(self, x, y - 8, 16, 16, 6, 2, C.cream, C.dash) end
+      local _, w = text(self, Advent.LEGEND[key], x + 22, y, 14)
+      x = x + 22 + w + 22
+    end
+  end
+  local T = L.tip
+  outlined(self, T.x, T.y, T.w, T.h, 18, 3, C.tip)
+  local tip = Advent.tip(doc)
+  text(self, tip, T.x + 14, T.y + T.h / 2, T.px, { wrap = T.w - 26 })
+  button(self, "done", L.done, "DONE", C.pink, L.done.px, true)
+end
+
+local function draw_full(self, doc)
+  local L = self.L
+  draw_room(self)
+  draw_tree(self, doc)
+  local N = L.note
+  outlined(self, N.x, N.y, N.w, N.h, 20, 3, C.cream)
+  text(self, Advent.DONE_TITLE, N.x + N.w / 2, N.y + N.h * 0.37, 28, { title = true, align = "center", color = C.burgundy, max = N.w - 28 })
+  text(self, Advent.DONE_LINE, N.x + N.w / 2, N.y + N.h * 0.73, 16, { align = "center", max = N.w - 28 })
+  button(self, "move", L.move, "Move treats", C.cream, 18)
+  button(self, "done", L.done, "DONE", C.pink, 22, true)
+end
+
+local function draw_ask(self)
+  local L, F = self.L, self.F
+  rect(self, -F.ox / F.k, -F.oy / F.k, F.w + 2 * F.ox / F.k, F.h + 2 * F.oy / F.k, C.scrim, 0.66)
+  local P = L.card
+  outlined(self, P.x, P.y, P.w, P.h, 28, 4, C.cream)
+  local cx = P.x + P.w / 2
+  for i, day in ipairs({ 14, 1, 5 }) do treat(self, day, cx + (i - 2) * 84, P.y + 62 + (i == 2 and -6 or 0), 74) end
+  text(self, Advent.ASK.title, cx, P.y + 130, 32, { title = true, align = "center", color = C.burgundy })
+  local y = P.y + 170
+  for line in Advent.ASK.body:gmatch("[^\n]+") do
+    text(self, line, cx, y, 18, { align = "center", max = P.w - 40 })
+    y = y + 25
+  end
+  button(self, "start", L.yes, Advent.ASK.yes, C.pink, 24)
+  button(self, "close", L.no, Advent.ASK.no, C.cream, 17)
+end
+
+local function draw_focus(self)
+  local at = self.focus and self.stops[self.focus]
+  if not at then return end
+  local r = at.r
+  for _, side in ipairs({ { r.x - 6, r.y - 6, r.w + 12, 3 }, { r.x - 6, r.y + r.h + 3, r.w + 12, 3 },
+    { r.x - 6, r.y - 6, 3, r.h + 12 }, { r.x + r.w + 3, r.y - 6, 3, r.h + 12 } }) do
+    rect(self, side[1], side[2], side[3], side[4], C.burgundy)
+  end
+end
+
+local function doc_now() return Session.advent and Session.advent.doc end
+
+local function draw(self)
+  for i = #self.nodes, 1, -1 do gui.delete_node(self.nodes[i]) end
+  self.nodes, self.stops, self.on_tree, self.held = {}, {}, {}, nil
+  local S = Screen.live()
+  self.S = S
+  self.sig = ("%.1f %.1f %.4f"):format(S.css_w, S.css_h, S.css)
+  local doc = doc_now()
+  if not self.view or not doc then return end
+  local L = Layout.build(self.view, S.visible_w or S.css_w, S.visible_h or S.css_h, S.safe)
+  self.L, self.F = L, L.frame
+  if self.view == "ask" then draw_ask(self)
+  elseif self.view == "full" then draw_full(self, doc)
+  else draw_decorate(self, doc) end
+  draw_focus(self)
+  if self.drag and self.drag.moved then
+    self.held = treat(self, self.drag.day, self.drag.x, self.drag.y, L.tree.h * Advent.TREAT * 1.2)
+  end
+  if Session.hooks then
+    for _, s in ipairs(self.stops) do
+      local F, r = self.F, s.r
+      probe(("TM_ADVENT_UI stop %s %.1f %.1f"):format(s.day and "treat" .. s.day or s.id, F.ox + (r.x + r.w / 2) * F.k, F.oy + (r.y + r.h / 2) * F.k))
+    end
+    if L.tree then
+      local F, B = self.F, L.tree
+      probe(("TM_ADVENT_UI view %s tree %.1f %.1f %.1f %.1f nodes %d"):format(self.view, F.ox + B.x * F.k, F.oy + B.y * F.k, B.w * F.k, B.h * F.k, #self.nodes))
+    else probe("TM_ADVENT_UI view " .. self.view) end
+  end
+end
+
+-- The small line at the bottom of the room -------------------------------------------------------------------
+
+local function hide_hint(self)
+  for _, n in ipairs(self.hint or {}) do gui.delete_node(n) end
+  self.hint, self.hint_left = nil, nil
+end
+
+local function hint(self, line, day)
+  hide_hint(self)
+  local S = Screen.ui_live()
+  local W, H = S.visible_w or S.css_w, S.visible_h or S.css_h
+  local px, pad, art = 17, 18, day and 46 or 0
+  local w = resource.get_text_metrics(gui.get_font_resource("body"), line).width * px / FONT_PX
+  local k = math.min(1, (W - 24) / (w + 2 * pad + art))
+  local full_w, h = (w + 2 * pad + art) * k, 56 * k
+  local real_nodes, real_S, real_F = self.nodes, self.S, self.F
+  self.nodes, self.S, self.F = {}, S, { ox = (W - full_w) / 2, oy = H * 0.9 - h / 2, k = k, w = 0, h = 0 }
+  outlined(self, 0, 0, full_w / k, 56, 28, 3, C.cream)
+  if day then treat(self, day, pad + 16, 28, 40) end
+  text(self, line, pad + art, 28, px)
+  self.hint, self.hint_left = self.nodes, HINT_SECONDS
+  self.nodes, self.S, self.F = real_nodes, real_S, real_F
+  announce(line)
+  probe("TM_ADVENT_UI hint " .. line)
+end
+
+-- Opening and closing ---------------------------------------------------------------------------------------------
+
+local function show(self, view)
+  if not self.view then
+    Overlays.set("advent", true)
+    msg.post(".", "acquire_input_focus")
+    gui.set_render_order(15)
+    Cursor.set("advent", "default", Cursor.P.modal)
+  end
+  hide_hint(self)
+  self.view, self.drag, self.focus = view, nil, nil
+  draw(self)
+  announce(view == "ask" and Advent.ASK.body:gsub("\n", " ") or view == "full" and Advent.DONE_TITLE or Advent.pill(doc_now()))
+end
+
+local function close(self)
+  if not self.view then return end
+  self.view, self.drag, self.focus = nil, nil, nil
+  draw(self)
+  Overlays.set("advent", false)
+  Cursor.release("advent")
+  msg.post(".", "release_input_focus")
+  probe("TM_ADVENT_UI close")
+end
+
+local function tree_tapped(self)
+  if self.view then return end
+  local hunt = Session.advent or {}
+  if hunt.state == "guest" then return hint(self, Advent.GUEST) end
+  if hunt.state ~= "ready" then return hint(self, Advent.TROUBLE) end
+  play("open")
+  show(self, hunt.doc.started == 0 and "ask" or Advent.complete(hunt.doc) and "full" or "decorate")
+end
+
+local function hang(self, day, x, y)
+  play("pond-plink")
+  self.finishing = not Advent.complete(doc_now()) -- the last treat brings the big tree
+  msg.post(STORE, "hang", { day = day, x = x, y = y })
+end
+
+local function activate(self, stop)
+  if stop.id == "treat" then
+    local it = Advent.ITEMS[stop.day]
+    hang(self, stop.day, it.x, it.y)
+  elseif stop.id == "start" then
+    play("harp")
+    msg.post(STORE, "start")
+  elseif stop.id == "move" then
+    play("click")
+    show(self, "decorate")
+  else
+    play("close")
+    close(self)
+  end
+end
+
+-- Pressing and dragging -------------------------------------------------------------------------------------------
+
+local function point(self, action)
+  local gx, gy = Screen.press(action, self.S)
+  local F, css = self.F, self.S.css
+  return ((gx - self.S.left) / css - F.ox) / F.k, ((self.S.top - gy) / css - F.oy) / F.k
+end
+
+local function inside(r, x, y, grow)
+  grow = grow or 0
+  return x >= r.x - grow and x <= r.x + r.w + grow and y >= r.y - grow and y <= r.y + r.h + grow
+end
+
+local function stop_at(self, x, y)
+  for _, s in ipairs(self.stops) do if inside(s.r, x, y, 4) then return s end end
+end
+
+-- The nearest hung treat under a finger, at least 22 CSS px around its middle.
+local function hung_at(self, x, y)
+  if self.view ~= "decorate" then return nil end
+  local best, near = nil, math.max(self.L.tree.h * Advent.TREAT * 0.6, 22 / self.F.k)
+  for _, t in ipairs(self.on_tree) do
+    local d = math.sqrt((t.x - x) ^ 2 + (t.y - y) ^ 2)
+    if d <= near then best, near = t, d end
+  end
+  return best
+end
+
+local function drop(self, x, y)
+  local d = self.drag
+  self.drag = nil
+  local B = self.L.tree
+  local lx, ly
+  if not inside(self.L.panel, x, y) then lx, ly = Advent.land((x - B.x) / B.w * 1000, (y - B.y) / B.h * 1000) end
+  if lx then
+    hang(self, d.day, lx, ly)
+  elseif d.from == "tree" and inside(self.L.panel, x, y) then
+    play("click")
+    msg.post(STORE, "take_down", { day = d.day })
+  else
+    draw(self) -- missed: back where it was
+  end
+end
+
+function init(self)
+  self.nodes, self.stops, self.on_tree = {}, {}, {}
+  self.S = Screen.live()
+  gui.set_render_order(15)
+end
+
+function final(self)
+  if self.view then Overlays.set("advent", false); Cursor.release("advent") end
+end
+
+function update(self, dt)
+  if Session.hooks and html5 and html5.run("var r=window.__tmAdventCmd||'';window.__tmAdventCmd='';r") == "tree" then
+    msg.post(STORE, "tree")
+  end
+  if self.hint_left then
+    self.hint_left = self.hint_left - dt
+    if self.hint_left <= 0 then hide_hint(self) end
+  end
+  if not self.view then return end
+  if Session.room ~= "hall" then return close(self) end -- the address or the account moved the visitor
+  local S = Screen.live()
+  if ("%.1f %.1f %.4f"):format(S.css_w, S.css_h, S.css) ~= self.sig then self.drag = nil; draw(self) end
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("tree") then
+    tree_tapped(self)
+  elseif message_id == hash("found") then
+    play("harp")
+    hint(self, Advent.found_line(message.day), message.day)
+  elseif message_id == hash("advent") then
+    if not self.view then return end
+    local doc = doc_now()
+    if not doc then return close(self) end -- signed out
+    if self.view == "ask" and doc.started ~= 0 then
+      return show(self, "decorate")
+    end
+    if self.finishing and Advent.complete(doc) then
+      self.finishing = nil
+      play("pond-fanfare")
+      return show(self, "full")
+    end
+    self.finishing = nil
+    self.focus = nil
+    if not self.drag then draw(self) end
+  end
+end
+
+function on_input(self, action_id, action)
+  if not self.view then return false end
+  if action_id == BACK then
+    if action.pressed then play("close"); close(self) end
+  elseif action_id == TAB then
+    if action.pressed and #self.stops > 0 then
+      local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
+      self.focus = ((self.focus or (back and 1 or 0)) + (back and -1 or 1) - 1) % #self.stops + 1
+      local s = self.stops[self.focus]
+      draw(self)
+      announce(s.day and "Hang the " .. Advent.ITEMS[s.day].name:lower() or
+        ({ done = "Done", close = "Not now", start = "Start", move = "Move treats" })[s.id])
+    end
+  elseif action_id == ENTER or action_id == JUMP then
+    -- Up and W are jump keys too; only Space presses a button.
+    local space = action_id == ENTER or not html5 or html5.run("window.__tmLastKey||''") == " "
+    if space and action.pressed and self.focus and self.stops[self.focus] then activate(self, self.stops[self.focus]) end
+  elseif action_id == PRESS or action_id == nil then
+    if not action.screen_x then return true end
+    local x, y = point(self, action)
+    if action.pressed then
+      local s = stop_at(self, x, y)
+      local held = s and s.id == "treat" and { day = s.day, from = "tile" } or nil
+      if not s then
+        local t = hung_at(self, x, y)
+        held = t and { day = t.day, from = "tree" }
+      end
+      self.press = { x = x, y = y, stop = s }
+      self.drag = held
+      if held then held.x, held.y = x, y end
+      return true
+    end
+    local d = self.drag
+    if d and self.press then
+      d.x, d.y = x, y
+      if not d.moved and math.sqrt((x - self.press.x) ^ 2 + (y - self.press.y) ^ 2) > SLOP / math.min(1, self.F.k) then
+        d.moved = true
+        self.focus = nil
+        play("select")
+        draw(self)
+      elseif d.moved and self.held then
+        gui.set_position(self.held, pos(self, x, y))
+      end
+    end
+    if action.released then
+      local press = self.press
+      self.press = nil
+      if d and d.moved then drop(self, x, y); return true end
+      self.drag = nil
+      if press and press.stop and stop_at(self, x, y) == press.stop then activate(self, press.stop) end
+    elseif not self.press then
+      Cursor.set("advent", (stop_at(self, x, y) or hung_at(self, x, y)) and "pointer" or "default", Cursor.P.modal)
+    end
+  end
+  return true
+end

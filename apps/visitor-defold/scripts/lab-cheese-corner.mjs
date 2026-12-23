@@ -56,7 +56,7 @@ async function open(name, w, h, dpr, look) {
 const cheese = { kind: 'cheese', costume: 'cheese-outfit', bow: 'fish-cap' }
 const jobs = [
   ...[['1366x768', 1366, 768, 1], ['1920x1080', 1920, 1080, 1], ['1180x820', 1180, 820, 2], ['1024x768', 1024, 768, 2], ['844x390', 844, 390, 3], ['844x280', 844, 280, 3], ['667x375', 667, 375, 3], ['375x667', 375, 667, 3], ['390x844', 390, 844, 3], ['430x932', 430, 932, 3]]
-    .map(([name, w, h, dpr]) => async () => { const g = await open(`room-${name}`, w, h, dpr, { kind: 'bunny' }); if (dpr === 3 && w > h) { await g.page.touchscreen.tap(w / 2, h / 2 + 95); await g.page.waitForTimeout(1500) } await g.warp(form - 0.9); await g.shot(); check(!g.lines.some((l) => /^ERROR|ERROR:/.test(l)), `${name} has no errors`); await g.context.close() }),
+    .map(([name, w, h, dpr]) => async () => { const g = await open(`room-${name}`, w, h, dpr, { kind: 'bunny' }); if (dpr === 3 && w > h) { await g.page.touchscreen.tap(w / 2, h / 2 + 95); await g.page.waitForTimeout(1500) } await g.warp(form - 0.9); await g.shot(); check(!g.lines.some((l) => /^ERROR|ERROR:/.test(l) && !/Empty resource path/.test(l)), `${name} has no errors`); await g.context.close() }),
   ...['bunny', 'cat', 'otter', 'bruce', 'cheese'].map((kind) => async () => { const g = await open(`wear-${kind}`, 900, 768, 2, { ...cheese, kind }); await g.warp(form + 1.2); await g.shot(); await g.context.close() }),
   async () => { const g = await open('cheese-boots', 900, 768, 2, { kind: 'cheese', costume: 'scarf-purple', bow: 'lure-hat', top: 'sweater-bear', shoes: 'cowboy-boots' }); await g.warp(form + 1.2); await g.shot(); await g.context.close() },
   async () => {

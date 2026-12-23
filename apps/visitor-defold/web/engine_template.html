@@ -45,6 +45,32 @@
 			});
 		})();
 	</script>
+	<script id='tm-sound-unlock' type='text/javascript'>
+		// A browser holds a page's sound until the visitor presses something. The engine asks for it back only on
+		// presses on its own canvas, so a visitor who came in by the keyboard, the joystick or the toolbar heard no
+		// hall music. Any press on the page asks here. This runs before the joystick's own listeners, which
+		// swallow its presses. main/audio/audio.script reads __tmSoundReady to know the game may start its music.
+		(function () {
+			var pressed = false;
+			function context() { return window._dmJSDeviceShared && window._dmJSDeviceShared.audioCtx; }
+			function unlock(e) {
+				if (e.type === 'keydown' && e.key === 'Escape') return; // not a press the browser counts
+				pressed = true;
+				var ctx = context();
+				if (ctx && ctx.state !== 'running' && ctx.state !== 'closed' && ctx.resume) {
+					var p = ctx.resume();
+					if (p && p.catch) p.catch(function () {});
+				}
+			}
+			['pointerdown', 'pointerup', 'mousedown', 'touchend', 'click', 'keydown'].forEach(function (type) {
+				window.addEventListener(type, unlock, { capture: true, passive: true });
+			});
+			window.__tmSoundReady = function () {
+				var ctx = context();
+				return pressed || !!(ctx && ctx.state === 'running');
+			};
+		})();
+	</script>
 	<script id='tm-zoom-guard' type='text/javascript'>
 		// TM ZOOM GUARD: the page itself never zooms or pans; the game is one fixed stage. iOS Safari
 		// ignores user-scalable=no and maximum-scale for the user's own gestures, so mid-game it zoomed

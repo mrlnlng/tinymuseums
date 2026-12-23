@@ -774,13 +774,16 @@ local function framed_works(list)
   return works
 end
 
--- Cheese's Corner's two paintings in their own blue frames. The artist is credited by handle; add artistLinks here
--- once their page is confirmed.
+-- Cheese's Corner's two paintings in their own blue frames, credited to the artist by handle, with their links.
+local CORNER_ARTIST = {
+  { label = "Instagram", href = "https://www.instagram.com/vensroom/" },
+  { label = "Website", href = "https://www.vensroom.art/" },
+}
 local CORNER_WORKS = {
   { id = "atelier:cheese.shark", image = "cheese-shark-viewer.png", aspect = 709 / 946, title = "Cheese's Corner",
-    description = "By @vensroom." },
+    description = "By @vensroom.", artistLinks = CORNER_ARTIST },
   { id = "atelier:cheese.pigeons", image = "cheese-pigeons-viewer.png", aspect = 744 / 557, title = "Pigeon sketchbook spread",
-    description = "From Cheese's Corner, by @vensroom." },
+    description = "From Cheese's Corner, by @vensroom.", artistLinks = CORNER_ARTIST },
 }
 
 -- The paintings open up close, as the hall's do, among the room's own (atelier.ts frames.map). This

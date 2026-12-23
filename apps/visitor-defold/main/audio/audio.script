@@ -87,12 +87,15 @@ function init(self)
   self.walking, self.steps_on = false, false
 end
 
+local function gesture(self)
+  if self.audio.gestured then return end
+  Audio.gesture(self.audio)
+  apply(self)
+  probe("TM_AUDIO gesture")
+end
+
 function on_input(self, action_id, action)
-  if not self.audio.gestured and (action.pressed or action_id ~= nil) then
-    Audio.gesture(self.audio)
-    apply(self)
-    probe("TM_AUDIO gesture")
-  end
+  if action.pressed or action_id ~= nil then gesture(self) end
   return false
 end
 
@@ -196,6 +199,10 @@ function update(self, dt)
   self.poll = self.poll + dt
   if self.poll < 0.5 then return end
   self.poll = 0
+  -- The page's own controls (the toolbar, the joystick, the sign-in card) take their presses before the game sees
+  -- them, and some browsers let a returning visitor's page sound at once: the page says when it may
+  -- (web/engine_template.html, __tmSoundReady).
+  if not self.audio.gestured and html5.run("window.__tmSoundReady&&window.__tmSoundReady()?'1':''") == "1" then gesture(self) end
   local hidden = html5.run("document.hidden?'1':''") == "1"
   Audio.set_blurred(self.audio, html5.run("document.hasFocus()?'':'1'") == "1")
   if hidden ~= self.audio.hidden then

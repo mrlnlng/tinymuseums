@@ -1,5 +1,5 @@
 -- Another visitor's character: one instance of a body's rig collection (main/characters/<kind>_rig),
--- dressed and posed as main/hall.script poses the local visitor's (rig.ts render()), without the jump.
+-- dressed and posed as main/hall.script poses the local visitor's (rig.ts render()).
 -- Call from the script that owns the collection factories.
 local Rig = require "lua.rig"
 local C = require "lua.config"
@@ -46,23 +46,30 @@ end
 function M.delete(f) go.delete(f.ids) end
 
 -- v: the visitor (lua/presence_peers.lua visitors()); b: { height, centerY, z } of a character here.
--- hop: world units to lift them by (a speech bubble's hop).
-function M.pose(f, dt, v, b, z, hop)
+-- hop: world units to lift them by (a jump, a speech bubble's hop); jump: traversal's jump_pose.
+function M.pose(f, dt, v, b, z, hop, jump)
   local r, spec, m = f.state, Rig.SPECS[f.kind], f.model
   local speed = math.abs(v.vx)
-  Rig.step(r, dt, speed > 0.12, v.facing > 0 and "right" or "left", speed / C.move.maxSpeed, 1)
+  Rig.step(r, dt, speed > 0.12, v.facing > 0 and "right" or "left", speed / C.move.maxSpeed, 1, jump)
   local w = Rig.walk_weight(r)
-  local anim = w > 0 and "walk" or "idle"
+  local anim, cursor, blend
+  if r.air > 0 or f.anim == "jump" then anim, cursor, blend = Rig.clip(r, dt, RIGS[f.kind].clips) end
+  if anim ~= "jump" then anim = w > 0 and "walk" or "idle" end
   if anim ~= f.anim then
     f.anim = anim
-    if anim == "walk" then model.play_anim(m, "walk", go.PLAYBACK_LOOP_FORWARD, { playback_rate = 0 })
-    else model.play_anim(m, "idle", go.PLAYBACK_LOOP_FORWARD, { offset = math.random(), blend_duration = 0.1 }) end
+    if anim ~= "idle" then model.play_anim(m, anim, go.PLAYBACK_LOOP_FORWARD, { playback_rate = 0, blend_duration = blend })
+    else model.play_anim(m, "idle", go.PLAYBACK_LOOP_FORWARD, { offset = math.random(), blend_duration = blend or 0.1 }) end
   end
+  if anim == "jump" then go.set(m, "cursor", cursor) end
   if anim == "walk" then go.set(m, "cursor", r.phase > 0.5 and 1 - (1 - r.phase) * w or r.phase * w) end
   local sx, sy, lift = Rig.pose(r, spec)
   local k, feet, center = Rig.place(spec, b.height)
   local x, cy = v.x, b.centerY + hop
-  go.set_position(vmath.vector3(x - k * sx * center, cy - b.height / 2 - k * feet + k * lift, z), f.go)
+  -- The running somersault turns them about their middle, as main/hall.script turns "bunny".
+  local spin = vmath.quat_rotation_z(math.rad(-(jump and jump.flip or 0)))
+  local at_go = vmath.vector3(x, cy, z) + vmath.rotate(spin, vmath.vector3(-k * sx * center, -b.height / 2 - k * feet + k * lift, 0))
+  go.set_position(at_go, f.go)
+  go.set_rotation(spin, f.go)
   go.set_scale(vmath.vector3(k * math.abs(sx), k * sy, k), f.go)
   local ox = x - k * sx * center
   go.set(m, "mirror", vmath.vector4(sx < 0 and -1 or 1, ox, 0, 0))
@@ -73,7 +80,7 @@ function M.pose(f, dt, v, b, z, hop)
   -- Bone transforms are last frame's: carry each piece by what the figure has moved since, or it slips off
   -- the body in a walk (boots showed the foot behind them).
   local stood = go.get_world_position(f.go)
-  local move_x, move_y = ox - stood.x, cy - b.height / 2 - k * feet + k * lift - stood.y
+  local move_x, move_y = at_go.x - stood.x, at_go.y - stood.y
   for _, p in ipairs(f.pins) do
     local chain = {}
     for i, bone in ipairs(p.chain) do chain[i] = go.get_rotation(bone) end

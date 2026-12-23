@@ -50,6 +50,7 @@ function M.new()
     world_per_pixel = 0.0084, view_width = 9,
     steering = false, -- while the keys drive the bunny, the camera stops pulling it back to the middle
     stride = 0, rise = 0, jump_queued = false, jumped = false,
+    jumps = 0, last_flip = false, -- jumps made here and whether the latest was the flip, for other visitors (lua/presence.lua)
     crouched_for = -1, landed_for = -1, jump_chain = 0, chain_direction = 0, grounded_for = 0,
     flip_jump = false, flip_direction = 0,
     -- A sideways flick walks the bunny like a held arrow key, until a jump-chain window passes without one.
@@ -323,6 +324,7 @@ function M:update_jump(dt, velocity)
         self.rise = math.sqrt(2 * J.gravity * J.height * (self.flip_jump and J.combo.heightMultiplier or 1))
         self.height = self.rise * dt
         self.jumped = true
+        self.jumps, self.last_flip = self.jumps + 1, self.flip_jump
       end
     end
   end

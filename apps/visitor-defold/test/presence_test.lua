@@ -83,6 +83,44 @@ test("presence peers: after a quiet spell the walk starts from where they stood"
   near(t:visitors(5.2)[1].x, 1, 1e-9)
 end)
 
+test("presence wire: a jump count and its flip go out and are checked coming in", function()
+  local text = Wire.state({ x = 0, vx = 0, facing = 1, look = { kind = "cat" }, jump = 4, flip = true }, 1)
+  ok(text:find('"jump":4,"flip":true,"seq":1', 1, true), text)
+  local s = Wire.parse(peer({ t = "state", jump = 4, flip = true }))
+  eq(s.jump, 4); eq(s.flip, true)
+  eq(Wire.parse(peer({ t = "state" })).jump, 0, "an older client sends none")
+  eq(Wire.parse(peer({ t = "state", jump = -1 })), nil)
+  eq(Wire.parse(peer({ t = "state", jump = 1, flip = "yes" })), nil)
+end)
+
+-- The highest they get and the furthest they turn, stepping at 60 fps from `from` for a second.
+local function watch(t, from)
+  local top, turn, tucked = 0, 0, false
+  for i = 0, 60 do
+    local up, pose = t:visitors(from + i / 60)[1].leap:update(from + i / 60)
+    top, turn = math.max(top, up), math.max(turn, math.abs(pose.flip))
+    tucked = tucked or pose.airborne
+  end
+  return top, turn, tucked
+end
+
+test("presence peers: a new jump count plays one jump, a repeat or a first sight none", function()
+  local t = Peers.new()
+  t:heard(peer({ jump = 7, seq = 1 }), 0)
+  eq(watch(t, 0), 0, "jumps from before we saw them")
+  t:heard(peer({ jump = 8, seq = 2 }), 2)
+  eq((t:visitors(2.1)[1].leap:update(2.1)), 0, "not before the walk catches up")
+  local top, turn, airborne = watch(t, 2.1)
+  ok(top > 0.45 and top < 0.6, "about config.jump.height: " .. top); eq(turn, 0); ok(airborne)
+  t:heard(peer({ jump = 8, seq = 3 }), 4)
+  eq(watch(t, 4), 0, "a heartbeat repeats the count")
+  t:heard(peer({ jump = 9, flip = true, seq = 4 }), 6)
+  local high, spun = watch(t, 6)
+  ok(high > top, "the flip is higher"); ok(spun > 180, "and turns them over")
+  t:heard(peer({ jump = 0, seq = 5 }), 8)
+  eq(watch(t, 8), 0, "a count that starts over is no jump")
+end)
+
 test("presence peers: leave and silence forget them", function()
   local t = Peers.new()
   t:heard(peer(), 0)
@@ -125,6 +163,14 @@ local function rig(over)
   end
   return h
 end
+
+test("presence: a jump is sent the frame it leaves the floor", function()
+  local h = rig(); h.join({ peer() }); h.step(0.01)
+  local n = #h.sock().sent
+  h.self.jump = 1; h.step(0.01)
+  eq(#h.sock().sent, n + 1); ok(h.sock().sent[n + 1]:find('"jump":1', 1, true))
+  h.step(0.01); eq(#h.sock().sent, n + 1, "once")
+end)
 
 test("presence: ticket, hello, welcome, then our state at once and every 4 s while alone", function()
   local h = rig()

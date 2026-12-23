@@ -2106,7 +2106,8 @@ function update(self, dt)
   show_perch(self, self.sit and self.sit.perch)
   local o = self.outfit or {}
   Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top, shoes = o.shoes,
-    look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow }, sit = self.sit ~= nil and self.sit:seated() }
+    look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow }, sit = self.sit ~= nil and self.sit:seated(),
+    jump = t.jumps, flip = t.last_flip }
   Here.camera = { x = cx, y = self.camera_y, height = fh }
   local perch = self.sit and self.sit.perch
   Here.figure = b

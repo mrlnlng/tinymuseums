@@ -63,13 +63,14 @@ M.RPS_CHOICES = { rock = true, paper = true, scissors = true }
 function M.rps_pick(round, choice) return object(nil, "t", "rps", "act", "pick", "round", round, "choice", choice) end
 function M.rps_act(act) return object(nil, "t", "rps", "act", act) end
 
--- self: { x, vx, facing, look = { kind, costume, bow }, top, shoes, sit, helm, cup, d }. The look goes out with
+-- self: { x, vx, facing, look = { kind, costume, bow }, top, shoes, sit, helm, cup, d, jump (jumps so far), flip }. The look goes out with
 -- exactly its three fields, nulls included: the room turns any other shape away.
 function M.state(self, seq)
   local look = { json = object({ costume = true, bow = true }, "kind", self.look.kind, "costume", self.look.costume, "bow", self.look.bow) }
   local d = self.d and self.d ~= 0 and math.floor(math.min(1, math.max(0, self.d)) * 1000 + 0.5) / 1000 or nil
   return object({ top = true, shoes = true }, "t", "state", "x", self.x, "vx", self.vx, "facing", self.facing, "look", look, "top", self.top, "shoes", self.shoes,
-    "sit", self.sit or false, "helm", self.helm or false, "cup", self.cup or false, "hidden", self.hidden == true and true or nil, "d", d, "seq", seq)
+    "sit", self.sit or false, "helm", self.helm or false, "cup", self.cup or false, "hidden", self.hidden == true and true or nil, "d", d,
+    "jump", (self.jump or 0) > 0 and self.jump or nil, "flip", (self.jump or 0) > 0 and self.flip == true and true or nil, "seq", seq)
 end
 
 -- Checking the room's messages ---------------------------------------------------------------------
@@ -114,7 +115,9 @@ local function parse_motion(m)
   if m.top ~= nil and not clothing(m.top) then return nil end
   if m.shoes ~= nil and not clothing(m.shoes) then return nil end
   if m.d ~= nil and not (finite(m.d) and m.d >= 0 and m.d <= 1) then return nil end
-  return { x = m.x, vx = m.vx, facing = m.facing, look = look, top = opt(m.top), shoes = opt(m.shoes), sit = sit, helm = helm, cup = cup, hidden = hidden or nil, d = m.d, seq = m.seq }
+  local flip = flag(m.flip)
+  if flip == nil or (m.jump ~= nil and not is_seq(m.jump)) then return nil end
+  return { jump = m.jump or 0, flip = flip, x = m.x, vx = m.vx, facing = m.facing, look = look, top = opt(m.top), shoes = opt(m.shoes), sit = sit, helm = helm, cup = cup, hidden = hidden or nil, d = m.d, seq = m.seq }
 end
 
 local function parse_peer(m)

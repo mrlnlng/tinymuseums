@@ -38,6 +38,10 @@ export interface Motion {
   cup: boolean
   /** How far into a room with depth, from its front (0) to its back (1); absent means the front. */
   d?: number
+  /** Jumps made so far in this room: a higher count than the last means they just left the floor. */
+  jump?: number
+  /** The latest jump is the running somersault. */
+  flip?: boolean
   seq: number
 }
 
@@ -170,10 +174,13 @@ function parseMotion(m: Record<string, unknown>): Motion | null {
   if (top !== undefined && top !== null && !(typeof top === 'string' && CLOTHING_ID.test(top))) return null
   if (shoes !== undefined && shoes !== null && !(typeof shoes === 'string' && CLOTHING_ID.test(shoes))) return null
   const worn = { ...(top === undefined ? {} : { top: top as string | null }), ...(shoes === undefined ? {} : { shoes: shoes as string | null }), ...(hidden ? { hidden } : {}) }
-  const { d } = m
-  if (d === undefined) return { x, vx, facing, look, ...worn, sit, helm, cup, seq }
+  const { d, jump } = m
+  const flip = flag(m.flip)
+  if (flip === null || (jump !== undefined && !isSeq(jump))) return null
+  const leap = { ...(jump === undefined ? {} : { jump }), ...(flip ? { flip } : {}) }
+  if (d === undefined) return { x, vx, facing, look, ...worn, sit, helm, cup, ...leap, seq }
   if (typeof d !== 'number' || !(d >= 0 && d <= 1)) return null
-  return { x, vx, facing, look, ...worn, sit, helm, cup, d, seq }
+  return { x, vx, facing, look, ...worn, sit, helm, cup, d, ...leap, seq }
 }
 
 /** Unknown fields are dropped, so whatever a client adds never reaches other visitors. */

@@ -288,7 +288,9 @@ function update(self, dt)
       elseif Session.room == "hall" and v.sit then
         vb = { height = Sitting.SEAT.height, centerY = Sitting.SEAT.centerY }
       end
-      Figure.pose(f, dt, v, vb, z, hop)
+      local up, pose = v.leap:update(self.clock)
+      hop = hop + up * vb.height / b.height
+      Figure.pose(f, dt, v, vb, z, hop, pose)
       local repeat_n = (names[v.name] or 0) + 1
       names[v.name] = repeat_n
       visitors[#visitors + 1] = { pid = v.pid, label = repeat_n > 1 and (v.name .. " ·" .. repeat_n) or v.name, kind = v.look.kind, x = v.x,

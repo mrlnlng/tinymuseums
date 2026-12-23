@@ -1,6 +1,8 @@
 -- Other visitors in the room (apps/web/src/features/presence/lib/peers.ts): their latest state, and where
 -- to draw them now, a little behind the latest update so motion stays smooth. Times are seconds. No
 -- Defold calls.
+local Leap = require "lua.presence_leap"
+
 local M = {}
 
 M.INTERPOLATION_DELAY = 0.2
@@ -22,7 +24,7 @@ function M:heard(peer, now)
   local sample = { at = now, x = peer.x, vx = peer.vx, d = peer.d or 0 }
   if not e then
     self.arrivals = self.arrivals + 1
-    e = { pid = peer.pid, samples = { sample }, n = self.arrivals }
+    e = { pid = peer.pid, samples = { sample }, n = self.arrivals, leap = Leap.new(), jump = peer.jump or 0 }
     self.entries[peer.pid] = e
     self.size = self.size + 1
   else
@@ -33,6 +35,10 @@ function M:heard(peer, now)
     e.samples[#e.samples + 1] = sample
     while #e.samples > SAMPLES do table.remove(e.samples, 1) end
   end
+  -- A jump shows as late as the walk does, so it leaves the floor where they stood.
+  local jump = peer.jump or 0
+  if jump > e.jump then e.leap:add(now + M.INTERPOLATION_DELAY, peer.flip, peer.facing) end
+  e.jump = jump
   e.name, e.home, e.look, e.top, e.shoes, e.facing = peer.name, peer.home, peer.look, peer.top, peer.shoes, peer.facing
   e.hidden = peer.hidden
   e.sit, e.helm, e.cup, e.seq, e.heard_at = peer.sit, peer.helm, peer.cup, peer.seq, now
@@ -79,7 +85,7 @@ function M:visitors(now)
   for _, e in pairs(self.entries) do
     local x, vx, d = position_at(e.samples, now - M.INTERPOLATION_DELAY)
     list[#list + 1] = { pid = e.pid, name = e.name, home = e.home, look = e.look, top = e.top, shoes = e.shoes, facing = e.facing,
-      sit = e.sit, helm = e.helm, cup = e.cup, hidden = e.hidden, x = x, vx = vx, d = d, said = e.said, n = e.n }
+      sit = e.sit, helm = e.helm, cup = e.cup, hidden = e.hidden, x = x, vx = vx, d = d, said = e.said, n = e.n, leap = e.leap }
   end
   table.sort(list, function(a, b) return a.n < b.n end)
   return list

@@ -1074,7 +1074,7 @@ function update(self, dt)
   end
   local o = self.outfit or {}
   Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top, shoes = o.shoes, hidden = self.dimmed ~= nil,
-    look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow } }
+    look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow }, jump = t.jumps, flip = t.last_flip }
   Here.avatar = { x = t.x, centerY = body.centerY + t.height, height = body.height, hidden = self.dimmed ~= nil }
   Here.camera, Here.figure = { x = cx, y = self.camera_y, height = fh }, body
 end

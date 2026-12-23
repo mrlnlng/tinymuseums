@@ -597,7 +597,7 @@ function update(self, dt)
   pose_reflection(self, dt, t, velocity, jump)
   local l = self.look or {}
   Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = l.top, shoes = l.shoes,
-    look = { kind = l.kind or "bunny", costume = l.costume, bow = l.bow } }
+    look = { kind = l.kind or "bunny", costume = l.costume, bow = l.bow }, jump = t.jumps }
   Here.avatar = { x = t.x, centerY = b.centerY + t.height, height = b.height }
   Here.camera, Here.figure, Here.covered = { x = cx, y = cy, height = fh }, b, self.stage ~= nil
   -- The chat button is part of the room's chrome: hidden while a close-up covers it (the web dims it).

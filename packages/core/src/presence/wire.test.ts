@@ -105,6 +105,14 @@ test('a top travels beside the look, and a look with a fourth field is still tur
   assert.equal(parseClientMessage(JSON.stringify({ ...state, look: { ...state.look, top: 'cardigan-red' } })), null)
 })
 
+test('a jump count and its flip travel with the motion', () => {
+  const state = { t: 'state', x: 1, vx: 0, facing: 1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false, seq: 2 }
+  assert.deepEqual(parseClientMessage(JSON.stringify({ ...state, jump: 4, flip: true })), { ...state, jump: 4, flip: true })
+  assert.deepEqual(parseClientMessage(JSON.stringify({ ...state, d: 0.5, jump: 1, flip: false })), { ...state, d: 0.5, jump: 1 })
+  for (const jump of [-1, 1.5, 'up', null]) assert.equal(parseClientMessage(JSON.stringify({ ...state, jump })), null)
+  assert.equal(parseClientMessage(JSON.stringify({ ...state, jump: 1, flip: 'yes' })), null)
+})
+
 test('messages, claims, hello and leave are accepted besides state', () => {
   assert.deepEqual(parseClientMessage('{"t":"say","text":"hello!","seq":1}'), { t: 'say', text: 'hello!', seq: 1 })
   assert.equal(parseClientMessage(JSON.stringify({ t: 'say', text: 'x'.repeat(401), seq: 1 })), null)

@@ -2,7 +2,8 @@
 -- after it has moved them ([script] shared_state = 1 shares this table with main/presence/). A room joins
 -- by adding /main/presence/presence.go to its collection, posting it "join" { room = <base> } and keeping
 -- these current:
---   self   = { x, vx, facing (1 or -1), look = { kind, costume, bow }, top, sit, helm, cup }
+--   self   = { x, vx, facing (1 or -1), look = { kind, costume, bow }, top, sit, helm, cup,
+--              jump (jumps so far), flip (the latest was the somersault, where the room draws it) }
 --   camera = { x, y, height (the visible world's height) }
 --   figure = { height, centerY, z } -- standing geometry used to scale peers
 --   avatar = { x, height, centerY, hidden } -- the local avatar's displayed pose for its label

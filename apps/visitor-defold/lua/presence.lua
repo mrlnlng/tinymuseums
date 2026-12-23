@@ -6,7 +6,7 @@
 --                                     is off for the site, done(nil, true) on a failure (retried)
 --   connect(url, h) -> { send(text), close() }; calls h.open(), h.message(decoded JSON), h.close()
 --   now() -- seconds, the frame clock; wall() -- ms since 1970, for ticket expiry and seq
---   self() -- { x, vx, facing, look = { kind, costume, bow }, top, sit, helm, cup, d } or nil
+--   self() -- { x, vx, facing, look = { kind, costume, bow }, top, sit, helm, cup, d, jump, flip } or nil
 --   away() -- true while walking alone (or otherwise not to be seen)
 --   visible() -- the page is shown; active() -- this tab has the device's turn (tab-turn.ts); both optional
 --   on_said(pid, name, text), on_refused(reason)
@@ -28,7 +28,8 @@ local MOVING = 0.05
 local DENIED_PATIENCE, DENIED_WAIT = 3, 120
 
 local function same_look(a, b) return a.kind == b.kind and a.costume == b.costume and a.bow == b.bow end
-local function same_pose(a, b) return a.sit == b.sit and a.helm == b.helm and a.cup == b.cup and a.top == b.top and a.hidden == b.hidden end
+local function same_pose(a, b) return a.sit == b.sit and a.helm == b.helm and a.cup == b.cup and a.top == b.top and a.hidden == b.hidden
+  and (a.jump or 0) == (b.jump or 0) end
 local function noop() end
 
 function M.new(o)
@@ -136,7 +137,7 @@ function M:send_state(s, at)
   self.seq = math.max(self.seq + 1, math.floor(self.o.wall()))
   self:send(Wire.state(s, self.seq))
   self.last_sent = { x = s.x, vx = s.vx, facing = s.facing, d = s.d, look = { kind = s.look.kind, costume = s.look.costume, bow = s.look.bow },
-    top = s.top, sit = s.sit, helm = s.helm, cup = s.cup, hidden = s.hidden, at = at }
+    top = s.top, sit = s.sit, helm = s.helm, cup = s.cup, hidden = s.hidden, jump = s.jump, at = at }
 end
 
 function M:maybe_send(at)

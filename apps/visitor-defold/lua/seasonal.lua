@@ -81,6 +81,23 @@ function M.tree_step(s, dt, r)
   return s.turn, -r * math.sin(s.turn), r * (math.cos(s.turn) - 1), 0, false
 end
 
+-- The two gifts under the tree (tools/split-tree-gifts.mjs): x, y, w, h = each one's box in the tree's 641x879 picture.
+M.GIFTS = { { name = "hall-gift-left", x = 68, y = 628, w = 193, h = 185 }, { name = "hall-gift-right", x = 366, y = 624, w = 201, h = 187 } }
+M.GIFT = { every = 3.6, apart = 1.1, seconds = 0.9, amp = 0.09, shakes = 4 }
+-- A gift's box in the world: the centre of its foot, its size. tree = { x, y, w, h } (its centre).
+function M.gift_box(gift, tree)
+  local k = tree.w / 641
+  return { x = tree.x - tree.w / 2 + (gift.x + gift.w / 2) * k, foot = tree.y + tree.h / 2 - (gift.y + gift.h) * k, w = gift.w * k, h = gift.h * k }
+end
+-- How far gift i leans about its foot (radians) after `clock` seconds: a short wiggle now and then, one gift after the other.
+function M.gift_turn(clock, i, still)
+  local G = M.GIFT
+  local t = (clock - (i - 1) * G.apart) % G.every
+  if still or clock < (i - 1) * G.apart or t >= G.seconds then return 0 end
+  local p = t / G.seconds
+  return G.amp * math.sin(p * G.shakes * 2 * math.pi) * math.sin(p * math.pi)
+end
+
 -- The still-hidden things, or none before the hunt starts.
 function M.active(items)
   local out = {}

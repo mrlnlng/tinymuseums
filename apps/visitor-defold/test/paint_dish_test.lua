@@ -37,3 +37,12 @@ test("a new color goes after the last one, one you have is only picked, a full p
   full[7] = false
   well, how = Dish.place(full, { { 2, 1 } }); eq(well, 6); eq(how, "new")
 end)
+
+test("paint dish: a bought tube is offered beside the mixed colors until it has a well of its own", function()
+  local pots = { [1] = { recipe = { { 1, 3 } } }, [3] = { recipe = { { 0, 1 }, { 2, 1 } } } }
+  local list = Dish.choices(pots, { ["0"] = 1, ["1"] = 1, ["18"] = 1, ["2"] = 0 })
+  eq(#list, 4)
+  eq(list[1].well, 0); eq(list[2].well, 2)
+  eq(list[3].tube, 0); eq(list[4].tube, 18); eq(list[4].well, nil)
+  eq(#Dish.choices(nil, nil), 0)
+end)

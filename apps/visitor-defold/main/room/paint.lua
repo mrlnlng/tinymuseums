@@ -5,6 +5,7 @@ local Art = require "lua.art"
 local Session = require "main.session"
 local Demo = require "lua.demo_room"
 local Room = require "lua.room"
+local Layout = require "lua.room_layout"
 local M = {}
 local EASEL = "bootstrap:/easel#easel"
 local W, H = 1.2, 0.9
@@ -27,25 +28,21 @@ local function unlocked(self)
   return false
 end
 
+-- The easel every painter starts with. It stands in its corner until the owner places one they bought.
 local function make_easel(self)
   local starter = Room.finish_in(self.arrangement, "wallpaper") == "wallpaper-starter-cream"
   local x = starter and 8.35 or 4.75
-  local parts = {}
-  local function rect(cx, cy, w, h, tint, angle)
-    local id = self.spawn("white", x + cx, cy, 0.30 + #parts * 0.001, w, h, false, tint)
-    if angle then go.set_rotation(vmath.quat_rotation_z(angle), id) end
-    parts[#parts + 1] = id
-  end
-  local wood, lit = color(107, 62, 41), color(167, 104, 65)
-  rect(-0.34, 0.66, 0.09, 1.65, wood, -0.30)
-  rect(0.34, 0.66, 0.09, 1.65, lit, 0.30)
-  rect(0, 0.91, 0.085, 1.95, wood, -0.01)
-  rect(0, 1.15, 0.91, 0.70, wood)
-  rect(0, 1.16, 0.84, 0.63, color(255, 245, 216))
-  rect(0, 0.79, 1.04, 0.08, lit)
-  rect(0, 0.82, 1.04, 0.022, color(201, 144, 88))
+  local h = 1.95
+  local w = h * 337 / 470
+  local y = Layout.FLOOR_Y + h / 2
+  local id = self.spawn("prop-easel", x, y, 0.30, w, h, false)
   if Session.hooks then print(("TM_EASEL_WORLD %.2f %.2f"):format(x, 1.1)) end
-  return { x = x, y = 0.90, w = 1.15, h = 1.85, parts = parts }
+  return { x = x, y = y, w = w, h = h, id = id }
+end
+
+local function placed_easel(self)
+  for _, item in ipairs(self.items or {}) do if item.image == "prop-easel" then return true end end
+  return false
 end
 
 local function release_picture(v)
@@ -109,7 +106,9 @@ end
 
 function M.update(self, dt)
   if not self.ready then return end
-  if not self.paint_easel and (unlocked(self) or (self.can_edit and Session.in_demo and Demo.paint_ready)) then
+  if placed_easel(self) then
+    if self.paint_easel then go.delete(self.paint_easel.id); self.paint_easel = nil end
+  elseif not self.paint_easel and (unlocked(self) or (self.can_edit and Session.in_demo and Demo.paint_ready)) then
     self.paint_easel = make_easel(self)
   end
   if Session.hooks and html5 and self.paint_easel and self.cam then

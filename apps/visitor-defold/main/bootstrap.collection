@@ -113,6 +113,14 @@ instances {
   prototype: "/main/gui/auction.go"
 }
 instances {
+  id: "album"
+  prototype: "/main/gui/album.go"
+}
+instances {
+  id: "connection"
+  prototype: "/main/gui/connection.go"
+}
+instances {
   id: "advent"
   prototype: "/main/advent/advent.go"
 }

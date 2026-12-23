@@ -348,7 +348,7 @@ export async function createPainting(memberId: string, canvasId: string): Promis
     const state = await paintState(client, memberId)
     const room = await lockPaintRoom(client, memberId)
     const use = await countEaselUse(client, memberId, room)
-    if (use.active + use.hung >= state.easelSlots) return { error: 'no_slot' }
+    if (use.active >= state.easelSlots) return { error: 'no_slot' }
     // Any blank will do: the older sizes count as the one size there is now.
     const took = await client.query(
       `update paint_canvases set count = count - 1
@@ -535,9 +535,6 @@ export async function placeSignedPainting(memberId: string, paintingId: string, 
       return { ok: true } as const
     }
     if (painting.hidden_at) return { error: 'hidden' } as const
-    if (!hung && use.active + use.hung >= (await paintState(client, memberId)).easelSlots) {
-      return { error: 'no_slot' } as const
-    }
     const placed = await hangOnWall(client, memberId, room, paintingId, wall)
     return placed === 'ok' ? { ok: true } as const : { error: placed }
   })

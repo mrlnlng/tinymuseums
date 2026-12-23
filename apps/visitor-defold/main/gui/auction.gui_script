@@ -6,6 +6,7 @@ local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
 local UI = require "main.paint.ui"
 local Desk = require "lua.auction_desk"
+local Thumbs = require "main.paint.thumbs"
 
 local ENDPOINT = "/api/art/sell"
 local TILE_HEIGHT, ROW_STRIDE = 194, 208
@@ -109,6 +110,7 @@ local function close(self)
     if t.full then gui.delete_texture(t.full.name) end
   end
   self.images = {}
+  self.thumbs:clear()
   Overlays.set("paint", self.was_paint)
   msg.post(".", "release_input_focus")
 end
@@ -207,8 +209,10 @@ end
 local function painting(self, root, p, x, y, w, h, full)
   local textures = self.images[p.id]
   local t = textures and (full and textures.full or textures.thumb)
-  if t then
-    art(self.screen, root, nil, x, y, w, h, t.name)
+  local name = t and t.name or textures and textures.missing and self.thumbs:texture(p.id, 0, false)
+    or full and textures and textures.thumb and textures.thumb.name
+  if name then
+    art(self.screen, root, nil, x, y, w, h, name)
   else
     UI.box(self.screen, root, x, y, w, h, 0xf6ecdc)
   end
@@ -311,7 +315,7 @@ local function details(self, root, x, y, w, h, bottom)
     fitted_label(s, root, self.selected.title, tx + 12, ty + 14, tw - 24, 20)
     stamp(s, root, self.state.price, tx + tw / 2, ty + 46, 26, true)
   end
-  label(s, root, note, tx + 12, ty + (compact and 38 or 100), tw - 24, note_size, 0x8a6a55, true, true)
+  label(s, root, note, tx + 12, ty + (compact and 34 or 100), tw - 24, note_size, 0x8a6a55, true, true)
 
   local split = compact and 116 or 0
   local by = compact and bottom - 56 or bottom - 120
@@ -379,7 +383,11 @@ local function fetch_image(self, p, kind)
       if not self.open or generation ~= self.generation then return end
       t[kind .. "_next"] = self.elapsed + 3
       if kind == "full" and (not self.selected or self.selected.id ~= p.id) then return end
-      if r.status ~= 200 then return end
+      if r.status ~= 200 then
+        -- Signed a moment ago: the server has not drawn it yet, so it is drawn here from its strokes.
+        if r.status == 404 and not t.missing then t.missing, self.dirty = true, true end
+        return
+      end
       local ok, img = pcall(image.load, r.body or "", { premultiply_alpha = true })
       if not ok or not img then return end
       local name = kind .. "-" .. p.id
@@ -431,6 +439,9 @@ function init(self)
   gui.set_enabled(self.root, false)
   gui.set_render_order(6)
   self.generation, self.account, self.images = 0, Account.version, {}
+  self.thumbs = Thumbs.new(function(path, done)
+    self.net:request({ path = path, done = function(r) done(r.status, decode(r)) end })
+  end, nil, function() self.dirty = true end)
   Session.auction_ready = true
 end
 
@@ -452,6 +463,7 @@ function update(self, dt)
   end
   if not self.open then return end
   self.elapsed = self.elapsed + dt
+  self.thumbs:update()
   if self.selected then
     fetch_image(self, self.selected, "full")
   elseif self.state and self.grid then

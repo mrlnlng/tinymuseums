@@ -242,7 +242,7 @@ local function originals(self, s, root, x, y, w, h, actions)
     points.frames[i] = { x = fx + fw / 2, y = frames_y + frame_h / 2 }
   end
   local short = self.balance ~= nil and math.max(0, price - self.balance)
-  local text = saved and "Owned" or self.waiting and "Buying…" or not self.member and "Sign in to buy" or "Take it home"
+  local text = saved and "Owned" or self.waiting and "Buying…" or not self.member and "Sign in to buy" or "Buy painting"
   local affordable = self.member and short == 0 and not self.waiting and not self.loading and not saved
   local bx, by, bw = px + pw / 2, py + ph - 51, pw / 2 - 9
   button(self, s, root, text, bx, by, bw, 44,

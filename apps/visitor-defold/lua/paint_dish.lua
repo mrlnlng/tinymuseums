@@ -76,6 +76,17 @@ function M.filled(pots)
   return out
 end
 
+-- What the palette offers: its colors, then every paint the member owns that is not there on its own yet
+-- ({ tube = id, recipe = }), so a tube from the shop can be painted with straight away.
+function M.choices(pots, tubes)
+  local out, alone = M.filled(pots), {}
+  for _, c in ipairs(out) do if #c.recipe == 1 then alone[c.recipe[1][1]] = true end end
+  for _, id in ipairs(M.tube_ids(tubes)) do
+    if not alone[id] then out[#out + 1] = { tube = id, recipe = { { id, 1 } } } end
+  end
+  return out
+end
+
 -- Where a mix goes: the well that already holds it ("have"), else after the last color, or in the first gap once
 -- the last well is taken ("new"), or nil, "full".
 function M.place(pots, recipe)

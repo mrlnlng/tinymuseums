@@ -36,7 +36,7 @@ const rrect = (x, y, w, h, r, fill, stroke, sw, extra = '') => `<rect x="${x}" y
 const grainOver = (w, h, r) => `<rect width="${w}" height="${h}" rx="${r}" filter="url(#grain)" opacity=".5"/>`
 
 const ASSETS = {}   // name -> { w, h, slice?, svg }
-const add = (name, w, h, body, o = {}) => { ASSETS[name] = { w, h, ...o, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w * S}" height="${h * S}">${defs(o.seed || 4, o.wob || 3.2)}${body}</svg>` } }
+const add = (name, w, h, body, o = {}) => { ASSETS[name] = { w, h, ...o, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w * (o.px || S)}" height="${h * (o.px || S)}">${defs(o.seed || 4, o.wob || 3.2)}${body}</svg>` } }
 
 // ---- 9-slice frames ----
 add('sheet9', 120, 120, `<g filter="url(#wob)">${rrect(6, 6, 108, 108, 40, CREAM, BR, 5)}</g><clipPath id="c"><rect x="6" y="6" width="108" height="108" rx="40"/></clipPath><g clip-path="url(#c)">${grainOver(120, 120, 0)}</g>`, { slice: 44 })
@@ -74,6 +74,14 @@ for (const [k, seed] of [['a', 11], ['b', 23], ['c', 37], ['d', 51]]) {
   add(`daub_ring_${k}`, 76, 68, `<path d="${blob(38, 34, 31, { j: .08 })}" fill="${PINK}" stroke="${CREAM}" stroke-width="3.4" filter="url(#soft)"/>`)
 }
 add('daub_hl', 64, 56, hl(32, 28, 25))
+// daub b again for the mixing dish, where it is drawn about three times as big: clean edges, no wobble
+const next = sd
+sd = 23
+const mixed = blob(32, 28, 25, { j: .13 })
+sd = next
+add('daub_mix', 64, 56, `<path d="${mixed}" fill="#fff"/>`, { px: 9 })
+add('daub_line_mix', 64, 56, `<path d="${mixed}" fill="none" stroke="${BR}" stroke-width="2" stroke-linejoin="round"/>`, { px: 9 })
+add('daub_hl_mix', 64, 56, hl(32, 28, 25), { px: 9 })
 add('bowl_fill', 56, 56, `<path d="${blob(28, 28, 25, { n: 10, j: .035, sy: 1 })}" fill="#fff"/>`)
 add('bowl_line', 56, 56, `<path d="${blob(28, 28, 25, { n: 10, j: .035, sy: 1 })}" fill="none" stroke="${BR}" stroke-width="3.2" stroke-linejoin="round" filter="url(#soft)"/>`)
 add('bowl_ring', 68, 68, `<path d="${blob(34, 34, 31, { n: 10, j: .04, sy: 1 })}" fill="${PINK}" stroke="${CREAM}" stroke-width="3" filter="url(#soft)"/>`)

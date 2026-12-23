@@ -86,6 +86,7 @@ local function harness(W, H)
   local dobo = setfenv(assert(loadfile("main/ui_kit/dobo.lua")), env)()
   env.require = function(name)
     if name == "main.ui_kit.dobo" then return dobo end
+    if name == "main.site" then return { base = function() end } end -- no server: the Top 10 stays away
     return require(name)
   end
   env.msg = { post = function(to, id, m) h.posts[#h.posts + 1] = { to = to, id = id, m = m or {} } end }

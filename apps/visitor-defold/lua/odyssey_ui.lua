@@ -56,6 +56,19 @@ function M.button_pair(cx, cy, m)
   return left, right
 end
 
+-- The game-over card's three: try again, Back to museum, Top 10, as wide together as the logbook allows.
+M.ROW = { widths = { 250, 270, 170 }, h = 74, gap = 18 }
+function M.button_row(cx, cy, m)
+  local gap, total = M.ROW.gap * m, -M.ROW.gap * m
+  for _, w in ipairs(M.ROW.widths) do total = total + w * m + gap end
+  local out, x = {}, cx - total / 2
+  for i, w in ipairs(M.ROW.widths) do
+    out[i] = { x = x, y = cy - M.ROW.h * m / 2, w = w * m, h = M.ROW.h * m }
+    x = x + w * m + gap
+  end
+  return out
+end
+
 -- The stamp meter's words under the points (next: lua/odyssey.lua next_stamp).
 function M.meter_label(next)
   return ("Stamps %d · next in %d"):format(next.stamps, next.to_next)

@@ -17,6 +17,12 @@ images {
   image: "/assets/hall/hall-christmas-tree.png"
 }
 images {
+  image: "/assets/hall/hall-gift-left.png"
+}
+images {
+  image: "/assets/hall/hall-gift-right.png"
+}
+images {
   image: "/assets/hall/help-center.png"
 }
 images {

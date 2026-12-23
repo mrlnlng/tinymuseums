@@ -119,7 +119,7 @@ end
 
 -- PondCamera.tsx ERRORS, plus the route's other refusals.
 M.ERRORS = {
-  album_full = "Your album is full. Delete a photo in the journal to make room.",
+  album_full = "Your album is full. Delete one in the Photo album to make room.",
   rate_limited = "That is a lot of photos for one hour. Try again a little later.",
   signed_out = "Sign in to keep photos in your album.",
   no_camera = "Find the camera in the pond to take photos.",

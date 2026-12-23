@@ -479,29 +479,15 @@ test('one painting hangs in one place only', async () => {
   assert.deepEqual(result, { ok: false, reason: 'duplicate_painting', id: 'hang-2' })
 })
 
-test('hung paintings hold easel slots; overflow is easels_full', async () => {
+test('hung paintings need no easel', async () => {
   const owner = await member()
   const room = await personalRoomFor(owner)
-  const actor = { memberId: owner, isOwnerArtist: false }
   const slots = (await getPaintState(owner)).easelSlots
+  for (let i = 0; i < slots; i++) await painting(owner, 'active')
   const ids: string[] = []
   for (let i = 0; i < slots + 1; i++) ids.push(await painting(owner, 'signed'))
-  const hang = (n: number) => [...junkOf(room.draft), ...ids.slice(0, n).map((id, i) => art(`hang-${i}`, id, 3 + i))]
-
-  assert.equal((await saveDraft(room.slug, hang(slots), actor)).ok, true)
-  assert.deepEqual(await saveDraft(room.slug, hang(slots + 1), actor), { ok: false, reason: 'easels_full' })
-
-  // An active canvas takes a slot too.
-  await painting(owner, 'active')
-  const other = await member()
-  const room2 = await personalRoomFor(other)
-  await painting(other, 'active')
-  const full: string[] = []
-  for (let i = 0; i < slots; i++) full.push(await painting(other, 'signed'))
-  assert.deepEqual(
-    await saveDraft(room2.slug, [...junkOf(room2.draft), ...full.map((id, i) => art(`hang-${i}`, id, 3 + i))], { memberId: other, isOwnerArtist: false }),
-    { ok: false, reason: 'easels_full' },
-  )
+  const hung = [...junkOf(room.draft), ...ids.map((id, i) => art(`hang-${i}`, id, 3 + i))]
+  assert.equal((await saveDraft(room.slug, hung, { memberId: owner, isOwnerArtist: false })).ok, true)
 })
 
 test('visitors see art placements in an open room (switch on); the owner does too', async () => {

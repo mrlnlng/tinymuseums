@@ -107,3 +107,20 @@ test("seasonal: a still device only brightens the tree, softly, however often it
   end
   ok(top > 0.05 and top <= S.TREE.glow)
 end)
+
+test("seasonal: the gifts under the tree wiggle in turn, rest between, and keep still for reduced motion", function()
+  local tree = { x = 2, y = 1, w = 6.41, h = 8.79 }
+  local box = Seasonal.gift_box(Seasonal.GIFTS[1], tree)
+  near(box.foot, 1 + 8.79 / 2 - 8.13); near(box.w, 1.93)
+  local most = { 0, 0 }
+  for step = 0, 400 do
+    for i = 1, 2 do
+      local turn = math.abs(Seasonal.gift_turn(step / 100, i, false))
+      most[i] = math.max(most[i], turn)
+      ok(turn <= Seasonal.GIFT.amp)
+      eq(Seasonal.gift_turn(step / 100, i, true), 0)
+    end
+  end
+  ok(most[1] > 0.05 and most[2] > 0.05)
+  eq(Seasonal.gift_turn(2, 1, false), 0)
+end)

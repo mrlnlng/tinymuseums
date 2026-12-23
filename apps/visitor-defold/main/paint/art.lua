@@ -43,7 +43,7 @@ function M.tube(s, root, x, y, h, color)
   return body, w
 end
 
--- A daub of paint, diameter ~d css px, centred on (cx, cy). variant "a".."d"; opts.line draws the brown outline,
+-- A daub of paint, diameter ~d css px, centred on (cx, cy). variant "a".."d", or "mix" (sharp when large, no ring); opts.line draws the brown outline,
 -- opts.ring a pink selection ring behind it, opts.hl = false drops the two highlight dashes.
 function M.daub(s, root, cx, cy, d, color, variant, opts)
   opts = opts or {}
@@ -52,7 +52,7 @@ function M.daub(s, root, cx, cy, d, color, variant, opts)
   if opts.ring then M.image(s, root, "daub_ring_" .. variant, cx - w * 76 / 64 / 2, cy - h * 68 / 56 / 2, w * 76 / 64, h * 68 / 56) end
   local fill = M.image(s, root, "daub_" .. variant, cx - w / 2, cy - h / 2, w, h, color)
   if opts.line then M.image(s, root, "daub_line_" .. variant, cx - w / 2, cy - h / 2, w, h) end
-  if opts.hl ~= false then M.image(s, root, "daub_hl", cx - w / 2, cy - h / 2, w, h) end
+  if opts.hl ~= false then M.image(s, root, variant == "mix" and "daub_hl_mix" or "daub_hl", cx - w / 2, cy - h / 2, w, h) end
   return fill
 end
 

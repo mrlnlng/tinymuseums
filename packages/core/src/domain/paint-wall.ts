@@ -37,7 +37,7 @@ export async function countEaselUse(client: PoolClient, memberId: string, room: 
        from paintings where painter_id = $1 or owner_id = $1`,
     [memberId, [...hung]],
   )
-  return { active: counts!.active, portfolio: counts!.portfolio, hung: hung.size }
+  return { active: counts!.active, portfolio: counts!.portfolio }
 }
 
 /** Add only this painting to both arrangements, keeping the rest of the owner's edits private. */

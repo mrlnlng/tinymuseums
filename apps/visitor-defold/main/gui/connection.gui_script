@@ -1,0 +1,210 @@
+-- "Connection trouble": the card shown while the player's wifi is slow or gone. lua/connection_watch.lua decides, from
+-- every request the game makes (lua/net.lua's observer); while it is not fine, and now and then while nothing else is
+-- asked, a tiny GET /api/ping keeps it informed. The card closes by itself. The Odyssey Dash plays without a
+-- connection, so there only a small notice shows.
+local Watch = require "lua.connection_watch"
+local Net = require "lua.net"
+local Screen = require "lua.screen"
+local Overlays = require "lua.overlays"
+local UI = require "main.paint.ui"
+local Session = require "main.session"
+local Site = require "main.site"
+
+local AUDIO = "bootstrap:/audio#audio"
+local PRESS, BACK = hash("press"), hash("back")
+local INK, TITLE, PLUM, CREAM, PINK, SOFT = 0x4a2c22, 0x7a1f3d, 0x70243a, 0xfefaf1, 0xf08aab, 0x8a6a55
+local GRACE, PING, QUIET_PING, SNOOZE, NOTICE = 10, 5, 45, 60, 2.2
+local WORDS = {
+  slow = "Your wifi seems slow. Hang tight, we're trying again.",
+  offline = "You're offline. Check your wifi and you can pick up where you left off.",
+}
+local now = socket.gettime
+
+local function live_screen()
+  local s = Screen.ui_live()
+  if s.sideways then s = Screen.boosted(s, s.page_dpr / s.dpr) end
+  return s
+end
+
+local function probe(self)
+  if not (Session.hooks and html5) then return end
+  html5.run(("window.__tmConnection={state:'%s',open:%s}"):format(self.state, tostring(self.open)))
+end
+
+local function clear(self)
+  if self.content then gui.delete_node(self.content); self.content = nil end
+  self.pulse, self.buttons = nil, {}
+end
+
+local function ping(self)
+  self.pinged = now()
+  if not self.base then return end
+  local try = self.watch:start(self.pinged)
+  http.request(self.base .. "/api/ping?t=" .. math.floor(self.pinged * 1000), "GET", function(_, _, r)
+    self.watch:finish(try, now(), r.status)
+  end, nil, nil, { timeout = 20, ignore_cache = true })
+end
+
+-- Three arcs over a dot, with a line through them when there is no connection.
+local function wifi(s, root, cx, base, size, off)
+  local color = off and SOFT or PLUM
+  for i = 1, 3 do
+    local d = size * 2 * i / 3
+    local n = UI.circle(s, root, cx - d / 2, base - d / 2, d, color)
+    gui.set_inner_radius(n, (d / 2 - size * 0.13) * s.css)
+    gui.set_fill_angle(n, 84)
+    gui.set_rotation(n, vmath.vector3(0, 0, 48))
+  end
+  UI.circle(s, root, cx - size * 0.1, base - size * 0.1, size * 0.2, color)
+  if off then
+    UI.spin(UI.box(s, root, cx - size * 0.72, base - size * 0.52, size * 1.44, size * 0.22, CREAM), 45)
+    UI.spin(UI.box(s, root, cx - size * 0.72, base - size * 0.47, size * 1.44, size * 0.12, PINK), 45)
+  end
+end
+
+local function button(self, root, words, x, y, w, h, pink, action)
+  local s = self.screen
+  UI.round(s, root, x, y + 4, w, h, h / 2, PLUM)
+  UI.round(s, root, x, y, w, h, h / 2, pink and PINK or 0xfcf1d1, PLUM, 3)
+  UI.label(s, root, words, x, y + h / 2 - 9, w, 17, { center = true, heading = true, color = pink and CREAM or TITLE })
+  UI.hit_area(self, x, y, w, h + 4, action)
+end
+
+local function draw(self)
+  clear(self)
+  self.screen = live_screen()
+  local s = self.screen
+  local safe = s.safe or {}
+  if not self.open and not self.notice then return end
+  local root = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  self.content = root
+  if not self.open then
+    local w = UI.text_width(self.notice, 15, true) + 40
+    local x, y = (s.css_w - w) / 2, math.max(12, safe.top or 0) + 4
+    UI.round(s, root, x, y, w, 38, 19, CREAM, PLUM, 3)
+    UI.label(s, root, self.notice, x, y + 8, w, 15, { center = true, heading = true, color = TITLE })
+    return
+  end
+  gui.set_color(UI.box(s, root, 0, 0, s.css_w, s.css_h, 0), UI.rgb(0x22060c, 0.62))
+  local wide = s.css_h < 400
+  local w = math.min(wide and 540 or 350, s.css_w - 32)
+  local h = wide and 218 or 366
+  local x, y = (s.css_w - w) / 2, (s.css_h - h) / 2
+  UI.round(s, root, x, y + 6, w, h, 26, 0x3a1020)
+  UI.round(s, root, x, y, w, h, 26, CREAM, PLUM, 4)
+  local tx, tw, ty = x + 24, w - 48, y + 116
+  if wide then tx, tw, ty = x + 150, w - 174, y + 20 end
+  wifi(s, root, wide and x + 82 or x + w / 2, wide and y + 98 or y + 92, 58, self.state == "offline")
+  UI.label(s, root, "Connection trouble", tx, ty, tw, 23, { center = true, heading = true, color = TITLE })
+  UI.label(s, root, WORDS[self.state], tx, ty + 36, tw, 16, { center = true, wrap = true, color = INK })
+  self.pulse = UI.label(s, root, "Reconnecting…", tx, ty + (wide and 84 or 92), tw, 15, { center = true, color = SOFT })
+  gui.animate(self.pulse, "color.w", 0.35, gui.EASING_INOUTSINE, 1.6, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+  local again = function() ping(self); msg.post(AUDIO, "play", { name = "click" }) end
+  local by = y + h - 24 - 46
+  if wide then
+    local bw = (w - 48 - 14) / 2
+    button(self, root, "Try again", x + 24, by, bw, 46, true, again)
+    button(self, root, "Keep playing", x + 38 + bw, by, bw, 46, false, function() self.hide(self) end)
+  else
+    button(self, root, "Try again", x + 24, by - 58, w - 48, 46, true, again)
+    button(self, root, "Keep playing", x + 24, by, w - 48, 46, false, function() self.hide(self) end)
+  end
+end
+
+local function set_open(self, on)
+  if self.open == on then return end
+  self.open = on
+  Overlays.set("connection", on) -- the page's toolbar and joystick stand down, and the room holds still
+  msg.post(".", on and "acquire_input_focus" or "release_input_focus")
+  if on then self.pressed = nil end
+end
+
+local function say(self, words, seconds)
+  self.notice, self.notice_until = words, now() + seconds
+  self.dirty = true
+end
+
+function init(self)
+  local base = Site.base("tiny.api_base")
+  self.base = base and base:gsub("/+$", "") or nil
+  self.watch, self.state, self.open, self.buttons = Watch.new(), "ok", false, {}
+  self.started, self.pinged, self.checked = now(), now(), 0
+  self.hide = function(s)
+    s.snoozed, s.snoozed_state = now() + SNOOZE, s.state
+    set_open(s, false)
+    s.dirty = true
+  end
+  gui.set_render_order(15)
+  Net.observer = {
+    start = function(size) self.asked = now(); return self.watch:start(now(), size) end,
+    finish = function(try, status) self.watch:finish(try, now(), status) end,
+  }
+end
+
+function final()
+  Net.observer = nil
+  Overlays.set("connection", false)
+end
+
+function update(self)
+  local t = now()
+  if t - self.checked >= 1 then
+    self.checked = t
+    if html5 then
+      self.online = html5.run("navigator.onLine?'1':'0'") ~= "0"
+      if Session.hooks then
+        local force = html5.run("window.__tmConnectionForce||''")
+        self.force = force ~= "" and force or nil
+      end
+    end
+  end
+  local state = self.watch:update(t, self.online)
+  state = self.force or state
+  local wait = state == "ok" and QUIET_PING or PING
+  if t - math.max(self.pinged, state == "ok" and self.asked or 0) >= wait then ping(self) end
+  if state ~= self.state then
+    local before = self.state
+    self.state, self.dirty = state, true
+    if state == "ok" then
+      if self.told then say(self, "Back online!", NOTICE) end
+      self.told, self.snoozed = nil, nil
+      set_open(self, false)
+    elseif before == "slow" and state == "offline" then self.snoozed = nil end
+  end
+  local due = state ~= "ok" and t - self.started > GRACE and not (self.snoozed and t < self.snoozed)
+  if due and Overlays.open.odyssey then
+    if self.open then set_open(self, false); self.dirty = true end
+    if not self.told then say(self, state == "offline" and "You're offline" or "Slow connection", 4) end
+    self.told = true
+  elseif due and not self.open then
+    self.told, self.notice = true, nil
+    set_open(self, true)
+    self.dirty = true
+  end
+  if self.notice and t > self.notice_until then self.notice, self.dirty = nil, true end
+  if self.content and not self.dirty then
+    local s = live_screen()
+    self.dirty = s.css_w ~= self.screen.css_w or s.css_h ~= self.screen.css_h
+  end
+  if self.dirty then self.dirty = false; draw(self); probe(self) end
+end
+
+local function hit(x, y, r) return x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h end
+
+function on_input(self, id, action)
+  if not self.open then return false end
+  if id == BACK and action.pressed then self.hide(self); return true end
+  if id == PRESS then
+    local gx, gy = Screen.press(action, self.screen)
+    local x, y = UI.point(self.screen, gx, gy)
+    if action.pressed then
+      self.pressed = nil
+      for _, b in ipairs(self.buttons) do if hit(x, y, b) then self.pressed = b end end
+    elseif action.released then
+      local b = self.pressed
+      self.pressed = nil
+      if b and hit(x, y, b) then b.action() end
+    end
+  end
+  return true
+end

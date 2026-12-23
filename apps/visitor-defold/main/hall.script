@@ -1197,6 +1197,17 @@ local function hall_atmosphere(self, dt, t, cx, vw, fh)
     View.tree_turn = turn -- the star's halo swings with the star (main/hall_fx.script)
     if done then self.tree_swing = nil end
   end
+  if self.gifts then
+    self.gift_clock = self.gift_clock + dt
+    for i, gift in ipairs(self.gifts) do
+      local turn = Seasonal.gift_turn(self.gift_clock, i, View.still)
+      if turn ~= gift.turn then
+        gift.turn = turn
+        go.set_rotation(vmath.quat_rotation_z(turn), gift.id)
+        go.set_position(vmath.vector3(gift.x - math.sin(turn) * gift.h / 2, gift.foot + math.cos(turn) * gift.h / 2, 0.3 + 0.001 * i), gift.id)
+      end
+    end
+  end
   local coin = self.hall.coin
   local slot = self.spawned and self.spawned.k
   if coin and slot then
@@ -1422,6 +1433,12 @@ local function start(self)
       self.tree_id, self.tree_url, self.tree_r = id, msg.url(nil, id, "sprite"), it.h / 2
       self.tree_home = { x = it.x, y = it.y, z = it.z }
       View.tree_turn = 0
+      self.gifts, self.gift_clock = {}, 0
+      for i, gift in ipairs(Seasonal.GIFTS) do
+        local box = Seasonal.gift_box(gift, it)
+        box.id = spawn(gift.name, box.x, box.foot + box.h / 2, it.z + 0.001 * i, box.w, box.h)
+        self.gifts[i] = box
+      end
     end
     if it.interactive and it.mask ~= false then hit.load(it.name) end
   end

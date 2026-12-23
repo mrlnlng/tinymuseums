@@ -374,6 +374,16 @@ local function show_arrangement(self)
       go.set(self.door_lights, "size", vmath.vector3(self.door.w, self.door.h, 0))
     end
   end
+  if self.door_sprite then
+    local y = Room.door_base(Room.finish_in(self.arrangement, "flooring")) + self.door.h / 2
+    if self.door.y ~= y then
+      self.door.y = y
+      for _, url in ipairs({ self.door_sprite, self.door_lights }) do
+        local at = go.get_position(url.path)
+        go.set_position(vmath.vector3(at.x, y, at.z), url.path)
+      end
+    end
+  end
   self.strips = Room.backdrop(self.arrangement, self.width, image_size)
   paint_shade(self)
   build_atmosphere(self)

@@ -30,7 +30,7 @@ export interface PondLeaderboard {
   week: string
 }
 
-interface NameRow {
+export interface NameRow {
   member_id: string
   display_name: string | null
   name_seed: number | null
@@ -60,7 +60,7 @@ function seedFromId(id: string): number {
   return hash % 2 ** 31
 }
 
-function displayName(row: NameRow): string {
+export function displayName(row: NameRow): string {
   if (row.display_name !== null) return row.display_name
   return nameFromSeed(row.name_seed ?? seedFromId(row.member_id))
 }

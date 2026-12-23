@@ -11,7 +11,7 @@ Inputs: `apps/web/src/generated/asset-manifest.json` (sha256 `88584e3eecd34d256f
 | hall-baseboard | `apps/web/public/immutable/hall-baseboard@2x.c4982d98c6.webp` | 987x35 | `c4982d98c6da7bd965967d48f01471c90325b3c39b85ad059b2234b49706bb0a` | `apps/visitor-defold/assets/hall/hall-baseboard.png` 987x35 | `dcf30d0b44be983302c4e36b73986d84623fbf581082b7b5d29b794eb8f1124b` |
 | floor | `apps/web/public/immutable/floor.a7bfbda1d3.webp` | 1588x329 | `a7bfbda1d3adc82186e64226729423516b0ef64ae0ec22669b3454097f2bfda8` | `apps/visitor-defold/assets/hall/floor.png` 1588x329 | `4ebbeed4c14ff065011c4a38a9a8af49e51b266ae1a275d25e5f5d67ef22a5f4` |
 | door | `apps/web/public/immutable/atlas-entrance-avif-q62@2x.a9cd393b17.webp` rect 18,18,633,858 | 1500x1376 | `a9cd393b17c6908fb15081aa25b334153f7c3804b76b2bf348806a05e182c14e` | `apps/visitor-defold/assets/hall/door.png` 633x858 | `5278efde1cff7fa45afc53ee9a10cbe826218944a9d664181d2fcff47311b61a` |
-| hall-christmas-tree | `apps/web/public/immutable/hall-christmas-tree@2x.3614106830.webp` | 641x879 | `3614106830b97e858fb8f1b9286558a6cb579da5a7d3ac073a8f33e3448a99e6` | `apps/visitor-defold/assets/hall/hall-christmas-tree.png` 641x879 | `e19c72ecd74e61695d883773e44fb6c15bad8e8747272487c1d4bb2e82bc3e62` |
+| hall-christmas-tree | `apps/web/public/immutable/hall-christmas-tree@2x.3614106830.webp` | 641x879 | `3614106830b97e858fb8f1b9286558a6cb579da5a7d3ac073a8f33e3448a99e6` | `apps/visitor-defold/assets/hall/hall-christmas-tree.png` 641x879 | `aa35f8f365f609c6741254778ef2df50489294b4f51da785d48a554163b589a0` |
 | help-center | `apps/web/public/immutable/atlas-entrance-webp-near@2x.65e8cbb27d.webp` rect 18,18,811,1039 | 848x1076 | `65e8cbb27dd9cc2a06437f2ad6f9a838ace7fa8fd8a3909e43354018d3d2f28a` | `apps/visitor-defold/assets/hall/help-center.png` 811x1039 | `ee4607f4a64ac86968030cc1e5c8be42e218f5c905debb2f4b021cfb50f218b6` |
 | help-cat-1 | `apps/web/public/immutable/atlas-entrance-webp-lossless@2x.f5552dc4fb.webp` rect 18,18,419,460 | 1336x976 | `f5552dc4fb950b8bdb707a19a26e55e5f36aeabfc94541b36794821eacfbb123` | `apps/visitor-defold/assets/hall/help-cat-1.png` 419x460 | `9ce928e52ce862c6696996a3854953d578b125ce62c07aef73b4b24b77c3ffda` |
 | bunny-left | `apps/web/public/immutable/bunny-left.74b05b492d.webp` | 380x552 | `74b05b492d8201775debb1f6202224d2dd557d0943c4d6ff5901450ba46c645d` | `apps/visitor-defold/assets/hall/bunny-left.png` 380x552 | `70b5ea5435fce00504eec0f6f8ace9d41181ebab7291118be0d79e7ca686bfd8` |
@@ -245,3 +245,9 @@ cream frame is not in the artist's mock, so it is not used.
 - `tools/export-characters.mjs cheese` writes Cheese's rig; `tools/export-closet-pieces.mjs` fits the outfit and cap to
   every body and draws their closet bubbles.
 - `atelier/cheese-{shark,pigeons}-viewer.png` are the full-size framed paintings the viewer opens.
+
+## The hall tree's gifts (2026-12-23)
+
+`hall-gift-left.png` and `hall-gift-right.png` are cut out of `hall-christmas-tree.png` by `tools/split-tree-gifts.mjs`, which
+also paints the carpet back in where they stood, so the hall can wiggle them (`lua/seasonal.lua` GIFTS). The tree on disk is
+the split one: after exporting the tree again, run the tool once on the fresh export, never on a tree already split.

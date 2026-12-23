@@ -34,4 +34,4 @@ textures {
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 2048
-max_dynamic_textures: 16
+max_dynamic_textures: 48

@@ -328,7 +328,7 @@ local function keep(self)
       probe("TM_CAM kept " .. tostring(result.photo.id) .. " " .. r.status)
       release_photo(self)
       self.photos = nil
-      note(self, "Kept in your album — open Gadgets ✓")
+      note(self, "Kept in the Photo album in your Backpack ✓")
     else
       play("error")
       self.photo_error_text = P.error_text(result.error, result.status)

@@ -21,7 +21,7 @@ export async function GET() {
     active: paintings.active,
     portfolio: paintings.portfolio.filter((painting) => !hung.has(painting.id)),
     hung: paintings.portfolio.filter((painting) => hung.has(painting.id)),
-    slots: { total: easelSlots, used: paintings.active.length + hung.size },
+    slots: { total: easelSlots, used: paintings.active.length },
     pigmentsVersion: PIGMENTS_VERSION,
   })
 }

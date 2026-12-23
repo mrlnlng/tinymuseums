@@ -177,6 +177,8 @@ local function stamp_text(s, root, value, text, x, y, h, size)
   label(s, root, value .. text, x + (size + 2) * STAMP + 5, y + (h - size) / 2 - 2, 120, size, INK, false)
 end
 
+M.tube = tube
+
 -- A tube's tile: tube art over its name; in the basket it gets the pink outline and a green tick.
 local function tube_tile(self, s, root, x, y, w, h, id, name, qty, size, points)
   local owned = Store.owns_paint(self.inventory.tubes, id)

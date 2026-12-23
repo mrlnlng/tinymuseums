@@ -175,7 +175,7 @@ function upload(self, bytes, place)
       local result = P.upload_result(r, decode)
       if result.ok then
         probe("TM_CAMTOOL saved " .. tostring(result.photo.id) .. " " .. tostring(result.status))
-        toast(self, "Saved to your album — open Gadgets in the pond.", "success")
+        toast(self, "Saved! Your Photo album is in the Backpack.", "success")
       else
         probe("TM_CAMTOOL upload_failed " .. tostring(result.error or result.status))
         toast(self, P.error_text(result.error, result.status), "error")

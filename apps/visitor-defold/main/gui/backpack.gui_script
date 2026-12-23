@@ -253,6 +253,9 @@ local function use_object(self, item)
   if item.gadget == "camera" then
     close(self, true)
     msg.post("bootstrap:/museum_camera#museum_camera", "toolbar_camera")
+  elseif item.gadget == "album" then
+    close(self, true)
+    msg.post("bootstrap:/album#album", "open")
   elseif item.gadget == "mp3-player" and html5 then
     close(self, true)
     if Session.room == "pond" then msg.post("pond:/gui#camera", "backpack_ipod")

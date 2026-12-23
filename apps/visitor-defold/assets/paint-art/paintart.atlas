@@ -101,6 +101,15 @@ images {
   image: "/assets/paint-art/daub_hl.png"
 }
 images {
+  image: "/assets/paint-art/daub_mix.png"
+}
+images {
+  image: "/assets/paint-art/daub_line_mix.png"
+}
+images {
+  image: "/assets/paint-art/daub_hl_mix.png"
+}
+images {
   image: "/assets/paint-art/bowl_fill.png"
 }
 images {

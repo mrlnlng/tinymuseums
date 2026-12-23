@@ -823,6 +823,7 @@ export async function exportMember(memberId: string): Promise<{
     photos: Array<{ id: string; url: string; at: string; place: string | null }>
   }
   room: Record<string, unknown> | null
+  odyssey: Record<string, unknown> | null
   sessions: Array<{ kind: string; createdAt: string }>
 }> {
   const member = await queryOne<{
@@ -847,7 +848,7 @@ export async function exportMember(memberId: string): Promise<{
   )
   if (!member) throw new Error(`no member with id ${memberId}`)
 
-  const [slotRows, consentRows, wallet, pondState, catches, bucket, bountyClaims, specialClaims, photos, room, sessions] =
+  const [slotRows, consentRows, wallet, pondState, catches, bucket, bountyClaims, specialClaims, photos, room, sessions, odyssey] =
     await Promise.all([
       query<{ slot: string; version: number; doc: unknown; updated_at: Date }>(
         `select slot, version, doc, updated_at from member_slots where member_id = $1`,
@@ -897,6 +898,7 @@ export async function exportMember(memberId: string): Promise<{
           order by created_at, kind`,
         [memberId],
       ),
+      queryOne<Record<string, unknown>>(`select points, seconds, at from odyssey_scores where member_id = $1`, [memberId]),
     ])
 
   const slots: Record<string, { version: number; doc: unknown; updatedAt: string }> = {}
@@ -936,6 +938,7 @@ export async function exportMember(memberId: string): Promise<{
       specialClaims: specialClaims.map((row) => ({ day: dayOf(row.day), at: row.at.toISOString() })),
       photos,
     },
+    odyssey: odyssey ? isoDates(odyssey) : null,
     room: room ? isoDates(room) : null,
     sessions: sessions.map((row) => ({ kind: row.kind, createdAt: row.created_at.toISOString() })),
   }

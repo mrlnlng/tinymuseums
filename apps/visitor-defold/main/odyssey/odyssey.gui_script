@@ -24,6 +24,11 @@ local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
 local Orientation = require "lua.orientation"
 local Session = require "main.session"
+local Account = require "main.account"
+local Site = require "main.site"
+local Net = require "lua.net"
+local Board = require "lua.odyssey_board"
+local ellipsis = require("lua.guestboard").ellipsis
 
 local AUDIO, HUD, LOADER = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "bootstrap:/odyssey#loader"
 local ECONOMY = "bootstrap:/economy#economy"
@@ -462,6 +467,48 @@ local function build_tutorial(self)
   hit("tutorial_next", cx - width / 2, y, width, height, self.advance_tutorial)
 end
 
+-- The Top 10 in the logbook: five sailors on each page, the player's own row lit.
+local function text_at(ui, s, x, cy, px, font, color, pivot)
+  local n = text(ui, s, x, cy, px, font, color)
+  gui.set_pivot(n, pivot)
+  return n
+end
+
+local function build_board(self, m, oy)
+  local ui = self.ui
+  local cw = 860 * m
+  local ch = cw * 663 / 1140
+  local cx, top = self.W / 2, oy + 112 * m
+  box(ui, "cozy-logbook", cx - cw / 2, top, cw, ch)
+  text(ui, "Top 10", cx - 195 * m, top + 66 * m, 36 * m, "title", NAVY)
+  text(ui, "Best runs", cx + 198 * m, top + 66 * m, 30 * m, "title", BROWN)
+  local board = self.board
+  local px, page_w = 22 * m, 316 * m
+  local function width(s) return resource.get_text_metrics(gui.get_font_resource("ui"), s).width * px / SIZE.ui end
+  for i, r in ipairs(board and board.rows or {}) do
+    local right = i > Board.PAGE
+    local x = cx + (right and 40 or -353) * m
+    local y = top + (128 + ((i - 1) % Board.PAGE) * 53) * m
+    if r.mine then
+      local lit = box(ui, nil, x - 8 * m, y - 23 * m, page_w + 16 * m, 46 * m)
+      gui.set_color(lit, hex("f7b92b", 0.45))
+    end
+    text_at(ui, tostring(r.rank), x + 32 * m, y, px, "ui", BROWN, gui.PIVOT_E)
+    local score = thousands(r.points)
+    text_at(ui, score, x + page_w, y, px, "ui", NAVY, gui.PIVOT_E)
+    text_at(ui, ellipsis(r.name, page_w - 56 * m - width(score), width), x + 44 * m, y, px, "ui", NAVY, gui.PIVOT_W)
+  end
+  local note = Board.footer(self.board_state, board, self.member)
+  if note then
+    local empty = not board or #board.rows == 0
+    local n = text(ui, note, empty and cx - 195 * m or cx + 198 * m, top + (empty and 230 or 400) * m, 20 * m, "body", BROWN)
+    gui.set_size(n, vmath.vector3(310 * SIZE.body / 20, 100, 0))
+    gui.set_line_break(n, true)
+  end
+  local r = button(ui, "Close", cx, top + ch + 44 * m, 270 * m, 74 * m, m, true)
+  self.ui_hits[1] = { label = "board_close", r = r, fn = function() self:show_board(false) end }
+end
+
 -- The beach title scroll and the voyage log for a paused or finished run.
 local function build_ui(self)
   local g = self.game
@@ -469,6 +516,7 @@ local function build_ui(self)
   local ui = self.ui
   self.ui_hits = {}
   if self.tutorial then build_tutorial(self); return end
+  if self.board_open then build_board(self, m, oy); return end
   if g.phase == "home" then
     local e = landing_element("ui_title_scroll")
     box(ui, "ui_title_scroll", ox + e.x * m, oy + e.y * m, e.w * m, e.h * m)
@@ -479,7 +527,9 @@ local function build_ui(self)
     -- The way back, as plain as the way in (the round button top-left does the same).
     local back = button(ui, "Back to museum", ox + (515 + 247 / 2) * m, oy + 488 * m, 247 * m, 58 * m, m)
     self.ui_hits[2] = { label = "museum", r = back, fn = function() self.leave(self) end }
-    local how = button(ui, "How to Play", ox + 639 * m, oy + 554 * m, 247 * m, 54 * m, m)
+    local how = button(ui, "How to Play", ox + 572 * m, oy + 560 * m, 158 * m, 58 * m, m)
+    local top10 = button(ui, "Top 10", ox + 722 * m, oy + 560 * m, 122 * m, 58 * m, m)
+    self.ui_hits[4] = { label = "top10", r = top10, fn = function() self:show_board(true) end }
     self.ui_hits[3] = { label = "how_to_play", r = how, fn = function() self:show_tutorial() end }
     return
   end
@@ -509,6 +559,7 @@ local function build_ui(self)
   box(ui, "cozy-logbook", cx - cw / 2, top, cw, ch)
   log_find(ui, g.caught, cx - 166 * m, top, m, paused)
   local summary_x = cx + 169 * m
+  if self.place_line and not paused then lines[3] = self.place_line end
   text(ui, title, summary_x, top + 96 * m, 36 * m, "title", NAVY)
   for i, ln in ipairs(lines) do
     local line = ln:gsub("  ·  ", "\n")
@@ -516,7 +567,13 @@ local function build_ui(self)
     gui.set_size(n, vmath.vector3(266 * SIZE.body / 21, 100, 0))
     gui.set_line_break(n, true)
   end
-  local a, b = UI.button_pair(cx, top + ch + 44 * m, m)
+  local a, b, c = UI.button_pair(cx, top + ch + 44 * m, m)
+  if not paused then
+    c = UI.button_row(cx, top + ch + 44 * m, m)
+    a, b, c = c[1], c[2], c[3]
+    local rc = button(ui, "Top 10", c.x + c.w / 2, c.y + c.h / 2, c.w, c.h, m, true)
+    self.ui_hits[3] = { label = "top10", r = rc, fn = function() self:show_board(true) end }
+  end
   local ra = button(ui, label, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, m, true)
   local rb = button(ui, "Back to museum", b.x + b.w / 2, b.y + b.h / 2, b.w, b.h, m)
   self.ui_hits[1] = { label = name, r = ra, fn = function() fn(self) end }
@@ -889,6 +946,51 @@ local function claim_stamps(self, result)
   probe(("TM_CLAIM odyssey %d"):format(stamps))
 end
 
+-- The finished run goes on the Top 10 (members only); a run below the player's best leaves the board as it is.
+local function send_score(self, result)
+  if not (self.net and self.net.member) or not result or result.points <= 0 then return end
+  self.net:request({ method = "POST", path = "/api/odyssey/score",
+    body = json.encode({ points = math.floor(result.points), seconds = math.max(1, math.floor(result.seconds)) }),
+    done = function(r)
+      if self.closing or r.outcome ~= "ok" then return end
+      local good, data = pcall(json.decode, r.body or "")
+      if not good or type(data) ~= "table" then return end
+      probe(("TM_ODYSSEY placed rank=%s best=%s"):format(tostring(data.rank), tostring(data.best)))
+      if self.game.phase ~= "game_over" then return end
+      self.place_line = Board.place_line(tonumber(data.rank), data.best == result.points)
+      if self.place_line then new_ui_layer(self); enter_scene(self) end
+      if self.board_open then self:show_board(true) end
+    end })
+end
+
+local function load_board(self)
+  if not self.net then self.board_state = "failed" return end
+  self.board_state = "loading"
+  self.net:request({ path = "/api/odyssey/leaderboard", done = function(r)
+    if self.closing then return end
+    local good, data = pcall(json.decode, r.body or "")
+    self.board = r.outcome == "ok" and good and Board.parse(data) or nil
+    self.board_state = self.board and "ready" or "failed"
+    probe(("TM_ODYSSEY board %s rows=%d"):format(self.board_state, self.board and #self.board.rows or 0))
+    if self.board_open then new_ui_layer(self); enter_scene(self) end
+  end })
+end
+
+local function connect(self)
+  local base = Site.base("tiny.api_base")
+  if not base then return end
+  self.net = Net.new(function(method, url, headers, body, done)
+    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+  end, (base:gsub("/+$", "")))
+  Session.me(Account.version, function(reply) self.net:request({ path = "/api/me", done = reply }) end, function(r)
+    if self.closing or r.status ~= 200 then return end
+    local good, data = pcall(json.decode, r.body or "")
+    if not good or type(data) ~= "table" then return end
+    self.member = type(data.member) == "table" and data.member.id ~= nil
+    if self.member then self.net:set_member(data.member.id, Account.token) end
+  end)
+end
+
 local function leave(self)
   if self.closing then return end
   self.closing = true
@@ -897,6 +999,7 @@ local function leave(self)
   if r then
     save_best(self)
     claim_stamps(self, r)
+    send_score(self, r)
     probe(("TM_ODYSSEY left points=%d stamps=%d"):format(r.points, r.stamps))
   end
   Overlays.set("odyssey", false)
@@ -963,6 +1066,8 @@ local function on_events(self, events)
       play("failure")
       save_best(self)
       claim_stamps(self, e.result)
+      self.place_line = nil
+      send_score(self, e.result)
       msg.post("bootstrap:/quests#quests", "quest", { kind = "finish-minigame" }) -- Wally's "play a mini-game"
       new_ui_layer(self)
       enter_scene(self)
@@ -1036,7 +1141,14 @@ function init(self)
     new_ui_layer(s); enter_scene(s)
     toast(s, "Get ready!", 0.4)
   end
+  self.show_board = function(s, on)
+    s.board_open = on or nil
+    play(on and "select" or "click")
+    if on then load_board(s) end
+    new_ui_layer(s); enter_scene(s)
+  end
   self.retry = function(s)
+    s.board_open = nil
     s.game:retry()
     s.over_at = nil
     play("select")
@@ -1059,6 +1171,7 @@ function init(self)
   play("open")
   music("odyssey-beach")
   msg.post(AUDIO, "ambient", { name = "odyssey-ocean", gain = OCEAN_GAIN })
+  connect(self)
   probe("TM_ODYSSEY open")
 end
 
@@ -1090,6 +1203,7 @@ function update(self, dt)
   if sync(self) then build_all(self) end
   if self.alpha < 1 then self.alpha = math.min(1, self.alpha + dt / 0.25); gui.set_alpha(self.sheet, self.alpha) end
   self.dt = dt
+  if self.net then self.net:update(dt) end
   if Orientation.take_back() then leave(self); return end
   local g = self.game
   -- A phone held upright sees the page's turn card: the run pauses, so turning back shows the pause card rather
@@ -1199,6 +1313,13 @@ function on_input(self, action_id, action)
     return true
   end
   local g = self.game
+  if self.board_open then
+    if action.pressed then
+      if action_id == BACK or action_id == ENTER then self:show_board(false)
+      elseif action_id == PRESS then press_button(self, point(self, action)) end
+    end
+    return true
+  end
   if action_id == BACK and action.pressed then leave(self); return true end
   if action.pressed and g.phase == "playing" and (action_id == UP or action_id == DOWN) then
     lane_change(self, action_id == UP and -1 or 1)

@@ -328,6 +328,7 @@ export {
   type PondFeedItem,
   type PondLeaderboard,
 } from './domain/pond-boards.ts'
+export { getOdysseyBoard, odysseyRunOf, saveOdysseyRun, type OdysseyBoard, type OdysseyBoardRow } from './domain/odyssey-board.ts'
 export * from './rooms/themes.ts'
 export * from './rooms/placements.ts'
 export * from './rooms/spots.ts'

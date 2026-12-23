@@ -332,7 +332,10 @@ test('a full portfolio can start a canvas, which needs a wall spot to sign', asy
   assert.deepEqual(await signPainting(id, next.paintingId, undefined, { x: 3, y: 0.4 }), { error: 'wall_busy' }) // behind the cabinet
   assert.deepEqual(await signPainting(id, next.paintingId, 'Direct to the wall', { x: 9, y: 2 }), { ok: true })
   assert.deepEqual(await placeSignedPainting(id, next.paintingId, null), { error: 'portfolio_full' })
-  assert.ok('paintingId' in (await createPainting(id, 'gallery2'))) // 1 hung, 1 active
+  // A painting on the wall takes no easel: both are free.
+  await buyPaint(id, 'canvas:gallery2', 1)
+  assert.ok('paintingId' in (await createPainting(id, 'gallery2')))
+  assert.ok('paintingId' in (await createPainting(id, 'gallery2')))
   assert.deepEqual(await createPainting(id, 'gallery2'), { error: 'no_slot' })
   const saved = (await getRoom(room.slug))!
   assert.ok(saved.draft.some((p) => p.id === 'draft-only'))

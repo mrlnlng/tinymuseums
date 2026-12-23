@@ -91,7 +91,7 @@ function M.objects(w, pond)
     if gadget then kept[anim] = out[#out] end
   end
   for _, row in ipairs(Photo.gadget_rows(w)) do
-    if row.id ~= "album" then add("keepsake:" .. row.id, row.name, row.icon, nil, row.id) end
+    add(row.id == "album" and row.id or "keepsake:" .. row.id, row.name, row.icon, nil, row.id)
   end
   local easels = 0
   for _, id in ipairs(w.items or {}) do

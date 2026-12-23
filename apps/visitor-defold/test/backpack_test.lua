@@ -46,8 +46,9 @@ test("backpack: objects show current catches and owned gadgets", function()
   local m = B.model(wallet(ITEMS), "objects", "bunny", CATCHES)
   local ids = {}
   for _, item in ipairs(m.objects) do ids[item.id] = item end
-  eq(m.counts.objects, 4)
+  eq(m.counts.objects, 5)
   eq(ids["keepsake:camera"].gadget, "camera")
+  eq(ids.album.gadget, "album"); eq(ids.album.anim, "icon-album")
   eq(ids["keepsake:camera"].count, 1, "the camera catch and keepsake share one slot")
   eq(ids["keepsake:mp3-player"].gadget, "mp3-player")
   eq(ids["catch:star-snapper:golden"].label, "Clown Fish")
@@ -100,7 +101,7 @@ test("backpack: the desktop card sits top-right at the mock's size, with twelve 
   end
   ok(close, "the close X")
   eq(tabs, 3)
-  eq(items, 4)
+  eq(items, 5)
   eq(L.content <= L.clip.h, true, "four things fit the page")
   eq(B.max_scroll(L), 0)
 end)

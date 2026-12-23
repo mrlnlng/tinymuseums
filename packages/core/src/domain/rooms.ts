@@ -14,7 +14,7 @@ import {
 import { FULL_ROOM_WIDTH, roomSizeFor, sizedTheme } from '../rooms/sizes.ts'
 import { THEMES, type ThemeId } from '../rooms/themes.ts'
 import { STARTER_DUST, dustSpotsFor, isRepair, isSweepId, sweptPlacements, withoutFreeMesses, type DustSpot } from '../rooms/work.ts'
-import { getPaintState, PORTFOLIO_CAP } from './paint.ts'
+import { PORTFOLIO_CAP } from './paint.ts'
 import { countEaselUse, hungPaintings } from './paint-wall.ts'
 import { nameOf } from './members.ts'
 import { sealEpoch } from './epoch.ts'
@@ -384,9 +384,6 @@ export async function saveDraft(
       const after = hungPaintings(parsed)
       if (before.size !== after.size || [...after].some((id) => !before.has(id))) {
         const use = await countEaselUse(client, room.ownerMemberId, room)
-        if (after.size > before.size && use.active + after.size > (await getPaintState(room.ownerMemberId, client)).easelSlots) {
-          return { ok: false, reason: 'easels_full' }
-        }
         if (after.size < before.size && use.portfolio + before.size - after.size > PORTFOLIO_CAP) {
           return { ok: false, reason: 'portfolio_full' }
         }

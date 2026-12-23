@@ -11,6 +11,7 @@ M.RULES = {
   ["POST /api/wallet/claim"] = "safe",
   ["POST /api/art/sell"] = "safe",
   ["POST /api/wallet/buy"] = "safe",
+  ["POST /api/paint/pots/mix"] = "safe", -- a well simply holds the recipe it is given
   ["POST /api/pond/reel"] = "safe",
   ["POST /api/pond/net"] = "safe",
   ["PUT /api/me/slots/outfit"] = "safe",
@@ -44,6 +45,8 @@ function M.rule(method, path)
 end
 
 local function retryable(status) return status == 0 or status == 429 or status >= 500 end
+
+-- M.observer: { start(body_size) -> try, finish(try, status) }, told of every try (main/gui/connection.gui_script).
 
 -- Every live client, so the account card can ask whether a member's write has reached the server yet. Weak keys:
 -- a room's client goes away with its collection.
@@ -113,7 +116,10 @@ function M:send(job)
   if job.key then headers["Idempotency-Key"] = job.key end
   if job.member then headers["X-TM-Member"] = job.member end
   if job.token then headers["Authorization"] = "Bearer " .. job.token end
+  local watch = M.observer
+  local try = watch and watch.start(job.body and #job.body or 0)
   self.transport(job.method, self.base .. job.path, headers, job.body, function(status, body, response_headers)
+    if watch then watch.finish(try, status) end
     self:answer(job, status, body, response_headers or {})
   end)
 end

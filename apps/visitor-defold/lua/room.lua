@@ -61,6 +61,13 @@ M.REMOVED = { ["fish-minnow"] = true, ["fish-perch"] = true, ["fish-carp"] = tru
 -- core rooms/work.ts WEAR: wear across a whole surface, drawn over it rather than as a thing in the room.
 M.WEAR = { ["wall-wear"] = "wall", ["floor-wear"] = "floor" }
 
+-- The empty strip under a picture's feet, as a share of its height (the moon lamp's is its glow): a thing standing on a
+-- shelf or the floor sinks by it, or it would hover.
+local FOOT = { ["space-moon"] = 0.185, ["jewelry-box"] = 0.056, perfume = 0.042, ["pillow-red"] = 0.04, ["pillow-blue"] = 0.04, ["coastal-shell"] = 0.024 }
+
+-- The grass floor starts with a dark strip, so a door on its edge looks lifted: there it stands a little lower.
+function M.door_base(floor) return floor == "floor-cottage" and -0.1 or M.DOOR_BASE end
+
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
 function M.kept(placements)
@@ -142,6 +149,17 @@ function M.prop_image(ref)
   return ref:match("^easel%-[3-6]$") and "prop-easel" or "prop-" .. ref
 end
 
+-- An old save holds only the height its shelf had then, and some furniture has been redrawn since: the thing rests on
+-- the nearest shelf of the same piece when there is one close by.
+function M.resting_y(placements, on, y)
+  local best
+  for _, surface in ipairs(Layout.surfaces(SPEC, placements)) do
+    local off = surface.parentId == on and math.abs(surface.y - y) or math.huge
+    if off < 0.3 and (not best or off < math.abs(best - y)) then best = surface.y end
+  end
+  return best and math.abs(best - y) > 0.02 and best or y
+end
+
 -- hung: the treats on the owner's Christmas tree (lua/advent.lua hung_list), drawn with it.
 function M.items(placements, room_width, hung)
   local out = {}
@@ -186,7 +204,9 @@ function M.items(placements, room_width, hung)
         local poseX, poseBase
         px, poseBase, pflip = M.pose(p, w, h, room_width)
         base = poseBase or M.base_y(p, h)
+        if p.zone == "top" and p.on then base = M.resting_y(placements, p.on, base) end
       end
+      if p.zone == "top" or p.zone == "floor" then base = base - (FOOT[p.ref] or 0) * h end
       local flip = (pflip == nil) and p.flip == true or pflip
       local it = { id = p.id, placement = p, image = M.prop_image(p.ref), x = px or p.x, y = base + h / 2,
         z = M.depth(p, w, placements) + (index - 1) * 0.0005, w = w, h = h, flip = flip }

@@ -30,7 +30,7 @@ local function base64(bytes)
 end
 
 function M.new(deps)
-  return setmetatable({ deps = deps, saved = deps.load() or {}, entries = {}, pending = {}, view = {}, generation = 0 }, mt)
+  return setmetatable({ deps = deps, saved = deps.load() or {}, entries = {}, pending = {}, view = {}, mixes = {}, generation = 0 }, mt)
 end
 
 -- The server sends the filled wells as an object keyed by well number ("0".."119", JSON keys are strings); the
@@ -49,8 +49,47 @@ function M:set_member(member)
   self.generation = self.generation + 1
   self.member = member
   self.id, self.canvas, self.inflight, self.after_save, self.save_failed, self.reconcile = nil, nil, nil, nil, nil, nil
-  self.view, self.entries, self.pending, self.pots = {}, {}, {}, {}
-  self.notice, self.notice_pigments = nil, nil
+  self.view, self.entries, self.pending, self.pots, self.mixes = {}, {}, {}, {}, {}
+  self.notice, self.notice_pigments, self.flush_next = nil, nil, nil
+end
+
+-- The server's wells, with the mixes it has not answered yet kept on top.
+function M:set_pots(pots)
+  self.pots = wells(pots)
+  for _, mix in ipairs(self.mixes) do self.pots[mix.well + 1] = { recipe = mix.recipe } end
+end
+
+-- Puts a colour in a well at once and tells the server behind the scenes, one mix at a time. Strokes wait for it
+-- (flush), since the server only takes strokes from wells it knows.
+function M:mix(well, recipe)
+  local copy = {}
+  for i, drop in ipairs(recipe) do copy[i] = { drop[1], drop[2] } end
+  self.mixes[#self.mixes + 1] = { well = well, recipe = copy }
+  self.pots = self.pots or {}
+  self.pots[well + 1] = { recipe = copy }
+  if #self.mixes == 1 then self:send_mix() end
+end
+
+function M:send_mix()
+  local mix = self.mixes[1]
+  if not mix then
+    if self.flush_next then
+      self.flush_next = nil
+      self:flush()
+    end
+    return
+  end
+  self:request("POST", PAINT .. "/pots/mix", { well = mix.well, recipe = mix.recipe }, function(body, status)
+    table.remove(self.mixes, 1)
+    if status == 200 then
+      if body.pots then self:set_pots(body.pots); self.view.pots = self.pots end
+      if body.tubes then self.view.tubes = body.tubes end
+    else
+      self.pots[mix.well + 1] = nil
+      self.notice = body.error or "offline"
+    end
+    self:send_mix()
+  end)
 end
 
 function M:request(method, path, body, done)
@@ -72,7 +111,7 @@ function M:load(done)
   self:request("GET", PAINT, nil, function(body, status)
     if status == 200 then
       self.view = body
-      if not self.id or (#self.pending == 0 and not self.inflight) then self.pots = wells(body.pots) end
+      if not self.id or (#self.pending == 0 and not self.inflight) then self:set_pots(body.pots) end
     else
       self.notice = body.error or "offline"
     end
@@ -158,7 +197,7 @@ function M:create(canvas_id, done)
   if self.inflight then return end
   self:request("POST", PAINT .. "/paintings", { canvasId = canvas_id }, function(body, status)
     if status == 201 then
-      self.pots = wells(body.state.pots)
+      self:set_pots(body.state.pots)
       if body.state.tubes then self.view.tubes = body.state.tubes end
       self:resume(body.paintingId, done)
     else
@@ -199,6 +238,7 @@ end
 
 function M:flush(done, failed)
   if done then self.after_save, self.save_failed = done, failed end
+  if #self.mixes > 0 then self.flush_next = true return end
   if not self.id or self.inflight or self.reconcile then return end
   if #self.pending == 0 then
     local after = self.after_save
@@ -222,7 +262,8 @@ function M:flush(done, failed)
     if self.id ~= id then return end
     self.inflight = nil
     if status == 200 then
-      self.seq, self.pots, self.bytes = body.seq, wells(body.pots), self.bytes + #data
+      self.seq, self.bytes = body.seq, self.bytes + #data
+      self:set_pots(body.pots)
       local rest = {}
       for i = n + 1, #self.pending do rest[#rest + 1] = self.pending[i] end
       self.pending, self.retry_count = rest, 0
@@ -235,7 +276,7 @@ function M:flush(done, failed)
       self:load(function(ok)
         self.reconcile = nil
         if not ok then self.retry = 5; return end
-        self.pots = wells(self.view.pots)
+        self:set_pots(self.view.pots)
         self:resume(id, function(loaded)
           if loaded then self.deps.redraw() end
         end)
@@ -271,7 +312,8 @@ function M:undo(done)
   self:request("POST", painting_path(id) .. "/strokes", { fromSeq = self.seq, truncateTo = #self.entries - 1 }, function(body, status)
     self.inflight = nil
     if status == 200 then
-      self.seq, self.pots = body.seq, wells(body.pots)
+      self.seq = body.seq
+      self:set_pots(body.pots)
       table.remove(self.entries)
     else
       self.notice = body.error or "offline"

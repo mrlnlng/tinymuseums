@@ -195,6 +195,7 @@ export function reasonLabel(reason: string | null | undefined): string {
 }
 
 const PROP_NAMES: Record<string, string> = {
+  'advent-tree': 'My Christmas tree',
   mirror: 'Mirror',
   painting: 'Little painting',
   'portrait-bunny': 'Bunny portrait',
@@ -334,6 +335,7 @@ const WORTH: Record<string, number> = {
   armchair: 4,
   plant: 3,
   'gold-frame': 3,
+  'advent-tree': 4,
 }
 
 /** How much a placed thing adds to a room's coziness; trophies are prized. */

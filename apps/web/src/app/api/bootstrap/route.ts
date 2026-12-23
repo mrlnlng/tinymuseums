@@ -52,6 +52,7 @@ export async function GET(request: Request) {
     canEdit: view.canEdit,
     width: view.width,
     dust: view.dust,
+    ...(view.tree ? { tree: view.tree } : {}),
   }
   return json(body)
 }

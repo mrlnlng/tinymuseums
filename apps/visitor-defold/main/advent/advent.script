@@ -56,7 +56,7 @@ function init(self)
       end })
     end,
     on_change = function(store)
-      Session.advent = { state = store.state, doc = store.doc, rev = Session.advent.rev + 1 }
+      Session.advent = { state = store.state, doc = store.doc, tree = store.tree, rev = Session.advent.rev + 1 }
       if Session.hooks then
         local n = store.doc and Advent.counts(store.doc)
         probe(("TM_ADVENT state=%s started=%s found=%d hung=%d"):format(store.state,

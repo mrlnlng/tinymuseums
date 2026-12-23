@@ -353,7 +353,8 @@ test('admin unlock grants the general catalog free, once, and adds stamps', asyn
   const first = await unlockEverything(id, 1000)
   assert.equal(first.balance, 1000)
   assert.deepEqual(first.items, Object.keys(ITEMS)
-    .filter((itemId) => !itemId.startsWith('room:') && !itemId.startsWith('clean:') && !ITEMS[itemId].exclusiveGroup).sort())
+    .filter((itemId) => !itemId.startsWith('room:') && !itemId.startsWith('clean:') && !ITEMS[itemId].exclusiveGroup
+      && ITEMS[itemId].earnedBy !== 'advent').sort())
   const second = await unlockEverything(id, 1000)
   assert.equal(second.balance, 2000)
   assert.equal(second.items.length, first.items.length)

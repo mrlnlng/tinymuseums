@@ -65,7 +65,8 @@ Also on `GET /api/bootstrap` (still `v: 1`, fields only added):
   bought closet size for a cozy room. 404 `{ error: "not_found" }` when the room is unknown or the caller may
   not enter it (a closed personal room is for its owner only; shared and open rooms for anyone). Identity is
   the member cookie or a native bearer token, plus the hall-owner artist session for `canEdit` on shared
-  rooms; no emails or member ids. Cache: public 60 s without `room`, `private, no-store` with it. Drafts stay
+  rooms; no emails or member ids. When the owner's Christmas tree (`prop:advent-tree`) stands in the room,
+  `tree: [{ day, x, y }]` lists the treats hung on it (from their `advent` slot, oldest first). Cache: public 60 s without `room`, `private, no-store` with it. Drafts stay
   on `GET /api/rooms/[slug]`; the caller's own room slug comes from `POST /api/rooms/home`. Checked against a
   production build (owner, other member, guest, opened and closed again, malformed slugs, a bad bearer with
   a valid cookie).

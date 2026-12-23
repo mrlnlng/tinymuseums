@@ -59,8 +59,8 @@ local function local_hour()
 end
 
 -- Tints are straight colour with opacity in w: the sprite material premultiplies them itself.
-local function spawn(image, x, y, z, w, h, flip, tint)
-  local id = factory.create("#things", vmath.vector3(x, y, z))
+local function spawn(image, x, y, z, w, h, flip, tint, from)
+  local id = factory.create(from or "#things", vmath.vector3(x, y, z))
   local url = msg.url(nil, id, "sprite")
   go.set(url, "size", vmath.vector3(w, h, 0))
   sprite.play_flipbook(url, image)
@@ -249,7 +249,7 @@ end
 
 -- The pool entry for a game object id, if it has one.
 local function part_of(self, id)
-  for _, name in ipairs({ "thing_pool", "glow_pool" }) do
+  for _, name in ipairs({ "thing_pool", "treat_pool", "glow_pool" }) do
     for _, e in ipairs(self[name] or {}) do
       if e and e.id == id then return e end
     end
@@ -279,10 +279,11 @@ local function show_arrangement(self)
   end
   self.light = Room.light(lit)
   if Session.hooks then probe(("TM_ROOM light gloom=%.2f suns=%d lamps=%d"):format(self.light.gloom, #self.light.suns, #self.light.lamps)) end
-  self.items = Room.items(self.arrangement, self.width)
+  self.advent_rev = Session.advent and Session.advent.rev
+  self.items = Room.items(self.arrangement, self.width, Decor.hung(self))
   PaintRoom.sync(self)
   self.covers = {}
-  local slot = 0
+  local slot, treat_slot = 0, 0
   local build_parts, opacity
   local function take(image, x, y, z, w, h, flip, tint)
     slot = slot + 1
@@ -310,6 +311,17 @@ local function show_arrangement(self)
       if main then
         it.go = main.id
         it.extras[#it.extras + 1] = main.id
+        for i, t in ipairs(it.treats or {}) do
+          t.z = it.z + 0.0001 + i * 0.00001
+          local e = acquire(self, "treat_pool", treat_slot + 1, "#treats", t.image, it.x + t.dx, it.y + t.dy, t.z, t.w, t.h, it.flip,
+            opacity and vmath.vector4(1, 1, 1, opacity) or nil)
+          if e then
+            treat_slot = treat_slot + 1
+            t.id = e.id
+            it.extras[#it.extras + 1] = e.id
+            if build_parts then build_parts[#build_parts + 1] = { url = e.url, alpha = 1 } end
+          end
+        end
         if it.silhouette then
           local s = it.silhouette
           local e = take(it.image, it.x + s.dx, it.y + s.dy, it.z - 0.002, it.w, it.h, it.flip, vmath.vector4(SHADOW.x, SHADOW.y, SHADOW.z, s.alpha))
@@ -331,6 +343,7 @@ local function show_arrangement(self)
     end
   end
   release(self, "thing_pool", slot)
+  release(self, "treat_pool", treat_slot)
   build_clouds(self)
   -- Test builds: every extra the redraw kept was re-enabled, and every reused main is upright.
   if Session.hooks then
@@ -801,7 +814,10 @@ local function bob_items(self, dt)
   local k = self.bob.t / 0.55
   local dy = k < 1 and math.sin(k * math.pi) * 0.07 or 0
   for _, it in ipairs(self.items or {}) do
-    if it.go and not it.cover then go.set_position(vmath.vector3(it.x, it.y + dy, it.z), it.go) end
+    if it.go and not it.cover then
+      go.set_position(vmath.vector3(it.x, it.y + dy, it.z), it.go)
+      Decor.pose_treats(it, dy, 1, 1)
+    end
   end
   if k >= 1 then self.bob = nil end
 end
@@ -821,7 +837,7 @@ function init(self)
   self.min_x, self.max_x = Room.MIN_X, 20
   self.shade_n = 0
   self.covers, self.strips = {}, {}
-  self.thing_pool, self.glow_pool, self.cloud_pool, self.build_pool = {}, {}, {}, {}
+  self.thing_pool, self.treat_pool, self.glow_pool, self.cloud_pool, self.build_pool = {}, {}, {}, {}, {}
   self.clouds, self.cloud_time = {}, 0
   self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
@@ -919,6 +935,11 @@ function update(self, dt)
     wear_doc(self, saved.doc)
   end
   if Session.in_demo then demo_signed_up(self) end
+  -- The owner's hunt arrived or changed: their tree, if it stands here, is drawn again with its treats.
+  if self.ready and self.can_edit and not self.carry and Session.advent and Session.advent.rev ~= self.advent_rev then
+    self.redraw()
+    if self.decor then Decor.on_message(self, hash("wallet"), {}) end -- the drawer may now hold the tree
+  end
   local ww, wh = window.get_size()
   local fh = Camera.frustum_height(ww, wh)
   local vw = fh * ww / wh

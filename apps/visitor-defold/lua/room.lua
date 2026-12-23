@@ -4,6 +4,7 @@
 local SPEC = require "lua.cozy_spec"
 local C = require "lua.config"
 local Layout = require "lua.room_layout"
+local Advent = require "lua.advent"
 local M = { SPEC = SPEC, Layout = Layout }
 
 local FEET_Y = C.character.centerY - C.character.height / 2
@@ -141,7 +142,8 @@ function M.prop_image(ref)
   return ref:match("^easel%-[3-6]$") and "prop-easel" or "prop-" .. ref
 end
 
-function M.items(placements, room_width)
+-- hung: the treats on the owner's Christmas tree (lua/advent.lua hung_list), drawn with it.
+function M.items(placements, room_width, hung)
   local out = {}
   for index, p in ipairs(placements) do
     local surface = p.kind == "mess" and M.WEAR[p.ref]
@@ -204,6 +206,7 @@ function M.items(placements, room_width)
       elseif p.ref == "arch-window" then
         it.night_image = "prop-arch-window-night"
       end
+      if p.ref == Advent.TREE then it.treats = Advent.on_tree(hung, w, h, flip) end
       if p.ref == "bare-bulb" then
         local top = base + h
         local reach

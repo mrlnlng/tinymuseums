@@ -9,6 +9,12 @@ embedded_components {
   ""
 }
 embedded_components {
+  id: "treats"
+  type: "factory"
+  data: "prototype: \"/main/advent/treat.go\"\n"
+  ""
+}
+embedded_components {
   id: "glows"
   type: "factory"
   data: "prototype: \"/main/room/glow.go\"\n"

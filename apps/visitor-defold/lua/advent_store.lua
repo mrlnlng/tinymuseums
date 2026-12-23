@@ -8,6 +8,7 @@ local M = {}
 M.__index = M
 M.RETRY, M.RETRY_MAX = 5, 120 -- seconds
 
+-- tree: the server has the started hunt, so it lets the member place their tree in their room.
 -- state: "unknown" (nobody known yet), "guest", "loading", "ready" or "failed" (the read; see M:reload).
 function M.new(deps)
   return setmetatable({ deps = deps, state = "unknown", member = nil, doc = nil, dirty = false, sending = false }, M)
@@ -23,6 +24,7 @@ function M:set_member(id)
     return
   end
   self.member, self.doc, self.dirty, self.sending, self.wait, self.retry = id, nil, false, false, nil, nil
+  self.tree = false
   self.state = id and "loading" or "guest"
   changed(self)
   if id then self:load() end
@@ -45,6 +47,7 @@ function M:load()
     local doc = type(stored) == "table" and Advent.parse_slot(stored.doc) or nil
     -- A stored doc this build cannot read is a newer one: leave it alone rather than start over it.
     if type(stored) == "table" and not doc then self.state = "failed" else self.state, self.doc = "ready", doc or Advent.empty() end
+    self.tree = Advent.owns_tree(doc)
     changed(self)
   end)
 end
@@ -76,7 +79,9 @@ function M:save()
       -- Changes made while this was on its way are in self.doc and not in the answer.
       local before = Advent.encode_slot(self.doc)
       self.doc = Advent.merge_slot(self.doc, merged)
-      if Advent.encode_slot(self.doc) ~= before then changed(self) end
+      local had = self.tree
+      self.tree = Advent.owns_tree(merged)
+      if self.tree ~= had or Advent.encode_slot(self.doc) ~= before then changed(self) end
     end
     probe(self, "TM_ADVENT saved")
     if self.dirty then self:save() end

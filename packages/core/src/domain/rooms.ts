@@ -18,6 +18,10 @@ import { getPaintState, PORTFOLIO_CAP } from './paint.ts'
 import { countEaselUse, hungPaintings } from './paint-wall.ts'
 import { nameOf } from './members.ts'
 import { sealEpoch } from './epoch.ts'
+import { advent, hungTreats } from '../slots/advent.ts'
+
+/** The member's own Christmas tree (slots/advent.ts): owned by starting the hunt, not through the wallet. */
+const ADVENT_TREE = 'advent-tree'
 
 export type RoomKind = 'shared' | 'personal'
 /** 'open' is the sign on the door: anyone may come in, whether or not the owner is there. */
@@ -307,6 +311,11 @@ async function ownershipFor(client: PoolClient, room: RoomRow): Promise<Placemen
       [room.ownerMemberId],
     )
     for (const row of rows) owned.add(row.item_id)
+    const { rows: [hunt] } = await client.query<{ doc: unknown }>(
+      `select doc from member_slots where member_id = $1 and slot = $2`,
+      [room.ownerMemberId, advent.name],
+    )
+    if (hunt && advent.parse(hunt.doc)?.started) owned.add(`prop:${ADVENT_TREE}`)
   }
 
   const art = new Set<string>()
@@ -439,6 +448,8 @@ export interface RoomPageView {
   width: number
   /** Dust and cobwebs drawn over the room; free to sweep, and never part of the saved arrangement. */
   dust: DustSpot[]
+  /** The owner's hung Advent Hunt treats, when their tree stands in the room. */
+  tree?: { day: number; x: number; y: number }[]
 }
 
 /**
@@ -463,6 +474,7 @@ export async function roomPageView(
     sizes: string[] | null
     lastSweptAt: Date | null
     sweptDustIds: string[]
+    advent: unknown
   }>(
     `select r.slug, r.theme, r.published, r.last_swept_at as "lastSweptAt", r.swept_dust_ids as "sweptDustIds",
             (r.kind = 'shared'
@@ -482,7 +494,8 @@ export async function roomPageView(
               where p.owner_id = r.owner_member_id and p.hidden_at is null
                 and p.status = 'signed') as "artInfo",
             (select array_agg(w.item_id) from wallet_items w
-              where w.member_id = r.owner_member_id and w.item_id like 'room:%') as sizes
+              where w.member_id = r.owner_member_id and w.item_id like 'room:%') as sizes,
+            (select s.doc from member_slots s where s.member_id = r.owner_member_id and s.slot = 'advent') as advent
        from rooms r
        left join members m on m.id = r.owner_member_id
       where r.slug = $1`,
@@ -499,6 +512,7 @@ export async function roomPageView(
     const painter = a.display_name !== null || a.name_seed !== null ? nameOf(a).name : null
     return { ...p, ...(a.title ? { title: a.title } : {}), ...(painter ? { painterName: painter } : {}) }
   }
+  const hunt = row.canView && saved.some((p) => p.kind === 'prop' && p.ref === ADVENT_TREE) ? advent.parse(row.advent) : null
   return {
     slug: row.slug,
     theme: row.theme as ThemeId,
@@ -513,5 +527,6 @@ export async function roomPageView(
     width,
     dust: row.canView && row.theme === 'cozy' ? dustSpotsFor(row.slug, saved, row.lastSweptAt, new Date(), width)
       .filter((spot) => !row.sweptDustIds.includes(spot.id)) : [],
+    ...(hunt ? { tree: hungTreats(hunt) } : {}),
   }
 }

@@ -15,7 +15,7 @@ import {
   sweepRoom,
 } from '../src/domain/rooms.ts'
 import { getPaintState } from '../src/domain/paint.ts'
-import { signUp } from '../src/domain/members.ts'
+import { mergeSlot, signUp } from '../src/domain/members.ts'
 import { STARTER_PROPS } from '../src/economy/catalog.ts'
 import { closePool, query, queryOne } from '../src/infra/db.ts'
 import type { Placement } from '../src/rooms/placements.ts'
@@ -324,6 +324,31 @@ test('saving a draft rejects unowned props and accepts owned ones', async () => 
     { memberId: stranger, isOwnerArtist: false },
   )
   assert.deepEqual(forbidden, { ok: false, reason: 'forbidden' })
+})
+
+test('starting the Advent Hunt gives the member their tree, and visitors see its treats', async () => {
+  const owner = await member()
+  const stranger = await member()
+  const room = await personalRoomFor(owner)
+  const actor = { memberId: owner, isOwnerArtist: false }
+  const placed: Placement[] = [...junkOf(room.draft), { id: 'my-tree', kind: 'prop', ref: 'advent-tree', zone: 'floor', x: 5 }]
+  const refused = { ok: false, reason: 'not_owned', id: 'my-tree' }
+
+  assert.deepEqual(await saveDraft(room.slug, placed, actor), refused)
+  assert.ok((await mergeSlot(owner, 'advent', 1, { started: 0, found: [], hung: {} })).ok)
+  assert.deepEqual(await saveDraft(room.slug, placed, actor), refused)
+
+  const hung = { '4': { v: { x: 400, y: 300 }, at: 20 }, '2': { v: { x: 600, y: 500 }, at: 10 }, '9': { v: null, at: 30 } }
+  assert.ok((await mergeSlot(owner, 'advent', 1, { started: 5, found: [2, 4, 9], hung })).ok)
+  assert.equal((await roomPageView(room.slug, actor))?.tree, undefined)
+  assert.equal((await saveDraft(room.slug, placed, actor)).ok, true)
+  assert.ok(await publish(room.slug))
+
+  const tree = [{ day: 2, x: 600, y: 500 }, { day: 4, x: 400, y: 300 }]
+  assert.deepEqual((await roomPageView(room.slug, actor))?.tree, tree)
+  assert.equal((await roomPageView(room.slug, { memberId: stranger }))?.tree, undefined)
+  await setOpen(room.slug, true)
+  assert.deepEqual((await roomPageView(room.slug, { memberId: stranger }))?.tree, tree)
 })
 
 test('a save or publish from a stale draft version is a conflict', async () => {

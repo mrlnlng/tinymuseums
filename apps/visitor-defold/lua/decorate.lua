@@ -262,6 +262,7 @@ end
 
 local PROP_NAMES = {
   mirror = "Mirror",
+  ["advent-tree"] = "My Christmas tree",
   painting = "Little painting",
   ["portrait-bunny"] = "Bunny portrait",
   ["portrait-jiji"] = "Jiji portrait",
@@ -434,6 +435,7 @@ local WORTH = {
   armchair = 4,
   plant = 3,
   ["gold-frame"] = 3,
+  ["advent-tree"] = 4,
 }
 
 function M.cozyWorth(ref)

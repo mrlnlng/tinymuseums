@@ -22,6 +22,7 @@ local Shared = require "main.room.shared"
 local Session = require "main.session"
 local Demo = require "lua.demo_room"
 local Catalog = require "lua.catalog"
+local Advent = require "lua.advent"
 local Motion = require "lua.motion"
 local Screen = require "lua.screen"
 
@@ -85,6 +86,8 @@ local function owned_items()
     local slot = id:match("^easel:([3-6])$")
     if slot then items[#items + 1] = "prop:easel-" .. slot end
   end
+  -- The Christmas tree comes with starting the Advent Hunt; the server checks the same slot.
+  if Session.advent and Session.advent.tree then items[#items + 1] = "prop:" .. Advent.TREE end
   return items
 end
 
@@ -135,6 +138,22 @@ local function send_view(self)
   end
   Shared.view = view
   msg.post(GUI, "draft")
+end
+
+-- The treats on the owner's tree: their own live hunt, or what the room came with for a visitor.
+function M.hung(self)
+  local hunt = self.can_edit and not Session.in_demo and Session.advent
+  if hunt and hunt.doc then return Advent.hung_list(hunt.doc) end
+  return self.view and type(self.view.tree) == "table" and self.view.tree or {}
+end
+
+-- Moves a tree's treats with it: dy up, sx and sy its squash about its base.
+function M.pose_treats(it, dy, sx, sy)
+  for _, t in ipairs(it.treats or {}) do
+    if t.id then
+      go.set_position(vmath.vector3(it.x + t.dx * sx, it.y - it.h / 2 + (it.h / 2 + t.dy) * sy + dy, t.z), t.id)
+    end
+  end
 end
 
 local function item_of(self, id)
@@ -362,7 +381,7 @@ local function show_ghost(self, placement, landing, surface, over)
   placement = landing.placement or placement
   local all = { placement }
   for _, p in ipairs(self.decor.draft) do if p.id ~= placement.id then all[#all + 1] = p end end
-  local items = Room.items(all, self.width)
+  local items = Room.items(all, self.width, M.hung(self))
   local it
   for _, i in ipairs(items) do if i.id == placement.id then it = i end end
   if not it then return end
@@ -375,6 +394,9 @@ local function show_ghost(self, placement, landing, surface, over)
   local image = (self.night and it.night_image) or it.preview_image or it.image
   local id = self.spawn(image, it.x, it.y, PREVIEW_Z, it.w, it.h, it.flip, tint)
   self.ghosts[#self.ghosts + 1] = id
+  for i, t in ipairs(it.treats or {}) do
+    self.ghosts[#self.ghosts + 1] = self.spawn(t.image, it.x + t.dx, it.y + t.dy, PREVIEW_Z + i * 0.00001, t.w, t.h, it.flip, tint, "#treats")
+  end
   show_spot(self, placement, it, valid)
   if surface and placement.zone == "top" then show_band(self, "top", valid, surface) end
   if Session.hooks then
@@ -488,6 +510,7 @@ local function show_bounces(self, dt)
       if it then
         go.set(msg.url(nil, it.go, "sprite"), "size", vmath.vector3(it.w, it.h, 0))
         go.set_position(vmath.vector3(it.x, it.y, it.z), it.go)
+        M.pose_treats(it, 0, 1, 1)
       end
     else
       self.bounces[id] = t
@@ -496,6 +519,7 @@ local function show_bounces(self, dt)
       go.set(msg.url(nil, it.go, "sprite"), "size", vmath.vector3(it.w * sx, it.h * sy, 0))
       local lift = it.placement.zone == "top" and 0.10 * (1 - t) ^ 3 or 0
       go.set_position(vmath.vector3(it.x, it.y - it.h / 2 + it.h * sy / 2 + lift, it.z), it.go)
+      M.pose_treats(it, lift, sx, sy)
     end
   end
 end

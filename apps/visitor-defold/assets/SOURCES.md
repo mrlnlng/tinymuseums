@@ -174,6 +174,12 @@ the owner's art, given with the Grand sunken treasure (golden puffer).
 | junk-old-tire | `apps/visitor-defold/assets/pond/junk-old-tire.png` 256x256 | `71e815fe2d7100718377bdf7fcde9912fed2effeee17044a692475bc2fe8b7c7` |
 | prop-tire-swing | `apps/visitor-defold/assets/room/prop-tire-swing.png` 280x1094 | `db1cb6b55e4b3e1d99bcc05a9262a59a74963eed10ca1dfda2bf891f51228839` |
 
+## Christmas tree for personal rooms (2026-12-22)
+
+`apps/visitor-defold/assets/room/prop-advent-tree.png` (434x624) is the Advent Hunt's `assets/advent/tree_base.png` on
+`tree_carpet.png`, laid out as `lua/advent.lua` BOX (prop `advent-tree`, zone `floor`, 1.81 x 2.6). The treats on it are
+drawn live from `main/gui/advent.atlas`.
+
 ## Account card peeks (2026-12-08)
 
 Characters that peek over the top of the account cards, copied from existing game art:

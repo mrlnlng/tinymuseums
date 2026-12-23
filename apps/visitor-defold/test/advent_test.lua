@@ -193,3 +193,40 @@ test("advent layout: everything is inside the window at every size", function()
     end
   end
 end)
+
+test("advent room tree: owned from START, drawn with its hung treats", function()
+  local Room = require "lua.room"
+  local Decorate = require "lua.decorate"
+  eq(A.owns_tree(nil), false); eq(A.owns_tree(A.empty()), false)
+  local d = A.start(A.empty(), 5)
+  ok(A.owns_tree(d))
+  d = A.hang(A.find(d, 3), 3, 500, 0, 6)
+  d = A.hang(A.find(d, 7), 7, 0, 1000, 7)
+  local p = { id = "tree", kind = "prop", ref = A.TREE, zone = "floor", x = 6, d = 0.3 }
+  local it = Room.items({ p }, 12, A.hung_list(d))[1]
+  eq(it.image, "prop-advent-tree")
+  eq(#it.treats, 2)
+  ok(math.abs(it.treats[1].dx) < 1e-9 and math.abs(it.treats[1].dy - it.h / 2) < 1e-9, "top middle")
+  ok(math.abs(it.treats[2].dx + it.w / 2) < 1e-9 and math.abs(it.treats[2].dy + it.h / 2) < 1e-9, "bottom left")
+  eq(math.max(it.treats[1].w, it.treats[1].h), it.h * A.TREAT)
+  p.flip = true
+  ok(Room.items({ p }, 12, A.hung_list(d))[1].treats[2].dx > 0, "mirrored with the tree")
+  eq(#Room.items({ p }, 12)[1].treats, 0, "bare without a hunt")
+  eq(Decorate.propLabel(A.TREE), "My Christmas tree")
+  ok(math.abs(Room.SPEC.aspect[A.TREE] - A.BOX.w / A.BOX.h) < 0.005, "the picture is the hunt's box")
+end)
+
+test("advent store: the room tree is offered once the server has the start", function()
+  local s, st = store()
+  st:set_member("m")
+  s.sent[1].done(200, { slots = {} })
+  eq(st.tree, false)
+  st:apply("start")
+  eq(st.tree, false, "not while the save is on its way")
+  s.sent[2].done(200, { doc = st.doc })
+  eq(st.tree, true)
+  st:set_member("n")
+  eq(st.tree, false)
+  s.sent[3].done(200, { slots = { advent = { version = 1, doc = { started = 5, found = {}, hung = {} } } } })
+  eq(st.tree, true, "read from the server")
+end)

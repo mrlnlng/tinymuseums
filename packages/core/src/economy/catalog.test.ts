@@ -136,6 +136,7 @@ const expected: Record<string, number> = {
   'prop:storeroom-letter': 15,
   'prop:tire-swing': 0,
   'prop:disco-ball': 0,
+  'prop:advent-tree': 0,
   'prop:fish-minnow': 0,
   'prop:fish-perch': 0,
   'prop:fish-carp': 0,
@@ -273,6 +274,11 @@ test('pond keepsakes and the tire swing are earned at the pond and cannot be bou
     assert.equal(ITEMS[itemId].price, 0)
     assert.equal(isBuyable(itemId), false)
   }
+})
+
+test('the Advent Hunt tree is earned by starting the hunt and cannot be bought', () => {
+  assert.equal(ITEMS['prop:advent-tree'].earnedBy, 'advent')
+  assert.equal(isBuyable('prop:advent-tree'), false)
 })
 
 test('fish are collectible props that cannot be bought', () => {

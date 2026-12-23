@@ -44,6 +44,14 @@ function parseAdvent(raw: unknown): AdventSlot | null {
   return { started, found: [...found].sort((a, b) => a - b), hung: places }
 }
 
+/** Where a member's treats hang, oldest first, so a later one draws over an earlier one. */
+export function hungTreats(doc: AdventSlot): { day: number; x: number; y: number }[] {
+  return Object.entries(doc.hung)
+    .flatMap(([day, e]) => (e.v ? [{ day: Number(day), x: e.v.x, y: e.v.y, at: e.at }] : []))
+    .sort((a, b) => a.at - b.at || a.day - b.day)
+    .map(({ day, x, y }) => ({ day, x, y }))
+}
+
 const earliest = (a: number, b: number) => (a && b ? Math.min(a, b) : a || b)
 
 export const advent = defineSlot<AdventSlot>({

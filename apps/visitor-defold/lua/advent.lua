@@ -168,6 +168,25 @@ end
 
 function M.complete(doc) return M.counts(doc).hung == M.COUNT end
 
+-- The member's own tree in their room (lua/room.lua, the prop `advent-tree`).
+M.TREE = "advent-tree"
+
+function M.owns_tree(doc) return M.ON and doc ~= nil and doc.started ~= 0 end
+
+-- The hung treats of a tree drawn w by h, each { image, dx, dy (up) from its centre, w, h }. flip: mirrored.
+function M.on_tree(hung, w, h, flip)
+  local out = {}
+  for _, e in ipairs(hung or {}) do
+    local it = M.ITEMS[e.day]
+    if it and type(e.x) == "number" and type(e.y) == "number" then
+      local k = h * M.TREAT / math.max(it.w, it.h)
+      out[#out + 1] = { image = it.id, dx = (e.x / 1000 - 0.5) * w * (flip and -1 or 1), dy = (0.5 - e.y / 1000) * h,
+        w = it.w * k, h = it.h * k }
+    end
+  end
+  return out
+end
+
 -- The treats on the tree, back to front: the one hung last is on top.
 function M.hung_list(doc)
   local out = {}

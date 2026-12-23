@@ -216,8 +216,10 @@ export async function unlockEverything(memberId: string, stamps: number): Promis
       `insert into wallet_items (member_id, item_id, price)
        select $1, item_id, 0 from unnest($2::text[]) as item_id
        on conflict do nothing`,
-      // Room sizes and cleaning are left out, so the stamps can try knocking through and paying to clean.
-      [memberId, Object.keys(ITEMS).filter((itemId) => !itemId.startsWith('room:') && !itemId.startsWith('clean:') && !ITEMS[itemId].exclusiveGroup)],
+      // Room sizes and cleaning are left out, so the stamps can try knocking through and paying to clean;
+      // the Advent Hunt's tree comes from starting the hunt, never a wallet row.
+      [memberId, Object.keys(ITEMS).filter((itemId) => !itemId.startsWith('room:') && !itemId.startsWith('clean:') && !ITEMS[itemId].exclusiveGroup
+        && ITEMS[itemId].earnedBy !== 'advent')],
     )
     const amount = Math.max(0, Math.floor(stamps))
     if (amount > 0) {

@@ -9,7 +9,7 @@ export interface CatalogItem {
   kind: CatalogKind
   collection: string
   starter?: boolean
-  earnedBy?: 'pond'
+  earnedBy?: 'pond' | 'advent'
   exclusiveGroup?: string
 }
 
@@ -131,6 +131,9 @@ export const ITEMS: Record<string, CatalogItem> = {
   // Earned from Wade's old-tire trade, never sold in the shop.
   'prop:tire-swing': { price: 0, kind: 'prop', collection: 'decor', earnedBy: 'pond' },
   'prop:disco-ball': { price: 0, kind: 'prop', collection: 'decor', earnedBy: 'pond' },
+
+  // The member's own Christmas tree: theirs once they start the Advent Hunt (domain/rooms.ts), never a wallet row.
+  'prop:advent-tree': { price: 0, kind: 'prop', collection: 'decor', earnedBy: 'advent' },
 
   'prop:fish-minnow': { price: 0, kind: 'prop', collection: 'fish', earnedBy: 'pond' },
   'prop:fish-perch': { price: 0, kind: 'prop', collection: 'fish', earnedBy: 'pond' },

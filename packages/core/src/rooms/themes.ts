@@ -195,6 +195,8 @@ const COZY_PROPS: Record<string, PropSpec> = {
   // Earned from Wade at the pond; a hand-drawn stand-in until the owner's art arrives.
   'tire-swing': prop(['ceiling'], 1.1, 4.3),
   'disco-ball': prop(['ceiling'], 1.05, 1.9),
+  // The member's own Advent Hunt tree, drawn with the treats they hung (its box is lua/advent.lua BOX).
+  'advent-tree': prop(['floor'], 1.81, 2.6, { footDepth: 0.5 }),
   'reading-lamp': prop(['floor', 'top'], 0.37, 0.515, { rests: true }),
   sketchbooks: prop(['floor', 'top'], 0.45, 0.204, { rests: true }),
   'ammonite-display': prop(['floor', 'top'], 0.32, 0.34, { rests: true }),

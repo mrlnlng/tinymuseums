@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ADVENT_COUNT, advent, type AdventSlot } from './advent.ts'
+import { ADVENT_COUNT, advent, hungTreats, type AdventSlot } from './advent.ts'
 import { docBytes } from './define.ts'
 
 const doc = (over: Partial<AdventSlot> = {}): AdventSlot => ({ started: 5, found: [1], hung: {}, ...over })
@@ -46,4 +46,11 @@ test('a full tree fits', () => {
   const full = { started: Number.MAX_SAFE_INTEGER, found, hung }
   assert.notEqual(advent.parse(full), null)
   assert.ok(docBytes(full) <= advent.maxBytes)
+})
+
+test('hungTreats lists what hangs, oldest first, without treats taken down', () => {
+  const doc = advent.parse({ started: 1, found: [1, 2, 3], hung: {
+    '1': { v: { x: 5, y: 6 }, at: 30 }, '2': { v: null, at: 40 }, '3': { v: { x: 7, y: 8 }, at: 20 },
+  } })
+  assert.deepEqual(hungTreats(doc!), [{ day: 3, x: 7, y: 8 }, { day: 1, x: 5, y: 6 }])
 })

@@ -71,8 +71,8 @@ M.ASPECT = { wallpaper = 721 / 718, carpet = 978 / 201, curtains = 874 / 1512, [
   ["portrait-cheese"] = 391 / 384, ["cheese-tag"] = 815 / 706, ["cheese-card"] = 426 / 160, ["cheese-shark-framed"] = 709 / 946,
   ["cheese-pigeons-framed"] = 744 / 557, ["mannequin-cheese-trimmed"] = 1003 / 1943, ["cheese-cap"] = 573 / 378,
   chandelier = 291 / 296, ["brioche-text"] = 896 / 592, ["brioche-frame"] = 269 / 320, ["sign-atelier"] = 227 / 50, ["sign-beauty"] = 210 / 60,
-  ["kiki-frame"] = 280 / 368, ["kiki-sign"] = 260 / 180, ["kiki-card"] = 113 / 47, tiara = 76 / 32,
-  ["bunny-portrait"] = 65 / 87, ["hat-blue"] = 80 / 54, boots = 67 / 73, ["mannequin-kiki"] = 248 / 525,
+  ["kiki-frame"] = 280 / 368, ["kiki-sign"] = 260 / 180, ["kiki-card"] = 113 / 47, tiara = 320 / 124,
+  ["bunny-portrait"] = 65 / 87, ["hat-blue"] = 320 / 210, boots = 300 / 303, ["mannequin-kiki"] = 248 / 525,
   ["portrait-jiji"] = 100 / 98, ["head-kiki"] = 182 / 164, ["atelier-door"] = 716 / 1024 }
 
 -- Where an art's painted part sits in its image, as fractions { left, top, right, bottom } (transparent margins).
@@ -158,11 +158,11 @@ function M.entrance(half)
   fit("cabinet", 315, 566, 585, 0.25)
   fit("jewelry-box", 332, 523, 410, 0.27)
   fit("perfume", 497, 520, 560, 0.27)
-  fit("hat-blue", 354, 615, 434, 0.27).tap = "head:lure-hat" -- worn things answer a tap: it puts them on
-  fit("boots", 476, 596, 543, 0.27).tap = "piece:cowboy-boots"
+  fit("hat-blue", 354, 616.5, 434, 0.27).tap = "head:lure-hat" -- worn things answer a tap: it puts them on
+  fit("boots", 474, 596.3, 546, 0.27).tap = "piece:cowboy-boots"
   fit("column", 651, 553, 771, 0.3)
   fit("pillow-red", 645, 505, 777, 0.34)
-  fit("tiara", 664, 502, 740, 0.36).tap = "head:flower-crown"
+  fit("tiara", 664, 505.6, 740, 0.36).tap = "head:flower-crown"
   fit("kiki-frame", 788, 195, 1068, 0.2)
   fit("kiki-card", 867, 588, 980, 0.2)
   fit("spotlight", 1085, 120, 1250, 0.1)

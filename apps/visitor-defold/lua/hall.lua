@@ -298,7 +298,7 @@ M.ODYSSEY_DOOR = { piece_id = "af5e9007-78f3-401e-bc52-78dc3e339f50", title = "J
 -- 0.708 aspect, the portrait canvas size) and hung a door's clearance right of the Odyssey Dash door.
 -- Streamed from assets/pieces/scenery-odyssey-painting@<tier>.png.
 M.ODYSSEY_PAINTING = { h = WITHDRAWN_CANVAS.h * C.piece.scale, aspect = 347 / 490, gap = 0.45,
-  title = "Paper Boat Sails", description = "sailing lessons ˖°🌊\njiji first’s sailing lessons and he’s already trying to make ocean friends … with rubber duckies? 🐥🫧" }
+  title = "Paper Boat Sails", description = "jiji first’s sailing lessons and he’s already trying to make ocean friends … with rubber duckies? 🐥🫧" }
 
 -- Where that door goes in this layout, or nil while its painting is not on the wall (not loaded yet,
 -- or no longer on view): { x, w, h }.

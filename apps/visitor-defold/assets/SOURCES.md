@@ -251,3 +251,9 @@ cream frame is not in the artist's mock, so it is not used.
 `hall-gift-left.png` and `hall-gift-right.png` are cut out of `hall-christmas-tree.png` by `tools/split-tree-gifts.mjs`, which
 also paints the carpet back in where they stood, so the hall can wiggle them (`lua/seasonal.lua` GIFTS). The tree on disk is
 the split one: after exporting the tree again, run the tool once on the fresh export, never on a tree already split.
+
+## The atelier dresser's hat and boots, and the crown (2026-12-23)
+
+`atelier/hat-blue.png`, `atelier/boots.png` and `atelier/tiara.png` are drawn by `tools/shelf-art.py` from the owner's
+full-size art (`closet/lure-hat.png`, `pond/catch-cowboy-boots.png`, the web's `flower-crown-trimmed.png`). They were cut
+from the room's mock before, at about 70 px.

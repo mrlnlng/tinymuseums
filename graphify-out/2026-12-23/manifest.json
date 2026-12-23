@@ -4886,9 +4886,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/SOURCES.md": {
-    "mtime": 1798013155.6188402,
-    "seen": 1798013549.3436086,
-    "ast_hash": "6ccfbfcf2859dca49a126add15b37925",
+    "mtime": 1798048334.385844,
+    "seen": 1798049008.656635,
+    "ast_hash": "214a6bd800e26d285c597c8e99afcdfb",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/hall/bunny-left.png": {
@@ -5318,9 +5318,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/hall.lua": {
-    "mtime": 1798011532.093057,
-    "seen": 1798013549.3424215,
-    "ast_hash": "de3d4f74fd9b381849dd2d9d306e12bf",
+    "mtime": 1798048402.1395504,
+    "seen": 1798049008.6545372,
+    "ast_hash": "428387490e7f963a455f611147ec00d9",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/layout.lua": {
@@ -6980,9 +6980,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/atelier.lua": {
-    "mtime": 1798011532.092204,
-    "seen": 1798013549.3423836,
-    "ast_hash": "a7943f4024b77abbbed4b0156ef53a81",
+    "mtime": 1798048334.3676953,
+    "seen": 1798049008.6544783,
+    "ast_hash": "09139857a0ee6ceaed5e41c1bca9ae4b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/keeps.lua": {
@@ -21188,9 +21188,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/boots.png": {
-    "mtime": 1798011531.7943408,
-    "seen": 1798013549.343689,
-    "ast_hash": "1984f451024c6cdd06270719c995b9ec",
+    "mtime": 1798048334.2638404,
+    "seen": 1798049008.6567945,
+    "ast_hash": "070fd2231a384f0de03917ac10ec8a90",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/brioche-frame.png": {
@@ -21212,9 +21212,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/hat-blue.png": {
-    "mtime": 1798011531.8000488,
-    "seen": 1798013549.3437278,
-    "ast_hash": "db092a6f22bf8cbe49a874a66ef504e3",
+    "mtime": 1798048334.2118387,
+    "seen": 1798049008.656883,
+    "ast_hash": "55dc82f5b5a1f64587e6b9c0a5a6e552",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/kiki-card.png": {
@@ -21254,9 +21254,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/tiara.png": {
-    "mtime": 1798011531.804049,
-    "seen": 1798013549.3437858,
-    "ast_hash": "a674448b8f36d6ca76d5ab647b300002",
+    "mtime": 1798048334.318842,
+    "seen": 1798049008.657038,
+    "ast_hash": "824956dd337e43fad370f21ec6fdb7e1",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/decor/editor/check.png": {
@@ -25649,6 +25649,12 @@
     "mtime": 1798047040.9896314,
     "seen": 1798047823.3344817,
     "ast_hash": "78fc57731b5d198a17ff67ebfd959189",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/tools/shelf-art.py": {
+    "mtime": 1798048334.1328366,
+    "seen": 1798049008.6556127,
+    "ast_hash": "7e5dc103f32119c9c642ded5fb33dcfb",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

@@ -428,9 +428,9 @@
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/scene/config.ts": {
-    "mtime": 1798005145.1218686,
-    "seen": 1798005980.8594902,
-    "ast_hash": "097593c9059707a3326ceb2026c464d4",
+    "mtime": 1798009546.270442,
+    "seen": 1798010168.20695,
+    "ast_hash": "26bfbe91a5b28d9559d6e417410d85a9",
     "semantic_hash": ""
   },
   "apps/web/src/features/hall/scene/costume-visibility.test.ts": {
@@ -5426,9 +5426,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/characters/bunny_rig.lua": {
-    "mtime": 1798005320.3618433,
-    "seen": 1798005980.858778,
-    "ast_hash": "1de45dfff46708acf166d1681b18bc85",
+    "mtime": 1798009593.022901,
+    "seen": 1798010168.2061954,
+    "ast_hash": "9db51cc7d13de3dc9ab64b48dc6794e6",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/rig_test.lua": {
@@ -5774,21 +5774,21 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/characters/bruce_rig.lua": {
-    "mtime": 1798005332.614178,
-    "seen": 1798005980.8587773,
-    "ast_hash": "1082bd22f21d51b00465262d60b96ca9",
+    "mtime": 1798009605.2172363,
+    "seen": 1798010168.2061942,
+    "ast_hash": "a8c7a8a901c44336d5ff1e8b3c7d78ee",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/characters/cat_rig.lua": {
-    "mtime": 1798005324.4409547,
-    "seen": 1798005980.858779,
-    "ast_hash": "354108157bb36abe32c14d7f2a5954d1",
+    "mtime": 1798009597.0900128,
+    "seen": 1798010168.2061965,
+    "ast_hash": "1442b654d2df1bfe9db5a656156a1eb5",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/characters/otter_rig.lua": {
-    "mtime": 1798005328.5480669,
-    "seen": 1798005980.8587809,
-    "ast_hash": "9ee17813e800e9a0920133c3f4037e95",
+    "mtime": 1798009601.1391242,
+    "seen": 1798010168.2061985,
+    "ast_hash": "88a0018eff8daf8e81a9d3d01ec39e22",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/gui/hud.go": {
@@ -10376,9 +10376,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/hall_sockets.lua": {
-    "mtime": 1798005145.1540613,
-    "seen": 1798005980.858644,
-    "ast_hash": "5900ce1a03eeb441bda4ad606d2eafb1",
+    "mtime": 1798009546.3146179,
+    "seen": 1798010168.2060425,
+    "ast_hash": "779669fe70a07860edf16e15eddcadbe",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/hall_view.lua": {
@@ -10604,9 +10604,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-sockets.mjs": {
-    "mtime": 1798005145.1222026,
-    "seen": 1798005980.8592799,
-    "ast_hash": "8a24a35993409f6a8d4d901bce2fbc9e",
+    "mtime": 1798009546.2705927,
+    "seen": 1798010168.2067125,
+    "ast_hash": "254d1b8caf99a9ac69ae140a55d8738b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/presence-web-ref.mjs": {
@@ -13574,9 +13574,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/export-closet-pieces.mjs": {
-    "mtime": 1798005292.839138,
-    "seen": 1798005980.8592541,
-    "ast_hash": "31b681d56d60b3d835f1dcb4f578e8a2",
+    "mtime": 1798009546.271482,
+    "seen": 1798010168.2066834,
+    "ast_hash": "9e4a3eaedad9ec9fa2a305cdf86285c8",
     "semantic_hash": ""
   },
   "apps/web/src/shared/lib/defold-bundle.test.ts": {
@@ -13604,140 +13604,140 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/hanger-scarf-purple.png": {
-    "mtime": 1798005338.4773378,
-    "seen": 1798005980.85998,
+    "mtime": 1798009611.030396,
+    "seen": 1798010168.207485,
     "ast_hash": "f981e2608650b3dd8159aa3d807c6cc9",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/hanger-shirt-yellow.png": {
-    "mtime": 1798005337.2763052,
-    "seen": 1798005980.8599808,
+    "mtime": 1798009609.863364,
+    "seen": 1798010168.2074857,
     "ast_hash": "f2354f5265b787b8a7eee15dd5616b37",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/head-bow-purple.png": {
-    "mtime": 1798005338.664343,
-    "seen": 1798005980.859986,
+    "mtime": 1798009611.215401,
+    "seen": 1798010168.2074914,
     "ast_hash": "f038c09e561ca189dd7f569edb6dfe5f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/bow_purple.png": {
-    "mtime": 1798005329.501093,
-    "seen": 1798005980.8600528,
+    "mtime": 1798009602.0981505,
+    "seen": 1798010168.2075627,
     "ast_hash": "d3cb07a2ab52c992a238394ffa1101cc",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/scarf_purple.png": {
-    "mtime": 1798005329.4920926,
-    "seen": 1798005980.860084,
+    "mtime": 1798009602.0891502,
+    "seen": 1798010168.207598,
     "ast_hash": "9676bc18f27342c2c78ee0eee9fc3270",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/shirt_yellow_body.png": {
-    "mtime": 1798005329.4760923,
-    "seen": 1798005980.8600855,
+    "mtime": 1798009602.07315,
+    "seen": 1798010168.2075999,
     "ast_hash": "39908af73076989e76b288ef603e2fc8",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/shirt_yellow_sleeve_a.png": {
-    "mtime": 1798005329.4810925,
-    "seen": 1798005980.860086,
+    "mtime": 1798009602.07815,
+    "seen": 1798010168.2076006,
     "ast_hash": "ae2b72ace1a37cc5d9a03f785ab320e9",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/shirt_yellow_sleeve_b.png": {
-    "mtime": 1798005329.4870925,
-    "seen": 1798005980.8600867,
+    "mtime": 1798009602.0831501,
+    "seen": 1798010168.2076015,
     "ast_hash": "652dc268a7daabda829af4b8d0e0f183",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/bow_purple.png": {
-    "mtime": 1798005317.0547533,
-    "seen": 1798005980.860094,
+    "mtime": 1798009589.7618115,
+    "seen": 1798010168.20761,
     "ast_hash": "b444b0582f5f231b159902e023615de6",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/scarf_purple.png": {
-    "mtime": 1798005317.0417528,
-    "seen": 1798005980.8601224,
+    "mtime": 1798009589.7498112,
+    "seen": 1798010168.2076402,
     "ast_hash": "6472067d8a2f29b97bb5f1a7b4269d51",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/shirt_yellow_body.png": {
-    "mtime": 1798005317.0227523,
-    "seen": 1798005980.860124,
+    "mtime": 1798009589.7298107,
+    "seen": 1798010168.2076416,
     "ast_hash": "4ffc315f02cf9ffd498118ba90afdb06",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/shirt_yellow_sleeve_a.png": {
-    "mtime": 1798005317.0297525,
-    "seen": 1798005980.8601248,
+    "mtime": 1798009589.736811,
+    "seen": 1798010168.2076426,
     "ast_hash": "9c3af188fe1d30a3484a2d880c9bdc44",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/shirt_yellow_sleeve_b.png": {
-    "mtime": 1798005317.0367527,
-    "seen": 1798005980.8601258,
+    "mtime": 1798009589.7438111,
+    "seen": 1798010168.2076437,
     "ast_hash": "1bc6ae8948afa921ae8e0bfefb705308",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/bow_purple.png": {
-    "mtime": 1798005321.3268697,
-    "seen": 1798005980.8601327,
+    "mtime": 1798009593.998928,
+    "seen": 1798010168.2076516,
     "ast_hash": "b444b0582f5f231b159902e023615de6",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/scarf_purple.png": {
-    "mtime": 1798005321.3148694,
-    "seen": 1798005980.8601654,
+    "mtime": 1798009593.9869277,
+    "seen": 1798010168.2076874,
     "ast_hash": "f6d8397273096484da38c5b2867e1d3f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/shirt_yellow_body.png": {
-    "mtime": 1798005321.2988691,
-    "seen": 1798005980.860167,
+    "mtime": 1798009593.9689271,
+    "seen": 1798010168.207689,
     "ast_hash": "a3e8238dcdbb3f2719709d6513bb3174",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/shirt_yellow_sleeve_a.png": {
-    "mtime": 1798005321.3038692,
-    "seen": 1798005980.860168,
+    "mtime": 1798009593.9749274,
+    "seen": 1798010168.20769,
     "ast_hash": "9af88e350dd5360ee22c8961120ca214",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/shirt_yellow_sleeve_b.png": {
-    "mtime": 1798005321.3098693,
-    "seen": 1798005980.8601687,
+    "mtime": 1798009593.9809275,
+    "seen": 1798010168.207691,
     "ast_hash": "5d919c9657d4c464e1c2abe2c7cac674",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/bow_purple.png": {
-    "mtime": 1798005325.402981,
-    "seen": 1798005980.8602164,
+    "mtime": 1798009598.035039,
+    "seen": 1798010168.2077422,
     "ast_hash": "bfe25afb3be357640a07eb4a65e423f3",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/scarf_purple.png": {
-    "mtime": 1798005325.394981,
-    "seen": 1798005980.8602471,
+    "mtime": 1798009598.0280387,
+    "seen": 1798010168.207775,
     "ast_hash": "93e9db12ab098eb5458bbcefbcefc5c1",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/shirt_yellow_body.png": {
-    "mtime": 1798005325.3799803,
-    "seen": 1798005980.8602486,
+    "mtime": 1798009598.0140383,
+    "seen": 1798010168.207777,
     "ast_hash": "4ba1a5360c720b74bc3a381f5f7bfd46",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/shirt_yellow_sleeve_a.png": {
-    "mtime": 1798005325.3849807,
-    "seen": 1798005980.8602493,
+    "mtime": 1798009598.0180385,
+    "seen": 1798010168.2077777,
     "ast_hash": "ca9c6a04b0a82ffc8e9e2267a57b4541",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/shirt_yellow_sleeve_b.png": {
-    "mtime": 1798005325.3909807,
-    "seen": 1798005980.8602498,
+    "mtime": 1798009598.0230386,
+    "seen": 1798010168.207779,
     "ast_hash": "e514351e2dbc5ce4200300ce1453235b",
     "semantic_hash": ""
   },
@@ -14264,146 +14264,146 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/sweater_bear_body.png": {
-    "mtime": 1798005330.8671303,
-    "seen": 1798005980.8600879,
+    "mtime": 1798009603.4551878,
+    "seen": 1798010168.2076027,
     "ast_hash": "d40268ef4988b459b3f0e21693c37a5d",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/sweater_bear_sleeve_L.png": {
-    "mtime": 1798005330.8771305,
-    "seen": 1798005980.8600886,
+    "mtime": 1798009603.465188,
+    "seen": 1798010168.2076035,
     "ast_hash": "e318d633ec2dcab68c7b20847cf1d00b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/sweater_bear_sleeve_R.png": {
-    "mtime": 1798005330.8891308,
-    "seen": 1798005980.8600893,
+    "mtime": 1798009603.4771883,
+    "seen": 1798010168.2076042,
     "ast_hash": "73ea415fccb869178ed83ede40cb6378",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/sweater_carrot_body.png": {
-    "mtime": 1798005330.8011284,
-    "seen": 1798005980.86009,
+    "mtime": 1798009603.390186,
+    "seen": 1798010168.2076054,
     "ast_hash": "f83e710f18560569c6aa810f651a9dbf",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/sweater_carrot_sleeve_L.png": {
-    "mtime": 1798005330.8111286,
-    "seen": 1798005980.860091,
+    "mtime": 1798009603.4001863,
+    "seen": 1798010168.207606,
     "ast_hash": "c8deaabc77cf32ef78fba47d50d95f7b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/sweater_carrot_sleeve_R.png": {
-    "mtime": 1798005330.820129,
-    "seen": 1798005980.8600917,
+    "mtime": 1798009603.4091866,
+    "seen": 1798010168.207607,
     "ast_hash": "7b50259f9740b8fa8d38d2c011675ca7",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/sweater_bear_body.png": {
-    "mtime": 1798005318.4587915,
-    "seen": 1798005980.8601265,
+    "mtime": 1798009591.1658502,
+    "seen": 1798010168.2076445,
     "ast_hash": "fd8dfa65e1c89e8cb45d78d001f2a97b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/sweater_bear_sleeve_L.png": {
-    "mtime": 1798005318.4687917,
-    "seen": 1798005980.8601274,
+    "mtime": 1798009591.1778505,
+    "seen": 1798010168.2076454,
     "ast_hash": "adb910723842e67d247d6036d7fb263f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/sweater_bear_sleeve_R.png": {
-    "mtime": 1798005318.4827921,
-    "seen": 1798005980.8601282,
+    "mtime": 1798009591.1898508,
+    "seen": 1798010168.2076461,
     "ast_hash": "20ee9541ce136a29ddbf345d231aa336",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/sweater_carrot_body.png": {
-    "mtime": 1798005318.3887897,
-    "seen": 1798005980.860129,
+    "mtime": 1798009591.0978482,
+    "seen": 1798010168.2076473,
     "ast_hash": "24593c49eb36913a9b5d99adb37e8b51",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/sweater_carrot_sleeve_L.png": {
-    "mtime": 1798005318.39879,
-    "seen": 1798005980.8601298,
+    "mtime": 1798009591.1078486,
+    "seen": 1798010168.2076483,
     "ast_hash": "0dfed3a7e5d5b6030837ecbf86fbfd5b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/sweater_carrot_sleeve_R.png": {
-    "mtime": 1798005318.40879,
-    "seen": 1798005980.8601305,
+    "mtime": 1798009591.1168487,
+    "seen": 1798010168.207649,
     "ast_hash": "4ad05b4aca1c72e1ccb119b3e3aee5d8",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/sweater_bear_body.png": {
-    "mtime": 1798005322.7159078,
-    "seen": 1798005980.8601696,
+    "mtime": 1798009595.3589654,
+    "seen": 1798010168.2076917,
     "ast_hash": "cd83a6e39ec3138e9bf8be7baacf742f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/sweater_bear_sleeve_L.png": {
-    "mtime": 1798005322.725908,
-    "seen": 1798005980.8601706,
+    "mtime": 1798009595.3679657,
+    "seen": 1798010168.2076926,
     "ast_hash": "2a28f2d7befb7524970b221ea30a6807",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/sweater_bear_sleeve_R.png": {
-    "mtime": 1798005322.7369082,
-    "seen": 1798005980.8601713,
+    "mtime": 1798009595.379966,
+    "seen": 1798010168.2076933,
     "ast_hash": "3eada474c8fcbeebc9052ca85a749727",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/sweater_carrot_body.png": {
-    "mtime": 1798005322.652906,
-    "seen": 1798005980.860172,
+    "mtime": 1798009595.2949636,
+    "seen": 1798010168.2076943,
     "ast_hash": "00cf47c92001942df1612a3078d77006",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/sweater_carrot_sleeve_L.png": {
-    "mtime": 1798005322.6629062,
-    "seen": 1798005980.860173,
+    "mtime": 1798009595.3049638,
+    "seen": 1798010168.2076952,
     "ast_hash": "3448f2e96c73a0f8c983851468a76133",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/sweater_carrot_sleeve_R.png": {
-    "mtime": 1798005322.6709065,
-    "seen": 1798005980.8601735,
+    "mtime": 1798009595.3139641,
+    "seen": 1798010168.2076962,
     "ast_hash": "f539b0fc8ce798b819d15630bf6cebcb",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/sweater_bear_body.png": {
-    "mtime": 1798005326.7830188,
-    "seen": 1798005980.860251,
+    "mtime": 1798009599.4000764,
+    "seen": 1798010168.20778,
     "ast_hash": "e522de8d67f1f3467ab6f47ec0893da9",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/sweater_bear_sleeve_L.png": {
-    "mtime": 1798005326.793019,
-    "seen": 1798005980.860252,
+    "mtime": 1798009599.4100766,
+    "seen": 1798010168.2077806,
     "ast_hash": "fb22115e26b4493d60b25e8b57df07ef",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/sweater_bear_sleeve_R.png": {
-    "mtime": 1798005326.8050194,
-    "seen": 1798005980.8602524,
+    "mtime": 1798009599.422077,
+    "seen": 1798010168.2077813,
     "ast_hash": "251f3f61adb76d5dbd5a720c9acbfcfc",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/sweater_carrot_body.png": {
-    "mtime": 1798005326.714017,
-    "seen": 1798005980.8602533,
+    "mtime": 1798009599.3300745,
+    "seen": 1798010168.2077825,
     "ast_hash": "5d56f5a5574e6f785901f9f37e107d72",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/sweater_carrot_sleeve_L.png": {
-    "mtime": 1798005326.7240171,
-    "seen": 1798005980.860254,
+    "mtime": 1798009599.3400748,
+    "seen": 1798010168.2077832,
     "ast_hash": "eb52c4bba65a8915bf067fdc73e44ee1",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/sweater_carrot_sleeve_R.png": {
-    "mtime": 1798005326.7330174,
-    "seen": 1798005980.860255,
+    "mtime": 1798009599.350075,
+    "seen": 1798010168.2077844,
     "ast_hash": "2cf0895b53bd453ffc9d22e9b562a07c",
     "semantic_hash": ""
   },
@@ -14450,14 +14450,14 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/hanger-sweater-bear.png": {
-    "mtime": 1798005337.8023195,
-    "seen": 1798005980.8599818,
+    "mtime": 1798009610.3943784,
+    "seen": 1798010168.2074866,
     "ast_hash": "05321bf6108accd169a77a73ea84f85c",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/hanger-sweater-carrot.png": {
-    "mtime": 1798005337.5443125,
-    "seen": 1798005980.8599825,
+    "mtime": 1798009610.1303713,
+    "seen": 1798010168.2074876,
     "ast_hash": "c684e5bc89695241287173adf61ae74d",
     "semantic_hash": ""
   },
@@ -24152,86 +24152,86 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/hanger-cowboy-boots.png": {
-    "mtime": 1798005338.8603485,
-    "seen": 1798005980.859977,
+    "mtime": 1798009611.4114065,
+    "seen": 1798010168.2074814,
     "ast_hash": "82b7efd43ea8f522e4572d32c1b748e0",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/head-lure-hat.png": {
-    "mtime": 1798005338.880349,
-    "seen": 1798005980.8599927,
+    "mtime": 1798009611.430407,
+    "seen": 1798010168.2074986,
     "ast_hash": "62633dc42d5826cd899e4bf706b2b6ac",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/cowboy_boot_L.png": {
-    "mtime": 1798005332.5731769,
-    "seen": 1798005980.8600638,
+    "mtime": 1798009605.1772351,
+    "seen": 1798010168.2075753,
     "ast_hash": "7820090fa28d18d44b78ffffcceb62ea",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/cowboy_boot_R.png": {
-    "mtime": 1798005332.584177,
-    "seen": 1798005980.8600647,
+    "mtime": 1798009605.1872354,
+    "seen": 1798010168.2075763,
     "ast_hash": "47242471c86488f8e1979475b42cef67",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/lure_hat.png": {
-    "mtime": 1798005332.6131778,
-    "seen": 1798005980.860074,
+    "mtime": 1798009605.216236,
+    "seen": 1798010168.207586,
     "ast_hash": "963695efe6b6ac0e6023f949c67f1e0e",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/cowboy_boot_L.png": {
-    "mtime": 1798005320.3248425,
-    "seen": 1798005980.8601124,
+    "mtime": 1798009592.9859002,
+    "seen": 1798010168.2076297,
     "ast_hash": "2dc62b187e123e0f0756fd19601ce61f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/cowboy_boot_R.png": {
-    "mtime": 1798005320.3388429,
-    "seen": 1798005980.8601131,
+    "mtime": 1798009592.9999006,
+    "seen": 1798010168.2076304,
     "ast_hash": "fa3f1cdfc25ff6bcbe22d4a58aef7d15",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/lure_hat.png": {
-    "mtime": 1798005320.3598435,
-    "seen": 1798005980.8601215,
+    "mtime": 1798009593.0209012,
+    "seen": 1798010168.207639,
     "ast_hash": "1c6eba2587ef9711dcfe9e411728fa1c",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/cowboy_boot_L.png": {
-    "mtime": 1798005324.405954,
-    "seen": 1798005980.860154,
+    "mtime": 1798009597.055012,
+    "seen": 1798010168.207674,
     "ast_hash": "7c288a5e49686bd26c964154a2361d4b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/cowboy_boot_R.png": {
-    "mtime": 1798005324.4179542,
-    "seen": 1798005980.860155,
+    "mtime": 1798009597.0670123,
+    "seen": 1798010168.2076757,
     "ast_hash": "97c1d9f2ad31792355d975c34f20f1be",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/lure_hat.png": {
-    "mtime": 1798005324.4389548,
-    "seen": 1798005980.8601644,
+    "mtime": 1798009597.0890129,
+    "seen": 1798010168.2076862,
     "ast_hash": "1c6eba2587ef9711dcfe9e411728fa1c",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/cowboy_boot_L.png": {
-    "mtime": 1798005328.5090659,
-    "seen": 1798005980.8602266,
+    "mtime": 1798009601.099123,
+    "seen": 1798010168.2077532,
     "ast_hash": "b3a1a440f31d1c540c5b5447faf7f3df",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/cowboy_boot_R.png": {
-    "mtime": 1798005328.5230663,
-    "seen": 1798005980.8602276,
+    "mtime": 1798009601.1131234,
+    "seen": 1798010168.2077541,
     "ast_hash": "5b26bc712075160a4162994fae97d03f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/lure_hat.png": {
-    "mtime": 1798005328.547067,
-    "seen": 1798005980.860236,
+    "mtime": 1798009601.137124,
+    "seen": 1798010168.2077634,
     "ast_hash": "7bb2bf205266f0f9b0ee72a7b721f5e1",
     "semantic_hash": ""
   },
@@ -24692,8 +24692,8 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/characters/cheese_rig.lua": {
-    "mtime": 1798005336.6972892,
-    "seen": 1798005980.8587801,
+    "mtime": 1798009609.2883482,
+    "seen": 1798010168.2061975,
     "ast_hash": "48cddeb95f7fa6c8cc7a354cd9191e03",
     "semantic_hash": ""
   },
@@ -24758,14 +24758,14 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/hanger-cheese-outfit.png": {
-    "mtime": 1798005338.292333,
-    "seen": 1798005980.859976,
+    "mtime": 1798009610.8480763,
+    "seen": 1798010168.2074804,
     "ast_hash": "6a1467bf17ed84ce072965686f3df9c4",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/atelier/head-fish-cap.png": {
-    "mtime": 1798005339.0963547,
-    "seen": 1798005980.859988,
+    "mtime": 1798009611.6434128,
+    "seen": 1798010168.207493,
     "ast_hash": "cb731d58167993dfe646415a82a486cd",
     "semantic_hash": ""
   },
@@ -24782,128 +24782,128 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/cheese_backpack.png": {
-    "mtime": 1798005332.3711712,
-    "seen": 1798005980.8600538,
+    "mtime": 1798009604.9742296,
+    "seen": 1798010168.2075639,
     "ast_hash": "92bc7200f7bb6d0fbd09c6369e426c4a",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/cheese_shirt.png": {
-    "mtime": 1798005332.4561737,
-    "seen": 1798005980.8600545,
+    "mtime": 1798009605.0592318,
+    "seen": 1798010168.2075646,
     "ast_hash": "1f6f4c346b75040c981375ddc7988c4c",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/cheese_shorts.png": {
-    "mtime": 1798005332.4241726,
-    "seen": 1798005980.8600552,
+    "mtime": 1798009605.027231,
+    "seen": 1798010168.2075653,
     "ast_hash": "7b117aa30b3ae0234cedea6912659451",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/cheese_sleeve_a.png": {
-    "mtime": 1798005332.4611738,
-    "seen": 1798005980.8600562,
+    "mtime": 1798009605.064232,
+    "seen": 1798010168.2075663,
     "ast_hash": "78ecb39eefc89d79283e3f02b68e7b3b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/cheese_sleeve_b.png": {
-    "mtime": 1798005332.466174,
-    "seen": 1798005980.860057,
+    "mtime": 1798009605.0692322,
+    "seen": 1798010168.2075672,
     "ast_hash": "22cf471e8c778b2e7810d7f28dca36e7",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/cheese_straps.png": {
-    "mtime": 1798005332.4791741,
-    "seen": 1798005980.860058,
+    "mtime": 1798009605.0822325,
+    "seen": 1798010168.2075684,
     "ast_hash": "465f16968fbdbcbf046b1d4a57869ff2",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bruce/fish_cap.png": {
-    "mtime": 1798005332.5191753,
-    "seen": 1798005980.8600664,
+    "mtime": 1798009605.1212335,
+    "seen": 1798010168.207578,
     "ast_hash": "8280c0488d7360ded22bcef2b4b0b2c1",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/cheese_backpack.png": {
-    "mtime": 1798005320.0278344,
-    "seen": 1798005980.8601034,
+    "mtime": 1798009592.692892,
+    "seen": 1798010168.20762,
     "ast_hash": "a24826c107dc6f2c397b183018762fae",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/cheese_shirt.png": {
-    "mtime": 1798005320.1178367,
-    "seen": 1798005980.860104,
+    "mtime": 1798009592.7828946,
+    "seen": 1798010168.2076206,
     "ast_hash": "b972938109a7383c4dcb938db5a7901a",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/cheese_shorts.png": {
-    "mtime": 1798005320.0838358,
-    "seen": 1798005980.8601048,
+    "mtime": 1798009592.7478936,
+    "seen": 1798010168.2076213,
     "ast_hash": "d70c7f1974767041393eafa9b334876b",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/cheese_sleeve_a.png": {
-    "mtime": 1798005320.123837,
-    "seen": 1798005980.8601055,
+    "mtime": 1798009592.7888947,
+    "seen": 1798010168.2076223,
     "ast_hash": "9048cb6e0c65127a66c29829c51a2212",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/cheese_sleeve_b.png": {
-    "mtime": 1798005320.129837,
-    "seen": 1798005980.8601062,
+    "mtime": 1798009592.7938948,
+    "seen": 1798010168.2076232,
     "ast_hash": "716a53c4eaa44d200aeb0ee69210d2ea",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/cheese_straps.png": {
-    "mtime": 1798005320.1428375,
-    "seen": 1798005980.860107,
+    "mtime": 1798009592.8068953,
+    "seen": 1798010168.207624,
     "ast_hash": "fd44307405d42b797e72d3d9e99be933",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/bunny/fish_cap.png": {
-    "mtime": 1798005320.1708384,
-    "seen": 1798005980.860115,
+    "mtime": 1798009592.833896,
+    "seen": 1798010168.2076318,
     "ast_hash": "c5c84b64b33e4934f11cf3c7f5ab68e5",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/cheese_backpack.png": {
-    "mtime": 1798005324.2169487,
-    "seen": 1798005980.8601432,
+    "mtime": 1798009596.8680067,
+    "seen": 1798010168.207663,
     "ast_hash": "09554b7ea478725158c20e5f4b9703bf",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/cheese_shirt.png": {
-    "mtime": 1798005324.298951,
-    "seen": 1798005980.860144,
+    "mtime": 1798009596.949009,
+    "seen": 1798010168.2076638,
     "ast_hash": "9992ebba69b7e7c07debd64b1e564c3c",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/cheese_shorts.png": {
-    "mtime": 1798005324.2669501,
-    "seen": 1798005980.8601449,
+    "mtime": 1798009596.9170082,
+    "seen": 1798010168.207665,
     "ast_hash": "61a3dca113a9420910f9b3fab8c56899",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/cheese_sleeve_a.png": {
-    "mtime": 1798005324.303951,
-    "seen": 1798005980.8601458,
+    "mtime": 1798009596.954009,
+    "seen": 1798010168.2076657,
     "ast_hash": "0357137a6843524bae679ffd602e4e4a",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/cheese_sleeve_b.png": {
-    "mtime": 1798005324.3089511,
-    "seen": 1798005980.8601468,
+    "mtime": 1798009596.9580092,
+    "seen": 1798010168.2076666,
     "ast_hash": "2ba2bb15be5952f57977aeb1ac4bd562",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/cheese_straps.png": {
-    "mtime": 1798005324.3209515,
-    "seen": 1798005980.8601475,
+    "mtime": 1798009596.9700096,
+    "seen": 1798010168.2076674,
     "ast_hash": "6733928011a61730b53da3be505c8e5e",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cat/fish_cap.png": {
-    "mtime": 1798005324.3479524,
-    "seen": 1798005980.860157,
+    "mtime": 1798009596.9970102,
+    "seen": 1798010168.2076774,
     "ast_hash": "c5c84b64b33e4934f11cf3c7f5ab68e5",
     "semantic_hash": ""
   },
@@ -24920,44 +24920,44 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/bow_purple.png": {
-    "mtime": 1798005333.565204,
-    "seen": 1798005980.8601758,
+    "mtime": 1798009606.1652622,
+    "seen": 1798010168.2076993,
     "ast_hash": "35da648be6b4c6336edf0e31981e5d4e",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/cheese_backpack.png": {
-    "mtime": 1798005336.4552827,
-    "seen": 1798005980.8601766,
+    "mtime": 1798009609.0483415,
+    "seen": 1798010168.2077,
     "ast_hash": "bcf6268cfb4211a2346ccdf2de577ecf",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/cheese_shirt.png": {
-    "mtime": 1798005336.5482852,
-    "seen": 1798005980.8601775,
+    "mtime": 1798009609.140344,
+    "seen": 1798010168.2077007,
     "ast_hash": "14fd019cafc53b861ce4c2066789439f",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/cheese_shorts.png": {
-    "mtime": 1798005336.5122843,
-    "seen": 1798005980.8601785,
+    "mtime": 1798009609.104343,
+    "seen": 1798010168.2077017,
     "ast_hash": "5adbe886d597a2f031c3cc86963b7ccf",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/cheese_sleeve_a.png": {
-    "mtime": 1798005336.5532854,
-    "seen": 1798005980.8601792,
+    "mtime": 1798009609.1463442,
+    "seen": 1798010168.2077026,
     "ast_hash": "14010f6ebffcb3f3e61768080e5dd843",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/cheese_sleeve_b.png": {
-    "mtime": 1798005336.5592856,
-    "seen": 1798005980.86018,
+    "mtime": 1798009609.1513443,
+    "seen": 1798010168.2077036,
     "ast_hash": "d4646423f611d60c1bcd9b5846897799",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/cheese_straps.png": {
-    "mtime": 1798005336.572286,
-    "seen": 1798005980.860181,
+    "mtime": 1798009609.1653447,
+    "seen": 1798010168.2077043,
     "ast_hash": "ac28e1f55d4ca0705bb568c044c5b0a7",
     "semantic_hash": ""
   },
@@ -24998,14 +24998,14 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/cowboy_boot_L.png": {
-    "mtime": 1798005336.6572883,
-    "seen": 1798005980.860186,
+    "mtime": 1798009609.249347,
+    "seen": 1798010168.2077107,
     "ast_hash": "7ea5f96a64fdd493b3cd5d9ff9334b54",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/cowboy_boot_R.png": {
-    "mtime": 1798005336.6732886,
-    "seen": 1798005980.8601868,
+    "mtime": 1798009609.2653475,
+    "seen": 1798010168.2077115,
     "ast_hash": "70b7de72d76952c8b85ce5721a135b0b",
     "semantic_hash": ""
   },
@@ -25016,8 +25016,8 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/fish_cap.png": {
-    "mtime": 1798005336.604287,
-    "seen": 1798005980.8601885,
+    "mtime": 1798009609.1953456,
+    "seen": 1798010168.2077136,
     "ast_hash": "6287dbd6152c9846b8ecff67dfac5b55",
     "semantic_hash": ""
   },
@@ -25070,8 +25070,8 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/lure_hat.png": {
-    "mtime": 1798005336.6962893,
-    "seen": 1798005980.8601954,
+    "mtime": 1798009609.287348,
+    "seen": 1798010168.207721,
     "ast_hash": "1c6eba2587ef9711dcfe9e411728fa1c",
     "semantic_hash": ""
   },
@@ -25142,8 +25142,8 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/scarf_purple.png": {
-    "mtime": 1798005333.5572035,
-    "seen": 1798005980.8602054,
+    "mtime": 1798009606.156262,
+    "seen": 1798010168.2077315,
     "ast_hash": "9a4f95826d09d602d8be182626a04719",
     "semantic_hash": ""
   },
@@ -25154,98 +25154,98 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/shirt_yellow_body.png": {
-    "mtime": 1798005333.5412033,
-    "seen": 1798005980.860207,
+    "mtime": 1798009606.1412616,
+    "seen": 1798010168.2077332,
     "ast_hash": "6f7fc7d524fa1db14c1d4e978f9ff5dc",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/shirt_yellow_sleeve_a.png": {
-    "mtime": 1798005333.5462034,
-    "seen": 1798005980.8602078,
+    "mtime": 1798009606.1462617,
+    "seen": 1798010168.207734,
     "ast_hash": "3630b9275b796249a1314db7411e9100",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/shirt_yellow_sleeve_b.png": {
-    "mtime": 1798005333.5522034,
-    "seen": 1798005980.8602087,
+    "mtime": 1798009606.152262,
+    "seen": 1798010168.2077348,
     "ast_hash": "db2741aa53bf6e41539508fa3e92b192",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/sweater_bear_body.png": {
-    "mtime": 1798005334.9392414,
-    "seen": 1798005980.8602095,
+    "mtime": 1798009607.5413,
+    "seen": 1798010168.2077355,
     "ast_hash": "8a245d39a88a2c0c3385f6ac0a589432",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/sweater_bear_sleeve_L.png": {
-    "mtime": 1798005334.9492416,
-    "seen": 1798005980.8602104,
+    "mtime": 1798009607.5533004,
+    "seen": 1798010168.2077365,
     "ast_hash": "8d22048a95586ae474a7721b0658f485",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/sweater_bear_sleeve_R.png": {
-    "mtime": 1798005334.962242,
-    "seen": 1798005980.8602114,
+    "mtime": 1798009607.5663009,
+    "seen": 1798010168.2077374,
     "ast_hash": "c55f6c3a38cb8882cf4d95afe322287e",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/sweater_carrot_body.png": {
-    "mtime": 1798005334.8712394,
-    "seen": 1798005980.8602123,
+    "mtime": 1798009607.4722981,
+    "seen": 1798010168.2077382,
     "ast_hash": "a0b1c20de71bc665825c9e653c034788",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/sweater_carrot_sleeve_L.png": {
-    "mtime": 1798005334.8812397,
-    "seen": 1798005980.860213,
+    "mtime": 1798009607.4822984,
+    "seen": 1798010168.2077389,
     "ast_hash": "7a4809e88b85b1fbeabe734b1d85640a",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/cheese/sweater_carrot_sleeve_R.png": {
-    "mtime": 1798005334.89024,
-    "seen": 1798005980.8602138,
+    "mtime": 1798009607.4922988,
+    "seen": 1798010168.2077394,
     "ast_hash": "5b2e8717dc4ea7ba617795258b04b066",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/cheese_backpack.png": {
-    "mtime": 1798005328.3080604,
-    "seen": 1798005980.860217,
+    "mtime": 1798009600.9001176,
+    "seen": 1798010168.2077432,
     "ast_hash": "1aee7aa916b9b987f6acab2720e862a0",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/cheese_shirt.png": {
-    "mtime": 1798005328.3970628,
-    "seen": 1798005980.8602178,
+    "mtime": 1798009600.98912,
+    "seen": 1798010168.207744,
     "ast_hash": "f31033a68f4d2c7ac9893c23a6e41ad5",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/cheese_shorts.png": {
-    "mtime": 1798005328.363062,
-    "seen": 1798005980.8602185,
+    "mtime": 1798009600.9551191,
+    "seen": 1798010168.207745,
     "ast_hash": "760d891ba9104bf6a851a1cb1b5fed05",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/cheese_sleeve_a.png": {
-    "mtime": 1798005328.402063,
-    "seen": 1798005980.8602197,
+    "mtime": 1798009600.9941201,
+    "seen": 1798010168.2077456,
     "ast_hash": "68298ebdb844def3372c0977cf3bb78d",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/cheese_sleeve_b.png": {
-    "mtime": 1798005328.407063,
-    "seen": 1798005980.8602204,
+    "mtime": 1798009600.9991202,
+    "seen": 1798010168.2077463,
     "ast_hash": "26170a92f002e42d0e12c7b67cdcd831",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/cheese_straps.png": {
-    "mtime": 1798005328.4190633,
-    "seen": 1798005980.8602211,
+    "mtime": 1798009601.0121207,
+    "seen": 1798010168.2077472,
     "ast_hash": "4ff982eb06b445c5ddea592c8875bbb2",
     "semantic_hash": ""
   },
   "apps/visitor-defold/assets/characters/otter/fish_cap.png": {
-    "mtime": 1798005328.4490643,
-    "seen": 1798005980.860229,
+    "mtime": 1798009601.0411215,
+    "seen": 1798010168.207756,
     "ast_hash": "f2cb9c624e2979122be7ac294697206f",
     "semantic_hash": ""
   },
@@ -25490,9 +25490,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/costume-fits.json": {
-    "mtime": 1798005336.7012894,
-    "seen": 1798005980.859249,
-    "ast_hash": "e478e87167694c12b280a5ee708d44ca",
+    "mtime": 1798009609.2933483,
+    "seen": 1798010168.2066789,
+    "ast_hash": "a02189c780f5e59b1594c389e7bc00ae",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

@@ -721,7 +721,7 @@ local function draw_pass(self, it)
   if kind == nil or kind == "bunny" then
     picture(self, { x = px + 3, y = py + 100 - 8 - 82, w = 70, h = 82 }, "sheets", "peek-bunny")
   else
-    local av = ({ cat = true, otter = true, bruce = true })[kind] and kind or "bunny"
+    local av = ({ cat = true, otter = true, bruce = true, cheese = true })[kind] and kind or "bunny"
     picture(self, { x = px + 5, y = py + 30, w = 66, h = 66 }, "toolbar", "avatar-" .. av)
   end
   local tx = px + 76 + 14

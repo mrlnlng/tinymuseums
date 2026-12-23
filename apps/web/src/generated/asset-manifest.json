@@ -2708,6 +2708,9 @@
     },
     "bruceRig": {
       "src": "bruce-rig-dressed.83b406e0cd.glb"
+    },
+    "cheeseRig": {
+      "src": "cheese-rig-dressed.7dd27f179c.glb"
     }
   },
   "atelier": {
@@ -2955,6 +2958,11 @@
       "src": "atelier-portrait-bruce.a537591905.webp",
       "width": 74,
       "height": 69
+    },
+    "portraitCheese": {
+      "src": "atelier-portrait-cheese.d923ba3a80.webp",
+      "width": 391,
+      "height": 384
     },
     "ribbonBlue": {
       "src": "atelier-ribbon-blue.66a016446c.webp",

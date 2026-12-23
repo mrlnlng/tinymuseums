@@ -11,6 +11,7 @@ local RIGS = {
   cat = require "main.characters.cat_rig",
   otter = require "main.characters.otter_rig",
   bruce = require "main.characters.bruce_rig",
+  cheese = require "main.characters.cheese_rig",
 }
 
 -- ids: what collectionfactory.create returned.

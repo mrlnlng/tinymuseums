@@ -7,7 +7,7 @@
 --   Notice.show(n, {
 --     id = "visit:<pid>",            -- anything; Notice.shown(n) returns it
 --     title = "Ada wants to visit your place!",
---     portrait = "cat",              -- a character kind (bunny | cat | otter | bruce)
+--     portrait = "cat",              -- a character kind (bunny | cat | otter | bruce | cheese)
 --     badge = "house",               -- "house" | "rps" | nil: the small picture on the portrait
 --     buttons = {                    -- drawn left to right, right-aligned; none makes a plain message
 --       { id = "no", label = "Not now", color = "red", icon = "x" },
@@ -34,7 +34,7 @@ M.PLUM = vmath.vector4(0x70 / 255, 0x24 / 255, 0x3a / 255, 1)
 M.GREEN = vmath.vector4(0x2f / 255, 0x8a / 255, 0x3a / 255, 1)
 M.DASH = vmath.vector4(0xdf / 255, 0xcb / 255, 0xc9 / 255, 1)
 M.SHADOW = vmath.vector4(0x3a / 255, 0x0c / 255, 0x1c / 255, 0.28)
-local KINDS = { bunny = true, cat = true, otter = true, bruce = true }
+local KINDS = { bunny = true, cat = true, otter = true, bruce = true, cheese = true }
 local BUTTONS = { red = "btn_round_red", green = "btn_round_green", pink = "btn_round_pink", yellow = "btn_round_yellow" }
 local ICONS = { x = "x_white", tick = "tick_white" }
 

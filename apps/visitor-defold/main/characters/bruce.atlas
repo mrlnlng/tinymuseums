@@ -35,6 +35,27 @@ images {
   image: "/assets/characters/bruce/sweater_bear_sleeve_R.png"
 }
 images {
+  image: "/assets/characters/bruce/cheese_backpack.png"
+}
+images {
+  image: "/assets/characters/bruce/cheese_shorts.png"
+}
+images {
+  image: "/assets/characters/bruce/cheese_shirt.png"
+}
+images {
+  image: "/assets/characters/bruce/cheese_sleeve_a.png"
+}
+images {
+  image: "/assets/characters/bruce/cheese_sleeve_b.png"
+}
+images {
+  image: "/assets/characters/bruce/cheese_straps.png"
+}
+images {
+  image: "/assets/characters/bruce/fish_cap.png"
+}
+images {
   image: "/assets/characters/bruce/cowboy_boot_L.png"
 }
 images {

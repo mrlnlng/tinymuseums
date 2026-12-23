@@ -14,6 +14,7 @@ M.SPECS = {
   bunny = { aspect = 1520 / (2262 - 48), w_per_h = 1520 / (2162 - 248), frame = { spriteTop = 248, feet = 2162, centerX = 872 }, squashY = 2143, shadow = { x = 900, y = 2128, width = 820, height = 110 } },
   cat = { aspect = 1740 / (2245 - 100), w_per_h = 1740 / (2145 - 225), frame = { spriteTop = 225, feet = 2145, centerX = 840 }, squashY = 2125, shadow = { x = 935, y = 2128, width = 860, height = 110 } },
   otter = { aspect = 1640 / (2280 - 100), w_per_h = 1640 / (2170 - 266), frame = { spriteTop = 266, feet = 2170, centerX = 800 }, squashY = 2150, shadow = { x = 900, y = 2150, width = 880, height = 110 } },
+  cheese = { aspect = 1740 / (2280 - 100), w_per_h = 1740 / (2180 - 268), frame = { spriteTop = 268, feet = 2180, centerX = 850 }, squashY = 2160, shadow = { x = 950, y = 2160, width = 880, height = 110 } },
   bruce = { aspect = 1740 / (2262 - 100), w_per_h = 1740 / (2162 - 250), frame = { spriteTop = 250, feet = 2162, centerX = 834 }, squashY = 2143, shadow = { x = 910, y = 2140, width = 880, height = 110 } },
 }
 

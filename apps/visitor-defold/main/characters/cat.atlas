@@ -35,6 +35,27 @@ images {
   image: "/assets/characters/cat/sweater_bear_sleeve_R.png"
 }
 images {
+  image: "/assets/characters/cat/cheese_backpack.png"
+}
+images {
+  image: "/assets/characters/cat/cheese_shorts.png"
+}
+images {
+  image: "/assets/characters/cat/cheese_shirt.png"
+}
+images {
+  image: "/assets/characters/cat/cheese_sleeve_a.png"
+}
+images {
+  image: "/assets/characters/cat/cheese_sleeve_b.png"
+}
+images {
+  image: "/assets/characters/cat/cheese_straps.png"
+}
+images {
+  image: "/assets/characters/cat/fish_cap.png"
+}
+images {
   image: "/assets/characters/cat/cowboy_boot_L.png"
 }
 images {

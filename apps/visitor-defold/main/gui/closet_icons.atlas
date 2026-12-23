@@ -5,6 +5,9 @@ images {
   image: "/assets/atelier/portrait-bruce.png"
 }
 images {
+  image: "/assets/atelier/portrait-cheese.png"
+}
+images {
   image: "/assets/atelier/portrait-jiji.png"
 }
 images {
@@ -29,7 +32,13 @@ images {
   image: "/assets/atelier/hanger-cowboy-boots.png"
 }
 images {
+  image: "/assets/atelier/hanger-cheese-outfit.png"
+}
+images {
   image: "/assets/atelier/head-lure-hat.png"
+}
+images {
+  image: "/assets/atelier/head-fish-cap.png"
 }
 images {
   image: "/assets/atelier/head-kiki.png"

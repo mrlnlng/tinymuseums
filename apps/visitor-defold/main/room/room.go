@@ -54,3 +54,10 @@ embedded_components {
   "load_dynamically: true\n"
   ""
 }
+embedded_components {
+  id: "cheese_rig"
+  type: "collectionfactory"
+  data: "prototype: \"/main/characters/cheese_rig.collection\"\n"
+  "load_dynamically: true\n"
+  ""
+}

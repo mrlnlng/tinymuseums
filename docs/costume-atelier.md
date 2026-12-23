@@ -251,6 +251,15 @@ handoff's bunny, cat and otter exports (`*-rig-*-tutu.glb`) and sets the bunny's
 screen-left arm to draw order 3.2, behind the skirt, as the handoff asks. On the form it is
 `tutu-display.png` over the floral form (`mannequin-tutu.png`).
 
+## Cheese's Corner
+
+By @vensroom, after Bruce's Chronicles, in the game only (`M.corner` in `apps/visitor-defold/lua/atelier.lua`, in the
+artist's mock's own pixels). Two framed paintings open in the viewer; the dressed form and the cap are tried on by a tap.
+
+**Cheese** is a character (250 coins), chosen at the mirror. The presence worker must be redeployed before other
+visitors can see Cheese. **Cheese's outfit** (`cheese-outfit`, 120) is a costume that takes the place of any top; the
+**fish cap** (`fish-cap`, 60) is a headpiece. Art and build steps: `apps/visitor-defold/assets/SOURCES.md`.
+
 ## Checked against the mocks (2026-11-07)
 
 Each mock was rendered at its own framing (the perf readout's `view`) and measured piece by

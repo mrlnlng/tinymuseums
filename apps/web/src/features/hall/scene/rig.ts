@@ -5,7 +5,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import { modelUrl } from '@/shared/lib/assets'
 import type { RigState } from './rig-motion'
 
-export type CharacterKind = 'bunny' | 'cat' | 'otter' | 'bruce'
+export type CharacterKind = 'bunny' | 'cat' | 'otter' | 'bruce' | 'cheese'
 
 interface Frame {
   width: number
@@ -17,7 +17,7 @@ interface Frame {
 }
 
 interface RigSpec {
-  model: 'bunnyRig' | 'catRig' | 'otterRig' | 'bruceRig'
+  model: 'bunnyRig' | 'catRig' | 'otterRig' | 'bruceRig' | 'cheeseRig'
   // A fixed frame in layer-canvas px, rather than reframing each animated pose. The standing
   // character spans spriteTop to feet, which callers size like the old sprite's full box; the
   // rest leaves room for ear twitches, the turn hop, the shadow and costumes. centerX is the
@@ -66,6 +66,14 @@ const SPECS: Record<CharacterKind, RigSpec> = {
     blink: { groups: [['bruce_eye_L'], ['bruce_eye_R']] },
     feet: [{ bone: 'leg_L', x: 685, y: 2140 }, { bone: 'leg_R', x: 1133, y: 2080 }],
     shadow: { x: 910, y: 2140, width: 880, height: 110 },
+  },
+  cheese: {
+    model: 'cheeseRig',
+    frame: { width: 1740, top: 100, bottom: 2280, spriteTop: 268, feet: 2180, centerX: 850 },
+    squashY: 2160,
+    blink: { groups: [['cheese_eye_L'], ['cheese_eye_R']] },
+    feet: [{ bone: 'leg_L', x: 715, y: 2175 }, { bone: 'leg_R', x: 1200, y: 2150 }],
+    shadow: { x: 950, y: 2160, width: 880, height: 110 },
   },
 }
 

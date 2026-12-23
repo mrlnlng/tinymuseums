@@ -20,7 +20,7 @@ let checks = 0
 const fail = (message) => { throw new Error(message) }
 const near = (a, b, message) => { checks++; if (Math.abs(a - b) > 1e-6) fail(`${message}: expected ${b}, got ${a}`) }
 
-for (const kind of ['bunny', 'cat', 'otter', 'bruce']) {
+for (const kind of ['bunny', 'cat', 'otter', 'bruce', 'cheese']) {
   const glb = readFileSync(`assets/characters/${kind}/rig.glb`)
   const len = glb.readUInt32LE(12)
   const json = JSON.parse(glb.subarray(20, 20 + len).toString())

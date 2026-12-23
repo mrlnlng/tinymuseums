@@ -42,6 +42,7 @@ local FRAMES = {
   cat = { width = 1740, top = 100, bottom = 2245, spriteTop = 225, feet = 2145 },
   otter = { width = 1640, top = 100, bottom = 2280, spriteTop = 266, feet = 2170 },
   bruce = { width = 1740, top = 100, bottom = 2262, spriteTop = 250, feet = 2162 },
+  cheese = { width = 1740, top = 100, bottom = 2280, spriteTop = 268, feet = 2180 },
 }
 
 -- character.ts drawnBox for a rig: x the body's middle and feet_y its feet (CSS px, y down), height the

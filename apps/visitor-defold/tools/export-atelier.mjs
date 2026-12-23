@@ -86,6 +86,15 @@ await picture('flower-bush', 594)
 await picture('column', 314)
 await picture('pillow-red', 336)
 await picture('ribbon-blue', 96)
+// Cheese's Corner (tools/cheese-corner-art.py draws the masters), x2; the viewer opens the full-size frames.
+await picture('cheese-tag', 650)
+await picture('cheese-card', 213)
+await picture('cheese-shark-framed', 400)
+await picture('cheese-pigeons-framed', 560)
+await picture('mannequin-cheese-trimmed', 380)
+await picture('cheese-cap', 260)
+await picture('portrait-cheese', 391)
+for (const name of ['shark', 'pigeons']) await sharp(src(`cheese-${name}-framed`)).png({ compressionLevel: 9 }).toFile(join(out, `cheese-${name}-viewer.png`))
 // What the closet's bubbles show (scene/piece-art.ts): 72% of an 84 px bubble at 3x.
 const PIECES = {
   'hanger-kiki': 'hanger-kiki', 'hanger-cardigan-red': 'hanger-cardigan-red', 'hanger-blue-floral': 'hanger-blue-floral',

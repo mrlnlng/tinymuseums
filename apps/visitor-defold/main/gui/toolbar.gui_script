@@ -343,7 +343,7 @@ local DARK = 0x340c1b
 local ROW = 0x4a0e24
 local BERRY = 0xb03d6d
 local GREEN = vmath.vector4(159 / 255, 227 / 255, 160 / 255, 1)
-local AVATARS = { bunny = true, cat = true, otter = true, bruce = true }
+local AVATARS = { bunny = true, cat = true, otter = true, bruce = true, cheese = true }
 
 local function panel_open(S)
   if PANEL.open == nil then

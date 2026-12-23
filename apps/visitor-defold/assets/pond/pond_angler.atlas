@@ -10,6 +10,9 @@ images {
 images {
   image: "/assets/pond/angler-bruce.png"
 }
+images {
+  image: "/assets/pond/angler-cheese.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

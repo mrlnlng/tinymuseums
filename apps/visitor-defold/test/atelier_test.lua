@@ -39,25 +39,25 @@ test("atelier: the oval mirror's close-up lays out at 390x844", function()
   ok(L.feet_y < g.y + g.h and across(L.feet_y) > 0.55 * g.w, "feet clear of the oval's bottom")
   ok(L.feet_y - L.figure_h > g.y + 0.1 * g.h, "head below the top of the glass")
   -- The gems sit round the frame's top arc, left to right and mirror-symmetric.
-  eq(#L.gems, 4)
-  for i = 2, 4 do ok(L.gems[i].x > L.gems[i - 1].x, "gems run left to right") end
+  eq(#L.gems, 5)
+  for i = 2, 5 do ok(L.gems[i].x > L.gems[i - 1].x, "gems run left to right") end
   local cx = L.frame.x + L.frame.w / 2
-  near(cx - (L.gems[1].x + L.gems[1].w / 2), (L.gems[4].x + L.gems[4].w / 2) - cx, 2, "symmetric about the glass")
-  ok(L.gems[2].y + L.gems[2].h / 2 < g.y + 0.06 * g.h, "on the frame, at the top of the glass")
+  near(cx - (L.gems[1].x + L.gems[1].w / 2), (L.gems[5].x + L.gems[5].w / 2) - cx, 2, "symmetric about the glass")
+  ok(L.gems[3].y + L.gems[3].h / 2 < g.y + 0.06 * g.h, "on the frame, at the top of the glass")
 end)
 
-test("atelier: the room's oval mirror has four gems round its frame", function()
+test("atelier: the room's oval mirror has a gem per character round its frame", function()
   local mirror
   for _, it in ipairs(A.entrance(1.8)) do if it.name == "mirror" then mirror = it end end
   near(mirror.w / mirror.h, 420 / 540, 1e-9, "the art's own shape")
   local gems = A.room_gems(mirror)
-  eq(#gems, 4)
+  eq(#gems, #require("lua.wardrobe").MIRROR_KINDS)
   near(gems[1].w, mirror.w * 0.13, 1e-9, "gem cell")
   for i, s in ipairs(A.gem_spots()) do
     near(gems[i].x, mirror.x + (s.u - 0.5) * mirror.w, 1e-9, "gem x")
     near(gems[i].y, mirror.y + (0.5 - s.v) * mirror.h, 1e-9, "gem y")
   end
-  ok(gems[2].y > mirror.y + mirror.h * (0.5 - 0.141 - 0.02), "the top gems at the glass's top edge")
+  ok(gems[3].y > mirror.y + mirror.h * (0.5 - 0.141 - 0.02), "the top gems at the glass's top edge")
   ok(gems[1].y < gems[2].y, "the outer gems lower on the arc")
   ok(gems[1].z > mirror.z, "over the mirror art")
 end)
@@ -125,20 +125,34 @@ test("atelier: the door, the mirror's glass and the wardrobe answer taps", funct
   ok(#A.backdrop(-6, 8, 6) > 10)
 end)
 
-test("atelier: Bruce's booth joins the entrance, its tutu tried on by a tap and the camera stopping at its end", function()
+test("atelier: Bruce's booth joins the entrance, its tutu tried on by a tap", function()
   local items = A.entrance(1.8)
   -- atelier-layout.ts: the booth's form 560 older-mock px into its room, its end 1120 px on; the room begins where the entrance ends.
   local E = A.ENTRANCE_PX
-  near(A.MAX, (E + 1120 - 120 - 297) / 198, 1e-9, "the end")
-  local _, hi = A.camera_bounds()
-  near(hi, A.MAX + 0.15, 1e-9, "camera stop")
   eq(A.tap(items, (E + 560 - 297) / 198, (628 - 400) / 198), "piece:tutu")
   eq(A.tap(items, (E + 560 - 371 - 297) / 198, (628 - 209) / 198), "painting:left")
   eq(A.tap(items, (E + 560 + 336 - 297) / 198, (628 - 148) / 198), "painting:right")
   local tutu
   for _, it in ipairs(items) do if it.piece == "tutu" then tutu = it end end
   near(tutu.h, 450 * 570 / 525 / 198, 1e-9, "the form's canvas height")
-  eq(#A.glints().glints, 3)
+  eq(#A.glints().glints, 4)
+end)
+
+test("atelier: Cheese's Corner follows Bruce's booth as in the artist's mock, the camera stopping near its end", function()
+  local items = A.entrance(1.8)
+  local function at(px, py) return A.tap(items, A.pano_x(A.CORNER_PX + px), A.pano_y(py)) end
+  near(A.CORNER, (A.ENTRANCE_PX + 1120 - 297) / 198, 1e-9, "where the booth ends")
+  near(A.MAX, A.CORNER_END - 120 / 198, 1e-9, "the end")
+  local _, hi = A.camera_bounds()
+  near(hi, A.MAX + 0.15, 1e-9, "camera stop")
+  eq(at(283, 414), "painting:shark"); eq(at(693, 370), "painting:pigeons"); eq(at(715, 486), "painting:pigeons")
+  eq(at(468, 500), "piece:cheese-outfit"); eq(at(650, 512), "head:fish-cap")
+  local by = {}
+  for _, it in ipairs(items) do if it.name and it.x > A.CORNER then by[it.name] = it end end
+  ok(by["cheese-shark-framed"].x - by["cheese-shark-framed"].w / 2 > A.CORNER, "clear of the booth")
+  ok(by["cheese-pigeons-framed"].x + by["cheese-pigeons-framed"].w / 2 < A.CORNER_END, "inside its own room")
+  eq(by["mannequin-cheese-trimmed"].piece, "cheese-outfit")
+  near(by["mannequin-bare"].x, A.pano_x(A.CORNER_PX + 468), 0.02, "the bare form stands under the dressed one")
 end)
 
 test("atelier: glint stars and beacons follow the web's keyframes", function()

@@ -6,9 +6,9 @@ local M = {}
 
 M.VERSION = 4
 M.MAX_BYTES = 480
-M.CHARACTERS = { bunny = true, cat = true, otter = true, bruce = true }
+M.CHARACTERS = { bunny = true, cat = true, otter = true, bruce = true, cheese = true }
 -- Outerwear of its own: it takes a top off, and a top takes it off, instead of stacking.
-M.CLASHES_WITH_TOP = { ["gold-cape"] = true }
+M.CLASHES_WITH_TOP = { ["gold-cape"] = true, ["cheese-outfit"] = true }
 M.NULL = setmetatable({}, { __tostring = function() return "null" end })
 
 local function is_null(v) return v == nil or v == M.NULL end

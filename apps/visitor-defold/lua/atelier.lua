@@ -40,15 +40,21 @@ M.CEILING = 4.97
 M.DOOR = { x = -3.1, foot = -0.056, h = 2.8, aspect = 716 / 1024, clear = 0.4 } -- gallery-door.ts, doors.ts; foot and clear from the mock
 M.END = X(2330)                                 -- the entrance ends past the wardrobe: the first collection room
 M.ENTRANCE_PX = ox(2330)                        -- the same, in the older mock's pixels (the booth's origin)
--- atelier-layout.ts: one collection room (Bruce's booth) two swags wide; the camera stops 120 px short of its end.
+-- atelier-layout.ts: one collection room (Bruce's booth) two swags wide.
 M.ROOM_W = 2 * 560
-M.MAX = wx(M.ENTRANCE_PX + M.ROOM_W - 120)
+-- Cheese's Corner, by @vensroom, joins the booth's far wall. It is laid out in the artist's mock (cheese_mock_scene.png,
+-- 1366x768, the panorama's own scale): CORNER_PX is the pano x of that mock's left edge, set so its first painting
+-- hangs 34 px into the room. The camera stops 120 older-mock px short of its end, as it did at the booth's.
+M.CORNER = wx(M.ENTRANCE_PX + M.ROOM_W)
+M.CORNER_END = M.CORNER + 720 * PS
+M.CORNER_PX = DOOR_PX + (M.CORNER + 3.1) / PS + 34 - 198
+M.MAX = M.CORNER_END - units(120)
 M.FLOOR = { min = M.DOOR.x, max = M.MAX - 0.45 }
 M.START_X = M.DOOR.x + M.DOOR.clear             -- in through the door, in its arch as in the mock
 M.CARPET = { 0x89 / 255, 0x0f / 255, 0x06 / 255 } -- config.ts atelier.carpet.color
 M.BAND = { 0x95 / 255, 0x18 / 255, 0x06 / 255 }   -- the curtain band over the swags
 
--- Camera bounds: the mock's left edge (pano x 0) to the booth's end.
+-- Camera bounds: the mock's left edge (pano x 0) to Cheese's Corner's end.
 function M.camera_bounds()
   return X(0), M.MAX + 0.15
 end
@@ -62,6 +68,8 @@ M.ASPECT = { wallpaper = 721 / 718, carpet = 978 / 201, curtains = 874 / 1512, [
   ["mannequin-tutu"] = 891 / 1710, ["flower-bush"] = 548 / 198, column = 549 / 629, ["pillow-red"] = 225 / 118,
   ["head-hibiscus-blue"] = 286 / 298, ["head-hibiscus-yellow"] = 286 / 298, ["head-hibiscus-pink"] = 286 / 298,
   ["ribbon-blue"] = 63 / 35, ["portrait-bruce"] = 74 / 69,
+  ["portrait-cheese"] = 391 / 384, ["cheese-tag"] = 815 / 706, ["cheese-card"] = 426 / 160, ["cheese-shark-framed"] = 709 / 946,
+  ["cheese-pigeons-framed"] = 744 / 557, ["mannequin-cheese-trimmed"] = 1003 / 1943, ["cheese-cap"] = 573 / 378,
   chandelier = 291 / 296, ["brioche-text"] = 896 / 592, ["brioche-frame"] = 269 / 320, ["sign-atelier"] = 227 / 50, ["sign-beauty"] = 210 / 60,
   ["kiki-frame"] = 280 / 368, ["kiki-sign"] = 260 / 180, ["kiki-card"] = 113 / 47, tiara = 76 / 32,
   ["bunny-portrait"] = 65 / 87, ["hat-blue"] = 80 / 54, boots = 67 / 73, ["mannequin-kiki"] = 248 / 525,
@@ -72,20 +80,22 @@ local FR = {
   cabinet = { 8 / 557, 56 / 388, 549 / 557, 339 / 388 }, ["jewelry-box"] = { 26 / 275, 2 / 173, 271 / 275, 164 / 173 },
   perfume = { 13 / 206, 32 / 205, 187 / 206, 196 / 205 }, ["pillow-red"] = { 1 / 225, 2 / 118, 216 / 225, 114 / 118 },
   ["portrait-jiji"] = { 4 / 100, 2 / 98, 97 / 100, 96 / 98 }, ["head-kiki"] = { 22 / 182, 42 / 164, 160 / 182, 118 / 164 },
+  ["portrait-cheese"] = { 20 / 391, 16 / 384, 365 / 391, 376 / 384 }, ["cheese-shark-framed"] = { 5 / 709, 18 / 946, 702 / 709, 928 / 946 },
+  ["cheese-pigeons-framed"] = { 14 / 744, 3 / 557, 730 / 744, 554 / 557 }, ["mannequin-bare"] = { 186 / 891, 135 / 1710, 705 / 891, 1 },
   ["atelier-door"] = { 46 / 716, 163 / 1024, 669 / 716, 1000 / 1024 }, spotlight = { 171 / 717, 0, 540 / 717, 426 / 692 },
 }
 local FULL = { 0, 0, 1, 1 }
 
 -- The oval mirror (the owner's own art), hung on the wall as in the mock: x, y (its centre) and width, in
 -- pano px. glass: the oval glass's box, as fractions of the art in from each side; the reflection is clipped
--- to the ellipse in that box. gems: the four character gems set round the frame's top arc, at angles
+-- to the ellipse in that box. gems: the character gems (one per Wardrobe.MIRROR_KINDS) set round the frame's top arc, at angles
 -- (degrees from straight up) on an ellipse of radii rx, ry (fractions of the art) about the glass's centre;
 -- room: a room gem's 192 px cell as a fraction of the art's width (the gem is the middle 55% of it),
 -- closeup: the close-up's gem.
 M.MIRROR = {
   x = 1604.5, y = 441, width = 261,
   glass = { left = 0.105, right = 0.900, top = 0.141, bottom = 0.922 },
-  gems = { angles = { -38, -13, 13, 38 }, rx = 0.4295, ry = 0.4155, room = 0.13, closeup = 0.08 },
+  gems = { angles = { -44, -22, 0, 22, 44 }, rx = 0.4295, ry = 0.4155, room = 0.13, closeup = 0.08 },
 }
 
 -- The owner's rug (mock 16), laid on the carpet in front of the mirror: pano x, y of its centre, width.
@@ -188,7 +198,7 @@ function M.entrance(half)
   local first = anchor - math.ceil((anchor - from) / step) * step
   local dw = units(455)
   local dh = dw / A["curtain-drape"]
-  -- The entrance hangs its swags to its own end; Bruce's booth from a swag before its wall on behind the drape.
+  -- The entrance hangs its swags to its own end; the booth and Cheese's Corner from a swag before the booth's wall on behind the drape.
   local swags_to = M.MAX + 6.5 - dw + units(14)
   local left = first
   while left < M.END do
@@ -204,10 +214,11 @@ function M.entrance(half)
   -- The band over the swags, up past the top of the view.
   add({ name = "white", color = M.BAND, x = (first + swags_to) / 2, y = 0, w = swags_to - first, h = 2, z = 0.491, dock = -1.975 })
   M.collection(add, picture, standing)
+  M.corner(function(name, l, t, r, z) return fit(name, M.CORNER_PX + l, t, M.CORNER_PX + r, z) end)
   return items
 end
 
--- The room mirror's four gems round the frame's top arc (M.MIRROR.gems), over the art.
+-- The room mirror's gems round the frame's top arc (M.MIRROR.gems), over the art.
 function M.room_gems(mirror)
   local d = mirror.w * M.MIRROR.gems.room
   local out = {}
@@ -225,6 +236,9 @@ function M.door_glow(t, near, still)
   if not still then brightness = 1.25 - 0.25 * math.cos(2 * math.pi * t / (near and 1.6 or 3.2)) end
   return brightness, near and 0.85 or 0.35
 end
+
+-- Each form's glint and, once its costume is owned, its kept seal: the booth's, then Cheese's Corner's.
+M.GLINTS, M.SEALS = {}, {}
 
 -- Bruce's booth (atelier.ts buildCollection): the tag under the curtain, its spotlight, two paintings,
 -- the tutu on its form over the flowers, the column with its cushion of hibiscus, Bruce's portrait.
@@ -249,8 +263,8 @@ function M.collection(add, picture, standing)
   -- The bush's flowers: a tap puts the flower crown on (after the form's box, so the form wins where they overlap).
   local bush = picture("flower-bush", C - 11, 627, 371, 0.4)
   bush.tap = "head:flower-crown"
-  M.GLINT = { x = wx(C), y = wy(300), w = units(210), h = units(210) / 0.95 }
-  M.SEAL = { x = wx(C + 70), y = wy(200), w = units(30), id = "costume:tutu" }
+  M.GLINTS[1] = { x = wx(C), y = wy(300), w = units(210), piece = "tutu" }
+  M.SEALS[1] = { x = wx(C + 70), y = wy(200), w = units(30), piece = "tutu" }
   local px = C + 324
   standing("column", px, 680, 225, 0.3)
   picture("pillow-red", px, 433, 210, 0.34)
@@ -262,8 +276,30 @@ function M.collection(add, picture, standing)
   picture("portrait-bruce", C + 148, 211, 116, 0.2)
 end
 
+-- Cheese's Corner, by @vensroom: the tag under the curtain and its spotlight, two framed paintings (the pigeons' card
+-- under theirs), Cheese's portrait, the outfit on its form over the flowers, the column with the cap on its
+-- cushion. put(name, l, t, r, z) spans the painted part of `name` over the artist's mock's x l..r, its top at y t.
+function M.corner(put)
+  put("cheese-tag", 351, 55, 612, 0.2)
+  put("spotlight", 415, 122, 570, 0.05)
+  put("cheese-shark-framed", 198, 302, 368, 0.2).tap = "painting:shark"
+  put("cheese-pigeons-framed", 577, 279, 809, 0.2).tap = "painting:pigeons"
+  put("cheese-card", 657, 473, 728, 0.2).tap = "painting:pigeons"
+  put("portrait-cheese", 490, 320, 550, 0.2)
+  put("platform-blue", 370, 648, 566, 0.32)
+  put("mannequin-bare", 420, 376, 516, 0.35)
+  local form = put("mannequin-cheese-trimmed", 383, 376, 534, 0.36)
+  form.piece, form.tap = "cheese-outfit", "piece:cheese-outfit"
+  put("flower-bush", 343, 637, 600, 0.4)
+  put("column", 590, 553, 711, 0.3)
+  put("pillow-red", 581, 508, 714, 0.34)
+  put("cheese-cap", 609, 486, 692, 0.36).tap = "head:fish-cap"
+  M.GLINTS[2] = { x = form.x, y = form.y + 0.12 * form.h, w = 0.8 * form.w, piece = "cheese-outfit" }
+  M.SEALS[2] = { x = form.x + 0.42 * form.w, y = form.y + 0.45 * form.h, w = units(30), piece = "cheese-outfit" }
+end
+
 -- Glints and beacons (atelier.ts glint, beacon; museum.css .atelier-glint, .atelier-beacon) as world boxes:
--- { x, y, w, h, key (what makes it rest: "piece", "closet" or "mirror"), seed (mock x) }.
+-- { x, y, w, h, key (what makes it rest: "closet", "mirror" or a costume's id), seed (mock x) }.
 function M.glints()
   local W = M.WARDROBE
   local wcy, wcx = Y((W.top + W.bottom) / 2), X(M.WARDROBE_X)
@@ -274,14 +310,15 @@ function M.glints()
   local glass_y = my + (0.5 - (g.top + g.bottom) / 2) * mh
   local function box(x, y, w, aspect, key, seed) return { x = x, y = y, w = w, h = w / aspect, key = key, seed = seed } end
   local ww = (W.right - W.left) * PS
-  return {
+  local out = {
     glints = {
       box(wcx, wcy, ww * 0.24, 1.4, "closet", 1100),
       box(mx, glass_y, 0.7 * (g.right - g.left) * mw, 0.8, "mirror", M.MIRROR.x),
-      box(M.GLINT.x, M.GLINT.y, M.GLINT.w, 0.95, "piece", M.ENTRANCE_PX + M.ROOM_W / 2),
     },
     beacons = { box(wcx, wcy, ww * 1.16, 0.9, "closet"), box(mx, my, mw * 1.18, M.ASPECT.mirror, "mirror") },
   }
+  for _, g in ipairs(M.GLINTS) do out.glints[#out.glints + 1] = box(g.x, g.y, g.w, 0.95, g.piece, ox(DOOR_PX + (g.x + 3.1) / PS)) end
+  return out
 end
 
 -- A glint's three stars: { u, v (fractions of its box, y down), size } and each one's delay into the 2.6 s loop.

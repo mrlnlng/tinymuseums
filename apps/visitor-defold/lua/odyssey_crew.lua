@@ -24,6 +24,7 @@ M.CREW = {
   bunny = { art = "07_char_bunny", texture = "spr", dx = BUNNY.dx, dy = BUNNY.dy, w = SIT.w, h = SIT.h, sitting = true },
   cat = { art = "angler-cat", texture = "crew", dx = 596, dy = 658, w = 552 * 487 / 600, h = 552, stand = { k = 1.12, feet = 0.965 } },
   otter = { art = "angler-otter", texture = "crew", dx = 610, dy = 662, w = 552 * 451 / 600, h = 552, stand = { k = 1.12, feet = 0.965 } },
+  cheese = { art = "angler-cheese", texture = "crew", dx = 556, dy = 645, w = 552 * 479 / 600, h = 552, stand = { k = 1.12, feet = 0.965 } },
   bruce = { art = "angler-bruce", texture = "crew", dx = 550, dy = 639, w = 552 * 483 / 600, h = 552, stand = { k = 1.12, feet = 0.965 } },
 }
 

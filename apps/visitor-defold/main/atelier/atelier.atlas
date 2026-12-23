@@ -86,6 +86,27 @@ images {
   image: "/assets/atelier/portrait-bruce.png"
 }
 images {
+  image: "/assets/atelier/portrait-cheese.png"
+}
+images {
+  image: "/assets/atelier/cheese-tag.png"
+}
+images {
+  image: "/assets/atelier/cheese-card.png"
+}
+images {
+  image: "/assets/atelier/cheese-shark-framed.png"
+}
+images {
+  image: "/assets/atelier/cheese-pigeons-framed.png"
+}
+images {
+  image: "/assets/atelier/mannequin-cheese-trimmed.png"
+}
+images {
+  image: "/assets/atelier/cheese-cap.png"
+}
+images {
   image: "/assets/atelier/portrait-jiji.png"
 }
 images {
@@ -297,6 +318,12 @@ images {
 }
 images {
   image: "/assets/atelier/head-lure-hat.png"
+}
+images {
+  image: "/assets/atelier/head-fish-cap.png"
+}
+images {
+  image: "/assets/atelier/hanger-cheese-outfit.png"
 }
 images {
   image: "/assets/atelier/hanger-sweater-carrot.png"

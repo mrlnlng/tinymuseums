@@ -7,7 +7,7 @@ local M = {}
 M.PROTOCOL_VERSION = 1
 M.MAX_INSTANCE = 99
 M.NULL = setmetatable({}, { __tostring = function() return "null" end })
-M.CHARACTERS = { bunny = true, cat = true, otter = true, bruce = true }
+M.CHARACTERS = { bunny = true, cat = true, otter = true, bruce = true, cheese = true }
 
 local MAX_X, MAX_VX, MAX_RAW_TEXT = 1e5, 100, 400
 local REFUSALS = { empty = true, long = true, contact = true, blocked = true, ["too-soon"] = true }

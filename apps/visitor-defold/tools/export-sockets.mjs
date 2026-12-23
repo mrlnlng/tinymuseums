@@ -18,12 +18,14 @@ const SOCKETS = {
     cat: { bone: 'arm_R', x: 1430, y: 1250, width: 330, rotation: 14 },
     otter: { bone: 'arm_R', x: 1420, y: 1370, width: 330, rotation: 14 },
     bruce: { bone: 'arm_R', x: 1430, y: 1500, width: 330, rotation: 14 },
+    cheese: { bone: 'arm_R', x: 1470, y: 1590, width: 330, rotation: 14 },
   },
   helm: {
     bunny: { bone: 'head', x: 830, y: 470, width: 1450, rotation: 0 },
     cat: { bone: 'head', x: 790, y: 600, width: 1250, rotation: 0 },
     otter: { bone: 'head', x: 830, y: 500, width: 1180, rotation: 10 },
     bruce: { bone: 'head', x: 840, y: 470, width: 1400, rotation: 0 },
+    cheese: { bone: 'head', x: 800, y: 520, width: 1400, rotation: 0 },
   },
 }
 
@@ -58,7 +60,7 @@ const canvas = (x, y) => [(x - 834) / 1000, (1194 - y) / 1000, 0]
 const round = (v) => Number(v.toFixed(6))
 
 const out = {}
-for (const kind of ['bunny', 'cat', 'otter', 'bruce']) {
+for (const kind of ['bunny', 'cat', 'otter', 'bruce', 'cheese']) {
   const glb = readFileSync(join(repo, 'apps/web/public/immutable', manifest.models[`${kind}Rig`].src))
   const len = glb.readUInt32LE(12)
   const j = JSON.parse(glb.subarray(20, 20 + len).toString())

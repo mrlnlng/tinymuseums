@@ -17,6 +17,9 @@ images {
   image: "/assets/toolbar/avatar-bruce.png"
 }
 images {
+  image: "/assets/toolbar/avatar-cheese.png"
+}
+images {
   image: "/assets/toolbar/map@3x.png"
 }
 images {

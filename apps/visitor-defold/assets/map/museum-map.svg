@@ -26,16 +26,21 @@
   </g>
 
   <g id="room-atelier">
-    <rect class="wall" x="240" y="290" width="500" height="134" fill="#6e1616"/>
+    <rect class="wall" x="240" y="290" width="260" height="134" fill="#6e1616"/>
+    <rect class="wall" x="500" y="290" width="240" height="134" fill="#962531"/>
     <rect class="wall" x="740" y="290" width="240" height="134" fill="#962531"/>
-    <g class="icon" stroke="#f3d9a4" transform="translate(490 357)">
+    <g class="icon" stroke="#f3d9a4" transform="translate(370 357)">
       <path d="M-2,-14 Q-2,-24 6,-24 Q14,-24 14,-16 Q14,-10 6,-6 L0,-2"/><path d="M0,-2 L-30,18 L30,18Z"/>
     </g>
     <g class="icon" stroke="#f3d9a4" transform="translate(860 357)">
+      <path d="M-28,12 Q-28,-20 0,-20 Q22,-20 24,6 L38,18 Q20,26 6,14 Q-10,8 -28,12Z"/><path d="M-28,12 Q0,-2 24,6"/>
+    </g>
+    <g class="icon" stroke="#f3d9a4" transform="translate(620 357)">
       <path d="M-26,-18 L0,-12 L26,-18 L26,18 L0,24 L-26,18Z"/><path d="M0,-12 L0,24"/>
     </g>
-    <text class="lab" x="490" y="462" text-anchor="middle">ATELIER</text>
-    <text class="lab" x="860" y="462" text-anchor="middle">BRUCE'S CHRONICLES</text>
+    <text class="lab" x="302" y="462" text-anchor="middle">ATELIER</text>
+    <text class="lab" x="620" y="462" text-anchor="middle" style="font-size:19px;letter-spacing:1px">BRUCE'S CHRONICLES</text>
+    <text class="lab" x="860" y="462" text-anchor="middle" style="font-size:19px;letter-spacing:1px">CHEESE'S CORNER</text>
   </g>
 
   <g id="room-hall">

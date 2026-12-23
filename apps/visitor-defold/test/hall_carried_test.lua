@@ -37,7 +37,7 @@ test("carried: on the paw the cup leans with the arm and mirrors when the charac
 end)
 
 test("carried: every body has a paw socket on arm_R and a helm socket on its head (config.ts)", function()
-  for _, kind in ipairs({ "bunny", "cat", "otter", "bruce" }) do
+  for _, kind in ipairs({ "bunny", "cat", "otter", "bruce", "cheese" }) do
     eq(Sockets[kind].matcha.bone, "arm_R")
     eq(Sockets[kind].helm.bone, "head")
     eq(#Sockets[kind].matcha.at, 3)

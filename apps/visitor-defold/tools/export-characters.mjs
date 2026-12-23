@@ -2,7 +2,7 @@
 // to Defold: assets/characters/<kind>/rig.glb, one half-size PNG per material (its painted, emissive
 // texture, as rig.ts paintedMaterial draws it), main/characters/<kind>.model, <kind>.atlas,
 // <kind>_rig.collection (what the hall's collection factory spawns) and <kind>_rig.lua.
-// Run from anywhere: node apps/visitor-defold/tools/export-characters.mjs [bunny cat otter bruce]
+// Run from anywhere: node apps/visitor-defold/tools/export-characters.mjs [bunny cat otter bruce cheese]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
@@ -34,6 +34,7 @@ const FEET = {
   cat: [{ bone: 'leg_L', x: 720, y: 2120 }, { bone: 'leg_R', x: 1150, y: 2110 }],
   otter: [{ bone: 'leg_L', x: 705, y: 2150 }, { bone: 'leg_R', x: 1200, y: 2116 }],
   bruce: [{ bone: 'leg_L', x: 685, y: 2140 }, { bone: 'leg_R', x: 1133, y: 2080 }],
+  cheese: [{ bone: 'leg_L', x: 715, y: 2175 }, { bone: 'leg_R', x: 1200, y: 2150 }],
 }
 const PINS = {
   bunny: [{ name: 'bowtie', image: 'bowtie', bone: 'chest', x: 809, y: 1146, width: 469, height: 581, knotX: 1005, knotY: 1262, drawOrder: 12 }],
@@ -71,6 +72,7 @@ const BLINK = {
   cat: [['cat_eye_L', 'cat_pupil_L'], ['cat_eye_R', 'cat_pupil_R']],
   otter: [['otter_eye_L'], ['otter_eye_R']],
   bruce: [['bruce_eye_L'], ['bruce_eye_R']],
+  cheese: [['cheese_eye_L'], ['cheese_eye_R']],
 }
 
 // Column-major 4x4 matrices, as glTF stores them.

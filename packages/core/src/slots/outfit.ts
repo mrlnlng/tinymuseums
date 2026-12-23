@@ -1,7 +1,7 @@
 import { defineSlot } from './define.ts'
 import { latest, record, type Latest } from './merge.ts'
 
-export const CHARACTERS = ['bunny', 'cat', 'otter', 'bruce'] as const
+export const CHARACTERS = ['bunny', 'cat', 'otter', 'bruce', 'cheese'] as const
 export type CharacterChoice = (typeof CHARACTERS)[number]
 
 export interface Outfit {
@@ -21,7 +21,7 @@ export function isTopPiece(id: string | null): boolean {
 }
 
 /** Outerwear of its own: it takes a top off, and a top takes it off, instead of stacking. */
-export const CLASHES_WITH_TOP: readonly string[] = ['gold-cape']
+export const CLASHES_WITH_TOP: readonly string[] = ['gold-cape', 'cheese-outfit']
 
 const COSTUME_ID = /^[a-z][a-z0-9-]{0,31}$/
 

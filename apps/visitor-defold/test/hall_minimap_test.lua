@@ -7,8 +7,8 @@ local doors = { { id = "atelier", x = -3.6, to = "atelier" }, { id = "hall-pond-
 
 test("minimap: the hall below, the fashion area behind it, the passage between (minimap.ts planMap)", function()
   local plan = Map.plan(Map.floors(hall_rooms, doors))
-  local want = { { "hall", -18, 44, 51.75 }, { "hall", 33.75, 44, 75.968 }, { "atelier", -46.625, 0, 80.30303 }, { "atelier", 33.67803, 0, 28.28283 } }
-  eq(#plan.rooms, 4)
+  local want = { { "hall", -18, 44, 51.75 }, { "hall", 33.75, 44, 75.968 }, { "atelier", -46.625, 0, 125 }, { "atelier", 78.375, 0, 58.28283 } }
+  eq(#plan.rooms, 4) -- the atelier's two collections draw as one
   for i, w in ipairs(want) do
     local r = plan.rooms[i]
     eq(r.place, w[1]); near(r.x, w[2], 1e-3); near(r.y, w[3]); near(r.w, w[4], 1e-3); eq(r.h, 30)

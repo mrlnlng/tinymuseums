@@ -276,7 +276,7 @@ async function visit(who, keeps) {
   await press(L.next.x, L.next.y)
   await page.waitForTimeout(800)
   await shot(`${who}-mirror`)
-  check(lines.filter((l) => /^TM_MIRROR /.test(l)).at(-1) === 'TM_MIRROR bruce bunny cat otter bruce',
+  check(lines.filter((l) => /^TM_MIRROR /.test(l)).at(-1) === 'TM_MIRROR cheese bunny cat otter bruce',
     `the cat stands in the glass between its neighbours: ${lines.filter((l) => /^TM_MIRROR /.test(l)).at(-1)}`)
   // MirrorView focuses the centre reflection: Enter becomes them (the guest by key, the member by tap).
   if (who === 'guest') { await page.keyboard.down('Enter'); await frames(3); await page.keyboard.up('Enter') } else await press(L.reflection.x, L.reflection.y)
@@ -300,16 +300,17 @@ async function visit(who, keeps) {
   await shot(`${who}-hall`)
 }
 
-// Bruce's booth past the entrance: walk to the far end, try the tutu on from its form, give it back.
+// The collections past the entrance: walk to the far end, then back to Bruce's booth, try the tutu on from its form, give it back.
 async function booth() {
   await open()
   await enter()
   const camEnd = L.hi - fh * W / H / 2
   const at = await walkTo(camEnd, 0.3)
-  check(Math.abs(at - camEnd) < 0.35, `the camera walks on into Bruce's booth and stops at its end: ${at.toFixed(2)} (end ${camEnd.toFixed(2)})`)
+  check(Math.abs(at - camEnd) < 0.35, `the camera walks on through the collections and stops at their end: ${at.toFixed(2)} (end ${camEnd.toFixed(2)})`)
+  const there = await walkTo(L.tutu.x + 0.5, 0.4)
   await page.waitForTimeout(1200)
   await shot('booth')
-  const tutu = toScreen(L.tutu, at)
+  const tutu = toScreen(L.tutu, there)
   await press(tutu.x, tutu.y)
   check(await waitFor(() => seen(/^TM_ATELIER wear bunny tutu/), 5000), `a tap on the form tries the tutu on: ${lines.filter((l) => /TM_ATELIER wear/.test(l)).at(-1)}`)
   await page.waitForTimeout(1200)

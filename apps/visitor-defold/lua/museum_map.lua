@@ -7,7 +7,7 @@ M.ASPECT = M.ART_W / M.ART_H
 
 -- assets/map/rooms.json, in the order the map's legend names them.
 M.ROOMS = {
-  atelier = { id = "atelier", label = "Atelier", rect = { 236, 286, 748, 190 }, anchor = { 490, 357 } },
+  atelier = { id = "atelier", label = "Atelier", rect = { 236, 286, 748, 190 }, anchor = { 370, 357 } },
   hall = { id = "hall", label = "The hall", rect = { 236, 526, 988, 244 }, anchor = { 452, 598 } },
   pond = { id = "pond", label = "Lily Pond", rect = { 1316, 462, 188, 340 }, anchor = { 1410, 590 } },
   personal = { id = "personal", label = "Your Room", rect = { 1166, 258, 308, 202 }, anchor = { 1380, 320 } },

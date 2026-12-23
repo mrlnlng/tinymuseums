@@ -62,7 +62,7 @@ try {
   page.on('pageerror', (e) => console.log('page error', e.message))
   await page.goto(`http://127.0.0.1:${server.address().port}/`)
   await page.waitForTimeout(500)
-  for (const kind of ['bunny', 'cat', 'otter', 'bruce']) {
+  for (const kind of ['bunny', 'cat', 'otter', 'bruce', 'cheese']) {
     const data = await page.evaluate((thisKind) => window.__bake(thisKind, 600), kind)
     if (!data) throw new Error(`no image for ${kind}`)
     const raw = Buffer.from(data.split(',')[1], 'base64')

@@ -58,6 +58,8 @@ local ANGLER = {
     paw = { (1403 + 20) / 1640, (1460 - 100) / 2180 }, hat = { (218 + 20) / 1640, (250 - 100) / 2180, 1133 / 1640 } },
   bruce = { aspect = 1740 / 2162, sprite = 2162 / 1912, feet = (2162 - 100) / 2162,
     paw = { (1386 + 36) / 1740, (1490 - 100) / 2162 }, hat = { (218 + 36) / 1740, (250 - 100) / 2162, 1133 / 1740 } },
+  cheese = { aspect = 1740 / 2180, sprite = 2180 / 1912, feet = (2180 - 100) / 2180,
+    paw = { (1440 + 20) / 1740, (1590 - 100) / 2180 }, hat = { (310 + 20) / 1740, (230 - 100) / 2180, 1005 / 1740 } },
 }
 -- pondview's rod helper grips the baked bunny paw in the real world's aspect; layout_tackle then moves
 -- the rod to the visitor's own paw, all in world fractions.

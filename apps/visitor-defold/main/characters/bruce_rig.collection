@@ -52,6 +52,34 @@ embedded_instances {
   data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"sweater_bear_sleeve_R\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
 }
 embedded_instances {
+  id: "cheese_backpack"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"cheese_backpack\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "cheese_shorts"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"cheese_shorts\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "cheese_shirt"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"cheese_shirt\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "cheese_sleeve_a"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"cheese_sleeve_a\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "cheese_sleeve_b"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"cheese_sleeve_b\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "cheese_straps"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"cheese_straps\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "fish_cap"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"fish_cap\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
   id: "cowboy_boot_L"
   data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"cowboy_boot_L\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/bruce.atlas\\\"\\n}\\n\"\n}\n"
 }

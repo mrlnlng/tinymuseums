@@ -1,6 +1,7 @@
 -- The map in the top-left corner (rooms/minimap.ts): the museum from above, the hall along the bottom and
 -- the fashion area behind it, joined by the passage through their doors; a window onto it that follows
 -- the visitor's pin. Map units are CSS pixels. No Defold calls.
+local Atelier = require "lua.atelier"
 local M = {}
 
 M.SCALE, M.DEPTH, M.ROW_GAP, M.PASSAGE, M.WALL = 5, 30, 14, 10, 3
@@ -36,10 +37,11 @@ M.PLACES = {
 }
 M.ORDER = { "hall", "atelier" }
 
--- atelier-layout.ts ATELIER_ROOMS in world units ((px - mock.originX) / mock.unit).
+-- The atelier's rooms where lua/atelier.lua lays them out.
 M.ATELIER_ROOMS = {
-  { key = "entrance", label = "The entrance", tint = "atelierEntrance", startX = -10, endX = 6.0606060606060606 },
-  { key = "bruce", label = "Bruce's Chronicles", tint = "collection", startX = 6.0606060606060606, endX = 11.717171717171718 },
+  { key = "entrance", label = "The entrance", tint = "atelierEntrance", startX = -10, endX = Atelier.END },
+  { key = "bruce", label = "Bruce's Chronicles", tint = "collection", startX = Atelier.END, endX = Atelier.CORNER },
+  { key = "cheese", label = "Cheese's Corner", tint = "collection", startX = Atelier.CORNER, endX = Atelier.CORNER_END },
 }
 -- core rooms/doors.ts DOOR_ROOMS maxX and the atelier's door back to the hall (DEFAULT_DOORS).
 local MAX_X = { hall = 2000, atelier = 10.6 }

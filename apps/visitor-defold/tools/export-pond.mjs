@@ -71,7 +71,7 @@ for (const name of catches) await save(`catch-${name}`, sharp(join(pond, `catch/
 
 // The angler: the web rig's standing pose, baked per character kind by tools/export-pond-angler.mjs,
 // in its own small atlas (fishing.gui's "angler" texture) so the fish atlas stays one page.
-const angler = ['bunny', 'cat', 'otter', 'bruce']
+const angler = ['bunny', 'cat', 'otter', 'bruce', 'cheese']
 writeFileSync(join(out, 'pond_angler.atlas'), angler.map((k) => `images {\n  image: "/assets/pond/angler-${k}.png"\n}\n`).join('') + 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n')
 for (const kind of angler) {
   const meta = await sharp(join(out, `angler-${kind}.png`)).metadata()

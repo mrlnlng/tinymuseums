@@ -21,6 +21,7 @@ export const FITS: Record<CharacterKind, readonly string[]> = {
   cat: COSTUMES,
   otter: COSTUMES,
   bruce: COSTUMES,
+  cheese: COSTUMES,
 }
 
 export function lookOf(outfit: Outfit): Look {

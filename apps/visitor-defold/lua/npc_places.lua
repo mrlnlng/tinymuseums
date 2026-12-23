@@ -62,6 +62,7 @@ end
 local Atelier = require "lua.atelier"
 local function atelier_x(px) return (px - 297) / 198 end
 local WARDROBE_X, ROOM_CENTER = Atelier.pano_x(Atelier.WARDROBE_X), Atelier.ENTRANCE_PX + 560
+local CORNER_PAINTINGS = { 283, 520, 693 } -- Cheese's Corner, in the artist's mock's pixels
 local ATELIER_PAINTINGS = { ROOM_CENTER - 371, ROOM_CENTER + 148, ROOM_CENTER + 336 }
 
 -- Each collection's wall paintings, its wardrobe rail and the door back to the hall (atelierRoomInfo).
@@ -69,6 +70,7 @@ local ATELIER_PAINTINGS = { ROOM_CENTER - 371, ROOM_CENTER + 148, ROOM_CENTER + 
 function M.atelier_info(door_x, max_x)
   local places = { { x = door_x, kind = "door", name = "gallery" }, { x = WARDROBE_X, kind = "rail" } }
   for _, px in ipairs(ATELIER_PAINTINGS) do places[#places + 1] = { x = atelier_x(px), kind = "painting" } end
+  for _, px in ipairs(CORNER_PAINTINGS) do places[#places + 1] = { x = Atelier.pano_x(Atelier.CORNER_PX + px), kind = "painting" } end
   return M.room_places(door_x, max_x, places)
 end
 

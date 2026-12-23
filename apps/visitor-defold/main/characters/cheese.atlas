@@ -1,0 +1,69 @@
+images {
+  image: "/assets/characters/cheese/shadow.png"
+}
+images {
+  image: "/assets/characters/cheese/shirt_yellow_body.png"
+}
+images {
+  image: "/assets/characters/cheese/shirt_yellow_sleeve_a.png"
+}
+images {
+  image: "/assets/characters/cheese/shirt_yellow_sleeve_b.png"
+}
+images {
+  image: "/assets/characters/cheese/scarf_purple.png"
+}
+images {
+  image: "/assets/characters/cheese/bow_purple.png"
+}
+images {
+  image: "/assets/characters/cheese/sweater_carrot_body.png"
+}
+images {
+  image: "/assets/characters/cheese/sweater_carrot_sleeve_L.png"
+}
+images {
+  image: "/assets/characters/cheese/sweater_carrot_sleeve_R.png"
+}
+images {
+  image: "/assets/characters/cheese/sweater_bear_body.png"
+}
+images {
+  image: "/assets/characters/cheese/sweater_bear_sleeve_L.png"
+}
+images {
+  image: "/assets/characters/cheese/sweater_bear_sleeve_R.png"
+}
+images {
+  image: "/assets/characters/cheese/cheese_backpack.png"
+}
+images {
+  image: "/assets/characters/cheese/cheese_shorts.png"
+}
+images {
+  image: "/assets/characters/cheese/cheese_shirt.png"
+}
+images {
+  image: "/assets/characters/cheese/cheese_sleeve_a.png"
+}
+images {
+  image: "/assets/characters/cheese/cheese_sleeve_b.png"
+}
+images {
+  image: "/assets/characters/cheese/cheese_straps.png"
+}
+images {
+  image: "/assets/characters/cheese/fish_cap.png"
+}
+images {
+  image: "/assets/characters/cheese/cowboy_boot_L.png"
+}
+images {
+  image: "/assets/characters/cheese/cowboy_boot_R.png"
+}
+images {
+  image: "/assets/characters/cheese/lure_hat.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

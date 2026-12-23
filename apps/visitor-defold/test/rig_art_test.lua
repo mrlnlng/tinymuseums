@@ -3,7 +3,7 @@
 -- cardigan, pins carry their order, and the exported PNGs are not colour-managed (the web serves raw).
 local Rig = require "lua.rig"
 
-local KINDS = { "bunny", "cat", "otter", "bruce" }
+local KINDS = { "bunny", "cat", "otter", "bruce", "cheese" }
 local DRESS_UNDER_TOP = Rig.DRESS_UNDER_TOP
 local LOWEST_TOP = 3.5 -- rig.ts: the cardigan's body is the lowest piece a top draws at
 
@@ -47,8 +47,9 @@ test("rig art: every costume part carries its draw order and under-top copies pa
     end
     -- Every dress part above the torso and far arm (and not a bow or a top) is stackable.
     for _, p in ipairs(rig.parts) do
+      -- Cheese's outfit is never worn with a top (Outfit.CLASHES_WITH_TOP), so it needs no copy.
       -- A scarf is a neck piece, not a dress: a top goes over it rather than under it.
-      if not p.under_of and p.part ~= "bow" and p.part ~= "scarf" and not p.costume:match("^cardigan%-") and not p.costume:match("^shirt%-") and not p.costume:match("^sweater%-") and p.order > DRESS_UNDER_TOP then
+      if not p.under_of and p.part ~= "bow" and p.part ~= "scarf" and p.costume ~= "cheese-outfit" and not p.costume:match("^cardigan%-") and not p.costume:match("^shirt%-") and not p.costume:match("^sweater%-") and p.order > DRESS_UNDER_TOP then
         ok(counts[p.node], kind .. " " .. p.node .. " has no under-top copy")
       end
     end

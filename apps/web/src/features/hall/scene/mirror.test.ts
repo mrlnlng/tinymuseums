@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { kindAt, MIRROR_KINDS, settle, wrap } from './mirror.ts'
 
-test('the mirror runs round all four characters in both directions', () => {
-  assert.equal(MIRROR_KINDS.length, 4)
+test('the mirror runs round all five characters in both directions', () => {
+  assert.equal(MIRROR_KINDS.length, 5)
   assert.equal(kindAt(0), 'bunny')
-  assert.equal(kindAt(-1), 'bruce')
-  assert.equal(kindAt(5), 'cat')
+  assert.equal(kindAt(-1), 'cheese')
+  assert.equal(kindAt(6), 'cat')
   assert.equal(wrap(-9, 4), 3)
 })
 

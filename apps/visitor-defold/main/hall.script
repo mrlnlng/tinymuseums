@@ -62,6 +62,7 @@ local RIGS = {
   cat = require "main.characters.cat_rig",
   otter = require "main.characters.otter_rig",
   bruce = require "main.characters.bruce_rig",
+  cheese = require "main.characters.cheese_rig",
 }
 
 -- A press that moves less than this (in display-scaled pixels) before release is a tap.

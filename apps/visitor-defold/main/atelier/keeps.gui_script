@@ -21,7 +21,7 @@ local GOLD_TEXT = vmath.vector4(0xfb / 255, 0xd9 / 255, 0x9a / 255, 1)
 local PINK, TRACK = vmath.vector4(0xc4 / 255, 0x3a / 255, 0x6b / 255, 1), vmath.vector4(0xc4 / 255, 0x3a / 255, 0x6b / 255, 0.35)
 local SHORT_FILL, KEPT_FILL = vmath.vector4(0x9a / 255, 0x6a / 255, 0x72 / 255, 1), vmath.vector4(0xf2 / 255, 0xc1 / 255, 0x4e / 255, 1)
 -- What each stamp shows (scene/piece-art.ts pieceUrl): the closet's pictures, and portraits for characters.
-local PICTURE = { ["character:otter"] = "portrait-otter", ["character:bruce"] = "portrait-bruce", ["character:cat"] = "portrait-jiji" }
+local PICTURE = { ["character:otter"] = "portrait-otter", ["character:bruce"] = "portrait-bruce", ["character:cheese"] = "portrait-cheese", ["character:cat"] = "portrait-jiji" }
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 local function probe(line)

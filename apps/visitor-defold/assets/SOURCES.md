@@ -232,3 +232,16 @@ door as `broom-stand`; its floor shadow is part of the drawing. The held broom r
   one pin on each leg, and draws `atelier/hanger-cowboy-boots.png`.
 - `closet/lure-hat.png` (532x349): Marlow's hat, copied from `characters/otter/marlow_hat.png`; the same tool fits it
   to every body (`characters/<kind>/lure_hat.png`) and draws `atelier/head-lure-hat.png`.
+
+## Cheese's Corner (2026-12-22)
+
+The artist @vensroom's `cheese_costume_stall` pack: two paintings, a frame, the dressed form, Cheese's portrait and
+Cheese in 19 layers (`apps/web/public/assets/cheese-layers/`, `apps/web/public/assets/atelier/cheese-*`). The pack's
+cream frame is not in the artist's mock, so it is not used.
+
+- `apps/web/tooling/build-cheese-rig.mjs` puts the layers on Bruce's skeleton and walk; `prepare-models.mjs` dresses the rig.
+- `tools/cheese-corner-art.py` (Python with numpy, scipy and pillow) frames the paintings, letters the tag and card,
+  and cuts the outfit and cap from the layers (`closet/cheese-*.png`) and the toolbar's `avatar-cheese.png`.
+- `tools/export-characters.mjs cheese` writes Cheese's rig; `tools/export-closet-pieces.mjs` fits the outfit and cap to
+  every body and draws their closet bubbles.
+- `atelier/cheese-{shark,pigeons}-viewer.png` are the full-size framed paintings the viewer opens.

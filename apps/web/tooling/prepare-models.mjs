@@ -225,13 +225,35 @@ bruce = graftCostume(bruce, await master('bruce-rig-cardigan.glb'), {
   relabel: (extras) => ({ ...extras, ...CARDIGAN, hides: '' }),
 })
 
+// Cheese's body (tooling/build-cheese-rig.mjs) leans as the bunny's does but sits lower, so it wears the bunny's
+// clothes moved down onto its shoulders. Its big head and ears draw over every collar.
+const CHEESE_FIT = { dx: 38, dy: 88, scale: 0.95, pivot: [900, 1550], rotate: 4 }
+let cheese = graftCostume(await master('cheese-rig.glb'), bunnyKiki, {
+  skip: ['paw'],
+  relabel: (extras) => extras.part === 'bow' ? { ...extras, hides: '' } : { ...extras, draw_order: 3.6, hides: '' },
+  fit: {
+    // The bag's strap goes over the far shoulder, which Cheese's head covers: bring it down under the cheek.
+    body: { ...CHEESE_FIT, warp(x, y) {
+      const clamp = (value) => Math.max(0, Math.min(1, value))
+      return [x - 60 * clamp((x - 1250) / 280), y + 170 * clamp((x - 1050) / 300) * clamp((1650 - y) / 350)]
+    } },
+    bow: { dx: 60, dy: 0, scale: 0.75, pivot: [636, 659] },
+  },
+})
+cheese = graftCostume(cheese, await master('bunny-rig-v2-cardigan.glb'), {
+  relabel: (extras) => ({ ...extras, ...CARDIGAN, hides: '' }),
+  fit: { body: CHEESE_FIT, sleeve_L: CHEESE_FIT, sleeve_R: CHEESE_FIT },
+})
+
 // How each body wears the flat artist layers, which are drawn on the bunny's 1668 × 2388 canvas:
 // what they hide, where they sit in the draw order, and where they go if not as drawn.
+const CHEESE_PLACE = { pivot: [900, 1550], at: [938, 1638], scale: 0.95, rotate: 4 }
 const BODIES = {
   bunny: { hides: 'bowtie', order: 9, cape: 16 },
   cat: { hides: 'cat_ribbon', order: 5, cape: 5.4 },
   otter: { hides: '', order: 7.5, cape: 7.75 },
   bruce: { hides: '', order: 3.6, cape: 4.6, place: BRUCE_PLACE },
+  cheese: { hides: '', order: 3.6, cape: 4.6, place: CHEESE_PLACE },
 }
 // The crown is drawn across the cat's head; elsewhere it moves from the middle of its art.
 const CROWN_MIDDLE = [653, 617.5]
@@ -240,6 +262,7 @@ const CROWN = {
   cat: {},
   otter: { dx: 110, dy: 10, scale: 0.85, hides: 'otter_star' },
   bruce: { place: { pivot: CROWN_MIDDLE, at: [870, 760], scale: 1.15, rotate: 14 } },
+  cheese: { place: { pivot: CROWN_MIDDLE, at: [810, 690], scale: 1.05, rotate: 4 } },
 }
 
 async function floralOutfits(rig, kind) {
@@ -255,6 +278,7 @@ bunny = await floralOutfits(bunny, 'bunny')
 cat = await floralOutfits(cat, 'cat')
 otter = await floralOutfits(otter, 'otter')
 bruce = await floralOutfits(bruce, 'bruce')
+cheese = await floralOutfits(cheese, 'cheese')
 
 // Headpieces come on their own small canvases; centre each on the rig's canvas.
 async function placed(path, { x, y, scale, rotate = 0 }) {
@@ -290,6 +314,11 @@ const HEADPIECES = {
     'blue-cap': { x: 880, y: 670, scale: 1.25, rotate: 2 },
     'daisy-clip': { x: 540, y: 740, scale: 0.9, rotate: -15 },
   },
+  cheese: {
+    hibiscus: { x: 560, y: 760, scale: 0.9, rotate: -10 },
+    'blue-cap': { x: 850, y: 640, scale: 1.1, rotate: 0 },
+    'daisy-clip': { x: 560, y: 760, scale: 0.8, rotate: -15 },
+  },
 }
 
 // The gold set is drawn twice: upright for the form, and on the bunny's tilted body for the rigs.
@@ -304,7 +333,7 @@ async function closedWaist(png) {
   return sharp({ create: { width: 1668, height: 2388, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .composite([shifted(-22), shifted(22), shifted(0)]).png().toBuffer()
 }
-const WAIST_CLOSED = new Set(['cat', 'otter', 'bruce'])
+const WAIST_CLOSED = new Set(['cat', 'otter', 'bruce', 'cheese'])
 async function goldOutfits(rig, kind) {
   const { hides, order: bodyOrder, cape: bodyCape, place: bodyPlace } = BODIES[kind]
   const { order = bodyOrder, cape = bodyCape, place = bodyPlace } = GOLD_SET[kind] ?? {}
@@ -331,6 +360,7 @@ bunny = await goldOutfits(bunny, 'bunny')
 cat = await goldOutfits(cat, 'cat')
 otter = await goldOutfits(otter, 'otter')
 bruce = await goldOutfits(bruce, 'bruce')
+cheese = await goldOutfits(cheese, 'cheese')
 
 // The tutu handoff fitted one drawing to every body (bruce_costume/HANDOFF.md). Its screen-left
 // arm goes behind the skirt, which nothing else overlaps, so that order is set for good.
@@ -354,12 +384,16 @@ bunny = withDrawOrders(graftCostume(bunny, await master('bunny-rig-v2-tutu.glb')
 }), { bunny_arm_L: 3.2 })
 cat = graftCostume(cat, await master('cat-rig-tutu.glb'), { relabel: (extras) => ({ ...extras, hides: 'cat_ribbon' }) })
 otter = withDrawOrders(graftCostume(otter, await master('otter-rig-tutu.glb')), { otter_arm_L: 3.2 })
+cheese = graftCostume(cheese, await master('bunny-rig-v2-tutu.glb'), {
+  relabel: (extras) => ({ ...extras, hides: '' }), fit: { skirt: CHEESE_FIT, top: CHEESE_FIT },
+})
 
 const models = {
   bunnyRig: await rig('bunny-rig-v2-dressed', bunny),
   catRig: await rig('cat-rig-dressed', cat),
   otterRig: await rig('otter-rig-dressed', otter),
   bruceRig: await rig('bruce-rig-dressed', bruce),
+  cheeseRig: await rig('cheese-rig-dressed', cheese),
   bunnyRigBow: { src: await write('bunny-rig-bow', 'png', await master('bunny-rig-bow.png')) },
 }
 
@@ -416,6 +450,7 @@ const atelier = modelsOnly ? null : {
   brucePaintingGarden: await image('bruce-painting-garden'),
   brucePaintingPond: await image('bruce-painting-pond'),
   portraitBruce: await image('portrait-bruce'),
+  portraitCheese: await image('portrait-cheese'),
   ribbonBlue: await image('ribbon-blue'),
   fishWall: await image('fish-wall'),
   fishBag: await image('fish-bag'),

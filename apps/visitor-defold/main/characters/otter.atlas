@@ -104,6 +104,27 @@ images {
   image: "/assets/characters/otter/sweater_bear_sleeve_R.png"
 }
 images {
+  image: "/assets/characters/otter/cheese_backpack.png"
+}
+images {
+  image: "/assets/characters/otter/cheese_shorts.png"
+}
+images {
+  image: "/assets/characters/otter/cheese_shirt.png"
+}
+images {
+  image: "/assets/characters/otter/cheese_sleeve_a.png"
+}
+images {
+  image: "/assets/characters/otter/cheese_sleeve_b.png"
+}
+images {
+  image: "/assets/characters/otter/cheese_straps.png"
+}
+images {
+  image: "/assets/characters/otter/fish_cap.png"
+}
+images {
   image: "/assets/characters/otter/cowboy_boot_L.png"
 }
 images {

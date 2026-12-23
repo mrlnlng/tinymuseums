@@ -72,7 +72,7 @@ end
 
 local MIRROR_SEEN, CLOSET_SEEN = "tm:atelier:mirror-seen", "tm:atelier:closet-seen"
 
--- The tutu fades off its form while worn (atelier.ts update: 0.25 s), and back when given back.
+-- A booth's costume fades off its form while worn (atelier.ts update: 0.25 s), and back when given back.
 local function worn_on_stand(self, id) return Wardrobe.is_worn(self.look, id) end
 
 local function paint_room_gems(self)
@@ -109,14 +109,16 @@ local function build_glints(self)
     end
     self.glints[#self.glints + 1] = g
   end
-  local s = Atelier.SEAL
-  self.seal = spawn({ name = "seal", x = s.x, y = s.y, w = s.w, h = s.w, z = 0.45 })
+  self.seals = {}
+  for i, s in ipairs(Atelier.SEALS) do
+    self.seals[i] = { piece = s.piece, url = spawn({ name = "seal", x = s.x, y = s.y, w = s.w, h = s.w, z = 0.45 }).url }
+  end
 end
 
 local function glinting(self, key)
   if key == "closet" then return not self.closet_seen end
   if key == "mirror" then return not self.mirror_seen end
-  return not worn_on_stand(self, "tutu")
+  return not worn_on_stand(self, key)
 end
 
 local function update_scenery(self, dt)
@@ -149,8 +151,10 @@ local function update_scenery(self, dt)
     end
   end
   local w = Session.wallet
-  local kept = Owned.ready(w) and Owned.owns(w, Atelier.SEAL.id) and not worn_on_stand(self, "tutu")
-  go.set(self.seal.url, "tint.w", kept and 1 or 0)
+  for _, s in ipairs(self.seals) do
+    local kept = Owned.ready(w) and Owned.owns(w, "costume:" .. s.piece) and not worn_on_stand(self, s.piece)
+    go.set(s.url, "tint.w", kept and 1 or 0)
+  end
 end
 
 local function look_line(l)
@@ -761,23 +765,33 @@ local ENTRANCE_WORKS = {
   { id = "atelier:kiki", image = "kiki-frame.png", aspect = 280 / 368, title = "Kiki's Art Retreat",
     description = "When Kiki loses her flying magic, she escaped to her friend Ursula's cabin in the woods and learned an artist's secret: when inspiration won't come, stop chasing it. Get a little lost, daydream, and let it find you." },
 }
-local function entrance_works()
+local function framed_works(list)
   local works = {}
-  for i, w in ipairs(ENTRANCE_WORKS) do
+  for i, w in ipairs(list) do
     works[i] = { id = w.id, title = w.title, description = w.description, resource = "/assets/atelier/" .. w.image,
       aspect = w.aspect, artistLinks = w.artistLinks }
   end
   return works
 end
 
+-- Cheese's Corner's two paintings in their own blue frames. The artist is credited by handle; add artistLinks here
+-- once their page is confirmed.
+local CORNER_WORKS = {
+  { id = "atelier:cheese.shark", image = "cheese-shark-viewer.png", aspect = 709 / 946, title = "Cheese's Corner",
+    description = "By @vensroom." },
+  { id = "atelier:cheese.pigeons", image = "cheese-pigeons-viewer.png", aspect = 744 / 557, title = "Pigeon sketchbook spread",
+    description = "From Cheese's Corner, by @vensroom." },
+}
+
 -- The paintings open up close, as the hall's do, among the room's own (atelier.ts frames.map). This
 -- is a tap on a painting: its own image, not an artist wall to fetch.
+local PAINTINGS = { ["painting:left"] = { 1 }, ["painting:right"] = { 2 }, ["painting:brioche"] = { 1, "entrance" },
+  ["painting:kiki"] = { 2, "entrance" }, ["painting:shark"] = { 1, "corner" }, ["painting:pigeons"] = { 2, "corner" } }
 local function open_booth_painting(self, tap)
-  local entrance = tap == "painting:brioche" or tap == "painting:kiki"
-  local index = (tap == "painting:left" or tap == "painting:brioche") and 1 or 2
+  local index, room = PAINTINGS[tap][1], PAINTINGS[tap][2]
   play("painting-open")
-  msg.post("bootstrap:/viewer#viewer", "open", { works = entrance and entrance_works() or booth_works(), index = index })
-  probe(("TM_ATELIER painting %d of 2%s"):format(index, entrance and " entrance" or ""))
+  msg.post("bootstrap:/viewer#viewer", "open", { works = room == "entrance" and framed_works(ENTRANCE_WORKS) or room == "corner" and framed_works(CORNER_WORKS) or booth_works(), index = index })
+  probe(("TM_ATELIER painting %d of 2%s"):format(index, room and " " .. room or ""))
 end
 
 -- Enter or Space on a focused stage button: what a click on it does (the door is not a stop).
@@ -786,7 +800,7 @@ function activate_focus(self, tap)
     if tap == "mirror" then self.mirror_seen = true; OutfitStore.set_flag(MIRROR_SEEN)
     else self.closet_seen = true; OutfitStore.set_flag(CLOSET_SEEN) end
     open(self, tap == "mirror" and "mirror" or "closet")
-  elseif tap == "painting:left" or tap == "painting:right" or tap == "painting:brioche" or tap == "painting:kiki" then
+  elseif PAINTINGS[tap] then
     open_booth_painting(self, tap)
   elseif tap and tap:sub(1, 6) == "piece:" then
     local l, id = self.look, tap:sub(7)

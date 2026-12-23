@@ -7,12 +7,12 @@ local Outfit = require "lua.outfit"
 local M = {}
 
 M.COSTUMES = { "kiki", "cardigan-red", "sweater-carrot", "sweater-bear", "shirt-yellow", "scarf-purple", "blue-floral", "flower-crown",
-  "gold-sequin", "gold-cape", "hibiscus-blue", "hibiscus-yellow", "hibiscus-pink", "blue-cap", "daisy-clip", "bow-purple", "tutu", "lure-hat", "cowboy-boots" }
+  "gold-sequin", "gold-cape", "hibiscus-blue", "hibiscus-yellow", "hibiscus-pink", "blue-cap", "daisy-clip", "bow-purple", "tutu", "lure-hat", "cowboy-boots", "cheese-outfit", "fish-cap" }
 -- false stands for nothing worn in that place (a Lua list cannot hold nil).
-M.OUTFITS = { false, "kiki", "cardigan-red", "sweater-carrot", "sweater-bear", "shirt-yellow", "scarf-purple", "blue-floral", "gold-sequin", "gold-cape", "tutu", "cowboy-boots" }
-M.HEADPIECES = { false, "kiki", "flower-crown", "hibiscus-blue", "hibiscus-yellow", "hibiscus-pink", "blue-cap", "daisy-clip", "bow-purple", "lure-hat" }
-M.MIRROR_KINDS = { "bunny", "cat", "otter", "bruce" }
-M.CHARACTER_NAMES = { bunny = "the bunny", cat = "Jiji", otter = "the otter", bruce = "Bruce" }
+M.OUTFITS = { false, "kiki", "cardigan-red", "sweater-carrot", "sweater-bear", "shirt-yellow", "scarf-purple", "blue-floral", "gold-sequin", "gold-cape", "tutu", "cheese-outfit", "cowboy-boots" }
+M.HEADPIECES = { false, "kiki", "flower-crown", "hibiscus-blue", "hibiscus-yellow", "hibiscus-pink", "blue-cap", "daisy-clip", "bow-purple", "lure-hat", "fish-cap" }
+M.MIRROR_KINDS = { "bunny", "cat", "otter", "bruce", "cheese" }
+M.CHARACTER_NAMES = { bunny = "the bunny", cat = "Jiji", otter = "the otter", bruce = "Bruce", cheese = "Cheese" }
 
 local known = {}
 for _, id in ipairs(M.COSTUMES) do known[id] = true end

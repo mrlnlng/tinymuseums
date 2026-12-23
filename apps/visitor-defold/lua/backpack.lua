@@ -39,22 +39,23 @@ M.COSTUME_ART = {
   ["shirt-yellow"] = { "hanger-shirt-yellow", 220 / 156 }, ["scarf-purple"] = { "hanger-scarf-purple", 126 / 182 },
   ["blue-floral"] = { "hanger-blue-floral", 141 / 182 }, ["gold-sequin"] = { "hanger-gold-sequin", 119 / 182 },
   ["gold-cape"] = { "hanger-gold-cape", 154 / 182 }, tutu = { "hanger-tutu", 182 / 174 },
-  ["cowboy-boots"] = { "hanger-cowboy-boots", 182 / 72 },
+  ["cowboy-boots"] = { "hanger-cowboy-boots", 182 / 72 }, ["cheese-outfit"] = { "hanger-cheese-outfit", 220 / 155 },
 }
 M.BOW_ART = {
   kiki = { "head-kiki", 182 / 164 }, ["flower-crown"] = { "head-flower-crown", 182 / 96 },
   ["hibiscus-blue"] = { "head-hibiscus-blue", 175 / 182 }, ["hibiscus-yellow"] = { "head-hibiscus-yellow", 175 / 182 },
   ["hibiscus-pink"] = { "head-hibiscus-pink", 175 / 182 }, ["blue-cap"] = { "head-blue-cap", 182 / 134 },
   ["daisy-clip"] = { "head-daisy-clip", 182 / 128 }, ["bow-purple"] = { "head-bow-purple", 166 / 182 },
-  ["lure-hat"] = { "head-lure-hat", 182 / 119 },
+  ["lure-hat"] = { "head-lure-hat", 182 / 119 }, ["fish-cap"] = { "head-fish-cap", 182 / 120 },
 }
 M.CHARACTER_ART = {
   bunny = { "room", "prop-portrait-bunny", 1 },
   cat = { "atelier", "portrait-jiji", 100 / 98 },
   otter = { "atelier", "portrait-otter", 100 / 98 },
   bruce = { "atelier", "portrait-bruce", 100 / 93 },
+  cheese = { "atelier", "portrait-cheese", 391 / 384 },
 }
-M.CHARACTER_LABELS = { bunny = "Bunny", cat = "Jiji", otter = "Otter", bruce = "Bruce" }
+M.CHARACTER_LABELS = { bunny = "Bunny", cat = "Jiji", otter = "Otter", bruce = "Bruce", cheese = "Cheese" }
 local OUTFIT_LABELS = {
   kiki = "Kiki", ["cardigan-red"] = "Red cardigan", ["sweater-carrot"] = "Carrot sweater",
   ["sweater-bear"] = "Bear sweater", ["shirt-yellow"] = "Yellow shirt", ["scarf-purple"] = "Purple scarf",
@@ -62,6 +63,7 @@ local OUTFIT_LABELS = {
   ["flower-crown"] = "Flower crown", ["hibiscus-blue"] = "Blue hibiscus", ["hibiscus-yellow"] = "Yellow hibiscus",
   ["hibiscus-pink"] = "Pink hibiscus", ["blue-cap"] = "Blue cap", ["daisy-clip"] = "Daisy clip", ["bow-purple"] = "Purple bow",
   ["lure-hat"] = "Fishing hat", ["cowboy-boots"] = "Cowboy boots",
+  ["cheese-outfit"] = "Cheese's outfit", ["fish-cap"] = "Fish cap",
 }
 
 -- What the panel shows: guest, opening, or the wallet's things. A guest sees what this device kept (the

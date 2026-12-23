@@ -67,7 +67,7 @@ const CARDIGAN_NAMES: Record<Cardigan, string> = {
   'cardigan-red': 'red',
 }
 const isCardigan = (id: string | null): id is Cardigan => (CARDIGANS as readonly (string | null)[]).includes(id)
-export const CHARACTER_NAMES: Record<CharacterKind, string> = { bunny: 'the bunny', cat: 'Jiji', otter: 'the otter', bruce: 'Bruce' }
+export const CHARACTER_NAMES: Record<CharacterKind, string> = { bunny: 'the bunny', cat: 'Jiji', otter: 'the otter', bruce: 'Bruce', cheese: 'Cheese' }
 
 export function itemName({ slot, id }: ClothingItem): string {
   if (isCardigan(id)) return `The ${CARDIGAN_NAMES[id]} cardigan`

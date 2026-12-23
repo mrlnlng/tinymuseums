@@ -7,6 +7,7 @@ type AtelierImage = keyof typeof manifest.atelier
 const PICTURE: Record<string, AtelierImage> = {
   'character:otter': 'portraitOtter',
   'character:bruce': 'portraitBruce',
+  'character:cheese': 'portraitCheese',
   'character:cat': 'portraitJiji',
   'costume:kiki': 'hangerKiki',
   'costume:tutu': 'hangerTutu',

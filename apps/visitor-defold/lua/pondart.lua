@@ -30,6 +30,7 @@ M.SIZES = {
   ["angler-cat"] = { 487, 600 },
   ["angler-otter"] = { 451, 600 },
   ["angler-bruce"] = { 483, 600 },
+  ["angler-cheese"] = { 479, 600 },
 }
 
 function M.fit(id, width, height)

@@ -16,7 +16,7 @@ import sharp from 'sharp'
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..')
 const ART = join(app, 'assets/closet')
-const KINDS = ['bunny', 'cat', 'otter', 'bruce']
+const KINDS = ['bunny', 'cat', 'otter', 'bruce', 'cheese']
 // The rig texture scale: main/characters/<kind>/rig.glb materials are exported at half the layer canvas.
 const TEXTURE_SCALE = 0.5
 const SRC_W = 1604, SRC_H = 2296
@@ -33,20 +33,20 @@ const PIECES = {
   bow: { file: 'bow-purple.png', name: 'bow_purple', part: 'bow', bone: 'head', order: 18 },
 }
 const HIDES = {
-  body: { bunny: 'bowtie', cat: 'cat_ribbon', otter: '', bruce: '' },
-  scarf: { bunny: 'bowtie', cat: 'cat_ribbon', otter: '', bruce: '' },
-  bow: { bunny: '', cat: '', otter: 'otter_star', bruce: '' },
+  body: { bunny: 'bowtie', cat: 'cat_ribbon', otter: '', bruce: '', cheese: '' },
+  scarf: { bunny: 'bowtie', cat: 'cat_ribbon', otter: '', bruce: '', cheese: '' },
+  bow: { bunny: '', cat: '', otter: 'otter_star', bruce: '', cheese: '' },
 }
 // The owner's cowboy boots (2026-12-22), drawn as a pair on the bunny's canvas: each boot is its own pin on
 // its own leg, so they step separately. They go over the body and under the arms and every dress. `foot` is
 // where each body's foot stands on the layer canvas, screen left then right; a boot keeps its place on it.
 const BOOTS = { file: 'cowboy-boots.png', costume: 'cowboy-boots', feet: {
-  bunny: [[660, 2110], [1180, 2120]], cat: [[720, 2120], [1150, 2110]], otter: [[705, 2150], [1200, 2116]], bruce: [[685, 2140], [1133, 2080]],
+  bunny: [[660, 2110], [1180, 2120]], cat: [[720, 2120], [1150, 2110]], otter: [[705, 2150], [1200, 2116]], bruce: [[685, 2140], [1133, 2080]], cheese: [[715, 2175], [1200, 2150]],
 } }
 // Marlow's fishing hat (assets/characters/otter/marlow_hat.png), the one on the atelier's shelf: [x, y, w] of
 // its drawing on each body's layer canvas.
 const LURE_HAT = { file: 'lure-hat.png', costume: 'lure-hat', name: 'lure_hat', boxes: {
-  bunny: [221.4, 314.1, 1005.5], cat: [243.4, 148.1, 1005.5], otter: [245.8, 268.1, 1076.4], bruce: [224.9, 173.6, 1206.6],
+  bunny: [221.4, 314.1, 1005.5], cat: [243.4, 148.1, 1005.5], otter: [245.8, 268.1, 1076.4], bruce: [224.9, 173.6, 1206.6], cheese: [310, 230, 1005.5],
 } }
 // The two sweaters, redrawn by the owner on the bunny's own 1668 x 2388 layer canvas (2026-12-21), one
 // master per part. They go over both arms' shoulders, sleeves last, so no body shows at the seams. The bunny wears them exactly where they are drawn; the other bodies as the yellow shirt.
@@ -61,6 +61,20 @@ const SWEATER_PARTS = {
 }
 // A sweater hides the chest ribbon, as the shirt does: it would cover the bear and the carrots.
 const SWEATER_HIDES = HIDES.body
+
+// Cheese's own outfit and cap (@vensroom, 2026-12-22), drawn on Cheese's layers (tools/cheese-corner-art.py):
+// the shark backpack behind everyone, then shorts, shirt, sleeves and the straps over them. Cheese wears them
+// exactly as drawn; the other bodies as Cheese's cardigan maps onto theirs, the cap as their blue cap does.
+const CHEESE_OUTFIT = 'cheese-outfit'
+const CHEESE_PARTS = [
+  { name: 'cheese_backpack', file: 'cheese-backpack.png', part: 'backpack', bone: 'chest', order: 0.5 },
+  { name: 'cheese_shorts', file: 'cheese-shorts.png', part: 'shorts', bone: 'hips', order: 4.1 },
+  { name: 'cheese_shirt', file: 'cheese-shirt.png', part: 'body', bone: 'chest', order: 4.2 },
+  { name: 'cheese_sleeve_a', file: 'cheese-sleeve-a.png', part: 'sleeve_L', side: 0, order: 4.4 },
+  { name: 'cheese_sleeve_b', file: 'cheese-sleeve-b.png', part: 'sleeve_R', side: 1, order: 4.5 },
+  { name: 'cheese_straps', file: 'cheese-straps.png', part: 'straps', bone: 'chest', order: 4.6 },
+]
+const FISH_CAP = { file: 'cheese-cap.png', costume: 'fish-cap', name: 'fish_cap' }
 
 // --- glTF helpers, as tools/export-characters.mjs uses them -------------------------------------
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 }
@@ -185,6 +199,22 @@ async function sweatersFor(kind) {
       out.push({ costume, name: `${set.name}_${key}`, key, spec, source, box: kind === 'bunny' ? source.canvas : moving(source.canvas, m) })
     }
   }
+  return out
+}
+
+async function cheeseFor(kind) {
+  const m = fit(CARDIGAN.cheese.body, CARDIGAN[kind].body), own = kind === 'cheese'
+  const out = []
+  for (const p of CHEESE_PARTS) {
+    const source = await master(p.file)
+    const bone = p.bone ?? CARDIGAN[kind].arms[p.side].bone
+    out.push({ source, box: own ? source.canvas : moving(source.canvas, m),
+      spec: { name: p.name, costume: CHEESE_OUTFIT, part: p.part, bone, order: p.order, hides: p.part === 'body' ? HIDES.body[kind] : '' } })
+  }
+  const cap = await master(FISH_CAP.file)
+  const blue = (k) => { const r = rig(k); return r.box(r.node('costume_blue-cap_bow')) }
+  out.push({ source: cap, box: own ? cap.canvas : moving(cap.canvas, fit(blue('cheese'), blue(kind))),
+    spec: { name: FISH_CAP.name, costume: FISH_CAP.costume, part: 'bow', bone: 'head', order: 18, hides: HIDES.bow[kind] } })
   return out
 }
 
@@ -337,8 +367,9 @@ async function wardrobeArt() {
   const shirtTrim = await sharp(shirtPng).trim().toBuffer({ resolveWithObject: true })
   writeFileSync(join(out, 'hanger-shirt-yellow.png'), shirtTrim.data)
   // The sweater hangers use the same three-layer registration: body first, then its two sleeves.
-  for (const [id, set] of Object.entries(SWEATERS)) {
-    const parts = [await master(set.body), await master(set.sleeve_L), await master(set.sleeve_R)]
+  const sets = Object.entries(SWEATERS).map(([id, set]) => [id, [set.body, set.sleeve_L, set.sleeve_R]])
+  for (const [id, files] of [...sets, [CHEESE_OUTFIT, CHEESE_PARTS.map((p) => p.file)]]) {
+    const parts = await Promise.all(files.map(master))
     const x0 = Math.min(...parts.map((p) => p.bbox.x)), y0 = Math.min(...parts.map((p) => p.bbox.y))
     const w = Math.max(...parts.map((p) => p.bbox.x + p.bbox.w)) - x0
     const h = Math.max(...parts.map((p) => p.bbox.y + p.bbox.h)) - y0
@@ -354,12 +385,12 @@ async function wardrobeArt() {
       .composite([{ input: hanger, left: 0, top: 0 }, ...layers]).png({ compressionLevel: 9 }).toBuffer()
     writeFileSync(join(out, `hanger-${id}.png`), (await sharp(png).trim().toBuffer({ resolveWithObject: true })).data)
   }
-  for (const [name, file] of [['hanger-scarf-purple', 'scarf.png'], ['head-bow-purple', 'bow-purple.png'], ['hanger-cowboy-boots', BOOTS.file], ['head-lure-hat', LURE_HAT.file]]) {
+  for (const [name, file] of [['hanger-scarf-purple', 'scarf.png'], ['head-bow-purple', 'bow-purple.png'], ['hanger-cowboy-boots', BOOTS.file], ['head-lure-hat', LURE_HAT.file], ['head-fish-cap', FISH_CAP.file]]) {
     const p = await master(file)
     await sharp(p.data).resize({ width: 182, height: 182, fit: 'inside', kernel: 'lanczos3' }).png({ compressionLevel: 9 }).toFile(join(out, `${name}.png`))
   }
   const meta = {}
-  for (const n of ['hanger-shirt-yellow', 'hanger-scarf-purple', 'head-bow-purple', 'hanger-cowboy-boots', 'head-lure-hat', ...Object.keys(SWEATERS).map((id) => `hanger-${id}`)]) meta[n] = await sharp(join(out, `${n}.png`)).metadata()
+  for (const n of ['hanger-shirt-yellow', 'hanger-scarf-purple', 'head-bow-purple', 'hanger-cowboy-boots', 'head-lure-hat', 'head-fish-cap', `hanger-${CHEESE_OUTFIT}`, ...Object.keys(SWEATERS).map((id) => `hanger-${id}`)]) meta[n] = await sharp(join(out, `${n}.png`)).metadata()
   // main/atelier/atelier.atlas
   const file = join(app, 'main/atelier/atelier.atlas')
   let text = readFileSync(file, 'utf8')
@@ -386,6 +417,7 @@ for (const kind of KINDS) {
     const box = await texture(kind, s, s.box, s.source)
     pins.push(pinFor(kind, { name: s.name, costume: s.costume, part: s.spec.part, bone: s.spec.bone, order: s.spec.order, hides: SWEATER_HIDES[kind] }, box))
   }
+  for (const p of await cheeseFor(kind)) pins.push(pinFor(kind, p.spec, await texture(kind, p.spec, p.box, p.source)))
   for (const p of await bootsAndHatFor(kind)) pins.push(pinFor(kind, p.spec, await texture(kind, p.spec, p.box, p.source)))
   updateLua(kind, pins)
   updateAtlas(kind, pins.map((p) => p.name))

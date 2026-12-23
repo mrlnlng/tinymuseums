@@ -1,7 +1,7 @@
 import type { CharacterKind } from './rig'
 
 /** The characters the mirror shows, in the order the gems and the swipe run. */
-export const MIRROR_KINDS: readonly CharacterKind[] = ['bunny', 'cat', 'otter', 'bruce']
+export const MIRROR_KINDS: readonly CharacterKind[] = ['bunny', 'cat', 'otter', 'bruce', 'cheese']
 
 export const wrap = (i: number, n: number) => ((i % n) + n) % n
 

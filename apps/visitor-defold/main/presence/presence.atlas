@@ -127,4 +127,7 @@ images {
 images {
   image: "/assets/toolbar/avatar-bruce.png"
 }
+images {
+  image: "/assets/toolbar/avatar-cheese.png"
+}
 extrude_borders: 2

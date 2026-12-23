@@ -18,8 +18,8 @@ test("wardrobe: the wheels turn any number of steps either way and find each cho
   eq(W.position_of(W.HEADPIECES, "cape"), 0)
 end)
 
-test("wardrobe: the mirror runs round all four characters, a swipe moves one", function()
-  eq(W.kind_at(0), "bunny"); eq(W.kind_at(-1), "bruce"); eq(W.kind_at(5), "cat")
+test("wardrobe: the mirror runs round all five characters, a swipe moves one", function()
+  eq(W.kind_at(0), "bunny"); eq(W.kind_at(-1), "cheese"); eq(W.kind_at(6), "cat")
   eq(W.settle(2, -10, 300), 2); eq(W.settle(2, -80, 300), 3); eq(W.settle(2, 80, 300), 1)
   eq(W.settle(2, -900, 300), 3); eq(W.settle(2, -20, 300, -0.8), 3); eq(W.settle(2, 20, 300, -0.8), 2)
   eq(W.settle(2, 0, 300, 1), 2)
@@ -86,7 +86,7 @@ end)
 
 test("wardrobe: each body has two boots, one pinned to each leg, and only the boots show them", function()
   local Rig = require "lua.rig"
-  for _, kind in ipairs({ "bunny", "cat", "otter", "bruce" }) do
+  for _, kind in ipairs(W.MIRROR_KINDS) do
     local rig = require("main.characters." .. kind .. "_rig")
     local bones = {}
     for _, p in ipairs(rig.pins) do if p.name:match("^cowboy_boot_") then bones[p.name] = p.bone end end
@@ -96,6 +96,24 @@ test("wardrobe: each body has two boots, one pinned to each leg, and only the bo
     local off = Rig.costumes(rig.parts, "tutu", "blue-cap", nil, nil)
     eq(off.cowboy_boot_L or off.cowboy_boot_R or off.lure_hat, false, kind)
   end
+end)
+
+test("wardrobe: every body has Cheese's outfit and cap, each sleeve on its own arm, and a top takes the outfit's place", function()
+  local Rig = require "lua.rig"
+  for _, kind in ipairs(W.MIRROR_KINDS) do
+    local rig = require("main.characters." .. kind .. "_rig")
+    local bones = {}
+    for _, p in ipairs(rig.pins) do bones[p.name] = p.bone end
+    ok(bones.cheese_sleeve_a ~= bones.cheese_sleeve_b and bones.cheese_sleeve_a:match("^arm_"), kind)
+    local on, off = Rig.costumes(rig.parts, "cheese-outfit", "fish-cap"), Rig.costumes(rig.parts, "tutu", "kiki")
+    for _, name in ipairs({ "cheese_backpack", "cheese_shorts", "cheese_shirt", "cheese_sleeve_a", "cheese_sleeve_b", "cheese_straps", "fish_cap" }) do
+      eq(on[name], true, kind .. name); eq(off[name], false, kind .. name)
+    end
+  end
+  local l = W.put_on({ costume = "cheese-outfit" }, "cardigan-red")
+  eq(l.costume, nil); eq(l.top, "cardigan-red")
+  l = W.put_on(l, "cheese-outfit")
+  eq(l.costume, "cheese-outfit"); eq(l.top, nil)
 end)
 
 test("wardrobe: the shelf's hat, boots and crown each put on the piece they show", function()

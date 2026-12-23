@@ -3,19 +3,19 @@
 return {
   bunny = {
     matcha = { bone = "arm_R", rotation = 14, at = { 0.033407, 0.292248, 0 }, right = { 0.256627, 0.574689, 0 } },
-    helm = { bone = "head", rotation = -14, at = { 0.08, 1.02, 0 }, right = { -1.02, 1.02, 0 } },
+    helm = { bone = "head", rotation = -1.9, at = { 0.16, 0.829, 0 }, right = { -1.284, 0.829, 0 } },
   },
   cat = {
     matcha = { bone = "arm_R", rotation = 14, at = { 0.0984, 0.152, 0.1312 }, right = { 0.2172, 0.416, 0.2896 } },
-    helm = { bone = "head", rotation = -14, at = { -0.14, 0.982, 0 }, right = { 0.92, 0.982, 0 } },
+    helm = { bone = "head", rotation = -3.3, at = { -0.176, 0.794, 0 }, right = { 1.201, 0.794, 0 } },
   },
   otter = {
     matcha = { bone = "arm_R", rotation = 14, at = { 0.050275, 0.2835, 0 }, right = { 0.217162, 0.568191, 0 } },
-    helm = { bone = "head", rotation = -12, at = { -0.011551, 1.021698, 0 }, right = { -1.088901, 0.946094, 0 } },
+    helm = { bone = "head", rotation = 5.8, hides = "otter_star", at = { 0.252344, 0.732462, 0 }, right = { -1.231008, 0.628367, 0 } },
   },
   bruce = {
     matcha = { bone = "arm_R", rotation = 14, at = { 0.047616, 0.341515, 0 }, right = { 0.248399, 0.603405, 0 } },
-    helm = { bone = "head", rotation = -22, at = { -0.01, 0.93, 0 }, right = { -1.2, 0.93, 0 } },
+    helm = { bone = "head", rotation = -12.6, at = { 0.019, 0.704, 0 }, right = { -1.445, 0.704, 0 } },
   },
   cheese = {
     matcha = { bone = "arm_R", rotation = 14, at = { -0.04722, 0.35752, 0 }, right = { 0.153563, 0.61941, 0 } },

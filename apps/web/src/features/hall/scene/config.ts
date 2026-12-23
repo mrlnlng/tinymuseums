@@ -179,10 +179,10 @@ export const CONFIG = {
   helm: {
     worn: {
       rig: {
-        bunny: { bone: 'head', x: 700, y: 400, width: 1100, rotation: -14 },
-        cat: { bone: 'head', x: 660, y: 418, width: 1060, rotation: -14 },
-        otter: { bone: 'head', x: 800, y: 370, width: 1080, rotation: -12 },
-        bruce: { bone: 'head', x: 840, y: 400, width: 1190, rotation: -22 },
+        bunny: { bone: 'head', x: 620, y: 591, width: 1444, rotation: -1.9 },
+        cat: { bone: 'head', x: 624, y: 606, width: 1377, rotation: -3.3 },
+        otter: { bone: 'head', x: 557, y: 677, width: 1487, rotation: 5.8 },
+        bruce: { bone: 'head', x: 811, y: 626, width: 1464, rotation: -12.6 },
         cheese: { bone: 'head', x: 663, y: 589, width: 1701, rotation: -9.2 },
       },
       facing: 'left' as const,

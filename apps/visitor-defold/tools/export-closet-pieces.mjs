@@ -82,7 +82,8 @@ const CHEESE_PARTS = [
 const FISH_CAP = { file: 'cheese-cap.png', costume: 'fish-cap', name: 'fish_cap' }
 
 // The owner's hand fits from the costume fitter: per body and node, on the layer canvas, a scale (sx, sy; flip
-// mirrors it) and a clockwise turn about the piece's own box centre, then a move (dx, dy). A glTF piece also
+// mirrors it) and a clockwise turn about the piece's own box centre, then a move (dx, dy); and optionally its draw order,
+// the bone it moves with and the character's own ornament it hides ('' for none). A glTF piece also
 // keeps `base`, its box before the fit [x, y, w, h]: the other bodies' pieces are still placed from that box,
 // and it tells an unfitted export from one already fitted, so running this twice changes nothing.
 const FITS_FILE = join(app, 'tools/costume-fits.json')
@@ -346,8 +347,9 @@ function updateCollection(kind, pins) {
 }
 
 // --- pins ----------------------------------------------------------------------------------------
-function pinFor(kind, spec, drawn) {
-  const f = FITS[kind]?.[spec.name] ?? {}
+function pinFor(kind, base, drawn) {
+  const f = FITS[kind]?.[base.name] ?? {}
+  const spec = { ...base, bone: f.bone ?? base.bone, order: f.order ?? base.order, hides: f.hides ?? base.hides }
   if (f.flip) throw new Error(`${kind} ${spec.name}: a pin cannot be mirrored, mirror its drawing`)
   const w1 = drawn.w * (f.sx ?? 1), h1 = drawn.h * (f.sy ?? 1), turn = -(f.turn ?? 0) * Math.PI / 360
   const box = { x: drawn.x + drawn.w / 2 - w1 / 2 + (f.dx ?? 0), y: drawn.y + drawn.h / 2 - h1 / 2 + (f.dy ?? 0), w: w1, h: h1 }
@@ -428,15 +430,37 @@ async function wardrobeArt() {
   console.log('atelier bubbles', Object.fromEntries(Object.entries(meta).map(([n, m]) => [n, `${m.width}x${m.height}`])))
 }
 
+// Puts a glTF piece under the bone and at the draw order (rig.lua Z_PER_ORDER) its fit names, unmoved on the
+// canvas; an under-top copy keeps its own order. Returns whether anything changed.
+function place(r, i, f, under) {
+  const n = r.j.nodes[i], w = r.world(i), up = f.bone ? r.node(f.bone) : r.parent.get(i)
+  if (f.bone && (up < 0 || n.skin !== undefined)) throw new Error(`${n.name} cannot move with ${f.bone}`)
+  const z = w[14], to = f.order === undefined || under ? z : f.order * 0.001
+  if (up === r.parent.get(i) && Math.abs(to - z) < 1e-9) return false
+  if (up !== r.parent.get(i)) {
+    const old = r.j.nodes[r.parent.get(i)]
+    old.children = old.children.filter((c) => c !== i)
+    if (!old.children.length) delete old.children
+    ;(r.j.nodes[up].children ??= []).push(i)
+    r.parent.set(i, up)
+  }
+  w[14] = to
+  for (const k of ['translation', 'rotation', 'scale']) delete n[k]
+  n.matrix = up === undefined ? w : mul(invert(r.world(up)), w)
+  return true
+}
+
 // Moves the fitted glTF pieces' vertices (an under-top copy shares its original's fit). Pieces of one shape share
 // their bytes in the file, so each fitted piece gets vertices of its own at the end of the buffer.
 function fitMeshes(kind) {
   const r = rig(kind), fits = FITS[kind] ?? {}, done = new Map(), added = []
-  let bytes = r.j.buffers[0].byteLength
+  let placed = false, bytes = r.j.buffers[0].byteLength
   const plain = new Set(r.j.nodes.filter((n) => n.mesh !== undefined && !fits[n.name.replace(/__under_top$/, '')]).map((n) => r.j.meshes[n.mesh].primitives[0].attributes.POSITION))
   r.j.nodes.forEach((n, i) => {
     const f = n.mesh === undefined ? null : fits[n.name.replace(/__under_top$/, '')]
     if (!f) return
+    if ((f.order !== undefined || f.bone) && place(r, i, f, n.name.endsWith('__under_top'))) placed = true
+    if (f.dx === undefined && f.dy === undefined && f.sx === undefined && f.sy === undefined && !f.turn && !f.flip) return
     const prim = r.j.meshes[n.mesh].primitives[0], acc = prim.attributes.POSITION
     if (plain.has(acc) || (done.has(acc) && done.get(acc) !== f)) throw new Error(`${kind} ${n.name}: its vertices belong to another piece too`)
     if (done.has(acc)) return
@@ -458,7 +482,7 @@ function fitMeshes(kind) {
     added.push(Buffer.alloc(pad), Buffer.from(v.buffer))
     bytes += pad + v.byteLength
   })
-  if (!added.length) return
+  if (!added.length && !placed) return
   r.j.buffers[0].byteLength = bytes
   const len = r.b.readUInt32LE(12), text = Buffer.from(JSON.stringify(r.j)), json = Buffer.concat([text, Buffer.alloc((4 - text.length % 4) % 4, 32)])
   const head = Buffer.from(r.b.subarray(0, 20)), binHead = Buffer.from(r.b.subarray(20 + len, 28 + len)), old = r.b.subarray(28 + len, 28 + len + r.bytes)

@@ -12554,9 +12554,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/web/engine_template.html": {
-    "mtime": 1798011532.1487427,
-    "seen": 1798013549.3436227,
-    "ast_hash": "a44ca6d8cebdb1b47b418b526491e0c3",
+    "mtime": 1798047040.9880285,
+    "seen": 1798047823.3361394,
+    "ast_hash": "1c08847989df542bbbb68c7af7fe000e",
     "semantic_hash": ""
   },
   "apps/web/src/app/api/studio/README.md": {
@@ -24698,9 +24698,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/scripts/lab-cheese-corner.mjs": {
-    "mtime": 1798011532.1170576,
-    "seen": 1798013549.3427148,
-    "ast_hash": "8c7200e60d076d111e077ace1d035bb6",
+    "mtime": 1798047220.7617104,
+    "seen": 1798047823.334443,
+    "ast_hash": "64455d969e56a92213efd1a1b6453d72",
     "semantic_hash": ""
   },
   "apps/visitor-defold/tools/cheese-corner-art.py": {
@@ -25643,6 +25643,12 @@
     "mtime": 1798012455.5583317,
     "seen": 1798013549.344768,
     "ast_hash": "6214e3dcf8c1fe54bdfc7768744f11e1",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/scripts/lab-hall-music.mjs": {
+    "mtime": 1798047040.9896314,
+    "seen": 1798047823.3344817,
+    "ast_hash": "78fc57731b5d198a17ff67ebfd959189",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

@@ -244,6 +244,11 @@ test('every cozy prop except the fish and the retired cat has a catalog item', (
       assert.ok(!isCatalogItem(propId.replace('-', ':')))
       continue
     }
+    // The owner's own easel comes with letter 9 and is never bought.
+    if (propId === 'easel') {
+      assert.ok(!isCatalogItem('prop:easel'))
+      continue
+    }
     // The standing cat left the shop on 2026-12-08; its theme entry stays so saved rooms still parse.
     if (propId === 'cat') {
       assert.ok(!isCatalogItem('prop:cat'))

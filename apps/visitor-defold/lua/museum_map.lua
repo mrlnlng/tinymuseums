@@ -7,30 +7,32 @@ M.ASPECT = M.ART_W / M.ART_H
 
 -- assets/map/rooms.json, in the order the map's legend names them.
 M.ROOMS = {
-  atelier = { id = "atelier", label = "Atelier", rect = { 236, 286, 748, 190 }, anchor = { 370, 357 } },
-  hall = { id = "hall", label = "The hall", rect = { 236, 526, 988, 244 }, anchor = { 452, 598 } },
-  pond = { id = "pond", label = "Lily Pond", rect = { 1316, 462, 188, 340 }, anchor = { 1410, 590 } },
-  personal = { id = "personal", label = "Your Room", rect = { 1166, 258, 308, 202 }, anchor = { 1380, 320 } },
+  atelier = { id = "atelier", label = "Atelier", rect = { 96, 286, 748, 190 }, anchor = { 230, 357 } },
+  hall = { id = "hall", label = "The hall", rect = { 96, 526, 1148, 244 }, anchor = { 312, 598 } },
+  pond = { id = "pond", label = "Lily Pond", rect = { 1260, 446, 220, 368 }, anchor = { 1370, 590 } },
+  personal = { id = "personal", label = "Your Room", rect = { 1228, 228, 284, 204 }, anchor = { 1430, 290 } },
 }
 M.ORDER = { "hall", "atelier", "pond", "personal" }
 
 -- The hall's sub-areas are one place on the map: a tap anywhere in the hall's tile goes to the hall.
 M.ALIASES = {
-  hall = "hall", entrance = "hall", gallery = "hall", cafe = "hall", giftShop = "hall",
+  hall = "hall", entrance = "hall", gallery = "hall", cafe = "hall", giftShop = "hall", ochre = "hall",
   atelier = "atelier", pond = "pond", personal = "personal",
 }
 
 -- The hall's tile in its parts, as the art labels them (x, y, w, h in art px, each the floor above its
 -- label): a tap on one goes to the hall and on to that spot in it (main/hall.script map_trip). The fish
--- door is The Odyssey Dash's door beside "Jiji Learns to Fish" (lua/hall.lua odyssey_door).
+-- door is The Odyssey Dash's door beside "Jiji Learns to Fish" (lua/hall.lua odyssey_door). Ochre keeps the gift shop's desk: her
+-- spot walks up to her and opens her store.
 M.SPOTS = {
-  entrance = { id = "entrance", label = "Entrance", room = "hall", rect = { 236, 526, 280, 244 } },
-  gallery = { id = "gallery", label = "Gallery", room = "hall", rect = { 516, 526, 260, 244 } },
-  odyssey = { id = "odyssey", label = "The Odyssey Dash", room = "hall", rect = { 776, 526, 140, 244 } },
-  cafe = { id = "cafe", label = "Cafe", room = "hall", rect = { 916, 526, 150, 244 } },
-  giftShop = { id = "giftShop", label = "Gift shop", room = "hall", rect = { 1066, 526, 158, 244 } },
+  entrance = { id = "entrance", label = "Entrance", room = "hall", rect = { 96, 526, 280, 244 } },
+  gallery = { id = "gallery", label = "Gallery", room = "hall", rect = { 376, 526, 260, 244 } },
+  odyssey = { id = "odyssey", label = "The Odyssey Dash", room = "hall", rect = { 636, 526, 140, 244 } },
+  cafe = { id = "cafe", label = "Cafe", room = "hall", rect = { 776, 526, 150, 244 } },
+  giftShop = { id = "giftShop", label = "Gift shop", room = "hall", rect = { 926, 526, 154, 244 } },
+  ochre = { id = "ochre", label = "Ochre's Art Store", room = "hall", rect = { 1080, 526, 164, 244 } },
 }
-M.SPOT_ORDER = { "entrance", "gallery", "odyssey", "cafe", "giftShop" }
+M.SPOT_ORDER = { "entrance", "gallery", "odyssey", "cafe", "giftShop", "ochre" }
 
 -- The room a session room names, or nil when the screen has no pin on this map (the landing page, the
 -- Studio).

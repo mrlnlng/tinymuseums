@@ -357,6 +357,7 @@ end
 -- The museum map's spots in the hall (lua/museum_map.lua SPOTS): where each stands in this layout, or nil
 -- while that part of the hall has not loaded (the cafe and the gift shop come with later pages, the fish
 -- door with its painting). entrance_x: the lobby's own spot, where the opening walk ends.
+M.OCHRE_STAND = 0.75 -- beside Ochre at the gift shop's desk, so she is not hidden behind the visitor
 function M.spot_x(layout, spot, entrance_x)
   if spot == "entrance" then return entrance_x end
   if not layout then return nil end
@@ -364,6 +365,7 @@ function M.spot_x(layout, spot, entrance_x)
   if spot == "odyssey" then return layout.odysseyX end
   if spot == "cafe" then return layout.cafeX end
   if spot == "giftShop" then return layout.giftShopX end
+  if spot == "ochre" then return layout.giftShopX and layout.giftShopX - M.OCHRE_STAND end
   return nil
 end
 

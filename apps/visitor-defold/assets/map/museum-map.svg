@@ -18,11 +18,10 @@
   <text class="sub" x="90" y="160">THE MUSEUM MAP</text>
   <rect x="70" y="190" width="1460" height="740" rx="34" fill="#3d0b19"/>
 
+ <g transform="translate(-140 0)">
   <g>
     <rect x="378" y="420" width="44" height="114" fill="#f9cfdb"/>
     <rect x="364" y="469" width="72" height="16" rx="3" fill="#fff1d2"/><rect x="368" y="472" width="64" height="10" rx="2" fill="#f39bb3"/>
-    <rect x="1216" y="590" width="104" height="44" fill="#eadaf3"/>
-    <rect x="1260" y="576" width="16" height="72" rx="3" fill="#fff1d2"/><rect x="1263" y="580" width="10" height="64" rx="2" fill="#f39bb3"/>
   </g>
 
   <g id="room-atelier">
@@ -48,6 +47,7 @@
     <rect class="wall" x="516" y="530" width="400" height="164" fill="#fff3d6"/>
     <rect class="wall" x="916" y="530" width="150" height="164" fill="#d3e6c1"/>
     <rect class="wall" x="1066" y="530" width="154" height="164" fill="#eadaf3"/>
+    <rect class="wall" x="1220" y="530" width="160" height="164" fill="#fbd6b4"/>
     <g class="icon" stroke="#c22a55" transform="translate(378 630)">
       <path d="M-26,4 L0,-20 L26,4"/><path d="M-18,-2 L-18,24 L18,24 L18,-2"/><path d="M-6,24 L-6,10 L6,10 L6,24"/>
     </g>
@@ -63,6 +63,10 @@
     <g class="icon" stroke="#8a5aa8" transform="translate(1143 612)">
       <rect x="-22" y="-10" width="44" height="32" rx="3"/><path d="M-26,-10 L26,-10 M0,-10 L0,22"/><path d="M0,-10 Q-14,-28 -16,-14 Q-14,-8 0,-10 Q14,-28 16,-14 Q14,-8 0,-10"/>
     </g>
+    <g class="icon" stroke="#b4532a" transform="translate(1300 612)">
+      <path d="M4,24 C-16,28 -32,14 -30,-4 C-28,-20 -12,-28 4,-26 C22,-24 32,-12 30,0 C28,10 18,8 12,8 C2,8 10,22 4,24Z"/>
+      <path d="M-16,-6 L-16,-6 M-6,-15 L-6,-15 M8,-15 L8,-15 M18,-6 L18,-6" style="stroke-width:8"/><circle cx="-12" cy="9" r="4"/>
+    </g>
     <text class="lab" x="378" y="732" text-anchor="middle">ENTRANCE</text>
     <text class="lab" x="378" y="760" text-anchor="middle" style="font-size:18px;opacity:.8">&amp; HELP DESK</text>
     <text class="lab" x="646" y="732" text-anchor="middle">GALLERY</text>
@@ -70,26 +74,30 @@
     <text class="lab" x="846" y="758" text-anchor="middle" style="font-size:18px">DASH</text>
     <text class="lab" x="991" y="732" text-anchor="middle">CAFE</text>
     <text class="lab" x="1143" y="732" text-anchor="middle">GIFT SHOP</text>
+    <text class="lab" x="1300" y="732" text-anchor="middle">OCHRE'S</text>
+    <text class="lab" x="1300" y="758" text-anchor="middle" style="font-size:18px">ART STORE</text>
   </g>
+ </g>
 
-  <g id="room-pond">
+  <g id="room-pond" transform="translate(-40 0)">
+    <rect x="1304" y="450" width="212" height="314" rx="10" fill="none" stroke="#d9a441" stroke-width="3" stroke-dasharray="10 9" opacity=".7"/>
     <path class="wall" fill="url(#water)" d="M1320,540 Q1330,470 1400,466 L1440,466 Q1500,470 1500,540 L1500,690 Q1496,744 1440,748 L1380,748 Q1322,744 1320,690Z"/>
     <use href="#pad" x="1370" y="560"/><use href="#pad" x="1430" y="540" transform="rotate(40 1430 540)"/>
     <use href="#pad" x="1430" y="700" transform="rotate(-30 1430 700)"/><use href="#pad" x="1360" y="700"/>
     <g class="icon" stroke="#2f7f98" transform="translate(1410 616)">
       <path d="M-24,0 Q-6,-20 16,0 Q-6,20 -24,0Z"/><path d="M16,0 L30,-12 L30,12Z"/>
     </g>
-    <text class="lab" x="1410" y="790" text-anchor="middle">LILY POND</text>
+    <text class="lab" x="1410" y="800" text-anchor="middle">LILY POND</text>
   </g>
 
-  <g id="room-personal">
-    <rect x="1170" y="262" width="300" height="150" rx="10" fill="none" stroke="#d9a441" stroke-width="3" stroke-dasharray="10 9" opacity=".7"/>
+  <g id="room-personal" transform="translate(50 -30)">
+    <rect x="1182" y="262" width="276" height="150" rx="10" fill="none" stroke="#d9a441" stroke-width="3" stroke-dasharray="10 9" opacity=".7"/>
     <rect class="wall" x="1196" y="290" width="248" height="94" fill="#f6c4d0"/>
     <path fill="#e8486e" d="M1320,330 C1310,314 1288,320 1293,338 C1296,348 1320,362 1320,362 C1320,362 1344,348 1347,338 C1352,320 1330,314 1320,330Z"/>
     <text class="lab" x="1320" y="450" text-anchor="middle">YOUR ROOM</text>
   </g>
 
-  <g id="pin" transform="translate(452 598)">
+  <g id="pin" transform="translate(312 598)">
     <ellipse cx="0" cy="30" rx="18" ry="6" fill="#c22a55" opacity=".35"/>
     <path fill="#f07a9a" stroke="#fff1d2" stroke-width="4" d="M0,28 C-6,16 -22,4 -22,-12 A22,22 0 1 1 22,-12 C22,4 6,16 0,28Z"/>
     <circle cx="0" cy="-12" r="8" fill="#fff1d2"/>

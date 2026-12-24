@@ -1045,7 +1045,7 @@ local function leave_door_to(self, to)
 end
 
 -- The museum map's spots in the hall (lua/museum_map.lua SPOTS: the entrance, the gallery, The Odyssey Dash's
--- door, the cafe, the gift shop). The card leaves the tapped spot in Session.map_spot, for this hall or the
+-- door, the cafe, the gift shop, Ochre's store). The card leaves the tapped spot in Session.map_spot, for this hall or the
 -- one it is entering, and the trip starts once the hall is shown and nothing is over it. Near: the visitor
 -- walks there with the camera following, as to a door (the fish door opens its game at the end, as a tap
 -- on it does). Far: the floor dips dark (the room change's cover), the visitor is set down there and the
@@ -1105,8 +1105,9 @@ local function map_trip_step(self, dt)
   Overlays.set("map_trip", false)
   msg.post("bootstrap:/hud#hud", "passage", { on = false })
   hprobe(self, ("TM_MAPTRIP set %s %.2f"):format(trip.spot, land))
-  -- The last steps to the fish door are a walk, so it opens as a tap on it does.
+  -- The last steps to the fish door are a walk, so it opens as a tap on it does; so does Ochre's store.
   if x and trip.spot == "odyssey" then odyssey_door(self, x) end
+  if x and trip.spot == "ochre" then map_walk(self, "ochre", x) end
 end
 
 -- room-passage.ts update: reached the door, or the visitor took the camera back (a press cancels).
@@ -1128,6 +1129,9 @@ local function passage_step(self, dt)
       self.passage = nil
       t:stand()
       invalidate(self, "overlay")
+      if p.spot == "ochre" and require("lua.paint_state").shop_ready then
+        msg.post("bootstrap:/paintshop#paintshop", "open", {})
+      end
       return hprobe(self, "TM_MAPTRIP reach " .. p.spot)
     end
     if t:is_held() and p.home then
@@ -1484,7 +1488,7 @@ local function start(self)
   local spot = from and fresh_map_spot()
   local spot_x = spot and Hall.spot_x(self.layout, spot, fixture.world.start_x)
   if spot_x then
-    if spot ~= "odyssey" then Session.map_spot = nil end
+    if spot ~= "odyssey" and spot ~= "ochre" then Session.map_spot = nil end
     set_down(self, spot == "odyssey" and spot_x - Hall.ODYSSEY_LAND or spot_x)
     self.arrival = nil
     if Session.hooks then probe("TM_MAPTRIP arrive " .. spot) end

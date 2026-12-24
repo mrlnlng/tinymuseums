@@ -128,6 +128,7 @@ async function makePage(browser, o) {
   if (o.member) await ctx.addCookies([{ name: 'lab_member', value: '1', url }])
   // The route's write drops the ?nodebug harness switch; keep it so the test build does not draw its
   // engine stats line into the snapshot (a release build has no such line).
+  if (process.env.MAP) await ctx.addInitScript(() => { for (const k of ['peanut-welcome', 'swipe-hint', 'keep-sideways']) sessionStorage.setItem('tiny-museum:' + k, '1') })
   await ctx.addInitScript(() => {
     const keep = (u) => typeof u === 'string' && u.indexOf('/museum') === 0 && u.indexOf('nodebug') < 0
       ? u + (u.indexOf('?') >= 0 ? '&' : '?') + 'nodebug=1' : u
@@ -206,7 +207,33 @@ async function travel(P, id, room) {
   return arrived
 }
 
-const browser = await chromium.launch()
+const browser = await chromium.launch(process.env.MAP ? { channel: 'chromium', args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] } : {})
+
+// MAP=844x390,1366x768: only the map card at those sizes, and the trip to Ochre's store (from the pond with MAP_FROM=pond).
+if (process.env.MAP) {
+  for (const size of process.env.MAP.split(',')) {
+    const [w, h] = size.split('x').map(Number), touch = Math.min(w, h) < 700
+    const P = await makePage(browser, { w, h, dpr: touch ? 2 : 1, touch, member: true })
+    if (process.env.MAP_FROM) await travel(P, process.env.MAP_FROM, process.env.MAP_FROM)
+    check(!!(await openMap(P)), `${size} the map opens`)
+    await sleep(500)
+    await shot(P, `map-${size}`)
+    const spot = probeRect(P, 'spot', 'ochre'), from = P.lines.length
+    // The probe speaks the stage's css px; the stage can be scaled inside the canvas on a sideways phone.
+    const card = probeRect(P, 'card')
+    check(spot && spot.x > card.x && spot.x + spot.w < card.x + card.w, `${size} Ochre's store is on the card`)
+    const k = P.canvas.w / (await P.page.evaluate(() => window.__tmLayout?.w) || P.canvas.w)
+    await P.tap((spot.x + spot.w / 2) * k, (spot.y + spot.h / 2) * k)
+    check(!!(await waitFor(P, /^TM_MAPCARD tap_spot ochre$/, 4000, from)), `${size} a tap picks Ochre's store`)
+    check(!!(await waitFor(P, /^TM_MAPTRIP reach ochre$/, 60000, from)), `${size} the visitor is taken to Ochre`)
+    await sleep(1800)
+    await shot(P, `ochre-${size}`)
+    check(P.errors.length === 0 && !P.lines.some((l) => l.includes('ERROR:SCRIPT')), `${size} no errors`, P.errors.slice(0, 3).join(' | '))
+    await P.ctx.close()
+  }
+  await browser.close(); server.close()
+  process.exit(failures ? 1 : 0)
+}
 
 // 1. Desktop 1366x768, signed in: the card, the pin, highlights, and every room through the map.
 const D = await makePage(browser, { w: 1366, h: 768, dpr: 1, touch: false, member: true })

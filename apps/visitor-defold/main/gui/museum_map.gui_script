@@ -3,7 +3,7 @@
 -- minimap's pink bob pin, and a warm highlight on the room under the pointer. A tap travels by
 -- Session.enter, the door path; Your Room asks the house (bootstrap:/home) and, for a guest, says the
 -- sign-in line instead. The hall's tile is in parts (the entrance, the gallery, The Odyssey Dash's door,
--- the cafe, the gift shop): a tap on one also leaves the spot in Session.map_spot, and the hall, this one
+-- the cafe, the gift shop, Ochre's store): a tap on one also leaves the spot in Session.map_spot, and the hall, this one
 -- or the one being entered, takes the visitor there (main/hall.script map_trip_step). X, the scrim and
 -- Escape close it.
 local Map = require "lua.museum_map"
@@ -219,6 +219,7 @@ end
 
 local function open(self)
   if self.open then return end
+  require("lua.visit").track("map")
   self.open, self.age, self.hover_room = true, 0, nil
   self.current = Map.place(Session.room)
   gui.set_render_order(20)
@@ -247,6 +248,7 @@ local function travel(self, room, spot)
     msg.post(AUDIO, "play", { name = "warning" })
     return
   end
+  require("lua.visit").track("map_trip")
   close(self)
   -- The hall takes the visitor to the spot: at once when it is the room shown (Session.enter("hall")
   -- there is no trip, which is why a tap on Gallery used to close the card and do nothing), else on arrival.

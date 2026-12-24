@@ -330,11 +330,12 @@ test("hall: the museum map's spots stand where their parts of the hall are, once
   eq(Hall.spot_x(l, "gallery", 0.3), l.centerX[1])
   eq(Hall.spot_x(l, "odyssey", 0.3), l.odysseyX)
   eq(Hall.spot_x(l, "cafe", 0.3), l.cafeX); ok(l.cafeX ~= nil)
-  eq(Hall.spot_x(l, "giftShop", 0.3), nil) -- the gift shop comes with the last page
+  eq(Hall.spot_x(l, "giftShop", 0.3), nil); eq(Hall.spot_x(l, "ochre", 0.3), nil) -- the gift shop comes with the last page
   eq(Hall.spot_x(l, "nowhere", 0.3), nil)
   h:add_page(page(33, 12, 12, 24)); h:add_page(page(33, 24, 2, nil))
   l = h:build()
   eq(Hall.spot_x(l, "giftShop", 0.3), l.giftShopX); ok(l.giftShopX ~= nil)
+  ok(Hall.spot_x(l, "ochre", 0.3) < l.giftShopX and Hall.spot_x(l, "ochre", 0.3) > l.giftShopX - 1, "beside Ochre's desk")
   -- Near spots are a walk, far ones a dip to dark.
   eq(Hall.spot_move(0.3, l.centerX[1]), "walk")
   eq(Hall.spot_move(0.3, l.odysseyX), "walk")

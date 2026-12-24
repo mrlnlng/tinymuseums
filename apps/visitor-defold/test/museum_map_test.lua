@@ -50,7 +50,7 @@ end)
 
 test("museum map: the hall's sub-areas are all the hall", function()
   local card = { x = 0, y = 0, w = 1600, h = 1000 }
-  for _, art_x in ipairs({ 300, 700, 1050, 1150 }) do
+  for _, art_x in ipairs({ 160, 560, 910, 1010, 1160 }) do
     local x, y = point(card, art_x, 600)
     eq(Map.room_at(card, x, y), "hall", "hall at art x " .. art_x)
   end
@@ -58,6 +58,7 @@ test("museum map: the hall's sub-areas are all the hall", function()
   eq(Map.ALIASES.gallery, "hall")
   eq(Map.ALIASES.cafe, "hall")
   eq(Map.ALIASES.giftShop, "hall")
+  eq(Map.ALIASES.ochre, "hall")
   eq(Map.place("entrance"), "hall")
   eq(Map.place("giftShop"), "hall")
   eq(Map.place("studio"), nil)
@@ -72,7 +73,7 @@ test("museum map: taps in the gaps and outside the art name no room", function()
     return Map.room_at(card, x, y)
   end
   eq(at(500, 500), nil) -- the gap between the atelier and the hall
-  eq(at(1260, 600), nil) -- the gap between the hall and the pond
+  eq(at(1252, 600), nil) -- the gap between the hall and the pond: they are not joined
   eq(at(-1, 500), nil)
   eq(at(1601, 500), nil)
   eq(at(800, -1), nil)
@@ -84,13 +85,13 @@ end)
 test("museum map: rect and anchor follow the fitted card", function()
   local card = Map.fit(390, 844, 16)
   local x, y, w, h = Map.rect("hall", card)
-  near(x, card.x + 236 / 1600 * card.w, 1e-9)
+  near(x, card.x + 96 / 1600 * card.w, 1e-9)
   near(y, card.y + 526 / 1000 * card.h, 1e-9)
-  near(w, 988 / 1600 * card.w, 1e-9)
+  near(w, 1148 / 1600 * card.w, 1e-9)
   near(h, 244 / 1000 * card.h, 1e-9)
   local px, py = Map.anchor("pond", card)
-  near(px, card.x + 1316 / 1600 * card.w + 94 / 1600 * card.w, 1e-9)
-  near(py, card.y + 462 / 1000 * card.h + 128 / 1000 * card.h, 1e-9)
+  near(px, card.x + 1260 / 1600 * card.w + 110 / 1600 * card.w, 1e-9)
+  near(py, card.y + 446 / 1000 * card.h + 144 / 1000 * card.h, 1e-9)
 end)
 
 test("museum map: Your Room is locked for a guest only", function()
@@ -100,7 +101,7 @@ test("museum map: Your Room is locked for a guest only", function()
   ok(not Map.locked("personal", nil))
 end)
 
-test("museum map: the hall's tile is in five spots, side by side, each going to the hall", function()
+test("museum map: the hall's tile is in six spots, side by side, each going to the hall", function()
   local hall = Map.ROOMS.hall.rect
   local x = hall[1]
   for _, id in ipairs(Map.SPOT_ORDER) do
@@ -124,12 +125,13 @@ end)
 
 test("museum map: Gallery and The Odyssey Dash's door are where the art draws them", function()
   local card = { x = 0, y = 0, w = 1600, h = 1000 }
-  eq(Map.spot_at(card, 646, 612), "gallery") -- the gallery's picture icon
-  eq(Map.spot_at(card, 646, 732), "gallery") -- its label
-  eq(Map.spot_at(card, 846, 612), "odyssey") -- the fish door icon
-  eq(Map.spot_at(card, 846, 758), "odyssey") -- "DASH", its label's second line
-  eq(Map.spot_at(card, 991, 612), "cafe")
-  eq(Map.spot_at(card, 1143, 612), "giftShop")
-  eq(Map.spot_at(card, 378, 760), "entrance")
-  eq(Map.spot_at(card, 490, 357), nil) -- the atelier is not a hall spot
+  eq(Map.spot_at(card, 506, 612), "gallery") -- the gallery's picture icon
+  eq(Map.spot_at(card, 506, 732), "gallery") -- its label
+  eq(Map.spot_at(card, 706, 612), "odyssey") -- the fish door icon
+  eq(Map.spot_at(card, 706, 758), "odyssey") -- "DASH", its label's second line
+  eq(Map.spot_at(card, 851, 612), "cafe")
+  eq(Map.spot_at(card, 1003, 612), "giftShop")
+  eq(Map.spot_at(card, 1160, 612), "ochre"); eq(Map.spot_at(card, 1160, 758), "ochre")
+  eq(Map.spot_at(card, 238, 760), "entrance")
+  eq(Map.spot_at(card, 350, 357), nil) -- the atelier is not a hall spot
 end)

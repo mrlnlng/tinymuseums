@@ -137,7 +137,21 @@ async function run([w, h]) {
     await button('Meadow'); await button('Hang in my room')
     check(await wait(/^TM_WALL_GHOST /, 3000), `${id} the painting shows where it would hang`)
     await shot('2-ghost')
-    await down([w * 0.42, h * 0.4]); await page.waitForTimeout(300); await shot('3-ghost-moved')
+    // Resting a finger at the side walks along the wall. (On a desktop the chat panel covers that side; the arrow keys walk.)
+    const start = [w * 0.42, h * 0.4]
+    await down(start)
+    if (touch) {
+      const sides = w > h ? [0.13, 0.86] : [0.05, 0.95]
+      const x0 = +last(/^TM_WALL_GHOST /).split(' ')[2]
+      await move([w * sides[1], h * 0.4]); await page.waitForTimeout(1600)
+      const x1 = +last(/^TM_WALL_GHOST /).split(' ')[2]
+      check(x1 > x0 + 1.5, `${id} holding at the edge walks along the wall ${x0} -> ${x1}`)
+      await move([w * sides[0], h * 0.4])
+      await page.waitForFunction((w) => window.__tmRoomEasel?.x > w * 0.25, w, { timeout: 6000 }).catch(() => {})
+      await move(start); await page.waitForTimeout(900)
+      check(state.hangs.length === 0, `${id} nothing hangs until the finger lifts`)
+    }
+    await page.waitForTimeout(300); await shot('3-ghost-moved')
     const spot = last(/^TM_WALL_GHOST /).split(' '); await up()
     if (spot[1] === 'taken') { check(state.hangs.length === 0, `${id} a taken spot hangs nothing`); await press([w * 0.62, h * 0.3], 0) }
     await page.waitForTimeout(1500)

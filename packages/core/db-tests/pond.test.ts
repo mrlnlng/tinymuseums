@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { after, test } from 'node:test'
 import {
   POND_MIN_REEL_MS,
@@ -834,4 +835,27 @@ test('Wade buys bucket fish at the listed price and a count sells several at onc
     claims.map((row) => row.amount).sort((a, b) => a - b),
     [8, 16],
   )
+})
+
+test('Masterpiece paintings already landed are given to hang, once', async () => {
+  const id = await member()
+  const other = await member()
+  for (const [who, species, variant] of [
+    [id, 'crab', 'moonlit'], [id, 'crab', 'moonlit'], [id, 'puffer', 'moonlit'], [id, 'blobfish', 'moonlit'],
+    [other, 'crab', 'golden'], [other, 'koi', 'moonlit'],
+  ]) {
+    await query(
+      `insert into pond_catches (member_id, species, tier, variant, size_cm, pearls, odds, week) values ($1, $2, 'rare', $3, 10, 1, 0.1, '2026-W50')`,
+      [who, species, variant],
+    )
+  }
+  const sql = await readFile(new URL('../schema/pond.sql', import.meta.url), 'utf8')
+  for (let run = 0; run < 2; run++) {
+    await query(sql)
+    const rows = await query<{ member_id: string; item_id: string }>(
+      `select member_id, item_id from wallet_items where member_id = any($1::uuid[]) and item_id like 'prop:pond-%' order by item_id`,
+      [[id, other]],
+    )
+    assert.deepEqual(rows, ['mona-lisa', 'pearl-bear', 'venus'].map((name) => ({ member_id: id, item_id: `prop:pond-${name}` })))
+  }
 })

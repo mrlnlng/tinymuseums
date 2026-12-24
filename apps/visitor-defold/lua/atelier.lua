@@ -214,7 +214,11 @@ function M.entrance(half)
   -- The band over the swags, up past the top of the view.
   add({ name = "white", color = M.BAND, x = (first + swags_to) / 2, y = 0, w = swags_to - first, h = 2, z = 0.491, dock = -1.975 })
   M.collection(add, picture, standing)
-  M.corner(function(name, l, t, r, z) return fit(name, M.CORNER_PX + l, t, M.CORNER_PX + r, z) end)
+  M.corner(function(name, l, t, r, z)
+    local it = fit(name, M.CORNER_PX + l, t, M.CORNER_PX + r, z)
+    if name == "cheese-tag" then M.strings(add, it) end
+    return it
+  end)
   -- A price tag answers a tap as its costume does, before whatever it hangs over.
   for i, t in ipairs(M.TAGS) do
     table.insert(items, i, { name = false, tag = true, tap = t.tap, x = t.x, y = t.y, w = 76 * PS, h = 38 * PS, z = 0.5 })
@@ -262,18 +266,21 @@ end
 -- Each form's glint and, once its costume is owned, its kept seal: the booth's, then Cheese's Corner's.
 M.GLINTS, M.SEALS = {}, {}
 
--- Bruce's booth (atelier.ts buildCollection): the tag under the curtain, its spotlight, two paintings,
--- the tutu on its form over the flowers, the column with its cushion of hibiscus, Bruce's portrait.
--- The tutu (piece = "tutu") fades off the form while worn; a tap there tries it on or gives it back.
-function M.collection(add, picture, standing)
-  local C = M.ENTRANCE_PX + M.ROOM_W / 2
-  local tag = picture("bruce-tag", C - 27, -46, 406, 0.2)
-  -- Its picture's strings stop short on a tall screen: they carry on up behind the curtain.
+-- A booth sign's painted strings stop short on a tall screen: these carry them on up behind the curtain.
+function M.strings(add, tag)
   local from, to = tag.y + tag.h * 0.47, M.CEILING + 8
   for _, at in ipairs({ 80 / 650, 568.5 / 650 }) do
     add({ name = "white", color = { 209 / 255, 168 / 255, 126 / 255 }, x = tag.x + (at - 0.5) * tag.w, y = (from + to) / 2,
       w = tag.w * 5 / 650, h = to - from, z = 0.199 })
   end
+end
+
+-- Bruce's booth (atelier.ts buildCollection): the tag under the curtain, its spotlight, two paintings,
+-- the tutu on its form over the flowers, the column with its cushion of hibiscus, Bruce's portrait.
+-- The tutu (piece = "tutu") fades off the form while worn; a tap there tries it on or gives it back.
+function M.collection(add, picture, standing)
+  local C = M.ENTRANCE_PX + M.ROOM_W / 2
+  M.strings(add, picture("bruce-tag", C - 27, -46, 406, 0.2))
   local sh = units(692)
   add({ name = "spotlight", x = wx(C - 27), y = wy(-165) - sh / 2, w = sh * M.ASPECT.spotlight, h = sh, z = 0.05 })
   picture("bruce-painting-garden", C - 371, 209, 350 * 0.74, 0.19)

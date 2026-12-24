@@ -282,6 +282,11 @@ local function show_arrangement(self)
   self.advent_rev = Session.advent and Session.advent.rev
   if PaintRoom.has_easel(self) then
     self.arrangement = Decorate.withEasel(Decorate.sizedTheme(Decorate.COZY, self.width), self.arrangement)
+  else
+    -- The easel is its owner's way into My Studio: nobody else sees it.
+    local others = {}
+    for _, p in ipairs(self.arrangement) do if p.ref ~= Decorate.EASEL then others[#others + 1] = p end end
+    self.arrangement = others
   end
   self.items = Room.items(self.arrangement, self.width, Decor.hung(self))
   PaintRoom.sync(self)
@@ -1166,6 +1171,7 @@ function on_input(self, action_id, action)
   end
   if self.choose_paint_wall and (action_id == PRESS or action_id == nil) then
     PaintRoom.aim(self, Screen.placement_point(action))
+    if action_id == PRESS then self.choose_paint_wall.held = not action.released end
     if action_id == PRESS and action.released then PaintRoom.commit(self) end
     return true
   end

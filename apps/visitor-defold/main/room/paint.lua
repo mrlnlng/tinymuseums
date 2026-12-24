@@ -289,9 +289,23 @@ local function landing(self, x, y)
   return x, y, true
 end
 
+-- A finger resting at the side of the view walks that way, so the whole wall can be reached.
+local function edge_walk(self, c, dt)
+  local at = c.held and c.sx / window.get_size()
+  local side = at and (at < 0.14 and "left" or at > 0.86 and "right") or nil
+  c.rest = side and (c.rest or 0) + dt or 0
+  if c.rest < 0.3 then side = nil end
+  if side == c.side then return end
+  if c.side then self.t:key(c.side, false) end
+  if side then self.t:key(side, true) end
+  c.side = side
+end
+
 function M.stop_choosing(self)
   local c = self.choose_paint_wall
   if not c then return end
+  c.held = false
+  edge_walk(self, c, 0)
   self.choose_paint_wall = nil
   take_down(c)
   go.delete(c.glow)
@@ -372,6 +386,7 @@ function M.update(self, dt)
       sync_easel(self)
     end
   end
+  if self.choose_paint_wall then edge_walk(self, self.choose_paint_wall, dt) end
   M.aim(self)
   step_pictures(self, dt)
   if Session.hooks and html5 and self.paint_easel and self.cam then

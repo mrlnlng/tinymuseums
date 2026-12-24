@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { after, test } from 'node:test'
 import {
   canEdit,
@@ -527,4 +528,24 @@ test('a partially swept room keeps the remaining dust across visits', async () =
 
   await sweepRoom(room.slug, ['dust-2'], actor, now)
   assert.deepEqual((await roomPageView(room.slug, actor))?.dust, [])
+})
+
+test('the owner moves their easel anywhere on the floor without buying it', async () => {
+  const owner = await member()
+  const room = await personalRoomFor(owner)
+  const easel = (x: number, d: number): Placement[] => [
+    { id: 'the-easel', kind: 'prop', ref: 'easel', zone: 'floor', x, d },
+    ...junkOf(room.draft),
+  ]
+  let version = 0
+  for (const [x, d] of [[4.75, 0], [6.2, 0.5]] as const) {
+    const saved = await saveDraft(room.slug, easel(x, d), { memberId: owner })
+    assert.ok(saved.ok, JSON.stringify(saved))
+    version = saved.version
+  }
+  assert.ok(await publish(room.slug, version))
+  assert.equal((await getRoom(room.slug))!.published.find((p) => p.ref === 'easel')?.x, 6.2)
+  // The refund of the extra easels leaves this one standing.
+  await query(await readFile(new URL('../schema/zz_easel_refund.sql', import.meta.url), 'utf8'))
+  assert.ok((await getRoom(room.slug))!.draft.some((p) => p.ref === 'easel'))
 })

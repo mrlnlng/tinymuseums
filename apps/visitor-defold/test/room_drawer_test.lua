@@ -37,13 +37,46 @@ end)
 
 test("room drawer: shop objects keep their price and earned objects stay out of the shop", function()
   local view = { is_member = true, items = { "prop:fish-crab" } }
-  local armchair = find(D.cards(view, "furniture"), "armchair")
+  local armchair = find(D.cards(view, "furniture", { market = true }), "armchair")
   eq(armchair.owned, false)
   eq(armchair.price, 120)
-  eq(find(D.cards(view, "furniture", { is_member = false }), "armchair"), nil)
+  eq(find(D.cards(view, "furniture", { market = true, is_member = false }), "armchair"), nil)
+  eq(find(D.cards(view, "furniture"), "armchair"), nil, "only what is theirs until the market opens")
   local wall = D.cards(view, "wall")
   ok(find(wall, "fish-crab"))
   eq(find(wall, "fish-puffer"), nil)
+  local sold = D.cards(view, "wall", { market = true })
+  eq(find(sold, "fish-crab"), nil); eq(find(sold, "fish-puffer"), nil)
+end)
+
+test("room drawer: the market shows everything sold, cheapest first, and marks what is theirs", function()
+  local view = { is_member = true, items = { "prop:mug", "prop:jewelry-box", "prop:starter-cupboard" }, new_refs = { mug = true },
+    placements = { { kind = "prop", ref = "jewelry-box" }, { kind = "finish", zone = "flooring", ref = "floor-honey" } } }
+  local cards = D.cards(view, "furniture", { market = true })
+  local at, seen_owned = 0, false
+  for _, c in ipairs(cards) do
+    if c.owned then seen_owned = true; eq(c.price, nil)
+    else ok(not seen_owned, "for sale before theirs"); ok(c.price >= at, "cheapest first"); at = c.price end
+  end
+  eq(find(cards, "mug").owned, true); ok(not find(cards, "mug").new)
+  eq(find(cards, "jewelry-box").owned, true, "put out in the room")
+  eq(find(cards, "starter-cupboard"), nil, "came with the room")
+  local mine = D.cards(view, "furniture")
+  for _, c in ipairs(mine) do eq(c.owned, true) end
+  ok(find(mine, "mug").new); eq(find(mine, "jewelry-box"), nil)
+  local walls = D.cards(view, "surfaces", { market = true })
+  eq(find(walls, "floor-honey").owned, true); eq(find(walls, "wallpaper-space").price, 90)
+  ok(D.empty_text(true) ~= D.empty_text())
+end)
+
+test("room drawer: the market's sign stays on the screen and off the tabs", function()
+  for _, s in ipairs({ { 1366, 768 }, { 1920, 1080 }, { 390, 844 }, { 844, 390 }, { 1024, 768 } }) do
+    local L = D.layout(s[1], s[2], { min_target = 44 })
+    local r = D.sign_rect(L, 150)
+    ok(r.x >= 0 and r.x + r.w <= s[1] and r.y >= 0, "on the screen")
+    local tabs = L.tab_area
+    ok(r.x >= tabs.x + tabs.w or r.y + r.h <= tabs.y, "off the tabs")
+  end
 end)
 
 test("room drawer: pond paintings show under Wall decor only once caught", function()
@@ -66,6 +99,8 @@ test("room drawer: Walls & floors includes wallpaper, trim and flooring with the
     eq(find(cards, ref).current, true)
     eq(find(cards, ref).price, nil)
   end
+  eq(find(cards, "floor-honey"), nil)
+  cards = D.cards({ is_member = true }, "surfaces", { market = true })
   eq(find(cards, "floor-honey").price, 60)
   eq(find(cards, "wallpaper-reading-floral").zone, "wallpaper")
   eq(find(cards, "wallpaper-reading-floral").price, 90)

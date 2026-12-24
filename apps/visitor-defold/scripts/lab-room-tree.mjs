@@ -148,7 +148,7 @@ async function place(w, h) {
   check(Boolean(saved) && !('hung' in saved), `${name} it is saved as a plain placement`)
   const partsLine = v.lines.findLast((l) => /^TM_ROOM parts /.test(l)) ?? ''
   check(+(/parts=(\d+)/.exec(partsLine)?.[1] ?? 0) >= 22 && / bad=0 /.test(partsLine + ' '), `${name} its treats are drawn (${partsLine})`)
-  check(!/advent-tree@/.test(v.lines.findLast((l) => /^TM_TILES furniture /.test(l)) ?? ''), `${name} the drawer has no second tree`)
+  check(!/advent-tree@/.test(v.lines.findLast((l) => /^TM_TILES furniture( |$)/.test(l)) ?? ''), `${name} the drawer has no second tree`)
   check(v.errors().length === 0, `${name} no errors ${v.errors().slice(0, 3).join(' | ')}`)
   await v.close()
 }

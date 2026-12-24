@@ -35,6 +35,9 @@ images {
   image: "/assets/decor/editor/label_new.png"
 }
 images {
+  image: "/assets/decor/editor/market.png"
+}
+images {
   image: "/assets/decor/editor/more.png"
 }
 images {

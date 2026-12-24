@@ -323,7 +323,8 @@ end
 
 local function drawer_cards(self)
   local v = self.view
-  return Drawer.cards(v, self.tab, { spec = Spec, label = label_for, price = Catalog.price_of, is_member = v.is_member })
+  return Drawer.cards(v, self.tab, { spec = Spec, label = label_for, price = Catalog.price_of, is_member = v.is_member,
+    market = self.market })
 end
 
 -- A stencil box with a holder inside; the caller places nodes in CSS px relative to `r`.
@@ -452,23 +453,26 @@ local function tile_badges(self, c, r, origin, parent)
       "cards", parent, origin)
   end
   local price = not c.owned and c.price
-  local count = c.kind == "prop" and c.owned and c.count
-  if not (price or count) then return end
+  local count = not c.market and c.kind == "prop" and c.owned and c.count
+  local yours = c.market and c.owned
+  if not (price or count or yours) then return end
   local px = math.max(11, 13 * k)
-  local value = price and tostring(price) or ("×" .. count)
-  local w = width_of(hash("sniglet"), value, px) + (price and 30 or 14) * k
+  local free = price == 0
+  local value = yours and "Yours" or free and "Free" or price and tostring(price) or ("×" .. count)
+  local stamped = price and not free
+  local w = width_of(hash("sniglet"), value, px) + (stamped and 30 or 14) * k
   local h = math.max(20, 24 * k)
-  local x = price and (r.x + (r.w - w) / 2) or (r.x + r.w - w - 4 * k)
+  local x = not count and (r.x + (r.w - w) / 2) or (r.x + r.w - w - 4 * k)
   local y = r.y + r.h - h - 7 * k
   round_rect(self, { x = x, y = y, w = w, h = h }, CREAM, h / 2, "cards", true,
-    price and rgb("f2a5bd") or rgb("7a4a36"), parent, origin)
-  if price then
+    price and rgb("f2a5bd") or yours and rgb("5f9a5b") or rgb("7a4a36"), parent, origin)
+  if stamped then
     local stamp = picture(self, "stamp", "cards", parent)
     gui.set_scale(stamp, vmath.vector3(1, 1, 1))
     place_box(self, stamp, { x = x + 6 * k, y = y + 5 * k, w = 9 * k, h = 14 * k }, origin)
   end
   local n = text(self, "sniglet", price and PLUM or rgb("fefaf1"), "cards", parent)
-  set_text(self, n, value, px, x + w / 2 + (price and 5 * k or 0), y + h / 2, gui.PIVOT_CENTER, origin)
+  set_text(self, n, value, px, x + w / 2 + (stamped and 5 * k or 0), y + h / 2, gui.PIVOT_CENTER, origin)
 end
 
 local function build_tab_buttons(self)
@@ -606,6 +610,25 @@ local function draw_hint(self)
   set_text(self, n, label, px, self.W / 2, r.y + h / 2, gui.PIVOT_CENTER, nil, w - 12)
 end
 
+-- The market is open: its name and what there is to spend, as the toolbar with the balance stands down here.
+local function draw_sign(self)
+  if not self.market then return end
+  local k = self.L.scale
+  local px = math.max(self.phone and 11 / math.max(0.4, self.unit_css) or 12, 17 * k)
+  local name, balance = "Market", tostring(self.view.balance or 0)
+  local nw, bw = width_of(hash("sniglet"), name, px), width_of(hash("sniglet"), balance, px)
+  local gap, stamp = px * 0.7, px * 0.8
+  local r = Drawer.sign_rect(self.L, nw + bw + stamp + gap * 3.5)
+  if not r then return end
+  round_rect(self, r, EDIT_INK, r.h / 2, "drawer", true, rgb("fff6e6"))
+  local y = r.y + r.h / 2
+  set_text(self, text(self, "sniglet", PLUM, "drawer"), name, px, r.x + gap, y, gui.PIVOT_W)
+  local pic = picture(self, "stamp", "drawer")
+  gui.set_scale(pic, vmath.vector3(1, 1, 1))
+  place_box(self, pic, { x = r.x + gap * 2 + nw, y = y - stamp * 0.78, w = stamp, h = stamp * 1.56 })
+  set_text(self, text(self, "sniglet", EDIT_INK, "drawer"), balance, px, r.x + gap * 2.5 + nw + stamp, y, gui.PIVOT_W)
+end
+
 layout_drawer = function(self)
   if not self.view then return end
   self.card_list = drawer_cards(self)
@@ -617,7 +640,7 @@ layout_drawer = function(self)
   clear_group(self, "cards"); clear_group(self, "tabs"); clear_group(self, "drawer")
   self.tab_nodes, self.cards = {}, {}
   self.tabs_behind, self.tabs_front, self.cards_holder = nil, nil, nil
-  self.undo_hit, self.redo_hit, self.done_hit, self.themes_hit, self.storage_hit = nil, nil, nil, nil, nil
+  self.undo_hit, self.redo_hit, self.done_hit, self.themes_hit, self.market_hit = nil, nil, nil, nil, nil
   self.arrows = {}
   self.cancel_hit, self.cancel_rect = nil, nil
   if not L.duck then self.tabs_behind = build_tabs(self, false) end
@@ -629,18 +652,21 @@ layout_drawer = function(self)
     tab_probe(self)
     if #self.cards == 0 then
       local n = text(self, "sniglet", EDIT_INK, "drawer")
-      set_text(self, n, Drawer.empty_text(), math.max(13, 18 * L.scale), L.grid.x + L.grid.w / 2,
+      set_text(self, n, Drawer.empty_text(self.market), math.max(13, 18 * L.scale), L.grid.x + L.grid.w / 2,
         L.grid.y + L.grid.h / 2, gui.PIVOT_CENTER, nil, L.grid.w - 12)
     end
     if L.divider then place_box(self, plain(self, rgb("ead6b8"), "drawer"), L.divider) end
     self.arrows = { prev = arrow_button(self, L.prev, L.prev_disc, true), next = arrow_button(self, L.next, L.next_disc, false) }
     self.themes_hit = round_button(self, L.themes, "themes", 54 * L.scale, "drawer")
+    -- What is theirs, or everything sold: lit while the market is open.
+    self.market_hit = round_button(self, L.basket, "market", 50 * L.scale, "drawer", self.market)
+    draw_sign(self)
     draw_hint(self)
   else
     local n = text(self, "sniglet", EDIT_INK, "drawer")
     set_text(self, n, "Drop here to put it away", 14, L.panel.x + 16, L.panel.y + L.panel.h / 2, gui.PIVOT_W)
+    round_button(self, L.basket, "storage", 46 * L.scale, "drawer", self.catch == "over")
   end
-  self.storage_hit = round_button(self, L.basket, "storage", 46 * L.scale, "drawer", self.catch == "over")
   self.basket_rect = L.basket
   drawer_scroll(self)
   local top, view_top = Drawer.room_edge(L), Drawer.room_edge(expanded)
@@ -650,8 +676,8 @@ layout_drawer = function(self)
   end
   if Session.hooks then
     local function coords(r) return r and ("%.1f,%.1f,%.1f,%.1f"):format(r.x, r.y, r.w, r.h) or "none" end
-    probe(("TM_DRAWER tab=%s mode=bottom panel=%s tile=%.1f tabs=%d cards=%d duck=%s themes=%s basket=%s"):format(
-      self.tab, coords(L.panel), L.tile or 0, #Drawer.TABS, #self.cards, tostring(L.duck), coords(L.themes), coords(L.basket)))
+    probe(("TM_DRAWER tab=%s mode=bottom panel=%s tile=%.1f tabs=%d cards=%d duck=%s themes=%s basket=%s market=%s"):format(
+      self.tab, coords(L.panel), L.tile or 0, #Drawer.TABS, #self.cards, tostring(L.duck), coords(L.themes), coords(L.basket), tostring(self.market == true)))
   end
   layout_action(self)
   if self.catch then show_catch(self) end
@@ -787,10 +813,14 @@ local function bought(self, item, outcome)
   if outcome == "ok" then
     play("purchase")
     if p.after then p.after() end
-    if p.bought then self.just_bought, self.just_left = p.bought, 1.8 end
+    if p.bought then
+      self.just_bought, self.just_left = p.bought, 1.8
+      show_toast(self, p.bought.name .. " is yours!", false, "success")
+    end
   else
     play("error")
     self.shop_note = outcome == "insufficient" and "Not enough stamps for that yet." or "That could not be bought just now."
+    show_toast(self, self.shop_note, false, "warning")
   end
   if self.mode == "edit" then layout_drawer(self) end
 end
@@ -1067,7 +1097,7 @@ local function set_mode(self, mode)
     self.drawer_top, self.drawer_view_top, self.drawer_height, self.duck = nil, nil, nil, false
     self.L = nil
     self.sparkled = {}
-    self.armed, self.hint = nil, nil
+    self.armed, self.hint, self.market = nil, nil, nil
     self.press, self.room_press, self.carrying = nil, nil, false
   end
   if mode == "edit" or mode == "tidy" then layout_action(self) end
@@ -1447,6 +1477,23 @@ local function switch_tab(self, id)
   layout_drawer(self)
 end
 
+-- The market button: from what they own to everything sold, on the same tab, and back.
+local function set_market(self, on)
+  if (self.market == true) == on or self.buying then return end
+  if on and self.demo then
+    play("error")
+    return show_toast(self, "Create an account to shop at the market.")
+  end
+  stop_keep(self)
+  self.armed, self.hint = nil, nil
+  msg.post(ROOM, "arm")
+  self.market = on or nil
+  self.cards_scroll, self.cards_goal = 0, nil
+  play("select")
+  layout_drawer(self)
+  probe("TM_MARKET " .. (on and "open" or "closed"))
+end
+
 -- A drawer tile bounces once, so a thing coming back from the room reads as floating down to it.
 local function pulse_tile(self, ref)
   for _, e in ipairs(self.cards or {}) do
@@ -1481,6 +1528,11 @@ local function tap_card(self, c, keyboard)
     end
     return
   end
+  if c.market then
+    self.hint = { name = c.label, copy = "already yours" }
+    play("select")
+    return layout_drawer(self)
+  end
   if c.kind == "prop" then
     if keyboard then
       msg.post(ROOM, "place", { ref = c.ref })
@@ -1496,11 +1548,6 @@ local function tap_card(self, c, keyboard)
     if not c.current then apply_finish(self, c.zone, c.ref, true) end
     layout_drawer(self)
   end
-end
-
-local function open_storage()
-  play("click")
-  msg.post("bootstrap:/backpack#backpack", "open", { tab = "objects" })
 end
 
 local function buy_keep(self)
@@ -1625,7 +1672,7 @@ function focus_stops(self)
       add("keep-no", self.keep_no)
     end
     add("themes", self.L.themes)
-    if not self.duck then add("storage", self.L.basket) end
+    if not self.duck then add("market", self.L.basket) end
     for _, name in ipairs({ "prev", "next" }) do
       local a = self.arrows[name]
       if a and a.on then add("cards-" .. name, a.r) end
@@ -1682,8 +1729,8 @@ function activate_focus(self, id)
     if self.view and self.view.can_redo then play("click"); msg.post(ROOM, "redo") end
   elseif id == "themes" then
     open_themes(self, true)
-  elseif id == "storage" then
-    open_storage()
+  elseif id == "market" then
+    set_market(self, not self.market)
   elseif id == "cards-prev" or id == "cards-next" then
     page_cards(self, id == "cards-prev" and -1 or 1)
   elseif id:match("^theme[:-]") then
@@ -1846,7 +1893,10 @@ function on_message(self, message_id, message)
     if self.demo and from_edit and message.mode == "idle" then show_toast(self, "Nice! Create an account to keep this room.") end
     if message.mode == "idle" then open_pending_mail(self) end
     -- Gus's [Build furniture] opens the drawer straight on the furniture shop.
-    if message.tab and self.mode == "edit" then switch_tab(self, message.tab) end
+    if message.tab and self.mode == "edit" then
+      self.market = not self.demo or nil
+      switch_tab(self, message.tab)
+    end
   elseif message_id == hash("letter") then
     -- Percy's [Tap the envelope to open] opens the same sheet the mailbox does.
     open_letter(self, Letters.letter_by_id(message.id) or waiting_letter(self))
@@ -1915,6 +1965,7 @@ function on_message(self, message_id, message)
         layout_drawer(self)
       else
         self.returned_ref = message.ref
+        set_market(self, false) -- it is back among their own things
         switch_tab(self, Drawer.tab_of(message.ref))
         pulse_tile(self, message.ref)
       end
@@ -2149,7 +2200,7 @@ function on_input(self, action_id, action)
     local started = not p.moved and math.abs(dx) + math.abs(dy) > DRAG_PX
     local c = p.card and p.card.card
     -- A diagonal drag can start as a scroll and turn into a carry as it leaves the drawer.
-    if c and c.owned and c.kind == "prop" and ((started and dy < -math.abs(dx)) or py < Drawer.room_edge(L)) then
+    if c and c.owned and not c.market and c.kind == "prop" and ((started and dy < -math.abs(dx)) or py < Drawer.room_edge(L)) then
       self.press = nil
       self.armed, self.hint = nil, nil
       self.carrying = true
@@ -2172,8 +2223,8 @@ function on_input(self, action_id, action)
       if hit(self.arrows[p.arrow].hit, action) then page_cards(self, p.arrow == "prev" and -1 or 1) end
     elseif hit(self.themes_hit, action) then
       open_themes(self)
-    elseif hit(self.storage_hit, action) and not L.duck then
-      open_storage()
+    elseif self.market_hit and hit(self.market_hit, action) then
+      set_market(self, not self.market)
     elseif p.row == "line" then
       if hit(self.done_hit, action) then activate_focus(self, "done")
       elseif self.cancel_hit and hit(self.cancel_hit, action) then activate_focus(self, "cancel")

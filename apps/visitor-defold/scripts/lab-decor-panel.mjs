@@ -1,4 +1,5 @@
 // Room editor browser lab. Build with bench/defold/test-hooks.settings, then pass the bundle path.
+// MARKET=390x844,1366x768 checks only the drawer's market, at those sizes; MARKET=gus and MARKET=guest its other ways in.
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -29,6 +30,7 @@ const BASE_ITEMS = [
   'prop:reading-table', 'prop:reading-armchair', 'prop:reading-wall-books', 'prop:reading-book-stack',
   'prop:reading-cabinet', 'prop:reading-nook-lamp', 'prop:arch-window',
 ]
+const PRICES = Object.fromEntries([...readFileSync(join(app, 'lua/catalog.lua'), 'utf8').matchAll(/\["([^"]+)"\] = \{ price = (\d+)/g)].map((m) => [m[1], +m[2]]))
 function roomView() {
   const view = structuredClone(fixture.closet)
   view.placements = view.placements.filter((p) => p.kind !== "mess")
@@ -67,9 +69,16 @@ const server = createServer(async (req, res) => {
   if (path === '/api/wallet') return json(res, 200, { balance: state.balance, items: state.items, bait: {}, today: { coin: 0, games: 0, note: 0 } })
   if (path === '/api/wallet/buy' && req.method === 'POST') {
     state.buys += 1
+    if (state.sells) {
+      const { itemId } = JSON.parse(await readBody(req))
+      const cost = PRICES[itemId]
+      if (cost > state.balance) return json(res, 402, { error: 'insufficient', balance: state.balance, items: state.items })
+      state.balance -= cost
+      state.items.push(itemId)
+    }
     return json(res, 200, { balance: state.balance, items: state.items, bait: {} })
   }
-  if (path === '/api/rooms/home' && req.method === 'POST') return json(res, 200, { slug: SLUG })
+  if (path === '/api/rooms/home' && req.method === 'POST') return me ? json(res, 200, { slug: SLUG }) : json(res, 401, { error: 'unauthorized' })
   if (path === '/api/events' || path === '/api/visit') return res.writeHead(204).end()
   if (path === '/api/guestboard') return json(res, 200, { notes: [], nextCursor: null })
   if (path === '/api/presence/ticket') return json(res, 404, { error: 'off' })
@@ -152,10 +161,10 @@ async function newPage(browser, size, context) {
   const lines = []
   page.on('console', (m) => { const t = m.text().trim(); if (t.startsWith('TM_') || t.includes('ERROR:SCRIPT')) lines.push(t) })
   page.on('pageerror', (e) => { if (process.env.LAB_DEBUG) console.log('PAGEERROR', String(e)) })
-  await page.goto(`${base}/?room=${SLUG}&tm=1&nodebug=1&insets=${size.insets}`, { waitUntil: 'domcontentloaded', timeout: 120000 })
+  await page.goto(`${base}/?${state.member ? `room=${SLUG}&` : ''}tm=1&nodebug=1&insets=${size.insets}`, { waitUntil: 'domcontentloaded', timeout: 120000 })
   const P = { page, context, lines, size }
   await waitFor(P, /^TM_ROOM enter hall/, 90000)
-  if (size.touch && size.w > size.h) {
+  if (size.touch && size.w > size.h && size.h <= 500) {
     await page.getByRole('button', { name: 'Keep playing sideways' }).click()
   }
   let start
@@ -174,7 +183,7 @@ async function newPage(browser, size, context) {
   // The house is the toolbar's home button now (page DOM, web/engine_template.html #tm-toolbar-home).
   await page.waitForFunction(() => document.getElementById('tm-toolbar-home')?.tabIndex === 0, null, { timeout: 30000 })
   await page.locator('#tm-toolbar-home').evaluate((button) => button.click())
-  const personal = await waitFor(P, new RegExp(`^TM_PERSONAL ${SLUG} `), 30000)
+  const personal = await waitFor(P, new RegExp(`^TM_PERSONAL ${state.member ? SLUG : 'demo-room'} `), 30000)
   if (!personal) throw new Error(`${size.label}: the owner's room did not open (${lines.slice(-20).join(' | ')})`)
   const idle = await waitFor(P, /^TM_DECOR idle decorate=([\d.]+),([\d.]+) ([\d.]+),([\d.]+)/, 30000)
   if (!idle) throw new Error(`${size.label}: the room's Decorate button never appeared (${lines.slice(-30).join(' | ')})`)
@@ -277,7 +286,101 @@ async function themeAction(P, screen, id) {
   await press(P, Number(control[1]), Number(control[2]))
 }
 
+const cards = async (P, open) => {
+  await waitFor(P, new RegExp(`^TM_MARKET ${open ? 'open' : 'closed'}$`), 4000)
+  await P.page.waitForTimeout(500)
+  return tiles(P)
+}
+async function market(w, h) {
+  const touch = w < 1200, short = Math.min(w, h) < 600
+  const size = { label: `market-${w}x${h}`, w, h, dpr: short ? 2 : 1, touch, insets: short && w > h ? '47,47,0,21' : short ? '0,0,24,21' : '0,0,0,0' }
+  const P = await newPage(browser, size)
+  await openDecorate(P)
+  const drawer = () => lastLine(P.lines, /^TM_DRAWER /)
+  const button = () => { const [x, y, w, h] = drawer().match(/basket=([\d.,]+)/)[1].split(',').map(Number); return { x, y, w, h } }
+  const toggle = async (open) => { P.lines.push('--'); await pressRect(P, button()); return cards(P, open) }
+  const own = tiles(P)
+  requireCheck(own.length > 0 && own.every((c) => state.items.includes(`prop:${c.ref}`)), `${size.label} the drawer opens on what they own`, P)
+  await shot(P, `${size.label}-own`)
+  const sold = await toggle(true)
+  requireCheck(/market=true/.test(drawer()) && sold.length > own.length, `${size.label} the button opens the market`, P)
+  const first = sold.find((c) => PRICES[`prop:${c.ref}`] > 0)
+  requireCheck(!state.items.includes(`prop:${first.ref}`) && sold.some((c) => c.ref === 'mug') && sold.some((c) => c.ref === 'coastal-armchair'), `${size.label} it lists everything sold, for sale first`, P)
+  await shot(P, `${size.label}-open`)
+  const cost = PRICES[`prop:${first.ref}`], before = state.balance
+  await press(P, first.x, first.y)
+  requireCheck(await waitFor(P, /^TM_TOAST .* is yours!/, 5000), `${size.label} a tap buys it and says so`, P)
+  requireCheck(cost > 0 && state.balance === before - cost && state.items.includes(`prop:${first.ref}`), `${size.label} for its price, ${cost}`, P)
+  await P.page.waitForTimeout(500)
+  await shot(P, `${size.label}-bought`)
+  state.balance = 1
+  const next = tiles(P).find((c) => PRICES[`prop:${c.ref}`] > 1)
+  const buys = state.buys
+  await press(P, next.x, next.y)
+  requireCheck(await waitFor(P, /^TM_TOAST Not enough stamps/, 5000) && state.buys === buys + 1, `${size.label} short of stamps, it says so`, P)
+  requireCheck(!state.items.includes(`prop:${next.ref}`), `${size.label} and nothing is bought`, P)
+  await P.page.waitForTimeout(300)
+  await shot(P, `${size.label}-short`)
+  await switchTo(P, 'surfaces')
+  requireCheck(tiles(P).some((c) => c.ref === 'wallpaper-space'), `${size.label} the market stays open on the next tab`, P)
+  await shot(P, `${size.label}-surfaces`)
+  await switchTo(P, 'furniture')
+  const mine = await toggle(false)
+  requireCheck(/market=false/.test(drawer()) && mine.some((c) => c.ref === first.ref) && mine.every((c) => state.items.includes(`prop:${c.ref}`)), `${size.label} back to what they own, the new piece with it`, P)
+  requireCheck(!P.lines.some((l) => l.includes('ERROR:SCRIPT')), `${size.label} no script errors`, P)
+  await P.context.close()
+}
+
+// Gus's [Build furniture] opens the drawer straight on the market.
+async function gusMarket() {
+  const P = await newPage(browser, desktop)
+  for (let i = 0; i < 4 && !last(P.lines, /^TM_TALK node bram/); i++) {
+    const face = await waitFor(P, /^TM_NPC face bram ([\d.]+) ([\d.]+) /, 10000)
+    await press(P, +face[1], +face[2])
+    await waitFor(P, /^TM_TALK node bram/, 3000)
+  }
+  const build = await waitFor(P, /^TM_TALK choice \d+ ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) Build furniture$/, 5000)
+  requireCheck(build, 'Gus offers to build furniture', P)
+  await P.page.waitForTimeout(500)
+  await pressRect(P, { x: +build[1], y: +build[2], w: +build[3], h: +build[4] })
+  requireCheck(await waitFor(P, /^TM_DRAWER tab=furniture .* market=true/, 10000), 'and opens the market', P)
+  await P.page.waitForTimeout(1200)
+  requireCheck(tiles(P).some((c) => c.ref === 'coastal-armchair'), 'with furniture for sale', P)
+  await shot(P, 'market-gus')
+  await P.context.close()
+}
+// A guest in the demo room has no stamps to spend: the button says what to do instead.
+async function guestMarket() {
+  state.member = null
+  const P = await newPage(browser, desktop)
+  await openDecorate(P)
+  const [x, y, w, h] = lastLine(P.lines, /^TM_DRAWER /).match(/basket=([\d.,]+)/)[1].split(',').map(Number)
+  await pressRect(P, { x, y, w, h })
+  requireCheck(await waitFor(P, /^TM_TOAST Create an account to shop/, 4000), 'a guest is asked to make an account', P)
+  requireCheck(/market=false/.test(lastLine(P.lines, /^TM_DRAWER /)), 'and the market stays shut', P)
+  await shot(P, 'market-guest')
+  await P.context.close()
+}
+
 try {
+  if (process.env.MARKET === 'gus' || process.env.MARKET === 'guest') {
+    await (process.env.MARKET === 'gus' ? gusMarket() : guestMarket())
+    console.log('all ok')
+    await browser.close()
+    process.exit(0)
+  }
+  if (process.env.MARKET) {
+    state.sells = true
+    for (const size of process.env.MARKET.split(',')) {
+      resetRoom()
+      state.items = BASE_ITEMS.slice()
+      state.balance = 500
+      await market(...size.split('x').map(Number))
+    }
+    console.log('all ok')
+    await browser.close()
+    process.exit(0)
+  }
   const P = await newPage(browser, desktop)
   await P.page.waitForTimeout(700)
   await shot(P, 'room-desktop')

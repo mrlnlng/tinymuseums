@@ -60,7 +60,9 @@ end
 
 -- Cards for a tab. view is decor.lua's Shared.view:
 --   items (wallet ids), placements, new_refs, balance, is_member.
--- o: label(ref), price(item), spec, refs (all catalog prop refs in order), is_member.
+-- o: label(ref), price(item), spec, refs (all catalog prop refs in order), is_member, market.
+-- The drawer holds what the member owns and has not put out. market: everything sold instead, each with its
+-- price, what they already own (put out or not) marked as theirs and last.
 function M.cards(view, tab, o)
   view, o = view or {}, o or {}
   local spec = o.spec or M.spec or {}
@@ -76,19 +78,23 @@ function M.cards(view, tab, o)
   local member = o.is_member
   if member == nil then member = view.is_member end
   local out = {}
+  local market = o.market == true
   local function add_prop(ref)
     local known = is_prop(ref)
     local owned = (counts["prop:" .. ref] or 0) > 0
     local count = counts["prop:" .. ref] or 0
-    if placed[ref] or Decorate.isRetired(ref) then return end
+    if Decorate.isRetired(ref) then return end
     local item = "prop:" .. ref
-    -- Earned things (Pond fish, keepsakes) are not for sale; only owned ones appear.
-    if not owned and not (member and known and Catalog.is_buyable(item)) then return end
+    if market then
+      owned = owned or placed[ref] == true
+      -- Earned things (Pond fish, keepsakes) are not for sale, nor is what a room started with.
+      if not (member and known and Catalog.is_buyable(item)) or owned and Catalog.ITEMS[item].starter then return end
+    elseif placed[ref] or not owned then return end
     local cost = price(item)
     out[#out + 1] = {
       kind = "prop", ref = ref, item = item, tab = M.tab_of(ref), label = label(ref),
       owned = owned, count = count,
-      new = view.new_refs and view.new_refs[ref] == true,
+      market = market or nil, new = not market and view.new_refs and view.new_refs[ref] == true,
       price = not owned and cost or nil,
       art = Room.prop_image(ref), texture = "room", aspect = (spec.aspect or {})[ref],
     }
@@ -97,11 +103,12 @@ function M.cards(view, tab, o)
     if Decorate.isRetiredFinish(ref) then return end
     local current = (finish_at[zone] or spec.finishes[zone].default) == ref
     local owned = current or (counts["finish:" .. ref] or 0) > 0
-    if not owned and not (member and Catalog.ITEMS["finish:" .. ref]) then return end
+    local sold = Catalog.ITEMS["finish:" .. ref]
+    if market and (not (member and sold) or owned and sold.starter) or not market and not owned then return end
     out[#out + 1] = {
       kind = "finish", zone = zone, ref = ref, item = "finish:" .. ref, tab = "surfaces",
       label = label(ref), owned = owned or current, count = counts["finish:" .. ref] or 0,
-      current = current,
+      market = market or nil, current = current,
       price = not owned and price("finish:" .. ref) or nil,
       art = "surface-" .. ref, texture = "editor",
     }
@@ -115,10 +122,11 @@ function M.cards(view, tab, o)
     owned = owned or current
     local cost
     if not owned then cost = price("finish:" .. ref) end
-    if not owned and not member then return end
+    local sold = Catalog.ITEMS["finish:" .. ref]
+    if market and (not (member and sold) or owned and sold.starter) or not market and not owned then return end
     out[#out + 1] = {
       kind = "floor", zone = "flooring", ref = ref, item = "finish:" .. ref, tab = "surfaces", label = label(ref),
-      owned = owned, current = current, price = cost,
+      market = market or nil, owned = owned, current = current, price = cost,
       art = "surface-" .. ref, texture = "editor",
     }
   end
@@ -146,20 +154,29 @@ function M.cards(view, tab, o)
       end
     end
   end
-  if tab == "surfaces" then return out end
-  -- Owned things come first, then shop items by price.
+  if not market then return out end
+  -- For sale first, walls and floors in their groups and things by price; then what is already theirs.
   local order = {}
   for i, c in ipairs(out) do order[c] = i end
   table.sort(out, function(a, b)
-    if a.owned ~= b.owned then return a.owned end
-    if (a.price or 0) ~= (b.price or 0) and not a.owned then return (a.price or 0) < (b.price or 0) end
+    if a.owned ~= b.owned then return b.owned end
+    if tab ~= "surfaces" and (a.price or 0) ~= (b.price or 0) then return (a.price or 0) < (b.price or 0) end
     return order[a] < order[b]
   end)
   return out
 end
 
-function M.empty_text()
-  return "Nothing here yet. Find more pieces while you wander the museum!"
+function M.empty_text(market)
+  if market then return "The market is closed right now. Try again soon!" end
+  return "Nothing left to put out here. Tap the market to find more!"
+end
+
+-- The market's sign, "Market" and the balance: at the end of the tab line, or above it where the tabs fill it.
+function M.sign_rect(L, w)
+  if not L.tab_area then return nil end
+  local h, right = 38 * L.scale, L.panel.x + L.panel.w - 14 * L.scale
+  local beside = right - w >= L.tab_area.x + L.tab_area.w + 10 * L.scale
+  return { x = right - w, y = (beside and L.panel.y or L.tab_area.y) - h - 8 * L.scale, w = w, h = h }
 end
 
 function M.layout(W, H, o)

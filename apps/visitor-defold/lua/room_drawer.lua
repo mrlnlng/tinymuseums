@@ -190,27 +190,31 @@ function M.layout(W, H, o)
   local panel_h = grid_h + (compact and 32 or 56) * k
   L.panel = rect(left, bottom - panel_h, right - left, panel_h)
   L.tile, L.tile_h, L.gap, L.rows = tile, tile_h, gap, 2
-  local grid_x = left + inset
   local grid_y = L.panel.y + (panel_h - grid_h) / 2
   local rail_y = L.panel.y + (panel_h - rail_h) / 2
   L.basket = rect(right - inset - rail, compact and (rail_y + (rail_h + gap) / 2) or rail_y, rail, rail_h)
   L.themes = rect(compact and L.basket.x or (L.basket.x - gap - rail),
     compact and (rail_y - (rail_h + gap) / 2) or rail_y, rail, rail_h)
-  local more_w, more_h = math.max(56 * k, target), math.max(62 * k, target)
-  local more_x = L.themes.x - 34 * k - more_w
-  if compact then more_x = L.themes.x - more_w - 4 * k end
   L.divider = rect(L.themes.x - (compact and 0 or 18) * k, rail_y, 2 * k, rail_h)
   if compact then L.divider = nil end
-  L.more = rect(more_x, L.panel.y + (panel_h - more_h) / 2, more_w, more_h)
-  L.grid = rect(grid_x, grid_y, math.max(tile, more_x - grid_x - 8 * k), grid_h)
-  if compact then
-    -- Place paging between the two rail buttons, preserving at least two visible item columns.
-    L.grid.w = L.themes.x - grid_x - 6 * k
-    L.more.x = L.themes.x + (rail - more_w) / 2
-    L.more.y = L.panel.y + panel_h - more_h - 4 * k
-    L.basket.y = L.panel.y + 4 * k
-    L.themes.y = L.panel.y + (panel_h - rail_h) / 2
-  end
+  -- An arrow on each side of the cards. The drawn disc can be narrower than the area a finger can press.
+  local disc = (compact and 42 or 56) * k
+  local press_w, press_h = math.max(disc, target), math.max(62 * k, target)
+  local lane = compact and 2 * k or 12 * k
+  local prev_x, next_x = left + lane, L.themes.x - (compact and 3 or 34) * k - disc
+  local arrow_y = L.panel.y + (panel_h - press_h) / 2
+  L.arrow = disc
+  L.prev = rect(math.max(left, prev_x - (press_w - disc)), arrow_y, press_w, press_h)
+  L.next = rect(math.min(next_x, L.themes.x - press_w), arrow_y, press_w, press_h)
+  L.prev_disc = rect(prev_x, arrow_y, disc, press_h)
+  L.next_disc = rect(next_x, arrow_y, disc, press_h)
+  local grid_x = prev_x + disc + (compact and 3 or 8) * k
+  L.grid = rect(grid_x, grid_y, next_x - (compact and 3 or 8) * k - grid_x, grid_h)
+  L.cols = math.max(compact and 3 or 1, math.floor((L.grid.w + gap) / (tile + gap)))
+  L.tile = math.min(tile, (L.grid.w - (L.cols - 1) * gap) / L.cols)
+  -- The columns spread to the grid's edge, so a full page has no gap at its end.
+  L.step = (L.grid.w - L.tile) / math.max(1, L.cols - 1)
+  L.page = L.step * L.cols
 
   L.tab_axis, L.tab_w, L.tab_h, L.tab_gap = "x", 140 * k, math.max(80 * k, target + 20 * k), 8 * k
   if compact then L.tab_w = 108 * k; L.tab_gap = 4 * k end
@@ -248,14 +252,14 @@ function M.tab_rect(L, i, scroll, active)
     h = L.tab_h - (on and 0 or 10 * k) }
 end
 
--- A tile's rect; bottom layouts scroll sideways, side layouts scroll down.
+-- A tile's rect: the top row fills first, then the one under it, then the next page.
 function M.tile_rect(L, i, scroll)
   if not L.grid then return nil end
   scroll = scroll or 0
-  local rows = L.rows or 2
-  local col = math.floor((i - 1) / rows)
-  local row = (i - 1) % rows
-  return { x = L.grid.x + col * (L.tile + L.gap) - scroll, y = L.grid.y + row * (L.tile_h + L.gap), w = L.tile, h = L.tile_h }
+  local on_page = L.cols * L.rows
+  local page, at = math.floor((i - 1) / on_page), (i - 1) % on_page
+  local col, row = at % L.cols, math.floor(at / L.cols)
+  return { x = L.grid.x + page * L.page + col * L.step - scroll, y = L.grid.y + row * (L.tile_h + L.gap), w = L.tile, h = L.tile_h }
 end
 
 -- The picture inside a tile, inset so the badges have room.
@@ -267,16 +271,13 @@ end
 -- How far the tiles can scroll for n cards.
 function M.scroll_max(L, n)
   if not L.grid then return 0 end
-  local rows = L.rows or 2
-  local cols = math.ceil((n or 0) / rows)
-  return math.max(0, cols * L.tile + math.max(0, cols - 1) * L.gap - L.grid.w)
+  return math.max(0, math.ceil((n or 0) / (L.cols * L.rows)) - 1) * L.page
 end
 
 -- Visible columns/rows, for the tests and the scroll hint.
 function M.visible(L)
   if not L.grid then return 0, 0 end
-  return math.max(1, math.floor((L.grid.w + L.gap) / (L.tile + L.gap))),
-    L.rows
+  return L.cols, L.rows
 end
 
 -- Idle roller stays above the live toolbar when it is present.

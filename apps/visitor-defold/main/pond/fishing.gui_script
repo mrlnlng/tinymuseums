@@ -3058,6 +3058,9 @@ local function found_after(self, reply, k)
   if type(reply.special) == "table" then out[#out + 1] = { kind = "special", species = k.species, variant = k.variant, stamps = reply.special.stamps or 0 } end
   if type(reply.keepsake) == "string" then
     out[#out + 1] = { kind = "keepsake", keepsake = reply.keepsake }
+  end
+  -- These grades can hand over a room decoration (core pondDecorFor), which the reply does not name.
+  if type(reply.keepsake) == "string" or k.variant == "golden" or k.variant == "moonlit" then
     msg.post("bootstrap:/economy#economy", "refresh")
   end
   return out

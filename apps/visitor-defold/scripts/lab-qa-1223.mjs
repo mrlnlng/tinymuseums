@@ -1,5 +1,5 @@
 // Screens of the Dec 23 QA round at every standard size: the hall tree's gifts, a personal room, the Backpack's photo
-// album, the easels, mixing and selling with real previews, the Odyssey Dash's Top 10 and the connection card.
+// album, the easels, mixing and selling with real previews, the Odyssey Dash's Top 10, the slow-connection pill and the offline card.
 //   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-qa-1223.mjs <out-dir>   (ONLY=390x844,... PARTS=hall,room,...)
 import { createServer } from 'node:http'
 import { execFileSync } from 'node:child_process'
@@ -156,8 +156,8 @@ async function run([w, h]) {
   if (want('connection')) {
     await page.waitForTimeout(10500)
     await js(`window.__tmConnectionForce = 'slow'`)
-    check(await until(`window.__tmConnection && window.__tmConnection.open`), `${id} connection card opens`); await shot('slow')
-    await js(`window.__tmConnectionForce = 'offline'`); await until(`window.__tmConnection.state === 'offline'`); await shot('offline')
+    check(await until(`window.__tmConnection && window.__tmConnection.pill && !window.__tmConnection.open`), `${id} slow connection shows a pill, not the card`); await shot('slow')
+    await js(`window.__tmConnectionForce = 'offline'`); check(await until(`window.__tmConnection.state === 'offline' && window.__tmConnection.open`), `${id} offline card opens`); await shot('offline')
     await js(`window.__tmConnectionForce = ''`)
     check(await until(`!window.__tmConnection.open`), `${id} connection card closes`); await shot('back-online')
     await page.waitForTimeout(2200)

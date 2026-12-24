@@ -437,6 +437,13 @@ test('the Basic and Fine sunken treasures are the gadgets', () => {
   assert.equal(pondKeepsakeFor('crab', 'normal'), null)
 })
 
+test('the Masterpiece paintings hang in the room', () => {
+  assert.equal(pondDecorFor('crab', 'moonlit'), 'prop:pond-venus')
+  assert.equal(pondDecorFor('puffer', 'moonlit'), 'prop:pond-pearl-bear')
+  assert.equal(pondDecorFor('blobfish', 'moonlit'), 'prop:pond-mona-lisa')
+  assert.equal(pondDecorFor('star-snapper', 'moonlit'), null)
+})
+
 test('the server prices every bucket item, fish at a median normal catch', () => {
   for (const species of POND_SPECIES) {
     const price = pondFishTradeStamps(species.id)

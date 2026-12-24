@@ -90,7 +90,7 @@ for (const fish of ['minnow', 'perch', 'carp', 'koi', 'golden-koi']) delete imag
 mkdirSync(out, { recursive: true })
 const aspect = {}
 // Hand-drawn props the web art loader does not produce (Wade's earned tire swing) keep their aspect.
-const KEPT_ASPECT = { 'tire-swing': 280 / 1094, 'disco-ball': 300 / 542, 'advent-tree': 434 / 624 }
+const KEPT_ASPECT = { 'tire-swing': 280 / 1094, 'disco-ball': 300 / 542, 'pond-venus': 450 / 406, 'pond-pearl-bear': 374 / 450, 'pond-mona-lisa': 371 / 450, 'advent-tree': 434 / 624 }
 const sizes = {} // the other pictures, for the door's width and the wallpaper's tile height
 for (const [name, uri] of Object.entries(images)) {
   if (name === 'glow') continue
@@ -108,6 +108,7 @@ for (const [name, uri] of Object.entries(images)) {
   console.log(name, meta.width, meta.height)
 }
 const easel = await sharp(join(out, 'prop-easel.png')).metadata()
+aspect.easel = easel.width / easel.height
 for (let slot = 3; slot <= 6; slot++) aspect[`easel-${slot}`] = easel.width / easel.height
 for (const [ref, ratio] of Object.entries(KEPT_ASPECT)) if (aspect[ref] == null) aspect[ref] = ratio
 // A white square (cords and flat shapes, tinted) and the glow as white with its light as alpha

@@ -711,6 +711,16 @@ test("canFlip stops the things with words", function()
   eq(M.canFlip("storeroom-letter"), false)
 end)
 
+test("the paintings fished from the pond are named wall pictures", function()
+  for ref, name in pairs({ ["pond-venus"] = "The Birth of Venus", ["pond-pearl-bear"] = "Girl with a Pearl Bear", ["pond-mona-lisa"] = "Mona Lisa Cat" }) do
+    eq(M.tabOf(ref), "wall")
+    eq(M.propLabel(ref), name)
+    eq(M.cozyWorth(ref), M.cozyWorth("painting"))
+    eq(M.trayPropIds({ "prop:" .. ref }, {})[1], ref)
+    ok(not has(M.shopPropIds({}), ref))
+  end
+end)
+
 test("the picture tabs group plants, lights, rugs and trophies", function()
   eq(M.tabOf("cabinet"), "furniture")
   eq(M.tabOf("cat"), "furniture")
@@ -821,4 +831,18 @@ test("the owner's crossed-out pieces are in neither the tray nor the shop; place
   ok(not M.isRetired("wall-shelf") and not M.isRetired("reading-nook-lamp") and not M.isRetired("starter-window"))
   for _, ref in ipairs(M.shopFinishIds({})) do ok(ref ~= "floor-cottage" and ref ~= "floor-space" and ref ~= "wallpaper-plaster", ref) end
   eq(#require("lua.room").kept({ { kind = "prop", ref = "gold-frame" } }), 1)
+end)
+
+test("decorate: the easel is always in the room, free, and never counted", function()
+  local M = require "lua.decorate"
+  local room = M.sizedTheme(M.COZY, 12)
+  local with, fits = M.withEasel(room, {})
+  eq(fits, true); eq(#with, 1); eq(with[1].ref, "easel"); eq(with[1].x, 4.75)
+  eq(M.withEasel(room, with), with)
+  eq(M.thingsIn(with), 0); eq(M.cozyLevel(with).score, 0); eq(#M.buildChanges({}, with, room), 0)
+  -- Something already in its corner: it stands beside it.
+  local taken = { { id = "chair-1", kind = "prop", ref = "armchair", zone = "floor", x = 4.75, d = 0 } }
+  local both, ok2 = M.withEasel(room, taken)
+  eq(ok2, true); eq(#require("lua.room_layout").blockersAt(room, taken, both[2]), 0)
+  eq(M.zoneFor(room, "easel"), "floor")
 end)

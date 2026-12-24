@@ -459,9 +459,16 @@ export function pondKeepsakeFor(species: string, variant: string): PondKeepsake 
   return variant === 'normal' ? 'mp3-player' : variant === 'shiny' ? 'camera' : null
 }
 
-/** The Grand sunken treasure is a disco ball the member can hang in their room. */
+const POND_DECOR: Record<string, string> = {
+  'puffer/golden': 'prop:disco-ball',
+  'crab/moonlit': 'prop:pond-venus',
+  'puffer/moonlit': 'prop:pond-pearl-bear',
+  'blobfish/moonlit': 'prop:pond-mona-lisa',
+}
+
+/** The Grand sunken treasure and the Masterpiece paintings are things the member can hang in their room. */
 export function pondDecorFor(species: string, variant: string): string | null {
-  return species === 'puffer' && variant === 'golden' ? 'prop:disco-ball' : null
+  return POND_DECOR[`${species}/${variant}`] ?? null
 }
 
 export function pondKeepsakeItem(keepsake: PondKeepsake): string {

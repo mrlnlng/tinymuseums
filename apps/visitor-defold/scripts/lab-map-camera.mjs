@@ -278,6 +278,16 @@ async function snap(P, name) {
   } else check(false, `${name}: the page kept the captured JPEG`)
   const restored = await waitFor(P, /^TM_CAMTOOL hidden 0/, 5000, from)
   check(!!restored, `${name}: the HUD comes back after the shot`)
+  const card = await waitFor(P, /^TM_CAMTOOL card (\d+) (\d+) (\d+) (\d+)$/, 5000, from)
+  check(!!card, `${name}: the polaroid preview shows`, card?.[0])
+  check(!!(await waitFor(P, /^TM_CAMTOOL say Saved! See it in the Photo album in your Backpack\.$/, 8000, from)), `${name}: the words say it is saved`)
+  await shot(P, `${name}-preview`)
+  if (card) {
+    const press = P.lines.length
+    await P.tap(+card[1] + +card[3] / 2, +card[2] + +card[4] / 2)
+    check(!!(await waitFor(P, /^TM_CAMTOOL card closed$/, 2000, press)), `${name}: a press puts the preview away`)
+    check(!last(P.lines.slice(press), /^TM_(TAP|PICK) /), `${name}: that press does not reach the room`)
+  }
   await sleep(700)
 }
 await sleep(2000)

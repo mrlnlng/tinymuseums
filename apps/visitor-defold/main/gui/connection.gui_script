@@ -1,12 +1,13 @@
--- "Connection trouble": the card shown while the player's wifi is slow or gone. lua/connection_watch.lua decides, from
--- every request the game makes (lua/net.lua's observer); while it is not fine, and now and then while nothing else is
--- asked, a tiny GET /api/ping keeps it informed. The card closes by itself. The Odyssey Dash plays without a
--- connection, so there only a small notice shows.
+-- A small "Slow connection" pill while the player's wifi is slow, and the "Connection trouble" card while it is gone.
+-- lua/connection_watch.lua decides, from every request the game makes (lua/net.lua's observer); while it is not fine,
+-- and now and then while nothing else is asked, a tiny GET /api/ping keeps it informed. Both go by themselves. The
+-- Odyssey Dash plays without a connection, so there only a passing notice shows.
 local Watch = require "lua.connection_watch"
 local Net = require "lua.net"
 local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
 local UI = require "main.paint.ui"
+local Dobo = require "main.ui_kit.dobo"
 local Session = require "main.session"
 local Site = require "main.site"
 
@@ -14,10 +15,7 @@ local AUDIO = "bootstrap:/audio#audio"
 local PRESS, BACK = hash("press"), hash("back")
 local INK, TITLE, PLUM, CREAM, PINK, SOFT = 0x4a2c22, 0x7a1f3d, 0x70243a, 0xfefaf1, 0xf08aab, 0x8a6a55
 local GRACE, PING, QUIET_PING, SNOOZE, NOTICE = 10, 5, 45, 60, 2.2
-local WORDS = {
-  slow = "Your wifi seems slow. Hang tight, we're trying again.",
-  offline = "You're offline. Check your wifi and you can pick up where you left off.",
-}
+local WORDS = "You're offline. Check your wifi and you can pick up where you left off."
 local now = socket.gettime
 
 local function live_screen()
@@ -28,7 +26,8 @@ end
 
 local function probe(self)
   if not (Session.hooks and html5) then return end
-  html5.run(("window.__tmConnection={state:'%s',open:%s}"):format(self.state, tostring(self.open)))
+  html5.run(("window.__tmConnection={state:'%s',open:%s,pill:%s}"):format(
+    self.state, tostring(self.open), tostring(self.content ~= nil and not self.open)))
 end
 
 local function clear(self)
@@ -62,6 +61,26 @@ local function wifi(s, root, cx, base, size, off)
   end
 end
 
+-- The height the toolbar, Percy and the goal take at the top.
+local function header(s)
+  if html5 then return Screen.toolbar_header() * s.css_h end
+  -- shortcut: the app's bar is not published; 84 points covers it, measure it if the bar grows.
+  local long = math.max(s.w, s.h)
+  local point = Screen.coarse() and math.max(s.css_w, s.css_h) * (long >= 2300 and 3 or 2) / long or 1
+  return ((s.safe or {}).top or 0) + 84 * point
+end
+
+local function pill(self, root, words, tone, icon)
+  local s, h, size = self.screen, 34, 14
+  local lead = icon and 22 or 0
+  local tw = UI.text_width(words, size, true)
+  local w = tw + lead + 40
+  local x, y = (s.css_w - w) / 2, math.max(((s.safe or {}).top or 0) + 2, self.header) + 8
+  Dobo.strip(s, root, Dobo.notice_art(tone), x, y, w, h)
+  if icon then wifi(s, root, x + 27, y + 20, 10) end
+  UI.label(s, root, words, x + 20 + lead, y + 8, tw, size, { center = true, heading = true, color = Dobo.INK })
+end
+
 local function button(self, root, words, x, y, w, h, pink, action)
   local s = self.screen
   UI.round(s, root, x, y + 4, w, h, h / 2, PLUM)
@@ -74,15 +93,14 @@ local function draw(self)
   clear(self)
   self.screen = live_screen()
   local s = self.screen
-  local safe = s.safe or {}
-  if not self.open and not self.notice then return end
+  if not self.open and not self.notice and not self.slow then return end
   local root = gui.new_box_node(vmath.vector3(), vmath.vector3())
   self.content = root
+  gui.set_enabled(root, not self.covered)
   if not self.open then
-    local w = UI.text_width(self.notice, 15, true) + 40
-    local x, y = (s.css_w - w) / 2, math.max(12, safe.top or 0) + 4
-    UI.round(s, root, x, y, w, 38, 19, CREAM, PLUM, 3)
-    UI.label(s, root, self.notice, x, y + 8, w, 15, { center = true, heading = true, color = TITLE })
+    self.header = header(s)
+    if self.notice then pill(self, root, self.notice, self.state == "ok" and "success" or "warning")
+    else pill(self, root, "Slow connection", "warning", true) end
     return
   end
   gui.set_color(UI.box(s, root, 0, 0, s.css_w, s.css_h, 0), UI.rgb(0x22060c, 0.62))
@@ -94,9 +112,9 @@ local function draw(self)
   UI.round(s, root, x, y, w, h, 26, CREAM, PLUM, 4)
   local tx, tw, ty = x + 24, w - 48, y + 116
   if wide then tx, tw, ty = x + 150, w - 174, y + 20 end
-  wifi(s, root, wide and x + 82 or x + w / 2, wide and y + 98 or y + 92, 58, self.state == "offline")
+  wifi(s, root, wide and x + 82 or x + w / 2, wide and y + 98 or y + 92, 58, true)
   UI.label(s, root, "Connection trouble", tx, ty, tw, 23, { center = true, heading = true, color = TITLE })
-  UI.label(s, root, WORDS[self.state], tx, ty + 36, tw, 16, { center = true, wrap = true, color = INK })
+  UI.label(s, root, WORDS, tx, ty + 36, tw, 16, { center = true, wrap = true, color = INK })
   self.pulse = UI.label(s, root, "Reconnecting…", tx, ty + (wide and 84 or 92), tw, 15, { center = true, color = SOFT })
   gui.animate(self.pulse, "color.w", 0.35, gui.EASING_INOUTSINE, 1.6, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
   local again = function() ping(self); msg.post(AUDIO, "play", { name = "click" }) end
@@ -130,7 +148,7 @@ function init(self)
   self.watch, self.state, self.open, self.buttons = Watch.new(), "ok", false, {}
   self.started, self.pinged, self.checked = now(), now(), 0
   self.hide = function(s)
-    s.snoozed, s.snoozed_state = now() + SNOOZE, s.state
+    s.snoozed = now() + SNOOZE
     set_open(s, false)
     s.dirty = true
   end
@@ -163,30 +181,38 @@ function update(self)
   local wait = state == "ok" and QUIET_PING or PING
   if t - math.max(self.pinged, state == "ok" and self.asked or 0) >= wait then ping(self) end
   if state ~= self.state then
-    local before = self.state
     self.state, self.dirty = state, true
-    if state == "ok" then
-      if self.told then say(self, "Back online!", NOTICE) end
+    if state ~= "offline" then
+      if self.told == "offline" then say(self, "Back online!", NOTICE) end
       self.told, self.snoozed = nil, nil
       set_open(self, false)
-    elseif before == "slow" and state == "offline" then self.snoozed = nil end
+    end
   end
   local due = state ~= "ok" and t - self.started > GRACE and not (self.snoozed and t < self.snoozed)
   if due and Overlays.open.odyssey then
     if self.open then set_open(self, false); self.dirty = true end
-    if not self.told then say(self, state == "offline" and "You're offline" or "Slow connection", 4) end
-    self.told = true
-  elseif due and not self.open then
-    self.told, self.notice = true, nil
+    if self.told ~= state then say(self, state == "offline" and "You're offline" or "Slow connection", 4) end
+    self.told = state
+  elseif due and state == "offline" and not self.open then
+    self.told, self.notice = state, nil
     set_open(self, true)
     self.dirty = true
   end
+  local slow = due and state == "slow" and not Overlays.open.odyssey
+  if slow ~= self.slow then self.slow, self.dirty = slow, true end
   if self.notice and t > self.notice_until then self.notice, self.dirty = nil, true end
   if self.content and not self.dirty then
     local s = live_screen()
     self.dirty = s.css_w ~= self.screen.css_w or s.css_h ~= self.screen.css_h
+      or not self.open and math.abs(header(s) - self.header) > 1
   end
   if self.dirty then self.dirty = false; draw(self); probe(self) end
+end
+
+function on_message(self, message_id, message)
+  if message_id ~= hash("cover") then return end -- the toolbar camera is taking its picture
+  self.covered = message.on
+  if self.content then gui.set_enabled(self.content, not self.covered) end
 end
 
 local function hit(x, y, r) return x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h end

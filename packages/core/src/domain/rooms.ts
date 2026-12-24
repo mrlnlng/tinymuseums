@@ -332,7 +332,7 @@ async function ownershipFor(client: PoolClient, room: RoomRow): Promise<Placemen
   const pieces = await hangablePaintings(client)
   return {
     ownsArtwork: (paintingId) => art.has(paintingId),
-    ownsProp: (propId) => owned.has(`prop:${propId}`),
+    ownsProp: (propId) => propId === 'easel' || owned.has(`prop:${propId}`),
     hasPainting: (pieceId) => pieces.has(pieceId),
     ownsFinish: (finishId) => owned.has(`finish:${finishId}`),
     width: room.kind === 'personal' ? roomSizeFor(owned).width : FULL_ROOM_WIDTH,

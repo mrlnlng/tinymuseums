@@ -46,6 +46,17 @@ test("room drawer: shop objects keep their price and earned objects stay out of 
   eq(find(wall, "fish-puffer"), nil)
 end)
 
+test("room drawer: pond paintings show under Wall decor only once caught", function()
+  for _, ref in ipairs({ "pond-venus", "pond-pearl-bear", "pond-mona-lisa" }) do
+    eq(find(D.cards({ is_member = true, items = {} }, "wall"), ref), nil)
+    local card = find(D.cards({ is_member = true, items = { "prop:" .. ref } }, "wall"), ref)
+    eq(card.owned, true)
+    eq(card.price, nil)
+    local prop = Spec.props[ref]
+    near(card.aspect, prop.width / prop.height, 1e-9)
+  end
+end)
+
 test("room drawer: Walls & floors includes wallpaper, trim and flooring with the active finishes", function()
   local cards = D.cards({
     is_member = true,
@@ -69,15 +80,22 @@ test("room drawer: reference desktop layout keeps two rows and the controls in t
   eq(L.panel.y + L.panel.h, 758)
   eq(L.undo.x, 14); eq(L.undo.y, 24)
   eq(L.done.x + L.done.w, 1366 - 24); eq(L.done.y, 14)
-  near(L.grid.x + L.grid.w, L.more.x - 8)
+  near(L.grid.x + L.grid.w, L.next.x - 8)
+  near(L.prev.x + L.prev.w, L.grid.x - 8)
   local cols, rows = D.visible(L)
   eq(cols, 8); eq(rows, 2)
-  local a, b, c = D.tile_rect(L, 1), D.tile_rect(L, 2), D.tile_rect(L, 3)
-  eq(a.x, b.x); ok(b.y > a.y); ok(c.x > a.x); eq(a.y, c.y)
+  -- The top row fills to the edge, then the second row, then the next page starts.
+  local a, b = D.tile_rect(L, 1), D.tile_rect(L, 2)
+  eq(a.y, b.y); ok(b.x > a.x)
+  local edge, under, last = D.tile_rect(L, cols), D.tile_rect(L, cols + 1), D.tile_rect(L, cols * 2)
+  eq(edge.y, a.y); near(edge.x + edge.w, L.grid.x + L.grid.w)
+  eq(under.x, a.x); ok(under.y > a.y)
+  eq(last.x, edge.x); eq(last.y, under.y)
+  local turned = D.tile_rect(L, cols * 2 + 1, D.scroll_max(L, cols * 2 + 1))
+  near(turned.x, a.x); eq(turned.y, a.y)
   eq(D.scroll_max(L, 16), 0)
   ok(D.scroll_max(L, 18) > 0)
   eq(L.themes.y, L.basket.y)
-  ok(L.grid.x + L.grid.w < L.more.x)
   local first = D.tab_rect(L, 1, 0, 1)
   eq(first.w, 150)
   eq(first.y + first.h, L.panel.y + L.line_join)
@@ -93,7 +111,7 @@ test("room drawer: phone layouts keep two rows, safe insets and accessible tabs"
     ok(L.panel.y > h * 0.36)
     ok(L.panel.x >= 12); ok(L.panel.x + L.panel.w <= w - 12)
     ok(L.panel.y + L.panel.h <= h - 21)
-    for _, r in ipairs({ L.undo, L.redo, L.done, L.basket, L.themes, L.more, D.tile_rect(L, 1) }) do
+    for _, r in ipairs({ L.undo, L.redo, L.done, L.basket, L.themes, L.prev, L.next, D.tile_rect(L, 1) }) do
       ok(r.w >= target and r.h >= target)
     end
     if L.tab_scroll_max > 0 then

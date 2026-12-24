@@ -105,6 +105,8 @@ const COZY_PROPS: Record<string, PropSpec> = {
   'coastal-potted-plant': prop(['floor', 'top'], 0.54, 0.62, { rests: true }),
   'coastal-shell': prop(['floor', 'top'], 0.59, 0.51, { rests: true }),
 
+  // Everyone's easel, the way into My Studio: never bought, movable since 2026-12-24.
+  easel: prop(['floor'], 1.95 * 337 / 470, 1.95, { footDepth: 0.38 }),
   'easel-3': prop(['floor'], 1.15, 1.15 * 470 / 337, { footDepth: 0.38 }),
   'easel-4': prop(['floor'], 1.15, 1.15 * 470 / 337, { footDepth: 0.38 }),
   'easel-5': prop(['floor'], 1.15, 1.15 * 470 / 337, { footDepth: 0.38 }),
@@ -125,7 +127,7 @@ const COZY_PROPS: Record<string, PropSpec> = {
   'cottage-stump': prop(['floor'], 1.02, 0.7426, { footDepth: 0.32, surfaces: [{ y: 0.88, from: 0.20, to: 0.80 }] }),
   'cottage-stump-low': prop(['floor'], 0.94, 0.6843, { footDepth: 0.31, surfaces: [{ y: 0.88, from: 0.20, to: 0.80 }] }),
   'cottage-mushroom-table': prop(['floor'], 1.68, 1.12, { footDepth: 0.40, surfaces: [{ y: 0.94, from: 0.05, to: 0.95 }] }),
-  'cottage-vine-shelf': prop(['wall'], 1.29, 0.4383, { surfaces: [{ y: 0.69, from: 0.04, to: 0.96 }] }),
+  'cottage-vine-shelf': prop(['wall'], 1.29, 0.4383, { surfaces: [{ y: 0.62, from: 0.04, to: 0.96 }] }),
   'space-moon': prop(['floor', 'top'], 0.55, 0.55, { rests: true }),
   'space-window': prop(['wall'], 2.02, 2.1085),
   'space-beanbag': prop(['floor'], 2.37, 1.5432, { footDepth: 0.58 }),
@@ -195,6 +197,9 @@ const COZY_PROPS: Record<string, PropSpec> = {
   // Earned from Wade at the pond; a hand-drawn stand-in until the owner's art arrives.
   'tire-swing': prop(['ceiling'], 1.1, 4.3),
   'disco-ball': prop(['ceiling'], 1.05, 1.9),
+  'pond-venus': prop(['wall'], 1.2, 1.2 * 406 / 450),
+  'pond-pearl-bear': prop(['wall'], 1.1, 1.1 * 450 / 374),
+  'pond-mona-lisa': prop(['wall'], 1.1, 1.1 * 450 / 371),
   // The member's own Advent Hunt tree, drawn with the treats they hung (its box is lua/advent.lua BOX).
   'advent-tree': prop(['floor'], 1.81, 2.6, { footDepth: 0.5 }),
   'reading-lamp': prop(['floor', 'top'], 0.37, 0.515, { rests: true }),

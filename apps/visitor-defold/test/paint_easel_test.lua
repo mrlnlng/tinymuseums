@@ -137,7 +137,8 @@ local function studio_harness(W, H, view, o)
   local env = setmetatable({}, { __index = _G })
   env.gui, env.html5 = gui, nil
   env.vmath = { vector3 = vec, vector4 = vec }
-  env.msg = { post = function(to, id, m) h.posts[#h.posts + 1] = { to = to, id = id, m = m } end }
+  env.msg = { post = function(to, id, m) h.posts[#h.posts + 1] = { to = to, id = id, m = m } end,
+    url = function(_, path, part) return path .. "#" .. part end }
   env.hash = function(s) return s end
   h.saved = o.saved or {}
   env.sys = { get_save_file = function() return "x" end, load = function() return h.saved end, save = function(_, d) h.saved = d end }
@@ -278,6 +279,7 @@ test("my studio: a finished painting can be hung, found, taken down or sold", fu
   ok(not h.tap("Take it down"), "it is not up")
   ok(h.tap("Hang in my room"))
   eq(h.last("paint_wall").to, "room"); eq(h.self.open, false)
+  eq(h.last("paint_wall").m.id, "p1"); eq(h.last("paint_wall").m.finished, true)
   h.send("wall_chosen", { x = 4, y = 2 })
   local hang = h.last("/api/paint/paintings/p1/hang")
   eq(hang.body.x, 4)

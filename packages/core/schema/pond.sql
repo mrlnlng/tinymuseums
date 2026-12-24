@@ -126,3 +126,16 @@ on conflict do nothing;
 insert into wallet_items (member_id, item_id, price)
 select distinct member_id, 'prop:disco-ball', 0 from pond_catches where species = 'puffer' and variant = 'golden'
 on conflict do nothing;
+
+-- Members who landed a Masterpiece painting before it could hang in their room.
+insert into wallet_items (member_id, item_id, price)
+select distinct member_id, 'prop:pond-venus', 0 from pond_catches where species = 'crab' and variant = 'moonlit'
+on conflict do nothing;
+
+insert into wallet_items (member_id, item_id, price)
+select distinct member_id, 'prop:pond-pearl-bear', 0 from pond_catches where species = 'puffer' and variant = 'moonlit'
+on conflict do nothing;
+
+insert into wallet_items (member_id, item_id, price)
+select distinct member_id, 'prop:pond-mona-lisa', 0 from pond_catches where species = 'blobfish' and variant = 'moonlit'
+on conflict do nothing;

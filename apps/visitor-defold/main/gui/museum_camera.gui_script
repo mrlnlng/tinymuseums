@@ -1,6 +1,7 @@
 -- The toolbar camera: a snapshot of the game view (the toolbar/HUD and the hall minimap hidden for the
 -- frame), a white shutter flash, and the pond camera's sign-in line for a guest. The JPEG goes to
--- /api/pond/photos with the current room's place (pond photo helpers in lua/pondphoto.lua).
+-- /api/pond/photos with the current room's place (pond photo helpers in lua/pondphoto.lua). The shot shows as
+-- a small polaroid over the upload's words; a press on it puts it away.
 local P = require "lua.pondphoto"
 local PondNet = require "main.pond.pondnet"
 local Screen = require "lua.screen"
@@ -8,10 +9,16 @@ local Session = require "main.session"
 local Account = require "main.account"
 local Net = require "lua.net"
 local Dobo = require "main.ui_kit.dobo"
+local UI = require "main.paint.ui"
+local Overlays = require "lua.overlays"
+local PhotoAlbum = require "lua.photo_album"
 local Site = require "main.site"
 
 local HUD, AUDIO = "bootstrap:/hud#hud", "bootstrap:/audio#audio"
+local PRESS = hash("press")
 local FLASH = 0.24
+local EASE, STAY, SAVING = 0.3, 4, 60
+local EDGE, STRIP, TILT = 10, 34, 3
 local INK = Dobo.INK
 
 local function rgb(hex, a)
@@ -33,8 +40,7 @@ local function place(self, n, x, y, w, h)
   gui.set_size(n, vmath.vector3(w * cs, h * cs, 0))
 end
 
--- The page grabs the canvas after the next draw. Only the JPEG is needed: the pond camera saves its
--- own 4:3 preview, but this card has no album view.
+-- The page grabs the canvas after the next draw. One JPEG serves the upload and the preview card.
 local JS = [[
 window.__tmShot = window.__tmShot || { shot: '',
   capture: function (maxW, maxBytes) {
@@ -72,43 +78,109 @@ local function set_hidden(self, on)
     msg.post("pond:/gui#hud", "covered", { on = on })
     msg.post("pond:/gui#camera", "cover", { on = on })
   end
+  msg.post("bootstrap:/connection#connection", "cover", { on = on })
   probe("TM_CAMTOOL hidden " .. (on and "1" or "0"))
+end
+
+local function drop_card(self)
+  local card = self.card
+  if not card then return end
+  gui.set_enabled(self.shadow, false)
+  gui.set_enabled(self.paper, false)
+  gui.delete_texture(card.texture)
+  self.card, self.card_press = nil, false
+  msg.post(".", "release_input_focus")
+  probe("TM_CAMTOOL card closed")
+end
+
+local function close_card(self)
+  if self.card and not self.card.out_at then self.card.out_at = self.clock end
+end
+
+local function show_card(self, bytes, place)
+  local img = image.load(bytes)
+  local name = "camtool-" .. self.shot
+  if not (img and gui.new_texture(name, img.width, img.height, img.type, img.buffer, false)) then return end
+  self.card = { texture = name, aspect = img.width / img.height, at = self.clock + FLASH, room = Session.room,
+    under = Overlays.any() }
+  gui.set_texture(self.photo, name)
+  gui.set_text(self.caption, PhotoAlbum.caption({ at = os.date("%Y-%m-%d"), place = place }))
+  msg.post(".", "acquire_input_focus")
+end
+
+-- The polaroid, just above the words whose top is at `below`.
+local function layout_card(self, W, H, below)
+  local card, s = self.card, self.S
+  local top = math.max((s.safe or {}).top or 0, Screen.toolbar_header() * H) + 10
+  local pic = PhotoAlbum.contain({ x = 0, y = 0, w = math.min(W * 0.62, 320),
+    h = math.max(40, math.min(H * 0.34, below - 18 - top - EDGE - STRIP)) }, card.aspect, 0)
+  local w, h = math.max(pic.w, 130) + 2 * EDGE, pic.h + EDGE + STRIP
+  local x, y = (W - w) / 2, below - 18 - h
+  local shown = math.max(0, math.min(1, (self.clock - card.at) / EASE))
+  if card.out_at then shown = math.min(shown, math.max(0, 1 - (self.clock - card.out_at) / EASE)) end
+  local eased = 1 - (1 - shown) ^ 3
+  local k = 0.85 + 0.15 * eased
+  for n, drop in pairs({ [self.shadow] = 5, [self.paper] = 0 }) do
+    place(self, n, x, y + drop + 24 * (1 - eased), w, h)
+    gui.set_scale(n, vmath.vector3(k, k, 1))
+    gui.set_enabled(n, shown > 0)
+  end
+  gui.set_alpha(self.shadow, 0.25 * eased)
+  gui.set_alpha(self.paper, eased)
+  local cs = self.cs
+  gui.set_size(self.photo, vmath.vector3(pic.w * cs, pic.h * cs, 0))
+  gui.set_position(self.photo, vmath.vector3(0, (h / 2 - EDGE - pic.h / 2) * cs, 0))
+  gui.set_scale(self.caption, vmath.vector3(13 / 48 * cs, 13 / 48 * cs, 1))
+  gui.set_position(self.caption, vmath.vector3(0, (STRIP / 2 - h / 2) * cs, 0))
+  card.rect = { x = x, y = y, w = w, h = h }
+  if shown == 1 and not card.told then
+    card.told = true
+    probe(("TM_CAMTOOL card %.0f %.0f %.0f %.0f"):format(x, y, w, h))
+  end
 end
 
 local function layout(self)
   local S = Screen.ui_live()
+  -- A sideways phone draws the whole desktop stage small: lay out in its real CSS px instead.
+  if S.sideways then S = Screen.boosted(S, S.page_dpr / S.dpr) end
   self.S, self.cs = S, S.css
   local cs = S.css
-  local vw, vh = S.visible_w or S.css_w, S.visible_h or S.css_h
+  local vw, vh = S.css_w, S.css_h
   place(self, self.flash, 0, 0, vw, vh)
   gui.set_color(self.flash, vmath.vector4(1, 1, 1, self.flash_alpha or 0))
   gui.set_enabled(self.flash, (self.flash_alpha or 0) > 0)
+  local safe = S.safe or {}
+  local foot = vh - (safe.bottom or 0) - (vh < 500 and 20 or 110)
   if not self.toast then
+    if self.card then layout_card(self, vw, vh, self.toast_y or foot - 40) end
     gui.set_enabled(self.toast_bg, false)
     gui.set_enabled(self.toast_text, false)
     return
   end
   local px = 14
-  local m = resource.get_text_metrics(gui.get_font_resource("ui"), self.toast, { leading = 1 })
-  local w = m.width * px / 32 + 44
-  -- Keep the 14 px line clear of the painted outline.
-  local h = 40
-  local safe = S.safe or {}
-  local x = (vw - w) / 2
-  -- Above the page's bottom toolbar (a canvas-drawn note cannot be above the DOM bar).
-  local y = vh - (safe.bottom or 0) - 150
+  local font = gui.get_font_resource("ui")
+  local line = math.min(resource.get_text_metrics(font, self.toast).width + 2, (vw - 24 - 44) * 32 / px)
+  local m = resource.get_text_metrics(font, self.toast, { width = line, line_break = true })
+  local w = line * px / 32 + 44
+  -- Keep the 14 px lines clear of the painted outline.
+  local h = math.max(40, m.height * px / 32 + 22)
+  local x, y = (vw - w) / 2, foot - h
+  self.toast_y = y
+  if self.card then layout_card(self, vw, vh, y) end
   place(self, self.toast_bg, x, y, w, h)
   Dobo.notice(self.toast_bg, self.toast_tone, w, h, cs)
   gui.set_enabled(self.toast_bg, true)
   local k = px * cs / 32
   gui.set_text(self.toast_text, self.toast)
   gui.set_scale(self.toast_text, vmath.vector3(k, k, 1))
+  gui.set_size(self.toast_text, vmath.vector3(line, m.height, 0))
   gui.set_position(self.toast_text, vmath.vector3(S.left + (x + w / 2) * cs, S.top - (y + h / 2) * cs, 0))
   gui.set_enabled(self.toast_text, true)
 end
 
-local function toast(self, text, tone)
-  self.toast, self.toast_tone, self.toast_until = text, tone, self.clock + 2.8
+local function toast(self, text, tone, seconds)
+  self.toast, self.toast_tone, self.toast_until = text, tone, self.clock + (seconds or self.card and STAY or 2.8)
+  probe("TM_CAMTOOL say " .. text)
   layout(self)
 end
 
@@ -122,7 +194,9 @@ local function snap(self)
   end
   self.capturing, self.capture_step = true, 0
   self.toast, self.flash_alpha = nil, 0
-  -- The card is a modal of its own; a camera press from under it must not photograph the map.
+  self.shot = self.shot + 1
+  drop_card(self)
+  -- The map card is a modal of its own; a camera press from under it must not photograph the map.
   msg.post("bootstrap:/museum_map#museum_map", "toolbar_camera")
   set_hidden(self, true)
   msg.post(AUDIO, "play", { name = "click" })
@@ -157,12 +231,12 @@ local function start_net(self)
       probe("TM_CAMTOOL member " .. tostring(self.member))
       local pending = self.pending_upload
       self.pending_upload = nil
-      if pending then upload(self, pending.bytes, pending.place) end
+      if pending then upload(self, pending.bytes, pending.place, pending.shot) end
     end
   end)
 end
 
-function upload(self, bytes, place)
+function upload(self, bytes, place, shot)
   if not self.net or not self.member then
     probe("TM_CAMTOOL upload_failed signed_out")
     toast(self, P.ERRORS.signed_out, "warning")
@@ -175,10 +249,12 @@ function upload(self, bytes, place)
       local result = P.upload_result(r, decode)
       if result.ok then
         probe("TM_CAMTOOL saved " .. tostring(result.photo.id) .. " " .. tostring(result.status))
-        toast(self, "Saved! Your Photo album is in the Backpack.", "success")
+        -- An older photo's answer must not speak for the newer one still on its way.
+        if shot == self.shot then toast(self, "Saved! See it in the Photo album in your Backpack.", "success") end
       else
         probe("TM_CAMTOOL upload_failed " .. tostring(result.error or result.status))
-        toast(self, P.error_text(result.error, result.status), "error")
+        toast(self, shot == self.shot and P.error_text(result.error, result.status)
+          or "The photo before this one could not be saved.", "error")
       end
     end
   end
@@ -188,6 +264,7 @@ end
 function init(self)
   self.clock, self.capturing, self.capture_step, self.turn_covered = 0, false, 0, false
   self.flash_alpha, self.toast, self.flash_at = 0, nil, nil
+  self.shot, self.card_press = 0, false
   self.inbox, self.member_known, self.pending_upload = {}, false, nil
   self.flash = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_color(self.flash, vmath.vector4(1, 1, 1, 1))
@@ -202,7 +279,26 @@ function init(self)
   gui.set_pivot(self.toast_text, gui.PIVOT_CENTER)
   gui.set_shadow(self.toast_text, vmath.vector4(0, 0, 0, 0))
   gui.set_outline(self.toast_text, vmath.vector4(0, 0, 0, 0))
+  gui.set_line_break(self.toast_text, true)
   gui.set_enabled(self.toast_text, false)
+  self.shadow = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  self.paper = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_color(self.shadow, rgb(0x50291d))
+  gui.set_color(self.paper, rgb(0xfffdf7))
+  for _, n in ipairs({ self.shadow, self.paper }) do
+    UI.spin(n, TILT)
+    gui.set_enabled(n, false)
+  end
+  self.photo = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  self.caption = gui.new_text_node(vmath.vector3(), "")
+  gui.set_font(self.caption, "title")
+  gui.set_color(self.caption, rgb(0x50291d))
+  gui.set_shadow(self.caption, vmath.vector4(0, 0, 0, 0))
+  gui.set_outline(self.caption, vmath.vector4(0, 0, 0, 0))
+  for _, n in ipairs({ self.photo, self.caption }) do
+    gui.set_parent(n, self.paper)
+    gui.set_inherit_alpha(n, true)
+  end
   gui.set_render_order(20)
   if html5 then html5.run(JS) end
   if html5 then start_net(self) end
@@ -228,12 +324,15 @@ local function step_capture(self)
     probe(("TM_CAMTOOL shot %d"):format(#bytes))
     probe("TM_CAMTOOL flash")
     local place = P.place(Session.room)
+    show_card(self, bytes, place)
     if not place then
       probe("TM_CAMTOOL upload_failed place")
       toast(self, "The photo could not be saved just now.", "error")
       return
     end
-    if self.member_known then upload(self, bytes, place) else self.pending_upload = { bytes = bytes, place = place } end
+    toast(self, "Saving…", "progress", SAVING)
+    if self.member_known then upload(self, bytes, place, self.shot)
+    else self.pending_upload = { bytes = bytes, place = place, shot = self.shot } end
   end
 end
 
@@ -252,17 +351,54 @@ function update(self, dt)
   end
   local cmd = read_cmd()
   if cmd == "snap" then msg.post(".", "toolbar_camera")
-  elseif cmd == "close" then self.toast, self.flash_at, self.flash_alpha = nil, nil, 0 end
+  elseif cmd == "close" then
+    self.toast, self.flash_at, self.flash_alpha = nil, nil, 0
+    drop_card(self)
+  end
   if self.capturing then step_capture(self) end
   if self.flash_at then
     local t = self.clock - self.flash_at
     if t < FLASH then self.flash_alpha = 1 - t / FLASH else self.flash_at, self.flash_alpha = nil, 0 end
   end
-  if self.toast and self.clock > (self.toast_until or 0) then self.toast = nil end
+  if self.toast and self.clock > (self.toast_until or 0) then
+    self.toast = nil
+    close_card(self)
+  end
+  local card = self.card
+  if card then
+    card.under = card.under and Overlays.any()
+    if Session.room ~= card.room or (Overlays.any() and not card.under) then close_card(self) end
+    -- A press that began on the card ends here before the input focus goes back.
+    if card.out_at and self.clock - card.out_at >= EASE and not self.card_press then drop_card(self) end
+  end
   layout(self)
 end
 
 function final(self)
+  if self.card then gui.delete_texture(self.card.texture) end
+end
+
+local function on_card(self, action)
+  local card = self.card
+  if not (card and card.rect) or card.out_at or self.clock < card.at then return false end
+  local gx, gy = Screen.press(action, self.S)
+  local x, y = UI.point(self.S, gx, gy)
+  local r = card.rect
+  return x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h
+end
+
+function on_input(self, id, action)
+  if id == PRESS then
+    if action.pressed then self.card_press = on_card(self, action) end
+    if not self.card_press then return false end
+    if action.released then
+      self.card_press = false
+      if (self.toast_until or 0) - self.clock <= STAY then self.toast = nil end -- "Saving…" stays
+      close_card(self)
+    end
+    return true
+  end
+  return id == nil and self.card_press -- the same finger's drag
 end
 
 function on_message(self, message_id, message)

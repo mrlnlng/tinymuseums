@@ -245,7 +245,13 @@ M.GLINTS, M.SEALS = {}, {}
 -- The tutu (piece = "tutu") fades off the form while worn; a tap there tries it on or gives it back.
 function M.collection(add, picture, standing)
   local C = M.ENTRANCE_PX + M.ROOM_W / 2
-  picture("bruce-tag", C - 27, -46, 406, 0.2)
+  local tag = picture("bruce-tag", C - 27, -46, 406, 0.2)
+  -- Its picture's strings stop short on a tall screen: they carry on up behind the curtain.
+  local from, to = tag.y + tag.h * 0.47, M.CEILING + 8
+  for _, at in ipairs({ 80 / 650, 568.5 / 650 }) do
+    add({ name = "white", color = { 209 / 255, 168 / 255, 126 / 255 }, x = tag.x + (at - 0.5) * tag.w, y = (from + to) / 2,
+      w = tag.w * 5 / 650, h = to - from, z = 0.199 })
+  end
   local sh = units(692)
   add({ name = "spotlight", x = wx(C - 27), y = wy(-165) - sh / 2, w = sh * M.ASPECT.spotlight, h = sh, z = 0.05 })
   picture("bruce-painting-garden", C - 371, 209, 350 * 0.74, 0.19)

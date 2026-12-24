@@ -3,6 +3,10 @@ fonts {
   name: "ui"
   font: "/main/gui/ui.font"
 }
+fonts {
+  name: "title"
+  font: "/main/gui/title.font"
+}
 textures {
   name: "dobo"
   texture: "/assets/dobo/dobo.atlas"

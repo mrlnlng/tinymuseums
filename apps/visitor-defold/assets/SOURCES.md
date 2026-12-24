@@ -166,6 +166,8 @@ are now the owner's art; the swing's upper rope is repeated so it hangs from the
 zone `ceiling`, 1.1 x 4.3, in `room.atlas` and `lua/cozy_spec.lua`). The boot and tin can are still stand-ins.
 The hanging disco ball (`prop:disco-ball`, zone `ceiling`, 1.05 x 1.9, string lengthened the same way) is
 the owner's art, given with the Grand sunken treasure (golden puffer).
+The pond paintings (`prop:pond-venus`, `prop:pond-pearl-bear`, `prop:pond-mona-lisa`, zone `wall`) are the owner's catch art
+(`assets/pond/catch-venus-cat.png`, `catch-pearl-bear.png`, `catch-mona-lisa-cat.png`), trimmed and sized to 240 px per world unit.
 
 | Id | Output | Output sha256 |
 | --- | --- | --- |

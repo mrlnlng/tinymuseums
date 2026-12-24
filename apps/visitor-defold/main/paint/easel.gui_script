@@ -213,12 +213,14 @@ local function show_wall_hint(self, show)
   gui.set_enabled(self.wall_label, show)
   if not show then return end
   local s = Screen.ui_live()
-  local w = math.min(355, s.css_w - 24)
-  local x = (s.css_w - w) / 2
-  UI.place(self.wall_hint, s, x, 12, w, 44)
+  -- An upright phone's toolbar and chat button fill the top corners: the words go under them.
+  local narrow = s.css_w < 600
+  local w = narrow and 230 or 355
+  local x, y = (s.css_w - w) / 2, narrow and (html5 and Screen.toolbar_header() * s.css_h or 84) + 8 or 12
+  UI.place(self.wall_hint, s, x, y, w, 44)
   local k = s.css * 16 / 32
   gui.set_scale(self.wall_label, vmath.vector3(k, k, 1))
-  gui.set_position(self.wall_label, vmath.vector3(s.left + s.css * s.css_w / 2, s.top - s.css * 34, 0))
+  gui.set_position(self.wall_label, vmath.vector3(s.left + s.css * s.css_w / 2, s.top - s.css * (y + 22), 0))
 end
 
 local function choose_wall(self, mode, painting)
@@ -230,7 +232,7 @@ local function choose_wall(self, mode, painting)
   Overlays.set("paint", false)
   msg.post(".", "release_input_focus")
   show_wall_hint(self, true)
-  msg.post(self.source, "paint_wall")
+  msg.post(self.source, "paint_wall", { id = painting, finished = mode == "hang" })
 end
 
 local function resume_from_wall(self)
@@ -251,10 +253,10 @@ local function hang_at(self, id, spot)
     if gen ~= Session.gen then return end
     if status == 200 then
       self.state.notice = nil
-      msg.post("controls#decor", "toast", { text = "Your painting is up!", tone = "success" })
+      msg.post(msg.url(source.socket, "/controls", "decor"), "toast", { text = "Your painting is up!", tone = "success" })
       msg.post(source, "paint_refresh")
     elseif body.error == "wall_busy" or body.error == "bad_wall_spot" then
-      msg.post("controls#decor", "toast", { text = NOTICE[body.error], tone = "warning" })
+      msg.post(msg.url(source.socket, "/controls", "decor"), "toast", { text = NOTICE[body.error], tone = "warning" })
       choose_wall(self, "hang", id)
     else
       self.state.notice = body.error or "offline"

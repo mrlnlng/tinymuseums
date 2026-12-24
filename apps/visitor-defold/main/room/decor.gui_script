@@ -409,6 +409,19 @@ local function round_button(self, r, icon, size, group, pink, bare)
   return hit_area(self, r, group), n, bg
 end
 
+-- A paging arrow: its hit area, then what is drawn. A flipped picture hangs from its other top corner.
+local function arrow_button(self, r, disc, left)
+  local size = disc.w * 0.42
+  local bg = editor_art(self, "round_button_cream", { x = disc.x, y = disc.y + (disc.h - disc.w * 1.1) / 2, w = disc.w, h = disc.w * 1.1 }, "drawer")
+  local x, y = disc.x + (disc.w - size) / 2, disc.y + disc.h * 0.47 - size / 2
+  local icon = editor_art(self, "more", { x = x, y = y, w = size, h = size }, "drawer")
+  if left then
+    gui.set_scale(icon, vmath.vector3(-1, 1, 1))
+    gui.set_position(icon, at(self, x + size, y))
+  end
+  return { hit = hit_area(self, r, "drawer"), bg = bg, icon = icon, r = r }
+end
+
 layout_action = function(self, band)
   clear_group(self, "action")
   self.action_rect, self.action_hit = nil, nil
@@ -545,7 +558,8 @@ local function build_tiles(self)
   end
   if #seen_refs > 0 then msg.post(ROOM, "seen", { refs = seen_refs }) end
   self.cards_max = Drawer.scroll_max(L, #list)
-  self.cards_scroll = math.max(0, math.min(self.cards_scroll or 0, self.cards_max))
+  self.cards_goal = nil
+  self.cards_scroll = math.max(0, math.min(math.floor((self.cards_scroll or 0) / L.page + 0.5) * L.page, self.cards_max))
   -- Test builds: where every tile is drawn, so the room lab can tap one.
   if Session.hooks then
     local seen = {}
@@ -573,7 +587,7 @@ local function show_catch(self)
     gui.set_scale(box, vmath.vector3(k * self.u / 3, k * self.u / 3, 1))
     gui.set_position(box, at(self, r.x - r.w * 0.005, r.y - r.h * 0.005))
   end
-  mixed_text(self, "catch", nil, "Drop here to put it away", 14, r.x + r.w / 2, r.y + r.h / 2, SCRIPT)
+  if not L.duck then mixed_text(self, "catch", nil, "Drop here to put it away", 14, r.x + r.w / 2, r.y + r.h / 2, SCRIPT) end
 end
 
 local drawer_scroll
@@ -603,7 +617,8 @@ layout_drawer = function(self)
   clear_group(self, "cards"); clear_group(self, "tabs"); clear_group(self, "drawer")
   self.tab_nodes, self.cards = {}, {}
   self.tabs_behind, self.tabs_front, self.cards_holder = nil, nil, nil
-  self.undo_hit, self.redo_hit, self.done_hit, self.themes_hit, self.storage_hit, self.more_hit = nil, nil, nil, nil, nil, nil
+  self.undo_hit, self.redo_hit, self.done_hit, self.themes_hit, self.storage_hit = nil, nil, nil, nil, nil
+  self.arrows = {}
   self.cancel_hit, self.cancel_rect = nil, nil
   if not L.duck then self.tabs_behind = build_tabs(self, false) end
   editor_art(self, "drawer_panel", L.panel, "drawer", nil, nil, 64, 26 * L.scale)
@@ -618,7 +633,7 @@ layout_drawer = function(self)
         L.grid.y + L.grid.h / 2, gui.PIVOT_CENTER, nil, L.grid.w - 12)
     end
     if L.divider then place_box(self, plain(self, rgb("ead6b8"), "drawer"), L.divider) end
-    self.more_hit, self.more_icon, self.more_bg = round_button(self, L.more, "more", 22 * L.scale, "drawer")
+    self.arrows = { prev = arrow_button(self, L.prev, L.prev_disc, true), next = arrow_button(self, L.next, L.next_disc, false) }
     self.themes_hit = round_button(self, L.themes, "themes", 54 * L.scale, "drawer")
     draw_hint(self)
   else
@@ -654,27 +669,34 @@ drawer_scroll = function(self)
     gui.set_position(self.tabs_front, shift)
   end
   if self.cards_holder then gui.set_position(self.cards_holder, vmath.vector3(-self.cards_scroll * self.u, 0, 0)) end
-  if self.more_hit then
-    local has_more = self.cards_max > 0
-    gui.set_enabled(self.more_hit, has_more)
-    gui.set_enabled(self.more_icon, has_more)
-    gui.set_enabled(self.more_bg, has_more)
-    gui.set_scale(self.more_icon, vmath.vector3(self.cards_scroll >= self.cards_max and -1 or 1, 1, 1))
-    -- A horizontal flip is anchored at the right edge of the icon's original box.
-    local center = L.more.x + L.more.w / 2
-    local size = math.max(22 * L.scale, math.min(L.more.w, L.more.h) * 0.38)
-    local offset = (self.cards_scroll >= self.cards_max and 1 or -1) * size / 2
-    gui.set_position(self.more_icon, at(self, center + offset, L.more.y + L.more.h * 0.45 - size / 2))
+  local to = self.cards_goal or self.cards_scroll
+  for name, a in pairs(self.arrows or {}) do
+    a.on = name == "prev" and to > 1 or name == "next" and to < (self.cards_max or 0) - 1
+    for _, n in ipairs({ a.hit, a.bg, a.icon }) do gui.set_enabled(n, a.on) end
+  end
+  if Session.hooks and self.arrows and self.arrows.next then
+    local function where(a) return a.on and ("%.0f,%.0f"):format(a.r.x + a.r.w / 2, a.r.y + a.r.h / 2) or "none" end
+    local line = "TM_ARROWS " .. where(self.arrows.prev) .. " " .. where(self.arrows.next)
+    if line ~= self.arrow_probe then self.arrow_probe = line; probe(line) end
   end
 end
 
-local function page_cards(self)
+-- The cards slide to a whole page: dir pages on from here, or the nearest one after a drag.
+local function page_cards(self, dir)
   local L = self.L
   if not L.grid or self.cards_max <= 0 then return end
-  local page = math.max(1, Drawer.visible(L)) * (L.tile + L.gap)
-  self.cards_scroll = self.cards_scroll >= self.cards_max and 0 or self.cards_scroll + page
+  local from = (dir ~= 0 and self.cards_goal or self.cards_scroll) / L.page
+  self.cards_goal = math.max(0, math.min(self.cards_max, (math.floor(from + 0.5) + dir) * L.page))
   drawer_scroll(self)
-  play("click")
+  if dir ~= 0 then play("click") end
+end
+
+local function slide_cards(self, dt)
+  if not self.cards_goal then return end
+  local gap = self.cards_goal - self.cards_scroll
+  self.cards_scroll = self.cards_scroll + gap * math.min(1, dt * 14)
+  if math.abs(gap) < 0.5 then self.cards_scroll, self.cards_goal = self.cards_goal, nil end
+  drawer_scroll(self)
 end
 
 local function scroll_drawer(self, dx)
@@ -682,6 +704,7 @@ local function scroll_drawer(self, dx)
   if self.press.row == "tabs" then
     self.tabs_scroll = RoomUI.drag_scroll(self.tabs_scroll, dx, L.tab_scroll_max or 0)
   elseif self.press.row == "cards" then
+    self.cards_goal = nil
     self.cards_scroll = RoomUI.drag_scroll(self.cards_scroll, dx, self.cards_max)
   end
   drawer_scroll(self)
@@ -1407,7 +1430,7 @@ local function switch_tab(self, id)
   self.armed, self.hint = nil, nil
   msg.post(ROOM, "arm")
   self.tab = id
-  self.cards_scroll = 0
+  self.cards_scroll, self.cards_goal = 0, nil
   -- Keep the selected folder-tab in view when a returned thing switches tabs for the owner.
   local L = self.L
   if L and (L.tab_axis or "y") == "x" and L.tab_area then
@@ -1603,7 +1626,10 @@ function focus_stops(self)
     end
     add("themes", self.L.themes)
     if not self.duck then add("storage", self.L.basket) end
-    if self.more_hit and self.cards_max > 0 then add("more", self.L.more) end
+    for _, name in ipairs({ "prev", "next" }) do
+      local a = self.arrows[name]
+      if a and a.on then add("cards-" .. name, a.r) end
+    end
     local area, grid = self.L.tab_area, self.L.grid
     for _, t in ipairs(self.tab_nodes) do
       if area and t.r.x + t.r.w - self.tabs_scroll > area.x and t.r.x - self.tabs_scroll < area.x + area.w then
@@ -1658,8 +1684,8 @@ function activate_focus(self, id)
     open_themes(self, true)
   elseif id == "storage" then
     open_storage()
-  elseif id == "more" then
-    page_cards(self)
+  elseif id == "cards-prev" or id == "cards-next" then
+    page_cards(self, id == "cards-prev" and -1 or 1)
   elseif id:match("^theme[:-]") then
     theme_action(self, id)
   elseif id == "keep-yes" then
@@ -1736,6 +1762,7 @@ function update(self, dt)
     msg.post(".", "acquire_input_focus")
   end
   if set_screen(self) then relayout(self) end
+  slide_cards(self, dt)
   if html5 and (self.mode == "idle" or self.mode == "tidy") then
     self.action_toolbar_poll = (self.action_toolbar_poll or 0) + dt
     if self.action_toolbar_poll >= 0.1 then
@@ -2107,6 +2134,9 @@ function on_input(self, action_id, action)
       or (self.redo_hit and hit(self.redo_hit, action)) or (self.cancel_hit and hit(self.cancel_hit, action)) then
       self.press.row = "line"
     end
+    for name, a in pairs(self.arrows) do
+      if a.on and hit(a.hit, action) and not hit(self.themes_hit, action) then self.press.arrow, self.press.row = name, "arrow" end
+    end
     self.press.row = self.press.row or (L.grid and RoomUI.inside(L.grid, px, py) and "cards" or nil)
     self.press.row = self.press.row or (L.tab_area and RoomUI.inside(L.tab_area, px, py) and "tabs" or nil)
     if self.press.row == "cards" then self.press.card = card_at(self, action) end
@@ -2134,11 +2164,14 @@ function on_input(self, action_id, action)
   end
   if action_id == PRESS and action.released and p then
     self.press = nil
-    if p.moved then return true end
-    if hit(self.themes_hit, action) then
+    if p.moved then
+      if p.row == "cards" then page_cards(self, 0) end
+      return true
+    end
+    if p.arrow then
+      if hit(self.arrows[p.arrow].hit, action) then page_cards(self, p.arrow == "prev" and -1 or 1) end
+    elseif hit(self.themes_hit, action) then
       open_themes(self)
-    elseif self.cards_max > 0 and hit(self.more_hit, action) then
-      page_cards(self)
     elseif hit(self.storage_hit, action) and not L.duck then
       open_storage()
     elseif p.row == "line" then

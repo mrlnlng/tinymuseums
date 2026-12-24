@@ -268,6 +268,9 @@ local PROP_NAMES = {
   ["portrait-jiji"] = "Jiji portrait",
   ["portrait-otter"] = "Otter portrait",
   ["portrait-wink"] = "Winking portrait",
+  ["pond-venus"] = "The Birth of Venus",
+  ["pond-pearl-bear"] = "Girl with a Pearl Bear",
+  ["pond-mona-lisa"] = "Mona Lisa Cat",
   shelf = "Shelf",
   cabinet = "Cabinet",
   carpet = "Carpet",
@@ -353,8 +356,10 @@ local PROP_NAMES = {
   ["fish-blobfish"] = "Sir Blobfish trophy",
 }
 
+M.EASEL = "easel" -- the way into My Studio: movable, never bought or put away
+
 function M.propLabel(ref)
-  if ref:match("^easel%-[3-6]$") then return "Easel" end
+  if ref == "easel" or ref:match("^easel%-[3-6]$") then return "Easel" end
   local spec = COZY.props[ref]
   return PROP_NAMES[ref] or (spec and spec.title) or (ref:gsub("-", " "))
 end
@@ -439,6 +444,7 @@ local WORTH = {
 }
 
 function M.cozyWorth(ref)
+  if ref == M.EASEL then return 0 end -- everyone has one
   if startsWith(ref, "fish-") then
     return (ref == "fish-golden-koi" or ref == "fish-blobfish") and 8 or 4
   end
@@ -807,7 +813,7 @@ function M.buildChanges(before, after, theme)
     if p.kind == "prop" then previous[p.ref] = p end
   end
   for _, p in ipairs(after) do
-    if p.kind == "prop" then
+    if p.kind == "prop" and p.ref ~= M.EASEL then
       local old = previous[p.ref]
       local moved = not old or p.zone ~= old.zone
       if not moved then
@@ -833,7 +839,7 @@ end
 function M.thingsIn(placements)
   local count = 0
   for _, placement in ipairs(placements) do
-    if placement.kind == "prop" then count = count + 1 end
+    if placement.kind == "prop" and placement.ref ~= M.EASEL then count = count + 1 end
   end
   return count
 end
@@ -874,6 +880,17 @@ function M.placeNew(ref, placements, center, view, id, theme)
     return nil
   end
   return Layout.nearestFree(theme, placements, trial)
+end
+
+-- The easel stands in its corner, or the nearest free spot, until its owner moves it. Second result: whether it fits.
+function M.withEasel(theme, placements)
+  for _, p in ipairs(placements) do if p.ref == M.EASEL then return placements, true end end
+  local x = M.finishOf(placements, "wallpaper") == "wallpaper-starter-cream" and 8.35 or 4.75
+  local home = { id = "the-easel", kind = "prop", ref = M.EASEL, zone = "floor", x = M.clampX(theme, M.EASEL, "floor", x, nil, 0), d = 0 }
+  local free = Layout.nearestFree(theme, placements, home)
+  local out = copy(placements)
+  out[#out + 1] = free or home
+  return out, free ~= nil
 end
 
 -- Whether a placement can take the next size step with the riders following; nil when it cannot.

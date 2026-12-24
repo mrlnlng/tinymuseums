@@ -13,6 +13,7 @@ local Letters = require "lua.letters"
 local Draft = require "lua.decor_draft"
 local Broom = require "main.room.broom"
 local BuildSite = require "main.room.build_site"
+local PaintRoom = require "main.room.paint"
 local Room = require "lua.room"
 local Layout = require "lua.room_layout"
 local RoomPacks = require "lua.room_packs"
@@ -369,6 +370,7 @@ end
 local function drop_ghost(self)
   for _, id in ipairs(self.ghosts or {}) do go.delete(id) end
   self.ghosts = {}
+  PaintRoom.easel_home(self)
   clear_spot(self)
   show_band(self, nil)
 end
@@ -392,6 +394,7 @@ local function show_ghost(self, placement, landing, surface, over)
   local image = (self.night and it.night_image) or it.preview_image or it.image
   local id = self.spawn(image, it.x, it.y, PREVIEW_Z, it.w, it.h, it.flip, tint)
   self.ghosts[#self.ghosts + 1] = id
+  if placement.ref == Decorate.EASEL then PaintRoom.pose_canvas(self, it, PREVIEW_Z + 0.0001) end
   for i, t in ipairs(it.treats or {}) do
     self.ghosts[#self.ghosts + 1] = self.spawn(t.image, it.x + t.dx, it.y + t.dy, PREVIEW_Z + i * 0.00001, t.w, t.h, it.flip, tint, "#treats")
   end
@@ -884,6 +887,10 @@ local function enter(self, mode, tab)
     local kept = {}
     for _, p in ipairs(draft) do if not Decorate.isRemovedProceduralFish(p.ref) then kept[#kept + 1] = p end end
     self.entering = false
+    if PaintRoom.has_easel(self) then
+      local with, fits = Decorate.withEasel(theme(self), kept)
+      if fits then kept = with end -- the server refuses a new thing on top of another
+    end
     self.decor = Draft.new(kept, type(body.draftVersion) == "number" and body.draftVersion or nil)
     self.decor.published = type(body.published) == "table" and body.published or self.arrangement
     M.release(self)
@@ -970,6 +977,16 @@ local function wallet_changed(self)
   self.glide = before + 1
   probe(("TM_DECOR knock %s width=%s"):format(size.id, tostring(size.width)))
   if M.puff_world then M.puff_world(self, before, 1.5, true) end
+end
+
+local function easel_chosen(self)
+  local p = find(self.decor.draft, self.selected)
+  return p and p.ref == Decorate.EASEL
+end
+
+local function easel_stays()
+  play("error")
+  msg.post(GUI, "toast", { tone = "info", text = "Your easel stays in your room. Drag it anywhere you like." })
 end
 
 local function frame_placement_zone(self, zone)
@@ -1070,6 +1087,8 @@ function M.on_message(self, message_id, message)
     end
     probe(("TM_DECOR pack %s things=%d skipped=%d"):format(tostring(message.id), Decorate.thingsIn(next), #skipped))
     msg.post(GUI, "pack_applied", { id = message.id, skipped = #skipped, changed = changed })
+  elseif message_id == hash("away") and self.selected and easel_chosen(self) then
+    easel_stays()
   elseif message_id == hash("away") and self.selected then
     probe("TM_DECOR away " .. self.selected)
     apply(self, Decorate.putAwayWithRiders(s.draft, self.selected, theme(self)))
@@ -1299,7 +1318,7 @@ end
 local function pick(self, wx, wy)
   local best
   for _, it in ipairs(self.items or {}) do
-    if not it.cover and it.go and it.placement.kind == "prop" and not job_of(self, it.id)
+    if not it.cover and it.go and it.placement.kind == "prop" and not job_of(self, it.id) and find(self.decor.draft, it.id)
       and math.abs(wx - it.x) <= it.w / 2 and math.abs(wy - it.y) <= it.h / 2
       and (not best or it.z > best.z) then best = it end
   end
@@ -1346,7 +1365,9 @@ local function carry_end(self, c, sx, sy)
     return
   end
   if over_drawer(self, sy) then
-    if c.kind == "move" then
+    if c.kind == "move" and placement.ref == Decorate.EASEL then
+      return easel_stays()
+    elseif c.kind == "move" then
       probe("TM_DECOR away " .. placement.id .. " drawer")
       apply(self, Decorate.putAwayWithRiders(s.draft, placement.id, theme(self)))
       select(self, nil)

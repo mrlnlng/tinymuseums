@@ -245,6 +245,15 @@ images {
   image: "/assets/room/prop-disco-ball.png"
 }
 images {
+  image: "/assets/room/prop-pond-venus.png"
+}
+images {
+  image: "/assets/room/prop-pond-pearl-bear.png"
+}
+images {
+  image: "/assets/room/prop-pond-mona-lisa.png"
+}
+images {
   image: "/assets/room/prop-advent-tree.png"
 }
 images {

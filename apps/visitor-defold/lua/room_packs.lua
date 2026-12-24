@@ -122,7 +122,7 @@ function M.apply(placements, packId, ownedItems, theme)
 
   -- Messes and finishes stay while the new furniture layout is worked out.
   for _, placement in ipairs(placements) do
-    if placement.kind ~= "prop" then new[#new + 1] = placement end
+    if placement.kind ~= "prop" or placement.ref == "easel" then new[#new + 1] = placement end
   end
 
   local placedByIndex = {}

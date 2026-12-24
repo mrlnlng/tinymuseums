@@ -63,7 +63,7 @@ M.WEAR = { ["wall-wear"] = "wall", ["floor-wear"] = "floor" }
 
 -- The empty strip under a picture's feet, as a share of its height (the moon lamp's is its glow): a thing standing on a
 -- shelf or the floor sinks by it, or it would hover.
-local FOOT = { ["space-moon"] = 0.185, ["jewelry-box"] = 0.056, perfume = 0.042, ["pillow-red"] = 0.04, ["pillow-blue"] = 0.04, ["coastal-shell"] = 0.024 }
+local FOOT = { ["space-moon"] = 0.185, ["jewelry-box"] = 0.056, perfume = 0.042, ["pillow-red"] = 0.2, ["pillow-blue"] = 0.2, ["coastal-shell"] = 0.024 }
 
 -- The grass floor starts with a dark strip, so a door on its edge looks lifted: there it stands a little lower.
 function M.door_base(floor) return floor == "floor-cottage" and -0.1 or M.DOOR_BASE end

@@ -280,6 +280,9 @@ local function show_arrangement(self)
   self.light = Room.light(lit)
   if Session.hooks then probe(("TM_ROOM light gloom=%.2f suns=%d lamps=%d"):format(self.light.gloom, #self.light.suns, #self.light.lamps)) end
   self.advent_rev = Session.advent and Session.advent.rev
+  if PaintRoom.has_easel(self) then
+    self.arrangement = Decorate.withEasel(Decorate.sizedTheme(Decorate.COZY, self.width), self.arrangement)
+  end
   self.items = Room.items(self.arrangement, self.width, Decor.hung(self))
   PaintRoom.sync(self)
   self.covers = {}
@@ -1103,7 +1106,7 @@ function on_message(self, message_id, message)
       end,
     })
   elseif message_id == hash("paint_wall") and self.can_edit then
-    self.choose_paint_wall = true
+    PaintRoom.choose(self, message)
     msg.post("bootstrap:/a11y#a11y", "announce", { text = "Choose a spot on the wall" })
     return
   elseif message_id == hash("paint_refresh") then
@@ -1157,8 +1160,13 @@ function on_input(self, action_id, action)
   -- Play-mode sweeping: only the stand tap and an off-screen arrow are the broom's; everything
   -- else walks the character as usual (Broom.on_input).
   if self.choose_paint_wall and action_id == hash("back") and action.pressed then
-    self.choose_paint_wall = nil
+    PaintRoom.stop_choosing(self)
     msg.post("bootstrap:/easel#easel", "wall_cancelled")
+    return true
+  end
+  if self.choose_paint_wall and (action_id == PRESS or action_id == nil) then
+    PaintRoom.aim(self, Screen.placement_point(action))
+    if action_id == PRESS and action.released then PaintRoom.commit(self) end
     return true
   end
   if not self.choose_paint_wall and Broom.on_input(self, action_id, action) then return true end

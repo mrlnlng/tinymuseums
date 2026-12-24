@@ -135,10 +135,10 @@ function update(self, dt)
   end
   local plaques, seen = {}, {}
   for _, it in ipairs(items) do
-    if it.key and it.key:sub(1, 1) == "q" then plaques["p" .. it.key:sub(2)] = it end
+    if it.name == "plaque" and it.of then plaques[it.of] = it end -- lua/hall.lua: the painting it hangs under
   end
   for _, it in ipairs(items) do
-    if it.piece_id and plaques[it.key] then
+    if plaques[it.key] then
       seen[it.key] = true
       local c = self.cards[it.key]
       if c and (c.x ~= it.x or c.y ~= it.y or c.title_text ~= (it.title or "")) then drop(c); c = nil end

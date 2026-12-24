@@ -279,6 +279,13 @@ test("hall: the Odyssey Dash door stands just right of Jiji Learns to Fish, and 
   for _, it in ipairs(items) do
     if it.piece_id then ok(it.x + it.w / 2 <= art.x - art.w / 2 or it.x - it.w / 2 >= art.x + art.w / 2) end
   end
+  -- Its plaque hangs under it, level with the paintings' own.
+  local plaque, slot_plaque
+  for _, it in ipairs(items) do
+    if it.of == "op" then plaque = it elseif it.of == "p1" then slot_plaque = it end
+  end
+  ok(plaque ~= nil and slot_plaque ~= nil); eq(plaque.name, "plaque"); eq(plaque.x, art.x)
+  eq(plaque.y, slot_plaque.y); eq(plaque.w, slot_plaque.w)
   -- The next painting starts clear of the door, and none overlaps it.
   for k = 2, #l.centerX do ok(l.centerX[k] > before.centerX[k]) end
   for _, it in ipairs(items) do

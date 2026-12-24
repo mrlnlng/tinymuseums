@@ -406,8 +406,11 @@ function M:build()
       if self.coin and not self.coin.gone and self.coin.index == s.index then
         self:coin_items(items, layout, x, lift, w, h)
       end
-      items[#items + 1] = { key = "q" .. i, name = "plaque", x = x, y = lift + plaque_y, w = PLAQUE.w, h = plaque_h, z = PLAQUE.z, interactive = false }
+      items[#items + 1] = { key = "q" .. i, of = "p" .. i, name = "plaque", x = x, y = lift + plaque_y, w = PLAQUE.w, h = plaque_h, z = PLAQUE.z, interactive = false }
     end
+  end
+  if odyssey then -- the sailing painting's own plaque; it is not a slot, so the loop above gives it none
+    items[#items + 1] = { key = "qop", of = "op", name = "plaque", x = odyssey.painting.x, y = plaque_y, w = PLAQUE.w, h = plaque_h, z = PLAQUE.z, interactive = false }
   end
   if layout.cafeX then -- cafe.ts createCafe; config.ts cafe
     local x = layout.cafeX

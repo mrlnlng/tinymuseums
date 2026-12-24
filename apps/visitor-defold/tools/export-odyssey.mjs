@@ -5,7 +5,7 @@
 //   lua/odyssey_data.lua            game_config.json + the layer rects of scene.json and landing_scene.json,
 //                                   as one Lua table (design px, unscaled), so no number lives in the game code.
 //   main/odyssey/*.atlas            one atlas per big texture, so no atlas page has to hold the 2400 px layers.
-// It also draws the placeholders the hand-off lists as missing (hermit crab, finish flag) and the app icon
+// It also draws placeholder art (including the finish flag) and the app icon
 // for the computer's desktop (assets/minigames/icon-odyssey.png).
 // Run from anywhere: node apps/visitor-defold/tools/export-odyssey.mjs [path/to/odyssey_scene]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -45,14 +45,6 @@ await keep('ui/ui_life_ring.png', 'ui_life_ring')
 const svgs = {
   // A white disc every rounded box is sliced from (the same one the other mini-games use).
   round: '<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144"><circle cx="72" cy="72" r="72" fill="#fff"/></svg>',
-  // Landing: the hermit crab, "a small red circle with a pink shell shape".
-  crab: `<svg xmlns="http://www.w3.org/2000/svg" width="170" height="150" viewBox="0 0 85 75">
-    <g stroke="#a3281f" stroke-width="3" stroke-linecap="round"><path d="M22 52 L10 64 M30 56 L22 70 M62 52 L74 64 M54 56 L62 70" fill="none"/></g>
-    <ellipse cx="42" cy="52" rx="24" ry="14" fill="#e0412f"/>
-    <path d="M30 40 C28 14 56 8 62 30 C66 42 56 48 46 46 Z" fill="#f6b3c6" stroke="#e58aa6" stroke-width="2"/>
-    <path d="M40 38 C44 28 52 28 54 36" fill="none" stroke="#e58aa6" stroke-width="2"/>
-    <circle cx="26" cy="40" r="4" fill="#fff"/><circle cx="36" cy="40" r="4" fill="#fff"/>
-    <circle cx="26" cy="40" r="1.8" fill="#27304f"/><circle cx="36" cy="40" r="1.8" fill="#27304f"/></svg>`,
   // The finish line marker: "a flag or a line of sparkles".
   flag: `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="480" viewBox="0 0 80 160">
     <rect x="14" y="8" width="6" height="148" rx="3" fill="#8a5a3c"/>
@@ -66,7 +58,7 @@ const svgs = {
       <path d="M4 10 H62 C74 10 74 22 66 22"/><path d="M14 22 H50"/><path d="M0 32 H78 C90 32 90 20 82 20"/></g></svg>`,
 }
 for (const [name, svg] of Object.entries(svgs)) await sharp(Buffer.from(svg)).png().toFile(join(out, name === 'round' ? 'round.png' : `ph_${name}.png`))
-const placeholders = ['ph_crab', 'ph_flag', 'ph_clock', 'ph_gust']
+const placeholders = ['ph_flag', 'ph_clock', 'ph_gust']
 
 // The computer's app icon: the same 56 px rounded tile as the other three, a sail on a blue sea.
 const sail = await sharp(join(src, 'sprites/06_boat_sail.png')).resize({ height: 120 }).png().toBuffer()
@@ -115,6 +107,8 @@ for (const n of sea) writeAtlas(n.replace(/^\d+_/, ''), [n])
 // The endless run's warning signs are drawn by tools/odyssey-placeholders.py (not from the hand-off),
 // and kept in the same atlas.
 const endless = ['warn_big', 'warn_minor']
-writeAtlas('sprites', [...props.slice(0), 'star_01', 'star_02', 'star_03', 'star_04', 'star_05', 'round', ...placeholders, ...endless])
+// The owner's landing_hermit_crab.png is kept directly in assets/odyssey.
+writeAtlas('sprites', [...props.slice(0), 'star_01', 'star_02', 'star_03', 'star_04', 'star_05', 'round',
+  'landing_hermit_crab', ...placeholders, ...endless])
 writeAtlas('landing', [...landing, 'ui_title_scroll'])
 console.log(`wrote assets/odyssey/*.png, lua/odyssey_data.lua and main/odyssey/*.atlas from ${src}`)

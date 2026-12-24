@@ -1,8 +1,6 @@
 local Announce = require "lua.announce"
 
 test("announce: the web player's status texts, word for word", function()
-  eq(Announce.kept(), "Kept")
-  eq(Announce.sign_in(), "Sign in to keep what you're wearing.")
   local title, note = Announce.loading("atelier", false)
   eq(title, "The Costume Atelier"); eq(note, "Threading the needle")
   title, note = Announce.loading("atelier", true)

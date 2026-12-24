@@ -207,7 +207,6 @@ for (const size of SIZES) {
     report.atelierLoaded = !!(await waitFor(P, /TM_ATELIER loaded/, 20000))
     await sleep(1600)
     await capture(P, '3-atelier-entrance', report)
-    report.keeps = last(P, /TM_KEEPS (?:stamp|purse|visitor|hint)[^\n]*/)?.[0] ?? null
     // The closet and the mirror open through the room's own hook (the wardrobe/glass taps otherwise).
     await page.evaluate(() => { window.__tmAtelier = 'closet' })
     const closet = await waitFor(P, /TM_ATELIER open closet/, 8000)

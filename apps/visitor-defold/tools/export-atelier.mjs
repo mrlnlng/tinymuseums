@@ -150,20 +150,14 @@ const CONTROLS = {
     `<circle cx="11.5" cy="11.5" r="11.5" fill="#8a5a12"/><circle cx="11.5" cy="11.5" r="10" fill="url(#s)"/>`),
   'gem-kept': svg(14, 14, `<circle cx="7" cy="7" r="7" fill="#8a5a12"/><circle cx="7" cy="7" r="5.5" fill="#f2c14e"/>`),
   // .keep-stamp-price without its words, stretched to .closet-price's 24 px.
-  ...Object.fromEntries([2, 3].map((digits) => {
+  ...Object.fromEntries([3].map((digits) => {
     const w = PILL_W[digits]
     return [`price-${digits}`, svg(w, 24, `<rect x="0.5" y="0.5" width="${w - 1}" height="23" rx="11.5" fill="${DARK}" fill-opacity="0.88" stroke="#c8954f" stroke-width="1"/>`)]
   })),
-  // The keep stamps: the face with its shadow (0 3px 8px) in a 72 px square, short of stamps paler.
-  ...Object.fromEntries([['keep-face', '#fbe8c8'], ['keep-face-short', '#e9d6bb']].map(([name, fill]) => [name, svg(72, 72,
-    `<defs><filter id="d" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4"/></filter></defs>` +
-    `<circle cx="36" cy="39" r="26" fill="rgb(30,4,4)" fill-opacity="0.45" filter="url(#d)"/><circle cx="36" cy="36" r="26" fill="${fill}"/>`)])),
   'keep-lock': svg(22, 22, `<circle cx="11" cy="11" r="11" fill="#4b2311"/><svg x="3" y="3" width="16" height="16" viewBox="0 0 24 24">` +
     `<rect x="5" y="10.5" width="14" height="10" rx="2.5" ${stroke(CREAM, 2.4)}/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" ${stroke(CREAM, 2.4)}/></svg>`),
-  // Pills drawn at 3x for a slice-9 node (the purse, the stamp's 'Sign in'): ends of half the height.
+  // Pills drawn at 3x for a slice-9 node (the purse): ends of half the height.
   'purse-pill': svg(34, 34, `<rect x="0.5" y="0.5" width="33" height="33" rx="16.5" fill="${DARK}" fill-opacity="0.82" stroke="#c8954f" stroke-width="1"/>`),
-  'signin-pill': svg(12, 12, `<rect width="12" height="12" rx="6" fill="rgb(75,35,17)" fill-opacity="0.86"/>`),
-  'prompt-pill': svg(38, 38, `<rect x="1" y="1" width="36" height="36" rx="18" fill="#fff3c9" stroke="#e5ccb4" stroke-width="2"/>`),
   // .atelier-glint span: the four-point star with its glow; .atelier-beacon's halo.
   star: svg(16, 16, `<defs><filter id="g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1"/></filter></defs>` +
     `<g transform="translate(2 2) scale(0.75)"><polygon points="8,0 9.6,6.4 16,8 9.6,9.6 8,16 6.4,9.6 0,8 6.4,6.4" fill="rgb(255,236,180)" fill-opacity="0.95" filter="url(#g)"/>` +

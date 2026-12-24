@@ -498,6 +498,11 @@
 		-webkit-tap-highlight-color: transparent;
 	}
 	#tm-toolbar.tm-on { display: flex; }
+	/* The atelier's checkout is up: the bar goes dark with the room behind it (tm-dim), the backpack lit once bought (tm-spot). */
+	#tm-toolbar.tm-dim #tm-toolbar-bar { position: relative; pointer-events: none; }
+	#tm-toolbar.tm-dim #tm-toolbar-bar::after { content: ""; position: absolute; inset: -4px; border-radius: 999px; background: rgba(42, 20, 20, 0.66); z-index: 1; }
+	#tm-toolbar-mail.tm-dim, #tm-quest-pill.tm-dim { filter: brightness(0.42); pointer-events: none; }
+	#tm-toolbar.tm-spot #tm-toolbar-backpack { z-index: 2; pointer-events: auto; box-shadow: 0 0 0 4px #fefaf1, 0 0 0 9px #ff9abf, 0 0 26px 12px rgba(254, 250, 241, 0.55); }
 	#tm-toolbar-bar {
 		display: flex;
 		align-items: center;
@@ -2823,6 +2828,8 @@
 					return;
 				}
 				bar.classList.toggle('tm-on', st.on === true);
+				[bar, mail, pill].forEach(function (el) { el.classList.toggle('tm-dim', st.dim > 0); });
+				bar.classList.toggle('tm-spot', st.dim === 2);
 				var waiting = st.mail && st.mail.count ? st.mail.count : 0;
 				// Always shown with the bar (old letters are re-read from it); a new letter jiggles the envelope.
 				mail.classList.toggle('tm-on', st.on === true);
@@ -2893,6 +2900,12 @@
 				var mr = mail.getBoundingClientRect();
 				window.__tmToolbarMailBox = (mr.width > 0 && ar.width > 0)
 					? ((mr.right - ar.left) / ar.width).toFixed(4) + ' ' + ((mr.bottom - ar.top) / ar.height).toFixed(4) : '';
+				// The place under Percy for the atelier's bag (main/atelier/bag.gui_script): left, bottom (below the goal pill
+				// when that hangs under him) and width, then the bar's bottom, all fractions of the frame.
+				var gr = pill.getBoundingClientRect(), under = gr.width > 0 && gr.left < mr.right ? Math.max(mr.bottom, gr.bottom) : mr.bottom;
+				window.__tmToolbarSpot = (mr.width > 0 && ar.width > 0)
+					? [(mr.left - ar.left) / ar.width, (under - ar.top) / ar.height, mr.width / ar.width,
+						(bar.getBoundingClientRect().bottom - ar.top) / ar.height].map(function (v) { return v.toFixed(4); }).join(' ') : '';
 			};
 
 			function send() {

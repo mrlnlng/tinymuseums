@@ -1,0 +1,32 @@
+script: "/main/atelier/bag.gui_script"
+fonts {
+  name: "body"
+  font: "/main/gui/body.font"
+}
+fonts {
+  name: "ui"
+  font: "/main/gui/ui.font"
+}
+textures {
+  name: "atelier"
+  texture: "/main/atelier/atelier.atlas"
+}
+textures {
+  name: "economy"
+  texture: "/main/gui/economy.atlas"
+}
+textures {
+  name: "handoff"
+  texture: "/assets/painting-handoff/painting-handoff.atlas"
+}
+textures {
+  name: "mystudio"
+  texture: "/assets/my-studio/my-studio.atlas"
+}
+textures {
+  name: "toolbar"
+  texture: "/main/gui/toolbar.atlas"
+}
+material: "/builtins/materials/gui.material"
+adjust_reference: ADJUST_REFERENCE_PARENT
+max_nodes: 512

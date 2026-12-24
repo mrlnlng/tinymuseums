@@ -6,10 +6,11 @@ local Screen = require "lua.screen"
 local Plan = require "lua.my_studio"
 local State = require "lua.paint_state"
 local UI = require "main.paint.ui"
+local Kit = require "main.ui_kit.stitched"
 
 local M = {}
 local WHITE, CREAM, PLUM, TITLE, INK, SOFT = 0xfefaf1, 0xfcf1d1, 0x70243a, 0x7a1f3d, 0x4a2c22, 0x7d5a47
-local PINK_INK, BACK_SHEET = 0x5e1530, 0xf3e6d2
+local BACK_SHEET = 0xf3e6d2
 local CANVAS = "gallery2"
 
 -- A phone held sideways gets its real css px, not the shrunk desktop stage: small hands need the size. A big desktop
@@ -22,89 +23,8 @@ function M.screen()
   return s
 end
 
-local function sprite(s, root, texture, name, x, y, w, h)
-  local n = UI.box(s, root, x, y, w, h, 0xffffff)
-  gui.set_texture(n, texture)
-  gui.play_flipbook(n, name)
-  return n
-end
-
--- A stretched panel or button whose corners keep their shape. border: the corner's css px.
-local NINE = { ms_panel = 48, ms_pink = 46, ms_gray = 46, ms_cream = 70 }
-local function nine(s, root, name, x, y, w, h, border)
-  local n = sprite(s, root, "mystudio", name, x, y, w, h)
-  local slice = NINE[name]
-  local k = border / slice
-  gui.set_slice9(n, vmath.vector4(slice, slice, slice, slice))
-  gui.set_size(n, vmath.vector3(w / k, h / k, 0))
-  gui.set_scale(n, vmath.vector3(k * s.css, k * s.css, 1))
-  return n
-end
-
-local function text_height(value, size, w)
-  local font = gui.get_font_resource(hash("body"))
-  return resource.get_text_metrics(font, value, { width = w * 32 / size, line_break = true }).height * size / 32
-end
-
-local function label(s, root, value, x, y, w, size, color, center, wrap)
-  return UI.label(s, root, value, x, y, w, size, { color = color, center = center, wrap = wrap })
-end
-
-local function fitted(s, root, value, x, y, w, size, color)
-  local text, at = Plan.fit(value, size, w, UI.text_width)
-  label(s, root, text, x, y + (size - at) / 2, w, at, color, true)
-end
-
-local ICONS = {
-  plus = { "mystudio", "ms_plus", 1 }, shop = { "handoff", "shop", 144 / 135 }, stamp = { "handoff", "stamp", 168 / 192 },
-  house = { "doboicons", "i_home", 116 / 111 },
-}
-local function icon(s, root, name, x, cy, h)
-  local i = ICONS[name]
-  return sprite(s, root, i[1], i[2], x, cy - h / 2, h * i[3], h)
-end
-
--- Words and pictures in one centred line. parts: strings, or { icon, height }.
-local function row(s, root, parts, cx, cy, size, color, gap)
-  gap = gap or 8
-  local total = -gap
-  for _, p in ipairs(parts) do
-    total = total + gap + (type(p) == "string" and UI.text_width(p, size) or p[2] * ICONS[p[1]][3])
-  end
-  local x = cx - total / 2
-  for _, p in ipairs(parts) do
-    if type(p) == "string" then
-      local tw = UI.text_width(p, size)
-      label(s, root, p, x, cy - size / 2 - 2, tw + 4, size, color)
-      x = x + tw + gap
-    else
-      icon(s, root, p[1], x, cy, p[2])
-      x = x + p[2] * ICONS[p[1]][3] + gap
-    end
-  end
-end
-
-local function press(self, b)
-  self.buttons[#self.buttons + 1] = b
-  return b
-end
-
-local function button(self, root, kind, parts, x, y, w, h, size, action)
-  local s = self.screen
-  local n = nine(s, root, action and kind or "ms_gray", x, y, w, h, 18)
-  row(s, root, parts, x + w / 2, y + (h - 6) / 2, size, not action and SOFT or kind == "ms_pink" and PINK_INK or TITLE)
-  if action then
-    local text = {}
-    for _, p in ipairs(parts) do if type(p) == "string" then text[#text + 1] = p end end
-    press(self, { node = n, label = table.concat(text, " "), x = x, y = y, w = w, h = h, action = action })
-  end
-  return n
-end
-
-local function close_x(self, root, r, action)
-  local n = sprite(self.screen, root, "handoff", "close", r.x, r.y, r.w, r.h)
-  press(self, { node = n, label = "Close", x = r.x, y = r.y, w = r.w, h = r.h, action = action })
-end
+local sprite, nine, text_height, label = Kit.sprite, Kit.nine, Kit.text_height, Kit.label
+local fitted, icon, row, press, button, close_x = Kit.fitted, Kit.icon, Kit.row, Kit.press, Kit.button, Kit.close_x
 
 -- The picture, or bare canvas until it is here. big: the full-size one, with the small one standing in.
 local function picture(self, root, x, y, w, h, p, finished, big)

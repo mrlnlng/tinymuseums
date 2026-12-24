@@ -722,7 +722,7 @@ end
 -- A panel or full-screen view owns the stage: the bar stands down rather than covering its controls.
 -- The settings panel is top-right and only collides on a short window, where it is hidden.
 local function toolbar_hidden()
-  if Here.covered == true then return true end
+  if Here.covered == true and not Overlays.toolbar_dim then return true end
   -- The home page has its own buttons and no bar on a fresh load; coming back to it from the hall
   -- (presence still running) used to leave the bar on it, over the desk.
   -- QA B6: settings' Entrance returns to the landing page while Session.room still names the room being
@@ -730,6 +730,7 @@ local function toolbar_hidden()
   if Session.room == "landing" or Session.landing == true then return true end
   if Overlays.decor or Overlays.pond_fish_modal or Overlays.pond_panel then return true end
   local o = Overlays.open
+  if o.bag and not Overlays.toolbar_dim then return true end
   if o.paint or o.sheet or o.npctalk or o.guidetalk or o.arranger or o.coin or o.guestboard or o.backpack or o.museum_map or o.advent or o.odyssey or o.rps or o.connection then return true end
   local S = Screen.ui_live()
   local h = S.visible_h or S.css_h or 0
@@ -781,7 +782,7 @@ local function strip_state(c)
     hidden = toolbar_hidden(),
     expanded = c.chat_expanded == true, focused = c.chat_focused == true,
     unread = unread, draft = c.value or "",
-    quiet = chat_quiet(), me_kind = Here.self and Here.self.look and Here.self.look.kind,
+    quiet = chat_quiet(), dim = Overlays.toolbar_dim, me_kind = Here.self and Here.self.look and Here.self.look.kind,
   })
   return st, last_at
 end
@@ -791,6 +792,8 @@ end
 -- the welcome screen opened the map over the next visit), so the check lives here, not in a caller.
 local function press_button(id)
   if toolbar_hidden() then id = "" end
+  local dim = Overlays.toolbar_dim
+  if dim and not (dim == 2 and id == "backpack") then id = "" end
   probe("TM_TOOLBAR press " .. id)
   if id == "signin" then
     msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", mode = "sign-in" })
@@ -808,7 +811,8 @@ local function press_button(id)
       msg.post("bootstrap:/letters#letters", "open", {})
     end
   elseif id == "backpack" then
-    msg.post("bootstrap:/backpack#backpack", "toolbar_backpack")
+    if dim then msg.post("bootstrap:/backpack#backpack", "open", { tab = "outfits" })
+    else msg.post("bootstrap:/backpack#backpack", "toolbar_backpack") end
   elseif id == "map" or id == "camera" then
     msg.post("bootstrap:/museum_" .. id .. "#museum_" .. id, "toolbar_" .. id)
   end

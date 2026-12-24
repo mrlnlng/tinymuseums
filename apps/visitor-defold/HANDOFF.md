@@ -19,8 +19,7 @@ phases 0-7) is not in the repo; the phase table in MIGRATION.md is the working c
 - **Never stop the owner's dev server** (`npm run dev`: web on :3000, worker, presence). Restart it if down.
   Use it read-only for screenshots and DOM measurements.
 - Check every UI change in screenshots at **390x844 DPR 3 beside the web player's**.
-- Run `graphify query` before exploring code. After code changes, `graphify update .`, then commit the graph
-  on its own ("Update the code graph"), excluding `graphify-out/cache/last_query_stamp` and `hook_sessions`.
+- Run `graphify query` before exploring code. The graph is local only (git-ignored): don't refresh or commit it.
 - **Don't commit other sessions' files:** `apps/visitor-defold/REPORT.md`, `apps/web/public/assets/npcs/*.png`,
   `output/`, `skills-lock.json`, `apps/visitor-defold/debug.keystore.pass.txt` (a signing password; it
   should be gitignored, ask the owner), and `toolchain/jre`, `toolchain/luajit`, `db` links in worktrees.
@@ -208,12 +207,7 @@ place, tell every stream:
 **Merging (one stream at a time).**
 1. Review `git diff gamma...<branch>` on shared files and any server change; check `git log` for trailers.
 2. `git merge-tree --write-tree --name-only gamma <branch>` shows conflicts without touching the tree.
-3. Merge with a plain merge commit. Two recurring blockers:
-   - untracked `graphify-out/cache/ast/*.json` in the main checkout with the same names as the branch's:
-     they are content-hashed, so remove the local copy when `cmp` says identical;
-   - local edits to `graphify-out/cache/last_query_stamp` / `stat-index.json`: `git checkout --` them.
-   Graph-only conflicts: `git checkout --ours -- graphify-out`, commit, then `graphify update .` and an
-   "Update the code graph" commit. Code conflicts so far were "both sides added": keep both.
+3. Merge with a plain merge commit. Code conflicts so far were "both sides added": keep both.
 4. Run the checks (below), then copy the stream's MIGRATION.md / INVENTORY.md text in (a section per
    feature under "Phase 4 and 5"; INVENTORY gets a "### <feature> from the game" block before "## Letters").
 5. Look for cross-stream interactions neither stream could see (the E key into the text field; a lab that

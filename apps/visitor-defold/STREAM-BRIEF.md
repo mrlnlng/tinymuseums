@@ -35,7 +35,7 @@ You are porting one feature of the Tiny Museums web player into its Defold + Lua
 - Comments: very few, only the non-obvious why.
 - Look at every visual change yourself, in screenshots at 390x844 DPR 3 beside the web's, and fix what differs.
 - If a decision is genuinely ambiguous (scope, a product rule), stop that part and report it rather than guess.
-- Before finishing, these must pass: `bash scripts/test.sh`, the html5 build, the smoke test and, if you touched TS, `npm test` and `npm run typecheck`. Run `graphify update .` and commit the graph changes as a separate "Update the code graph" commit.
+- Before finishing, these must pass: `bash scripts/test.sh`, the html5 build, the smoke test and, if you touched TS, `npm test` and `npm run typecheck`.
 
 ## Report (your final message, under about 6,000 characters: longer ones arrive cut off)
 - branch and commits;

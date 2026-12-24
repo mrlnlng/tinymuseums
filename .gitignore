@@ -71,3 +71,6 @@ amplify_outputs.json
 # The game bundle, copied in by the Amplify build (amplify.yml).
 apps/web/public/__defold/
 apps/web/defold-page/
+
+# The graphify code graph: each machine keeps its own.
+graphify-out/

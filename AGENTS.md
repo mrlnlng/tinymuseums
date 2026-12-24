@@ -28,12 +28,12 @@ CLI, on PATH as `graphify`; if it is missing, use `~/.local/bin/graphify`).
   when query/path/explain do not surface enough context.
 - If `graphify-out/wiki/index.md` exists, navigate it instead of raw source.
 
-## Keep the graph current
+## The graph is local only
 
-- After modifying any code file in this session, run `graphify update .`
-  (AST-only, no API cost) and mention it in your report.
-- Do not treat changes to `graphify-out/graph.json` as churn — it is rewritten
-  whole on every build.
+- `graphify-out/` is git-ignored: never commit it. A fresh checkout may not have
+  one; search the source directly then.
+- Don't refresh it after code changes; run `graphify update .` only when the
+  owner asks. It can lag behind the code, so trust the source where they differ.
 
 ## Building the iOS app (IPA)
 

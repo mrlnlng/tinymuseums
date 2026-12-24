@@ -1,1 +1,0 @@
-{"nodes": [{"id": "$graphify-root$_apps_visitor_defold_main_gui_artcard_go", "label": "artcard.go", "file_type": "code", "source_file": "apps/visitor-defold/main/gui/artcard.go", "source_location": "L1"}], "edges": [], "raw_calls": [], "go_imports": {}, "go_type_table": {"path": "$graphify-root$/apps/visitor-defold/main/gui/artcard.go", "table": {}}}

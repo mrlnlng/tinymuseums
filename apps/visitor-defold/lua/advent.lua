@@ -55,14 +55,27 @@ local REACH = 130 -- a drop this close beside the tree still lands on it
 local function round(v) return math.floor(v + 0.5) end
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
+-- The painted left and right edges at y, 0-1000.
+local function edges(y)
+  local i = math.min(20, math.floor(y / 50) + 1)
+  local t = (y - (i - 1) * 50) / 50
+  return EDGE[i][1] + (EDGE[i + 1][1] - EDGE[i][1]) * t, EDGE[i][2] + (EDGE[i + 1][2] - EDGE[i][2]) * t
+end
+
+-- Whether x, y is on the painted tree or its carpet, with a finger's width of forgiveness.
+local SLACK = 30
+function M.touches(x, y)
+  if y < -SLACK or y > 1000 + SLACK then return false end
+  local lo, hi = edges(clamp(y, 0, 1000))
+  return x >= lo - SLACK and x <= hi + SLACK
+end
+
 -- Where a drop at x, y lands: on the tree or carpet, slid in from just beside it, or nil when it missed.
 function M.land(x, y)
   if y < -REACH or y > 1000 + REACH or x < -REACH or x > 1000 + REACH then return nil end
   y = clamp(round(y), 0, 1000)
-  local i = math.min(20, math.floor(y / 50) + 1)
-  local t = (y - (i - 1) * 50) / 50
-  local lo = EDGE[i][1] + (EDGE[i + 1][1] - EDGE[i][1]) * t + INSET
-  local hi = EDGE[i][2] + (EDGE[i + 1][2] - EDGE[i][2]) * t - INSET
+  local lo, hi = edges(y)
+  lo, hi = lo + INSET, hi - INSET
   if hi < lo then lo, hi = (lo + hi) / 2, (lo + hi) / 2 end
   if x < lo - REACH or x > hi + REACH then return nil end
   return round(clamp(x, lo, hi)), y

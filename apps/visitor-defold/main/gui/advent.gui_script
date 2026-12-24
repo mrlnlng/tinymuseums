@@ -1,4 +1,5 @@
--- The Advent Hunt's screens (mocks: advent_hunt_handoff), opened by a tap on the hall's Christmas tree:
+-- The Advent Hunt's screens (mocks: advent_hunt_handoff), opened by a tap on the hall's Christmas tree
+-- or on the member's own tree in their room:
 --   ask       the first time: START or Not now
 --   decorate  the member's tree and the 22-tile calendar; drag a treat onto the tree, move it, or drag it back
 --   full      all 22 hung: the big tree
@@ -327,6 +328,7 @@ end
 
 local function show(self, view)
   if not self.view then
+    self.room = Session.room -- the hall, or the member's own room
     Overlays.set("advent", true)
     msg.post(".", "acquire_input_focus")
     gui.set_render_order(15)
@@ -442,7 +444,7 @@ function update(self, dt)
     if self.hint_left <= 0 then hide_hint(self) end
   end
   if not self.view then return end
-  if Session.room ~= "hall" then return close(self) end -- the address or the account moved the visitor
+  if Session.room ~= self.room then return close(self) end -- the address or the account moved the visitor
   local S = Screen.live()
   if ("%.1f %.1f %.4f"):format(S.css_w, S.css_h, S.css) ~= self.sig then self.drag = nil; draw(self) end
 end

@@ -1,6 +1,6 @@
 -- The Advent Hunt over every room (lua/advent_store.lua), in the bootstrap collection. Rooms and the tree
 -- screen read Session.advent { state, doc, rev }; rev moves on every change. Messages:
---   tree                  -- the hall's Christmas tree was tapped: main/gui/advent.gui_script answers
+--   tree                  -- the hall's Christmas tree, or the owner's own in their room, was tapped: main/gui/advent.gui_script answers
 --   start                 -- START on the card: the 22 treats come out
 --   find { day }          -- a room's treat was tapped
 --   hang { day, x, y }    -- hung or moved

@@ -1,7 +1,7 @@
 // The Advent Hunt tree in a personal room, on the test-hooks html5 build: the owner who started the hunt
 // carries it from the drawer into the room with its treats; one who did not has no tree; a visitor sees the
 // owner's treats, not their own. Screenshots at every standard size.
-// Usage: node --no-warnings scripts/lab-room-tree.mjs <out-dir> [place] [none] [sizes]   (BUNDLE=dir SIZES=[[844,390]])
+// Usage: node --no-warnings scripts/lab-room-tree.mjs <out-dir> [place] [none] [edit] [guest] [sizes]   (BUNDLE=dir SIZES=[[844,390]])
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
@@ -153,6 +153,59 @@ async function place(w, h) {
   await v.close()
 }
 
+const PART = { ...HUNT, hung: Object.fromEntries(Object.entries(HUNT.hung).filter(([day]) => day !== '14')) }
+const NEAR = { ...STANDING, x: 2.2 }
+
+// A tap on the tree standing in the room opens the hunt's tree, as the hall's does; a treat hung there is on
+// the room's tree after DONE. A visitor's tap on someone else's tree opens nothing.
+async function edit(w, h) {
+  const name = `${w}x${h}`
+  const tap = async (v) => {
+    const r = await v.page.evaluate(() => { const b = document.querySelector('canvas').getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height } })
+    for (const fx of w > h ? [0.2, 0.25, 0.3, 0.35, 0.4, 0.15] : [0.5, 0.6, 0.7, 0.8, 0.4, 0.3]) {
+      await v.mouse.move(r.x + r.w * fx, r.y + r.h * 0.55); await v.mouse.down(); await v.page.waitForTimeout(90); await v.mouse.up()
+      if (await v.wait(/^TM_PICK advent-tree|^TM_ADVENT_UI (hint|view)/, 700)) return true
+    }
+    return false
+  }
+  const v = await enter({ hunt: PART, draft: [...FINISH, PLANT, NEAR] }, w, h, true)
+  if (check(v.up, `${name} the owner's room loads`)) {
+    await v.page.screenshot({ path: join(out, `edit-room-${name}.png`) })
+    const before = v.lines.findLast((l) => /^TM_ROOM parts /.test(l))
+    check(await tap(v), `${name} the tap is the tree's`)
+    const view = await v.wait(/^TM_ADVENT_UI view decorate tree /, 5000)
+    check(Boolean(view), `${name} it opens the tree to decorate`)
+    await v.page.waitForTimeout(900)
+    check(!v.lines.some((l) => /^TM_ADVENT_UI close/.test(l)), `${name} it stays open in the room`)
+    await v.page.screenshot({ path: join(out, `edit-open-${name}.png`) })
+    // The keyboard walks to the one treat still to hang, hangs it (the full tree), and DONE closes.
+    await v.page.evaluate(() => document.querySelector('canvas').focus())
+    await v.page.keyboard.press('Tab', { delay: 90 }); await v.page.waitForTimeout(250)
+    await v.page.keyboard.press('Enter', { delay: 90 })
+    check(Boolean(await v.wait(/^TM_ADVENT_UI view full /, 6000)), `${name} the treat hangs and the tree is full`)
+    await v.page.waitForTimeout(600)
+    await v.page.keyboard.press('Escape', { delay: 90 })
+    check(Boolean(await v.wait(/^TM_ADVENT_UI close/, 5000)), `${name} it closes back to the room`)
+    await v.page.waitForTimeout(900)
+    const after = v.lines.findLast((l) => /^TM_ROOM parts /.test(l))
+    const n = (l) => +(/parts=(\d+)/.exec(l ?? '')?.[1] ?? 0)
+    check(n(after) === n(before) + 1, `${name} the room's tree has the new treat (${n(before)} -> ${n(after)})`)
+    await v.page.screenshot({ path: join(out, `edit-after-${name}.png`) })
+    check(v.errors().length === 0, `${name} no errors ${v.errors().slice(0, 3).join(' | ')}`)
+  }
+  await v.close()
+}
+
+async function guest() {
+  const v = await enter({ owner: false, hunt: HUNT, tree: TREE, draft: [...FINISH, PLANT, { ...STANDING, x: 2.2 }] }, 1366, 768)
+  if (check(v.up, 'a visitor stands at the tree')) {
+    const r = { w: 1366, h: 768 }
+    for (const fx of [0.2, 0.22, 0.18]) { await v.mouse.move(r.w * fx, r.h * 0.55); await v.mouse.down(); await v.page.waitForTimeout(90); await v.mouse.up(); await v.page.waitForTimeout(300) }
+    check(!v.lines.some((l) => /^TM_ADVENT_UI (view|hint)|^TM_PICK advent-tree/.test(l)), "a visitor's tap leaves the owner's tree alone")
+  }
+  await v.close()
+}
+
 async function none() {
   const v = await enter({ hunt: EMPTY, draft: [...FINISH, PLANT] }, 1366, 768)
   if (check(v.up, 'a room without the hunt loads')) {
@@ -176,6 +229,11 @@ async function visit(w, h) {
 
 if (want('place')) await Promise.all((process.env.SIZES ? JSON.parse(process.env.SIZES) : [[1366, 768], [390, 844], [844, 390]]).map(([w, h]) => place(w, h)))
 if (want('none')) await none()
+if (want('guest')) await guest()
+if (want('edit')) {
+  const sizes = process.env.SIZES ? JSON.parse(process.env.SIZES) : [[1366, 768], [390, 844], [844, 390]]
+  for (let i = 0; i < sizes.length; i += 3) await Promise.all(sizes.slice(i, i + 3).map(([w, h]) => edit(w, h)))
+}
 if (want('sizes')) {
   const sizes = process.env.SIZES ? JSON.parse(process.env.SIZES) : [[375, 667], [390, 844], [430, 932], [844, 280], [844, 390], [667, 375], [1180, 820], [1024, 768], [1366, 768], [1920, 1080]]
   for (let i = 0; i < sizes.length; i += 3) await Promise.all(sizes.slice(i, i + 3).map(([w, h]) => visit(w, h)))

@@ -240,6 +240,16 @@ function M.items(placements, room_width, hung)
   return out
 end
 
+-- The Christmas tree under a tap at x, y, or nil: the painted tree, not the clear corners of its picture.
+function M.tree_at(items, x, y)
+  for _, it in ipairs(items or {}) do
+    if it.placement and it.placement.ref == Advent.TREE then
+      local u, v = (x - it.x) / it.w * (it.flip and -1 or 1) + 0.5, 0.5 - (y - it.y) / it.h
+      if Advent.touches(u * 1000, v * 1000) then return it end
+    end
+  end
+end
+
 -- cozy.ts finishIn: the finish a slot shows, its placement's or the theme's default.
 function M.finish_in(placements, zone)
   local slot = SPEC.finishes[zone]

@@ -212,6 +212,13 @@ test("advent room tree: owned from START, drawn with its hung treats", function(
   p.flip = true
   ok(Room.items({ p }, 12, A.hung_list(d))[1].treats[2].dx > 0, "mirrored with the tree")
   eq(#Room.items({ p }, 12)[1].treats, 0, "bare without a hunt")
+  local items = Room.items({ p }, 12)
+  local t = items[1]
+  eq(Room.tree_at(items, t.x, t.y), t, "a tap on the tree")
+  eq(Room.tree_at(items, t.x, t.y - t.h * 0.45), t, "on its carpet")
+  eq(Room.tree_at(items, t.x - t.w * 0.45, t.y + t.h * 0.45), nil, "not the clear corner beside the star")
+  eq(Room.tree_at(items, t.x + t.w * 0.7, t.y), nil); eq(Room.tree_at(items, t.x, t.y + t.h * 0.6), nil)
+  eq(Room.tree_at({}, 0, 0), nil)
   eq(Decorate.propLabel(A.TREE), "My Christmas tree")
   ok(math.abs(Room.SPEC.aspect[A.TREE] - A.BOX.w / A.BOX.h) < 0.005, "the picture is the hunt's box")
 end)

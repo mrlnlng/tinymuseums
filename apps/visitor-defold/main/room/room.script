@@ -1200,8 +1200,18 @@ function on_input(self, action_id, action)
       if what == "tap" and self.ready then
         local ww, wh = window.get_size()
         local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, t.camera_x, self.camera_y)
-        if PaintRoom.tap(self, wx, wy) then return true end
         local npc = NpcHit.pick_screen(action, ww, wh, Screen.live())
+        -- The owner's own tree opens the hunt's tree, as the hall's does. It stands in front of the wall's
+        -- paintings; someone standing at it, or the easel in front of it, is tapped first.
+        local tree = self.can_edit and not npc and Room.tree_at(self.items, wx, wy)
+        local easel = self.paint_easel
+        if tree and not (easel and easel.z > tree.z and inside(easel, wx, wy)) then
+          play("click")
+          msg.post("bootstrap:/advent#advent", "tree")
+          probe("TM_PICK advent-tree")
+          return true
+        end
+        if PaintRoom.tap(self, wx, wy) then return true end
         if npc then
           play("chat")
           msg.post("npctalk#npctalk", "open", { npc = npc })

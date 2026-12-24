@@ -15,6 +15,9 @@ local M = {}
 local EASEL = "bootstrap:/easel#easel"
 local AUDIO = "bootstrap:/audio#audio"
 local W, H = 1.2, 0.9
+-- The wooden frame My Studio and the close look draw (main/paint/my_studio.lua framed), in the same proportions.
+local FRAME_W, FRAME_H = W + 0.11, (W + 0.11) * 204 / 236
+local ART_W, ART_H = FRAME_W * 0.868, FRAME_H * 0.802
 local ART_Z = 0.06
 local GHOST_Z = Room.CHARACTER_Z + 0.02
 local STEP_SECONDS = 0.004
@@ -22,7 +25,7 @@ local STEP_SECONDS = 0.004
 local function color(r, g, b, a)
   return vmath.vector4(r / 255, g / 255, b / 255, a or 1)
 end
-local PAPER, WOOD, EDGE = color(247, 233, 203), color(143, 88, 46), color(107, 32, 56)
+local PAPER, EDGE = color(247, 233, 203), color(107, 32, 56)
 local GOLD, ROSE = color(233, 196, 106), color(201, 127, 136)
 
 local function probe(line)
@@ -244,15 +247,15 @@ function M.sync(self)
       if not v then
         v = {
           id = id, w = W, h = H,
-          frame = self.spawn("white", p.x, cy, ART_Z, W + 0.11, H + 0.11, false, WOOD),
-          paper = self.spawn("white", p.x, cy, ART_Z + 0.001, W, H, false, PAPER),
+          paper = self.spawn("white", p.x, cy, ART_Z, ART_W, ART_H, false, PAPER),
+          frame = self.spawn("wood-frame", p.x, cy, ART_Z + 0.001, FRAME_W, FRAME_H, false),
         }
         self.paintings[id] = v
         wear(picture(self, id, true), v.paper)
       end
       v.x, v.y, v.title, v.painter = p.x, cy, p.title, p.painterName
-      go.set_position(vmath.vector3(p.x, cy, ART_Z), v.frame)
-      go.set_position(vmath.vector3(p.x, cy, ART_Z + 0.001), v.paper)
+      go.set_position(vmath.vector3(p.x, cy, ART_Z + 0.001), v.frame)
+      go.set_position(vmath.vector3(p.x, cy, ART_Z), v.paper)
     end
   end
   for id, v in pairs(self.paintings) do
@@ -321,8 +324,8 @@ function M.aim(self, sx, sy)
   if x == c.x and y == c.y and free == c.free then return end
   c.x, c.y, c.free = x, y, free
   go.set_position(vmath.vector3(x, y, GHOST_Z - 0.002), c.glow)
-  go.set_position(vmath.vector3(x, y, GHOST_Z - 0.001), c.frame)
-  go.set_position(vmath.vector3(x, y, GHOST_Z), c.paper)
+  go.set_position(vmath.vector3(x, y, GHOST_Z), c.frame)
+  go.set_position(vmath.vector3(x, y, GHOST_Z - 0.001), c.paper)
   local tone, alpha = free and GOLD or ROSE, free and 0.85 or 0.45
   go.set(msg.url(nil, c.glow, "sprite"), "tint", vmath.vector4(tone.x, tone.y, tone.z, 0.9))
   go.set(msg.url(nil, c.frame, "sprite"), "tint.w", alpha)
@@ -334,8 +337,8 @@ function M.choose(self, message)
   M.stop_choosing(self)
   local c = { id = message.id,
     glow = self.spawn("soft", 0, 0, GHOST_Z, W * 1.5, H * 1.6, false, GOLD),
-    frame = self.spawn("white", 0, 0, GHOST_Z, W + 0.11, H + 0.11, false, WOOD),
-    paper = self.spawn("white", 0, 0, GHOST_Z, W, H, false, PAPER) }
+    paper = self.spawn("white", 0, 0, GHOST_Z, ART_W, ART_H, false, PAPER),
+    frame = self.spawn("wood-frame", 0, 0, GHOST_Z, FRAME_W, FRAME_H, false) }
   self.choose_paint_wall = c
   local mine = State.current
   wear(picture(self, message.id, message.finished == true, not message.finished and mine and (#mine.entries .. tostring(mine.entries[#mine.entries])) or nil), c.paper)

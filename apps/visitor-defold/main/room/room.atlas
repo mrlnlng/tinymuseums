@@ -533,3 +533,6 @@ images {
 images {
   image: "/assets/room/prop-easel.png"
 }
+images {
+  image: "/assets/room/wood-frame.png"
+}

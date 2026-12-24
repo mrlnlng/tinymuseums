@@ -441,7 +441,7 @@ function M.tap(self, x, y)
   for _, v in pairs(self.paintings or {}) do
     if inside(v, x, y) then
       if self.can_edit then
-        msg.post(EASEL, "open", { memberId = self.net.member, painting = v.id })
+        msg.post(EASEL, "look", { memberId = self.net.member, id = v.id, title = v.title })
       elseif Session.art_report_ready then
         local r = screen_rect(self, v) or {}
         msg.post("bootstrap:/artcard#artcard", "open", {

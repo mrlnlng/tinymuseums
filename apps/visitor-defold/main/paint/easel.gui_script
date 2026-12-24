@@ -89,6 +89,8 @@ local function close(self)
   self.state:flush()
   self.open = false
   self.confirm, self.sliding, self.studio.sheet = nil, nil, nil
+  if self.look and Session.hooks and html5 then html5.run("window.__tmLook=null") end
+  self.look = nil
   self.pressed, self.panning, self.gesture, self.touch_blocked = nil, nil, nil, nil
   gui.hide_keyboard()
   gui.set_enabled(self.root, false)
@@ -743,8 +745,8 @@ local function finish_screen(self, width, height)
   end
 end
 
--- resume: go straight back to the canvas in progress. painting: open this finished one's sheet.
-local function load_studio(self, resume, painting)
+-- resume: go straight back to the canvas in progress.
+local function load_studio(self, resume)
   self.loading, self.dirty, self.state.notice = true, true, nil
   self.state:open(function(ok, got_kit)
     self.loading = false
@@ -753,7 +755,6 @@ local function load_studio(self, resume, painting)
     if got_kit then self.status = "Ochre left you a canvas and five paints!" end
     local first = self.state.view.active and self.state.view.active[1]
     if ok and resume and first then open_canvas(self, first.id) end
-    if ok and painting then mark_seen(self, painting) end
   end)
 end
 
@@ -827,7 +828,7 @@ local function studio_actions(self)
 end
 
 local function in_studio(self)
-  return not self.confirm and (self.state.canvas == nil or self.easels == true)
+  return self.look ~= nil or not self.confirm and (self.state.canvas == nil or self.easels == true)
 end
 
 -- The canvas is drawn to the shared stage; My Studio to a sideways phone's own px.
@@ -850,10 +851,11 @@ draw = function(self)
   UI.place(self.background, s, 0, 0, width, height)
   gui.set_color(self.background, UI.rgb(STUDIO_WINE))
   self.art, self.dabs, self.slider = nil, nil, nil
+  if self.look then gui.set_color(self.background, UI.rgb(0x140408, 0.68)) end
   local studio = in_studio(self)
   local canvas_view = not studio and not self.confirm
   if Session.hooks and html5 then
-    local view = self.confirm and "finish" or canvas_view and "canvas" or "easels"
+    local view = self.look and "look" or self.confirm and "finish" or canvas_view and "canvas" or "easels"
     html5.run(("window.__tmPaintView='%s'"):format(view))
   end
   gui.set_enabled(self.clip, canvas_view)
@@ -883,6 +885,8 @@ draw = function(self)
     gui.move_below(self.stand, self.clip)
     if not self.palette_visible then controls(self, width, height, at) end
     show_ring(self, self.ring_at and self.ring_at[1], self.ring_at and self.ring_at[2])
+  elseif self.look then
+    Studio.look(self, width, height, self.look, function() close(self) end)
   else
     Studio.draw(self, width, height, self.actions)
   end
@@ -900,7 +904,7 @@ local function load(self, message, sender)
   if self.open then return end
   self.open, self.loading, self.status = true, true, nil
   self.source = message.memberId and message.from_room ~= false and sender or nil
-  self.studio = { scroll = 0, sheet = message.painting and "finished" or nil, pick = message.painting }
+  self.studio = { scroll = 0 }
   self.wall, self.title_canvas = nil, nil
   self.easels, self.focus = true, 0
   self.actions = self.actions or studio_actions(self)
@@ -912,7 +916,20 @@ local function load(self, message, sender)
   gui.set_enabled(self.root, true)
   msg.post(".", "acquire_input_focus")
   Overlays.set("paint", true)
-  load_studio(self, message.resume == true, message.painting)
+  load_studio(self, message.resume == true)
+end
+
+-- A painting on the player's own wall, just to look at: no studio behind it, and closing it is back in the room.
+local function look(self, message)
+  if self.open or not self.net or not message.id then return end
+  self.open, self.loading, self.status, self.dirty = true, false, nil, true
+  self.look = { id = message.id, title = message.title }
+  self.studio, self.confirm, self.focus = { scroll = 0 }, nil, 0
+  self.practice, self.member = false, message.memberId or Account.member
+  self.net:set_member(self.member, Account.token)
+  gui.set_enabled(self.root, true)
+  msg.post(".", "acquire_input_focus")
+  Overlays.set("paint", true)
 end
 
 function init(self)
@@ -1030,6 +1047,7 @@ end
 
 function on_message(self, id, message, sender)
   if id == hash("open") then load(self, message, sender)
+  elseif id == hash("look") then look(self, message)
   elseif id == hash("wall_chosen") and self.wall_mode then
     local mode, painting = self.wall_mode, self.wall_id
     self.wall_mode, self.wall_id = nil, nil
@@ -1124,6 +1142,7 @@ end
 
 local function key(self, id, action)
   if id == BACK and action.pressed then
+    if self.look then return close(self) end
     if self.busy then return end
     if self.confirm then
       self.confirm, self.edit_title, self.wall, self.dirty = nil, nil, nil, true

@@ -288,9 +288,8 @@ test("my studio: a finished painting can be hung, found, taken down or sold", fu
   h.run(h.last("/api/paint/paintings/p1/hang").done, {}, 200)
   eq(h.last("paint_refresh").to, "room"); eq(h.self.open, false)
 
-  h = studio_harness(844, 390, studio_view(), { open = { memberId = "m", painting = "h1" } })
-  ok(h.redraw():find("See it in my room", 1, true), "a painting pressed on the wall opens its own sheet")
-  ok(h.tap("Take it down"))
+  h = studio_harness(844, 390, studio_view())
+  h.tap("Sunny Pot"); ok(h.tap("Take it down"))
   local down = h.last("/api/paint/paintings/h1/hang")
   eq(down.body.takeDown, true)
   down.done({}, 200); eq(h.last("paint_refresh").to, "room")
@@ -303,6 +302,21 @@ test("my studio: a finished painting can be hung, found, taken down or sold", fu
   h.state.view.portfolio = {}
   h.send("studio_refresh")
   h.redraw(); eq(h.self.studio.sheet, nil, "the sold painting's sheet is gone")
+end)
+
+test("a painting on the wall opens by itself, and closing it leaves the studio shut", function()
+  local h = studio_harness(390, 844, studio_view())
+  h.tap("Close"); eq(h.self.open, false)
+  local loads = h.loads or 0
+  h.send("look", { memberId = "m", id = "h1", title = "Sunny Pot" }, "room")
+  local shown = h.redraw()
+  ok(h.self.open); ok(shown:find("Sunny Pot", 1, true)); eq(h.self.big.asked.h1, "finished")
+  for _, word in ipairs({ "My Studio", "New painting", "Finished", "See it in my room", "Sell to Sothebys", "Take it down" }) do
+    ok(not shown:find(word, 1, true), word)
+  end
+  ok(h.tap("Close")); eq(h.self.open, false); eq(h.self.look, nil); eq(h.loads or 0, loads, "the studio is never fetched")
+  h.send("open", { memberId = "m" }, "room")
+  ok(h.redraw():find("My Studio", 1, true), "the easel still opens the studio")
 end)
 
 test("my studio: away from the room, hanging goes home first", function()

@@ -1,5 +1,5 @@
 // My Studio at every standard size: the page, a finished painting's sheet, buying a canvas, hanging, selling, a guest.
-//   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-my-studio.mjs <out-dir>   (ONLY=390x844,...)
+//   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-my-studio.mjs <out-dir>   (ONLY=390x844,... PARTS=wall for only the room's wall)
 import { createServer } from 'node:http'
 import { execFileSync } from 'node:child_process'
 import { readFile, mkdir } from 'node:fs/promises'
@@ -151,6 +151,7 @@ async function run([w, h]) {
   await page.goto(origin + '/?tm=1&nodebug=1')
   check(await wait(/^TM_ROOM enter hall/, 40000), `${id} hall`)
   await page.waitForTimeout(800)
+  if (want('studio')) {
   await open(); await page.waitForTimeout(900); await shot('1-studio')
   const s = await studio()
   if (s.max > 0) {
@@ -177,9 +178,10 @@ async function run([w, h]) {
   reset({ canvases: 0, balance: 8 }); await open()
   if (await press_('Get a canvas')) await shot('8-short')
   await shut(); await shut()
+  }
   // Sell, then hang: from the hall it goes home first.
   reset(); await open()
-  if (await press_('Sailing') && await press_('Sell to', 1600)) {
+  if (want('studio') && await press_('Sailing') && await press_('Sell to', 1600)) {
     await shot('9-sell')
     const b = await js(`window.__tmAuction`)
     if (check(b?.view === 'offer', `${id} Sothebys opens on the offer`)) {
@@ -196,17 +198,35 @@ async function run([w, h]) {
     await page.mouse.click(w / 2, h * 0.42); await page.waitForTimeout(1800)
     check(state.hangs.some((x) => x.id === 'art-3'), `${id} hung ${JSON.stringify(state.hangs)}`)
     await shot('b-hung-room')
-    // Pressing it on the wall opens its own sheet; "See it" walks over, and it can come down again.
-    const wall = async () => { await js(`window.__tmStudio = null`); await page.mouse.click(w / 2, h * 0.42); return check(await until(`window.__tmStudio && window.__tmStudio.sheet === 'finished' && !window.__tmStudio.loading`), `${id} its sheet opens from the wall`) }
-    if (await wall() && await press_('See it in my room')) await page.waitForTimeout(3500)
-    await shot('d-seen')
+    // Pressing it on the wall shows just the painting; every way out of it is back in the room, never in the studio.
+    const look = async () => {
+      await js(`window.__tmStudio = null; window.__tmLook = null`); await page.mouse.click(w / 2, h * 0.42)
+      return check(await until(`window.__tmLook?.picture`), `${id} the painting opens from the wall`) && js(`window.__tmLook`)
+    }
+    const back = async (how) => {
+      check(await until(`window.__tmLook === null`, 3000), `${id} ${how} closes it`)
+      await page.waitForTimeout(500)
+      check(await js(`window.__tmStudio === null`), `${id} ${how}: the studio never opened`)
+    }
+    let l = await look()
+    if (l) {
+      check(l.id === 'art-3' && l.title.length > 0, `${id} it is that painting (${l.title})`)
+      await shot('c-look')
+      await press(l.x + l.w / 2, l.y + l.h / 2, l.width, l.height)
+      check(await js(`window.__tmLook !== null`), `${id} a press on the painting keeps it open`)
+      await press(l.closeX, l.closeY, l.width, l.height); await back('the X'); await shot('c-look-closed')
+    }
+    if (await look()) { await page.keyboard.press('Escape'); await back('Escape') }
+    l = await look()
+    if (l) { await press(5, l.height / 2, l.width, l.height); await back('a press beside it') }
     await js(`window.__tmStudio = null; window.__tmPaintOpen = 'lab'`); await until(`window.__tmStudio || window.__tmPaintView === 'canvas'`); await page.waitForTimeout(600)
     if (await js(`window.__tmPaintView`) === 'canvas') { const b = await js(`window.__tmPaintBack`); await press(b.x, b.y, undefined, undefined, 900) }
+    if (await press_('Pink Sky') && await press_('See it in my room')) { await page.waitForTimeout(2500); await shot('d-seen'); await open() }
     if (await press_('Pink Sky') && await press_('Take it down', 900)) check(state.hangs.some((x) => x.id === 'art-3' && x.takeDown), `${id} taken down`)
   }
   check(errors.length === 0, `${id} no errors ${errors.slice(0, 3).join(' | ')}`)
   await ctx.close()
-  if (['390x844', '844x390', '1366x768'].includes(id)) {
+  if (want('studio') && ['390x844', '844x390', '1366x768'].includes(id)) {
     const guest = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: touch ? 2 : 1, ...(touch ? { hasTouch: true, isMobile: true } : {}) })
     await guest.addInitScript(() => { for (const k of ['peanut-welcome', 'swipe-hint', 'keep-sideways']) sessionStorage.setItem('tiny-museum:' + k, '1') })
     const g = await guest.newPage()

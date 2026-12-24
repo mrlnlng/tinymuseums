@@ -61,6 +61,17 @@ test("my studio: blanks, what can be bought, and names that fit", function()
   ok(measure(cut, size) <= 98 and cut:find("…$")); eq(size, 12)
 end)
 
+test("my studio: a painting looked at from the room fits every screen with its name and close X", function()
+  for _, size in ipairs({ { 844, 280 }, { 667, 375 }, { 375, 667 }, { 430, 932 }, { 1024, 768 }, { 1920, 1080 } }) do
+    local at = M.look(size[1], size[2], { left = size[2] < 400 and 47 or 0, right = 0, top = 0, bottom = 21 })
+    local name = size[1] .. "x" .. size[2]
+    ok(at.x >= 14 and at.x + at.w <= size[1] and at.y + at.h <= size[2] - 14, name .. " panel")
+    ok(at.close.y >= 0 and at.close.x + at.close.w <= size[1], name .. " close")
+    ok(at.art.y + at.art.h < at.title.y and at.title.y + at.title.size < at.y + at.h, name .. " title")
+    ok(at.art.w >= 150, name .. " painting " .. at.art.w)
+  end
+end)
+
 test("my studio: focusing a row off the screen scrolls to it", function()
   eq(M.reveal(0, 200, 500, 20, 50), 0); eq(M.reveal(60, 200, 500, 20, 50), 8); eq(M.reveal(0, 200, 500, 300, 50), 162); eq(M.reveal(100, 200, 500, 150, 50), 100)
   eq(M.reveal(0, 200, 100, 300, 50), 100)

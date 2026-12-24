@@ -300,6 +300,24 @@ local function buy_sheet(self, width, height, actions)
   done()
 end
 
+-- A painting on the player's wall, pressed in their room: just the picture and its name, with the room dimmed behind.
+function M.look(self, width, height, p, close)
+  local s, root, safe = self.screen, self.controls, {}
+  for _, side in ipairs({ "left", "right", "top", "bottom" }) do safe[side] = Screen.safe_units(s, side) end
+  local at = Plan.look(width, height, safe)
+  nine(s, root, "ms_panel", at.x, at.y, at.w, at.h, Plan.PAD)
+  framed(self, root, at.art.x, at.art.y, at.art.w, at.art.h, p, true)
+  fitted(s, root, title_of(p), at.title.x, at.title.y, at.title.w, at.title.size, TITLE)
+  close_x(self, root, at.close, close)
+  press(self, { x = at.x, y = at.y, w = at.w, h = at.h, still = true, action = function() end })
+  press(self, { x = 0, y = 0, w = width, h = height, still = true, action = close })
+  if Session.hooks and html5 then
+    html5.run("window.__tmLook=" .. json.encode({ id = p.id, title = title_of(p), x = at.x, y = at.y, w = at.w, h = at.h,
+      closeX = at.close.x + at.close.w / 2, closeY = at.close.y + at.close.h / 2, width = width, height = height,
+      picture = self.big.pictures[p.id] ~= nil and self.big.pictures[p.id].name ~= nil }))
+  end
+end
+
 -- actions: close, retry, start(canvas), keep_painting(p), pick(p), buy_sheet, close_sheet, quantity(by), buy, hang(p),
 -- see(p), take_down(p), sell(p), sign_up, notice() (the line to show, or nil).
 function M.draw(self, width, height, actions)

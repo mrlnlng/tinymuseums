@@ -126,6 +126,22 @@ function M.sheet(width, height, safe, body_h, side_h)
     or { x = x + w - 58, y = y + 6, w = 50, h = 53 } }
 end
 
+-- One painting to look at, over the room: as large as fits, its name under it, and the close X on the corner.
+function M.look(width, height, safe)
+  local left, right = math.max(14, safe.left or 0), math.max(14, safe.right or 0)
+  local top, bottom = math.max(22, (safe.top or 0) + 8), math.max(14, safe.bottom or 0)
+  local name = height < 400 and 34 or 44
+  local across, down = width - left - right - 2 * M.PAD, height - top - bottom - 2 * M.PAD - name
+  local w = math.min(across, down * 236 / 204, 620)
+  local h = w * 204 / 236
+  local pw = math.min(width - left - right, math.max(w + 2 * M.PAD, 260))
+  local ph = h + 2 * M.PAD + name
+  local x, y = left + (width - left - right - pw) / 2, top + (height - top - bottom - ph) / 2
+  return { x = x, y = y, w = pw, h = ph, art = { x = x + (pw - w) / 2, y = y + M.PAD, w = w, h = h },
+    title = { x = x + M.PAD, y = y + M.PAD + h + name - (height < 400 and 23 or 30), w = pw - 2 * M.PAD, size = height < 400 and 19 or 24 },
+    close = { x = x + pw - 38, y = y - 14, w = 50, h = 53 } }
+end
+
 -- The scroll that brings a row into view.
 function M.reveal(scroll, view_h, max, y, h)
   if y - 12 < scroll then scroll = y - 12 elseif y + h + 12 > scroll + view_h then scroll = y + h + 12 - view_h end

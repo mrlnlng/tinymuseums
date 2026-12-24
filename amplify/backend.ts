@@ -93,6 +93,8 @@ const worker = new NodejsFunction(stack, 'Worker', {
     NODE_ENV: 'production',
     DATABASE_URL: setting('DATABASE_URL', ''),
     SESSION_SECRET: setting('SESSION_SECRET', ''),
+    // Closing an auction (closeLot) picks its buyer with this; without it every appraised lot fails to close.
+    AUCTION_SECRET: setting('AUCTION_SECRET', ''),
     CORE_ASSETS_DIR: '/var/task/core-assets',
     STORAGE_DRIVER: setting('STORAGE_DRIVER', 's3'),
     S3_BUCKET: setting('S3_BUCKET', ''),

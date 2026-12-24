@@ -381,6 +381,7 @@ end
 local function open(self)
   if self.view or self.covered or not Session.wallet or Overlays.any() then return end
   play("open")
+  require("lua.visit").track("atelier_bag")
   self.can_sign_up = Letters.account_invite_ready(Session.letters)
   self.bag.last = nil
   set_view(self, "confirm")

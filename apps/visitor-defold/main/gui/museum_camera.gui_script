@@ -200,6 +200,7 @@ local function snap(self)
   msg.post("bootstrap:/museum_map#museum_map", "toolbar_camera")
   set_hidden(self, true)
   msg.post(AUDIO, "play", { name = "click" })
+  require("lua.visit").track("photo")
   probe("TM_CAMTOOL snap")
 end
 

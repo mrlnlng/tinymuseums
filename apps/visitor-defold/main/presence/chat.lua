@@ -700,6 +700,7 @@ local function say(c, text)
   local said, why
   if Here.say then said, why = Here.say(text) else why = "closed" end
   if said then
+    require("lua.visit").track("chat_message")
     play(c, "confirm")
     c.value, c.marked, c.said_note = "", "", nil
     if html5 then c.reset = true end

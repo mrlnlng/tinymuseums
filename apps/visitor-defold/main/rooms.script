@@ -311,6 +311,7 @@ function on_message(self, message_id, message, sender)
     self.loading, self.room, self.room_slug, self.settling = nil, was.room, was.slug, true
     -- The idle prefetcher reads this (main/pack.script): only the hall at rest may fetch a pack.
     Session.room = was.room
+    if was.room == "pond" then require("lua.visit").track("pond") end
     -- Wheel turned since the last room that reads it (a member room, the atelier, the landing page, the
     -- passage, the boot) is not this room's to apply (R6-3): the hall and the pond panels start from 0.
     Wheel.drain()

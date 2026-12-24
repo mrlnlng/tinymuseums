@@ -103,6 +103,7 @@ local function open(self, tab)
   end
   Wheel.read_backpack()
   self.open = true
+  require("lua.visit").track("backpack")
   self.tab = tab or self.tab or "objects"
   self.scroll = 0
   self.press = nil

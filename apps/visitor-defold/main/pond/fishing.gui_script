@@ -3215,6 +3215,7 @@ local function release_charge(self)
   self.holding = false
   apply(self, s)
   play("pond-cast")
+  require("lua.visit").track("cast")
   probe(("TM_FISH cast %.2f%s"):format(s.power, s.perfect_cast and " perfect" or ""))
   if s.perfect_cast then self.pop_msg, self.pop_at = "Perfect cast!", self.clock; play("pond-plink"); vibrate("20") end
   self.serial = self.serial + 1

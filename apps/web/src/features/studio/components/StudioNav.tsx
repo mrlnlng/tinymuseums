@@ -33,6 +33,7 @@ export default function StudioNav({ waiting, openBugs }: { waiting: { hang: numb
     ['/studio/paintings', 'paint', 'Paintings', 0],
   ]
   const minor: [string, string, number][] = [
+    ['/studio/metrics', 'Metrics', 0],
     ['/studio/visits', 'Visits', 0],
     ['/studio/analytics', 'Visitors', 0],
     ['/studio/guestboard', 'Guest board', 0],

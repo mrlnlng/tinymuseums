@@ -903,6 +903,7 @@ local function load(self, message, sender)
   if not self.net then return end
   if self.open then return end
   self.open, self.loading, self.status = true, true, nil
+  require("lua.visit").track("easel")
   self.source = message.memberId and message.from_room ~= false and sender or nil
   self.studio = { scroll = 0 }
   self.wall, self.title_canvas = nil, nil
@@ -922,6 +923,7 @@ end
 -- A painting on the player's own wall, just to look at: no studio behind it, and closing it is back in the room.
 local function look(self, message)
   if self.open or not self.net or not message.id then return end
+  require("lua.visit").track("wall_painting")
   self.open, self.loading, self.status, self.dirty = true, false, nil, true
   self.look = { id = message.id, title = message.title }
   self.studio, self.confirm, self.focus = { scroll = 0 }, nil, 0

@@ -409,6 +409,7 @@ end
 -- message.painting: the one to make an offer for. message.from_studio: My Studio waits underneath.
 local function open(self, message)
   if self.open or not self.net then return end
+  require("lua.visit").track("auction_desk")
   self.want, self.from_studio = message.painting, message.from_studio
   self.open, self.loading, self.waiting = true, true, false
   self.generation = self.generation + 1

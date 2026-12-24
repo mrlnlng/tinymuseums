@@ -340,6 +340,7 @@ local function open(self, message)
     letter = { id = "note", note = note.id, title = v.title, paragraphs = v.paragraphs, card = v.card, button = v.button }
   end
   if not letter then probe("TM_LETTER none") return end
+  require("lua.visit").track("letter")
   if self.letter then finish(self, true) end
   if note then
     self.progress, self.letter, self.from_talk, self.waiting = nil, letter, false, {}

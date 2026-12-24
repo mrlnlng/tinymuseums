@@ -212,3 +212,18 @@
 .st-check input { margin-top: 2px; width: 18px; height: 18px; accent-color: var(--script); flex: none; }
 .st-guide { position: absolute; bottom: 0; translate: -50% 0; background-repeat: no-repeat; background-position: 0 0; pointer-events: none; }
 .st-field textarea { width: 100%; font: inherit; padding: 10px 12px; border: 2px solid #e5ccb4; border-radius: 12px; background: #fff; resize: vertical; }
+
+/* Metrics: one bar a day, and tables side by side where they fit. */
+.st-ranges { display: flex; gap: 18px; flex-wrap: wrap; margin: 0; }
+.st-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 20px; align-items: start; }
+.st-scroll { overflow: auto; max-height: 460px; }
+.st-days { display: flex; height: 150px; margin-top: 34px; border-bottom: 1px solid #d8b98c; }
+.st-day { position: relative; flex: 1; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
+.st-day i { display: block; width: calc(100% - 2px); max-width: 28px; border-radius: 4px 4px 0 0; background: var(--script); }
+.st-day:hover { background: rgba(139, 86, 65, .1); }
+.st-tip { display: none; position: absolute; bottom: calc(100% + 4px); left: 50%; translate: -50%; z-index: 2; padding: 4px 10px; border-radius: 10px; background: var(--ink); color: #fffaf0; font-size: 12px; white-space: nowrap; pointer-events: none; }
+.st-tip b { margin-left: 8px; }
+.st-day:hover .st-tip { display: block; }
+.st-day:nth-child(-n + 3) .st-tip { left: 0; translate: none; }
+.st-day:nth-last-child(-n + 3) .st-tip { left: auto; right: 0; translate: none; }
+.st-days-ends { display: flex; justify-content: space-between; margin: 6px 0 10px; }

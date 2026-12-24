@@ -27,6 +27,17 @@ export {
 } from './domain/bug-reports.ts'
 export { ensureEpoch, epochById, getHallSlice, getStableHallSlice, hallRevision } from './domain/epoch.ts'
 export { getSketchPool, getSketchRound, type SketchCandidate } from './domain/sketch.ts'
+export {
+  METRIC_SECTIONS,
+  memberContacts,
+  museumMetrics,
+  type MemberContact,
+  type MetricDays,
+  type MetricSection,
+  type MetricSectionId,
+  type MetricStat,
+  type MetricTable,
+} from './domain/museum-metrics.ts'
 export { parseVitalsReport, recordVitals, summarizeVitals, type VitalSummary } from './domain/vitals.ts'
 export {
   parseVisitReport,

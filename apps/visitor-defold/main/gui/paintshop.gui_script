@@ -736,6 +736,7 @@ end
 
 local function open(self, message)
   if self.open or not self.net then return end
+  require("lua.visit").track("art_store")
   self.open, self.loading, self.waiting = true, true, false
   self.generation = self.generation + 1
   self.was_paint = Overlays.open.paint

@@ -1028,6 +1028,7 @@ local function on_events(self, events)
       enter_scene(self)
       music("odyssey-sea")
       probe("TM_ODYSSEY run")
+      require("lua.visit").track("odyssey_start")
     elseif e.kind == "loot" then
       -- Pickups in a row climb the three coin sounds: the 1st, the 2nd, then the 3rd and on (a hit resets the chain).
       play("odyssey-coin-" .. math.min(e.chain or 1, 3))
@@ -1075,6 +1076,7 @@ local function on_events(self, events)
       self.over_at = socket.gettime()
       gui.set_alpha(self.ui, 0)
       gui.animate(self.ui, "color.w", 1, gui.EASING_OUTQUAD, 0.45)
+      require("lua.visit").track("odyssey_finish")
       probe(("TM_ODYSSEY game_over points=%d stamps=%d seconds=%d"):format(e.result.points, e.result.stamps, e.result.seconds))
     end
   end

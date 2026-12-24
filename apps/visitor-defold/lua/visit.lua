@@ -12,7 +12,10 @@ M.FEATURES = {}
 for _, f in ipairs({ "start_visit", "painting", "walkthrough_step", "shop_link", "help", "coin", "statue", "helm", "matcha",
   "cafe_cat", "cafe_poster", "beanbag", "guest_board", "guest_note_read", "guest_note_posted", "sketch_open", "sketch_start",
   "sketch_surprise", "sketch_finish", "sketch_share", "gift_shop", "music_toggle", "volume", "leave", "bug_report", "stairs",
-  "atelier", "costume_on", "costume_off", "character", "coins_earned", "daily_cap_reached", "coins_invite_shown", "item_kept" }) do
+  "atelier", "costume_on", "costume_off", "character", "coins_earned", "daily_cap_reached", "coins_invite_shown", "item_kept",
+  "map", "map_trip", "backpack", "album", "photo", "npc_talk", "letter", "chat_message",
+  "rps_invite", "own_room", "other_room", "market", "market_buy", "pond", "cast", "odyssey_start",
+  "odyssey_finish", "art_store", "easel", "wall_painting", "auction_desk", "atelier_bag" }) do
   M.FEATURES[f] = true
 end
 M.LANDMARKS = { "entrance", "cafe", "guest_board", "gift_shop" }

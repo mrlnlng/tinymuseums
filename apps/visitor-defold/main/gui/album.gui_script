@@ -100,6 +100,7 @@ end
 
 local function open(self)
   if self.open or not self.net then return end
+  require("lua.visit").track("album")
   self.generation = self.generation + 1
   self.open, self.photos, self.scroll, self.view, self.confirming, self.error = true, {}, 0, nil, nil, nil
   self.state, self.account, self.clock = "loading", Account.version, 0

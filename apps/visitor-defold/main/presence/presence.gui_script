@@ -310,6 +310,7 @@ local function rps_invite(self, pid, label, kind)
   end
   if Rps.playing(self.rps) or not Ask.ask(self.ask, pid, self.clock, "rps") then return end
   if not (Here.ask and Here.ask(pid, "rps")) then Ask.settle(self.ask, pid); return end
+  require("lua.visit").track("rps_invite")
   probe("TM_RPS invite " .. pid)
 end
 

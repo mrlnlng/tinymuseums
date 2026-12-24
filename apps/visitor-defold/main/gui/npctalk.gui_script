@@ -754,6 +754,7 @@ open_card = function(self, npc, node, ctx)
 end
 
 local function open(self, npc)
+  require("lua.visit").track("npc_talk")
   local node, ctx = dialogue_for(npc)
   open_card(self, npc, node, ctx)
 end

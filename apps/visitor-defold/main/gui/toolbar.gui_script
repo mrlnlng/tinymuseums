@@ -517,7 +517,7 @@ local function layout(self)
     + UI.text_width(stamp_text, U.stamp_font, true) + U.stamp_pad_r
   local order = {
     { id = "map", w = U.button, anim = "map", k = 1.15 }, { id = "home", w = U.art, pack = "home", k = 1.1 },
-    { id = "backpack", w = U.button, anim = "backpack", k = 1.15 }, { id = "camera", w = U.button, anim = "camera" },
+    { id = "backpack", w = U.button, anim = "backpack", k = 1.15 }, { id = "camera", w = U.button, anim = "camera", k = 1.15 },
     { id = "settings", w = U.art, pack = "gear", k = 1.1 },
   }
   local inner = stamp_w
@@ -542,8 +542,7 @@ local function layout(self)
     if pack then
       Dobo.glyph(S, root, pack, cx, face.y + face.h / 2, g * 1.1)
     else
-      local icon = glyph(self, S, anim, cx, face.y + face.h / 2, g, g)
-      if anim == "camera" then gui.set_color(icon, INK) end
+      glyph(self, S, anim, cx, face.y + face.h / 2, g, g)
     end
     local hw = math.max(w, math.min(target, cell + gap))
     hit(self, id, "button", cx, cy, hw, row_h)

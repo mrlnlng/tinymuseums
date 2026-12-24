@@ -2361,9 +2361,9 @@ function update(self, dt)
     self.nudge_wait = self.nudge_wait - dt
     if self.nudge_wait <= 0 then
       self.nudge_wait = nil
-      if self.sheet then self.nudge_pending = true else show_nudge(self) end
+      if self.sheet or Overlays.open.bag then self.nudge_pending = true else show_nudge(self) end
     end
-  elseif self.nudge_pending and not self.sheet then
+  elseif self.nudge_pending and not self.sheet and not Overlays.open.bag then
     show_nudge(self)
   end
   if self.net then self.net:update(dt) end

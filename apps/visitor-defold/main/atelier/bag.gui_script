@@ -1,0 +1,714 @@
+-- The Costume Atelier's shopping bag (owner mock, 2026-12-24): a price tag on every costume, the bag under Percy's
+-- envelope, and the checkout ("Buy this outfit?", "All yours!"). Rules and layout: lua/bag.lua. The room posts "look",
+-- "wallet", "visitor" { x, y, w, h } (the visitor's drawn box), "cover" { on } (a close-up is up), "sparkle" and "fly".
+-- The checkout's figure is a live rig standing in the room, seen through a hole in this page: "stand" { x, y, w, h, look }
+-- (the hole in window px, y up) places it and "stand_off" takes it away.
+local Bag = require "lua.bag"
+local Atelier = require "lua.atelier"
+local Backpack = require "lua.backpack"
+local Fit = require "lua.my_studio"
+local Keeps = require "lua.keeps"
+local Letters = require "lua.letters"
+local Motion = require "lua.motion"
+local Screen = require "lua.screen"
+local Session = require "main.session"
+local Here = require "main.presence.here"
+local Overlays = require "lua.overlays"
+local Cursor = require "lua.cursor"
+local Toolbar = require "lua.toolbar"
+local UI = require "main.paint.ui"
+local Kit = require "main.ui_kit.stitched"
+
+local OWNER, SAVE = "atelier-bag", "tm_atelier:bag"
+local ROOM, AUDIO, ECONOMY = "atelier#atelier", "bootstrap:/audio#audio", "bootstrap:/economy#economy"
+local PRESS, BACK, ENTER, JUMP, TAB = hash("press"), hash("back"), hash("enter"), hash("jump"), hash("tab")
+local WHEEL_UP, WHEEL_DOWN = hash("wheel_up"), hash("wheel_down")
+local WHITE, PLUM, TITLE, INK, SAND = 0xfefaf1, 0x70243a, 0x7a1f3d, 0x4a2c22, 0xead6b8
+local PINK, RED, GREEN, WARN = 0xff9abf, 0xc8384f, 0x2f5d46, 0xa8204a
+local RING = { width = 2, offset = 3, color = "f7a8c4" }
+
+local function play(name) msg.post(AUDIO, "play", { name = name }) end
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function save_path() return sys.get_save_file("TinyMuseums", "bag") end
+local function load_bag()
+  if html5 then return Bag.parse(html5.run("(function(){try{return localStorage.getItem('" .. SAVE .. "')||''}catch(e){return ''}})()")) end
+  return Bag.parse((sys.load(save_path()) or {}).items)
+end
+local function save_bag(self)
+  local raw = Bag.encode(self.bag)
+  if raw == self.saved then return end
+  self.saved = raw
+  if html5 then html5.run("(function(){try{localStorage.setItem('" .. SAVE .. "','" .. raw .. "')}catch(e){}})()")
+  else sys.save(save_path(), { items = raw }) end
+end
+
+local function empty(root)
+  local n = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_color(n, vmath.vector4(1, 1, 1, 0))
+  if root then gui.set_parent(n, root) end
+  return n
+end
+
+-- A catalogue item's picture fitted into a box, and what the backpack calls it.
+local function thing(s, root, item_id, x, y, w, h, faint)
+  local it = Backpack.wearable(Bag.split(item_id))
+  local pw = math.min(w, h * it.aspect)
+  local ph = pw / it.aspect
+  local n = Kit.sprite(s, root, it.texture, it.anim, x + (w - pw) / 2, y + (h - ph) / 2, pw, ph)
+  if faint then gui.set_color(n, vmath.vector4(1, 1, 1, 0.45)) end
+  return it.label
+end
+
+-- Where Percy's envelope is, so the bag stands under it, and how far down the toolbar reaches. css px of `s`. The page
+-- draws the toolbar on the web (window.__tmToolbarSpot: fractions of the frame), main/gui/toolbar.gui_script in the app.
+local function read_spot(self, s)
+  local spot = Toolbar.spot
+  if html5 then
+    local l, b, w, bar = tostring(html5.run("window.__tmToolbarSpot||''")):match("^(%S+) (%S+) (%S+) (%S+)$")
+    l, b, w, bar = tonumber(l), tonumber(b), tonumber(w), tonumber(bar)
+    spot = w and w > 0 and { x = l * s.css_w, y = b * s.css_h, w = w * s.css_w, bar = bar * s.css_h } or nil
+  end
+  if not spot then return end
+  local old = self.spot
+  if old and math.abs(old.x - spot.x) + math.abs(old.y - spot.y) + math.abs(old.w - spot.w) + math.abs(old.bar - spot.bar) < 1 then return end
+  self.spot, self.dirty = spot, true
+end
+
+-- The tags are drawn once round the world's origin and carried along by their parent as the camera moves.
+local function draw_tags(self)
+  self.tags = nil
+  local cam = Here.camera
+  if not cam or not cam.height then return end
+  local U = self.U
+  local unit = U.h / cam.height / U.k -- design units in a world unit
+  local css = math.max(0.72 * U.css, math.min(1.3 * U.css, Atelier.PS * unit))
+  local root = empty(self.root)
+  local s = setmetatable({ left = 0, top = 0, css = css }, { __index = U })
+  for _, t in ipairs(Atelier.TAGS) do
+    local text, own = Bag.tag(t.ids, Session.wallet)
+    if text then
+      local w = 32 + UI.text_width(text, 17) + (own and 0 or 22)
+      local x, y = t.x * unit / css - w / 2, -t.y * unit / css - 17
+      UI.round(s, root, x, y, w, 34, 17, own and 0xcfe6d8 or WHITE, own and GREEN or PLUM, 3)
+      if not own then Kit.icon(s, root, "stamp", x + 16, y + 17, 18) end
+      Kit.label(s, root, text, x + 16 + (own and 0 or 22), y + 6.5, w, 17, own and 0x234a37 or TITLE)
+    end
+  end
+  self.tags, self.tag_unit = root, unit
+end
+
+local function follow_camera(self)
+  local cam = Here.camera
+  if not (cam and self.tags) then return end
+  if math.abs(self.U.h / cam.height / self.U.k - self.tag_unit) > 1e-4 then self.dirty = true end
+  gui.set_position(self.tags, vmath.vector3(Screen.DESIGN_W / 2 - cam.x * self.tag_unit, Screen.DESIGN_H / 2 - cam.y * self.tag_unit, 0))
+end
+
+local function draw_bag(self)
+  self.bag_rect, self.bag_node = nil, nil
+  local U = self.U
+  local spot = self.spot
+  if not spot then return end
+  local w = math.max(40, math.min(62, spot.w * 0.82))
+  local h = w * 82 / 62
+  local x, y = spot.x + (spot.w - w) / 2, spot.y + 4
+  local group = empty(self.root)
+  self.bag_at = vmath.vector3(U.left + (x + w / 2) * U.css, U.top - (y + h / 2) * U.css, 0)
+  gui.set_position(group, self.bag_at)
+  self.bag_node = group
+  local s = setmetatable({ left = 0, top = 0 }, { __index = U })
+  Kit.sprite(s, group, "atelier", "shopping-bag", -h * 171 / 224 / 2, -h / 2, h * 171 / 224, h)
+  local n = #self.bag.items
+  if n > 0 then
+    local k = math.max(0.75, w / 62)
+    local d = 32 * k
+    local bw = n > 9 and d * 1.3 or d
+    local bx, by = w / 2 + 13 * k - bw, -h / 2 + 8 * k
+    UI.round(s, group, bx, by, bw, d, d / 2, RED, WHITE, 3 * k)
+    Kit.label(s, group, tostring(n), bx, by + d / 2 - 10.5 * k, bw, 17 * k, 0xffffff, true)
+  end
+  local pad = math.max(0, (44 - w) / 2)
+  self.bag_rect = { x = x - pad, y = y - 2, w = w + 2 * pad, h = h + 4 }
+end
+
+local function guest() return Session.wallet and not Session.wallet.is_member end
+
+local function in_view(self, y, h)
+  local l = self.at.list
+  return y + h > l.y and y < l.y + l.h
+end
+
+-- One stitched-paper row: a tick box (or the green tick, once bought), the picture, the name and the price.
+local function draw_row(self, root, item_id, y, bought)
+  local s, l, h = self.screen, self.at.list, self.at.row_h
+  local on = bought or self.bag.pick[item_id] == true
+  local small = l.w < 330
+  local size, pad = small and 16 or 20, small and 8 or 12
+  UI.round(s, root, l.x, y, l.w, h, 18, WHITE, not bought and on and PINK or SAND, 3)
+  local x, cy = l.x + pad, y + h / 2
+  if not bought then
+    local d = small and 30 or 34
+    Kit.sprite(s, root, "mystudio", "ms_cream", x, cy - d / 2, d, d)
+    if on then Kit.sprite(s, root, "handoff", "check", x + d * 0.13, cy - d * 0.4, d * 0.74, d * 0.71) end
+    x = x + d + (small and 6 or 12)
+  end
+  local pw = small and 40 or 50
+  local right = l.x + l.w - (small and 10 or 16)
+  if bought then
+    Kit.sprite(s, root, "handoff", "check", right - 30, cy - 14.5, 30, 29)
+    right = right - 36
+  else
+    local price = tostring(Bag.total({ item_id }))
+    right = right - UI.text_width(price, size)
+    Kit.label(s, root, price, right, cy - size / 2 - 2, 80, size, TITLE)
+    right = right - 6 - 20
+    Kit.icon(s, root, "stamp", right, cy, 23)
+    right = right - 8
+  end
+  local name = thing(s, root, item_id, x, cy - (h - 12) / 2, pw, h - 12, not on)
+  x = x + pw + (small and 7 or 12)
+  local text, at = Fit.fit(name, size, right - x, UI.text_width)
+  Kit.label(s, root, text, x, cy - at / 2 - 2, right - x + 4, at, INK)
+  return name
+end
+
+local function draw_list(self, root, ids, bought)
+  local s, l = self.screen, self.at.list
+  self.scroll = math.max(0, math.min(self.at.max_scroll, self.scroll or 0))
+  local clip = UI.box(s, root, l.x - 2, l.y - 1, l.w + 4, l.h + 2, 0xffffff)
+  gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(clip, false)
+  local body = empty(clip)
+  gui.set_position(body, -gui.get_position(clip))
+  for i, id in ipairs(ids) do
+    local y = l.y + (i - 1) * (self.at.row_h + self.at.gap) - self.scroll
+    local name
+    if in_view(self, y, self.at.row_h) then name = draw_row(self, body, id, y, bought) end
+    if not bought then
+      Kit.press(self, { label = name or Backpack.wearable(Bag.split(id)).label, x = l.x, y = y, w = l.w, h = self.at.row_h, row = i,
+        action = function() self.do_toggle(id) end })
+    end
+  end
+end
+
+local function draw_confirm(self, root)
+  local s, at, bag = self.screen, self.at, self.bag
+  local n = #bag.items
+  local ids = Bag.picked(bag)
+  local total = Bag.total(ids)
+  local balance = Session.wallet and Session.wallet.balance or 0
+  local left = balance - total
+  if at.hint or n == 0 then
+    local r = n > 0 and at.hint or { x = at.list.x, y = (at.card.y + at.buttons.y) / 2 - (at.side and 20 or -at.card.h / 2 + 12), w = at.list.w }
+    Kit.label(s, root, n == 0 and "Your bag is empty. Try something on!" or "Tap to pick what you want", r.x, r.y, r.w, 17, INK, true, true)
+  end
+  draw_list(self, root, bag.items)
+  local mx, my = at.money.x + at.money.w / 2, at.money.y + 12
+  local function say(text, color)
+    local fit, size = Fit.fit(text, 20, at.money.w, UI.text_width)
+    Kit.label(s, root, fit, at.money.x, my - size / 2 - 2, at.money.w, size, color, true)
+  end
+  local short = left < 0
+  if n > 0 then
+    if self.note then say(self.note, WARN)
+    elseif #ids == 0 then say("Pick something to buy", WARN)
+    elseif guest() then say(self.can_sign_up and "Sign up to keep them!" or "You can keep these soon!", INK)
+    elseif short then say(("You need %d more stamps"):format(-left), WARN)
+    else
+      local size = math.min(20, 20 * at.money.w / 300)
+      local have, after = "You have", ("%d left"):format(left)
+      local sw, gap = size, 6
+      local function width(t) return UI.text_width(t, size) end
+      local total_w = width(have) + gap + sw + gap + width(tostring(balance)) + 12 + 14 + 12 + sw + gap + width(after)
+      local x = mx - total_w / 2
+      local function word(t, color) Kit.label(s, root, t, x, my - size / 2 - 2, width(t) + 6, size, color); x = x + width(t) end
+      local function stamp() Kit.icon(s, root, "stamp", x, my, sw * 1.15); x = x + sw + gap end
+      word(have, INK); x = x + gap; stamp(); word(tostring(balance), INK)
+      x = x + 12; Kit.sprite(s, root, "handoff", "chevron", x, my - 12, 14, 24); x = x + 14 + 12
+      stamp(); word(after, GREEN)
+    end
+  end
+  local b = at.buttons
+  local bw = (b.w - 14) / 2.5
+  local size = b.w < 300 and 17 or 20
+  Kit.button(self, root, "ms_cream", { "Not yet" }, b.x, b.y, bw, b.h, size, self.do_close)
+  if guest() then
+    Kit.button(self, root, "ms_pink", { "Sign up" }, b.x + bw + 14, b.y, b.w - bw - 14, b.h, size + 2,
+      n > 0 and self.can_sign_up and self.do_sign_up or nil)
+  else
+    Kit.button(self, root, "ms_pink", self.busy and { "Buying…" } or { "Buy for", { "stamp", size + 5 }, tostring(total) },
+      b.x + bw + 14, b.y, b.w - bw - 14, b.h, size + 2, #ids > 0 and not short and self.do_buy or nil)
+  end
+end
+
+local function draw_done(self, root)
+  local s, at = self.screen, self.at
+  draw_list(self, root, self.bought, true)
+  local r = at.note
+  local ih = at.short and 34 or 77
+  local bag_w, pack_w, chev = ih * 171 / 224, ih * 63 / 72, ih * 0.24
+  local x, cy = r.x + (r.w - bag_w - pack_w - chev - 36) / 2, r.y + ih / 2
+  Kit.sprite(s, root, "atelier", "shopping-bag", x, r.y, bag_w, ih)
+  Kit.sprite(s, root, "handoff", "chevron", x + bag_w + 18, cy - chev * 127 / 74 / 2, chev, chev * 127 / 74)
+  local px = x + bag_w + 36 + chev
+  local n = Kit.sprite(s, root, "toolbar", "backpack", px - (ih - pack_w) / 2, r.y, ih, ih)
+  Kit.press(self, { node = n, label = "Open your backpack", x = px - 8, y = r.y - 4, w = pack_w + 16, h = ih + 8, action = self.do_backpack })
+  Kit.fitted(s, root, (#self.bought > 1 and "They're" or "It's") .. " in your backpack, under Outfits!", r.x, r.y + r.h - 22, r.w, 19, INK)
+  Kit.button(self, root, "ms_pink", { "Yay!" }, at.buttons.x, at.buttons.y, at.buttons.w, at.buttons.h, 22, self.do_close)
+end
+
+-- In the app the toolbar is under this page's dark sheet: its backpack is drawn again on top, lit. The web page lights
+-- its own (lua/toolbar.lua `dim`).
+local function light_backpack(self, root)
+  local r = Toolbar.backpack_spot
+  if html5 or not r then return end
+  local U, f = self.U, self.U.css / self.screen.css
+  for _, ring in ipairs({ { 22, WHITE, 0.3 }, { 9, PINK, 1 }, { 4, WHITE, 1 } }) do
+    local d = r.w + 2 * ring[1]
+    gui.set_color(UI.circle(U, root, r.x - d / 2, r.y - d / 2, d, ring[2]), UI.rgb(ring[2], ring[3]))
+  end
+  Kit.sprite(U, root, "toolbar", "backpack", r.x - r.w * 0.36, r.y - r.w * 0.36, r.w * 0.72, r.w * 0.72)
+  Kit.press(self, { label = "Backpack", x = (r.x - r.w / 2 - 6) * f, y = (r.y - r.w / 2 - 6) * f, w = (r.w + 12) * f, h = (r.w + 12) * f, action = self.do_backpack })
+end
+
+local function draw(self)
+  self.dirty = false
+  if self.hole_node or self.root then gui.delete_node(self.hole_node or self.root) end
+  if self.front then gui.delete_node(self.front) end
+  self.root, self.front, self.hole_node = nil, nil, nil
+  self.buttons, self.tags, self.bag_node, self.bag_rect = {}, nil, nil, nil
+  self.U = Screen.ui_live()
+  local U = self.U
+  self.sig = ("%d %d %.3f"):format(U.w, U.h, U.dpr)
+  if self.covered then return end
+  local view = self.view
+  local done = view == "done"
+  local s = U
+  if view then
+    local grow = math.min(1.4, U.css_w / 1366, U.css_h / 799)
+    if grow > 1 then s = Screen.boosted(U, grow) end
+    self.screen = s
+    local safe = {}
+    for _, side in ipairs({ "left", "right", "top", "bottom" }) do safe[side] = Screen.safe_units(s, side) end
+    local bar = Overlays.toolbar_dim and self.spot and self.spot.bar * U.css / s.css or 0
+    self.at = Bag.plan(s.css_w, s.css_h, safe, bar, view, done and #self.bought or #self.bag.items)
+    -- Everything behind the card is cut out where the figure stands, a little inside the card's round corners.
+    local c = self.at.card
+    self.hole = { x = c.x + 9, y = c.y + 9, w = c.w - 18, h = c.h - 18 }
+    self.root = UI.box(s, nil, self.hole.x, self.hole.y, self.hole.w, self.hole.h, 0xffffff)
+    gui.set_clipping_mode(self.root, gui.CLIPPING_MODE_STENCIL)
+    gui.set_clipping_inverted(self.root, true)
+    gui.set_clipping_visible(self.root, false)
+    local under = empty(self.root)
+    gui.set_position(under, -gui.get_position(self.root))
+    self.root, self.hole_node = under, self.root
+  else
+    self.root = empty()
+  end
+  draw_tags(self)
+  draw_bag(self)
+  follow_camera(self)
+  if view then
+    local at, p = self.at, self.at.panel
+    local dim = UI.box(s, self.root, -4, -4, s.css_w + 8, s.css_h + 8, 0xffffff)
+    gui.set_color(dim, UI.rgb(0x2a1414, 0.66))
+    Kit.nine(s, self.root, "ms_panel", p.x, p.y, p.w, p.h, at.short and 16 or Bag.PAD)
+    UI.round(s, self.root, at.card.x, at.card.y, at.card.w, at.card.h, 20, WHITE, SAND, 3)
+    self.front = empty()
+    local front = self.front
+    if done then
+      light_backpack(self, front)
+      local k = at.short and 0.6 or 1
+      Kit.sprite(s, front, "handoff", "sparkles", at.card.x + at.card.w + (26 - 86) * k, at.card.y - 24 * k, 86 * k, 84 * k)
+      draw_done(self, front)
+    else
+      draw_confirm(self, front)
+    end
+    local r = at.ribbon
+    Kit.sprite(s, front, "handoff", "ribbon", r.x, r.y, r.w, r.h)
+    local ts = at.short and 20 or 28 * math.min(1, r.w / 330)
+    Kit.label(s, front, done and "All yours!" or #self.bag.items > 0 and "Buy this outfit?" or "Your bag", r.x, r.y + (r.h * 0.69 - ts) / 2 - 1, r.w, ts, TITLE, true)
+    Kit.close_x(self, front, at.close, self.do_close)
+    -- The hole in window px for the room's figure.
+    local h, look = self.hole, done and self.bought_look or Bag.preview(self.look, self.bag)
+    local function win(x, y) return U.ox + (s.left + x * s.css) * U.k, U.oy + (s.top - y * s.css) * U.k end
+    local x0, y0 = win(h.x, h.y + h.h)
+    local x1, y1 = win(h.x + h.w, h.y)
+    msg.post(ROOM, "stand", { x = x0, y = y0, w = x1 - x0, h = y1 - y0,
+      look = { kind = look.kind, costume = look.costume, bow = look.bow, top = look.top, shoes = look.shoes } })
+  end
+  if Session.hooks and html5 then
+    local out = {}
+    for _, b in ipairs(self.buttons) do out[#out + 1] = { label = b.label or "", x = b.x + b.w / 2, y = b.y + b.h / 2 } end
+    local r = self.bag_rect
+    html5.run("window.__tmBag=" .. json.encode({ view = view or "", items = Bag.encode(self.bag), buttons = out, w = s.css_w, h = s.css_h,
+      bag = r and { x = r.x + r.w / 2, y = r.y + r.h / 2, w = U.css_w, h = U.css_h } or nil, card = self.at and self.at.card, max = self.at and self.at.max_scroll or 0, scroll = self.scroll or 0 }))
+  end
+end
+
+-- Tab walks the page's buttons, or the bag alone while it is closed.
+local function stops(self)
+  local list = {}
+  local U = self.U
+  if self.covered then list = {}
+  elseif self.view then
+    local f = self.screen.css / U.css
+    for i, b in ipairs(self.buttons) do
+      list[i] = { id = tostring(i), kind = "button", x = b.x * f, y = b.y * f, w = b.w * f, h = b.h * f, ring = RING }
+    end
+  elseif self.bag_rect then
+    local r = self.bag_rect
+    list[1] = { id = "bag", kind = "button", x = r.x, y = r.y, w = r.w, h = r.h, ring = RING }
+  end
+  Cursor.stops(OWNER, self.view and 60 or 15, #list > 0 and list or nil)
+end
+
+local function set_view(self, view)
+  self.view, self.note, self.press, self.scroll = view, nil, nil, 0
+  Overlays.set("bag", view ~= nil)
+  -- A short window has no room for both: the toolbar steps aside there, as it does under every other panel.
+  local U = Screen.ui_live()
+  Overlays.toolbar_dim = view and U.css_h >= 620 and (view == "done" and 2 or 1) or nil
+  gui.set_render_order(view and 4 or 0)
+  if not view then msg.post(ROOM, "stand_off") end
+  self.dirty = true
+  probe("TM_BAG view " .. (view or "closed"))
+end
+
+local function open(self)
+  if self.view or self.covered or not Session.wallet or Overlays.any() then return end
+  play("open")
+  self.can_sign_up = Letters.account_invite_ready(Session.letters)
+  self.bag.last = nil
+  set_view(self, "confirm")
+end
+
+local function close(self)
+  if not self.view or self.busy then return end
+  play("close")
+  self.bought = nil
+  set_view(self, nil)
+end
+
+-- before: the look until now. The bag follows it, and hops when something new lands.
+local function refresh(self, before)
+  local bag, added = Bag.sync(self.bag, before or self.look, self.look, Session.wallet)
+  bag.last = self.bag.last
+  self.bag, self.dirty = bag, true
+  save_bag(self)
+  if added > 0 and before then
+    if not self.still then self.hop_t, self.hop_side = 0, -(self.hop_side or -1) end
+    probe(("TM_BAG hop %d"):format(#bag.items))
+  end
+end
+
+local function buy(self)
+  if self.busy then return end
+  local ids = Bag.picked(self.bag)
+  self.request = (self.request or 0) + 1
+  self.busy, self.note, self.dirty = ids, nil, true
+  self.bought_look = Bag.preview(self.look, self.bag)
+  msg.post(ECONOMY, "buy_theme_pieces", { items = ids, total = Bag.total(ids), request = self.request })
+end
+
+local function bought(self, message)
+  if not self.busy or message.request ~= self.request then return end
+  local ids = self.busy
+  self.busy = nil
+  probe(("TM_BAG buy %s %s"):format(table.concat(ids, ","), message.outcome))
+  if message.outcome == "ok" then
+    play("purchase")
+    msg.post(AUDIO, "announce", { text = "All yours!" })
+    self.bought = ids
+    refresh(self)
+    set_view(self, "done")
+  else
+    play("error")
+    self.note = message.outcome == "insufficient" and "You need more stamps" or "Oops! Please try again"
+    if message.outcome ~= "ok" then msg.post(ECONOMY, "refresh") end
+    self.dirty = true
+  end
+end
+
+function init(self)
+  self.clock, self.spot_t = 0, 0
+  self.look, self.bag, self.buttons = { kind = "bunny" }, load_bag(), {}
+  self.saved = Bag.encode(self.bag)
+  self.still = Motion.still(Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
+    Motion.setting(sys.get_config_int("tiny.reduced_motion", 0)))))
+  self.do_close = function() close(self) end
+  self.do_buy = function() buy(self) end
+  self.do_toggle = function(id)
+    if self.busy then return end
+    play("select")
+    Bag.toggle(self.bag, id)
+    self.note, self.dirty = nil, true
+    save_bag(self)
+  end
+  self.do_sign_up = function()
+    close(self)
+    msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" })
+  end
+  self.do_backpack = function()
+    close(self)
+    msg.post("bootstrap:/backpack#backpack", "open", { tab = "outfits" })
+  end
+  gui.set_render_order(0)
+  msg.post(".", "acquire_input_focus")
+  self.U = Screen.ui_live()
+  self.dirty = true
+end
+
+function final(self)
+  Overlays.set("bag", false)
+  Overlays.toolbar_dim = nil
+  Cursor.release(OWNER)
+  Cursor.stops(OWNER, nil, nil)
+end
+
+local function gx(self, x) return self.U.left + x * self.U.css end
+local function gy(self, y) return self.U.top - y * self.U.css end
+
+-- The room posts the visitor's drawn box in its own layout px; on a sideways phone that is the 600-tall scene, so
+-- bring it to the real css page this is laid out in.
+local function page_box(self)
+  local box = self.box
+  if self.U.mode == "phone_landscape" and box and self.U.shrink then
+    local sh = self.U.shrink
+    box = { x = box.x * sh, y = box.y * sh, w = box.w * sh, h = box.h * sh }
+  end
+  return box
+end
+
+-- .atelier-flying: a 64 px picture from the visitor to its home, 560 ms after i * 90 ms, shrinking to
+-- 0.45 and fading to 0.2 on the way.
+local FLY_PATH, EASE_IN = Keeps.bezier(0.5, 0, 0.25, 1), Keeps.bezier(0.42, 0, 1, 1)
+local function fly(self, things)
+  local b = page_box(self)
+  if not b then return end
+  self.flights = self.flights or {}
+  for i, st in ipairs(things) do
+    local n = gui.new_box_node(vmath.vector3(), vmath.vector3(64 * self.U.css, 64 * self.U.css, 0))
+    local it = Backpack.wearable(st.part, st.id)
+    gui.set_size(n, vmath.vector3(64 * self.U.css * math.min(1, it.aspect), 64 * self.U.css * math.min(1, 1 / it.aspect), 0))
+    gui.set_texture(n, it.texture)
+    gui.play_flipbook(n, it.anim)
+    local from = { x = b.x + b.w / 2, y = b.y + b.h * (st.part == "bow" and 0.2 or 0.5) }
+    self.flights[#self.flights + 1] = { node = n, from = from, to = { x = st.x, y = st.y }, t = -(i - 1) * 0.09 }
+  end
+  probe("TM_BAG fly " .. #things)
+end
+
+local function step_flights(self, dt)
+  for i = #(self.flights or {}), 1, -1 do
+    local f = self.flights[i]
+    f.t = f.t + dt
+    local p = math.max(0, math.min(1, f.t / 0.56))
+    local e, k = FLY_PATH(p), EASE_IN(p)
+    local x, y = f.from.x + (f.to.x - f.from.x) * e, f.from.y + (f.to.y - f.from.y) * e
+    gui.set_position(f.node, vmath.vector3(gx(self, x), gy(self, y), 0))
+    local s = 1 - 0.55 * k
+    gui.set_scale(f.node, vmath.vector3(s, s, 1))
+    gui.set_color(f.node, vmath.vector4(1, 1, 1, 1 - 0.8 * k))
+    if f.t >= 0.9 then gui.delete_node(f.node); table.remove(self.flights, i) end
+  end
+end
+
+-- room.ts sparkle: nine stars burst from 45% down the visitor's figure, 0.8 s ease-out after up to
+-- 0.12 s, each to its own reach (0.45-0.65 of the figure's height), turning 40 degrees as they fade.
+local SPARKLE_EASE = Keeps.bezier(0, 0, 0.58, 1)
+local function sparkle(self)
+  local b = page_box(self)
+  if not b then return end
+  self.sparkles = self.sparkles or {}
+  local x, y = b.x + b.w / 2, b.y + b.h * 0.45
+  for i = 0, 8 do
+    local angle = (i / 9) * math.pi * 2 + math.random() * 0.5
+    local reach = b.h * (0.45 + math.random() * 0.2)
+    local size = 14 + math.random() * 10
+    local n = gui.new_box_node(vmath.vector3(gx(self, x), gy(self, y), 0),
+      vmath.vector3(size * self.U.css, size * self.U.css, 0))
+    gui.set_texture(n, "atelier")
+    gui.play_flipbook(n, "sparkle-" .. (i % 3))
+    -- The web's bright burst sits over the room; additive-alpha keeps all three tints luminous as they fade.
+    gui.set_blend_mode(n, gui.BLEND_ADD_ALPHA)
+    gui.set_color(n, vmath.vector4(1, 1, 1, 0))
+    self.sparkles[#self.sparkles + 1] = { node = n, x = x, y = y, dx = math.cos(angle) * reach, dy = math.sin(angle) * reach,
+      t = -math.random() * 0.12 }
+  end
+  probe("TM_BAG sparkle")
+end
+
+local function step_sparkles(self, dt)
+  for i = #(self.sparkles or {}), 1, -1 do
+    local s = self.sparkles[i]
+    s.t = s.t + dt
+    local p = math.max(0, math.min(1, s.t / 0.8))
+    local e = SPARKLE_EASE(p)
+    local a = p < 0.25 and SPARKLE_EASE(p / 0.25) or 1 - SPARKLE_EASE((p - 0.25) / 0.75)
+    local k = 0.2 + 0.8 * e
+    gui.set_position(s.node, vmath.vector3(gx(self, s.x + s.dx * e), gy(self, s.y + s.dy * e), 0))
+    gui.set_scale(s.node, vmath.vector3(k, k, 1))
+    gui.set_rotation(s.node, vmath.vector3(0, 0, -40 * e))
+    gui.set_color(s.node, vmath.vector4(1, 1, 1, s.t < 0 and 0 or a))
+    if p >= 1 then gui.delete_node(s.node); table.remove(self.sparkles, i) end
+  end
+end
+
+-- Test-only: each tag's place in the window (css px), for scripts/lab-atelier-bag.mjs.
+local function tell_tags(self)
+  if not (Session.hooks and html5) or not Here.camera or html5.run("window.__tmBagTagsAsk?'1':''") ~= "1" then return end
+  local out, cam, U = {}, Here.camera, self.U
+  for i, t in ipairs(Atelier.TAGS) do
+    local px, py = Screen.DESIGN_W / 2 + (t.x - cam.x) * self.tag_unit, Screen.DESIGN_H / 2 + (t.y - cam.y) * self.tag_unit
+    out[i] = { x = (px - U.left) / U.css, y = (U.top - py) / U.css, id = t.tap }
+  end
+  html5.run("window.__tmBagTagsAsk=0;window.__tmBagTags=" .. json.encode({ w = U.css_w, h = U.css_h, tags = out }))
+end
+
+local function step_hop(self, dt)
+  if not self.hop_t then return end
+  self.hop_t = self.hop_t + dt / 0.45
+  local down, turn, k = Bag.hop(self.hop_t)
+  if self.hop_t >= 1 then self.hop_t = nil end
+  if not self.bag_node then return end
+  gui.set_position(self.bag_node, self.bag_at - vmath.vector3(0, down * self.U.css, 0))
+  gui.set_rotation(self.bag_node, vmath.vector3(0, 0, -turn * self.hop_side))
+  gui.set_scale(self.bag_node, vmath.vector3(k, k, 1))
+end
+
+function update(self, dt)
+  local entered = Cursor.poll(OWNER)
+  if entered then
+    local f = Cursor.focused()
+    if f and f.owner == OWNER then self.enter = f.id end
+  end
+  if self.enter then
+    local id = self.enter
+    self.enter = nil
+    if id == "bag" then open(self)
+    else local b = self.buttons[tonumber(id)]; if b then b.action() end end
+  end
+  -- The page's backpack button (lit in "All yours!") opens the backpack by itself: step out of its way.
+  if self.view and Overlays.open.backpack then close(self) end
+  self.spot_t = self.spot_t - dt
+  if self.spot_t <= 0 and not self.covered then self.spot_t = 0.3; read_spot(self, Screen.ui_live()) end
+  local S = Screen.ui_live()
+  if ("%d %d %.3f"):format(S.w, S.h, S.dpr) ~= self.sig then
+    self.spot_t = 0
+    if self.view then Overlays.toolbar_dim = S.css_h >= 620 and (self.view == "done" and 2 or 1) or nil end
+    self.dirty = true
+  end
+  if not self.tags and Here.camera and not self.covered then self.dirty = true end
+  if self.dirty then draw(self); stops(self) end
+  follow_camera(self)
+  if self.tags then tell_tags(self) end
+  step_hop(self, dt)
+  step_flights(self, dt)
+  step_sparkles(self, dt)
+end
+
+function on_message(self, message_id, message)
+  if message_id == hash("visitor") then
+    self.box = { x = message.x, y = message.y, w = message.w, h = message.h }
+  elseif message_id == hash("look") then
+    local before = self.look
+    self.look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top, shoes = message.shoes }
+    refresh(self, before)
+  elseif message_id == hash("wallet") then
+    refresh(self)
+  elseif message_id == hash("theme_purchase_result") then
+    bought(self, message)
+  elseif message_id == hash("sparkle") then
+    sparkle(self)
+  elseif message_id == hash("fly") then
+    fly(self, message.things)
+  elseif message_id == hash("cover") then
+    self.covered, self.dirty = message.on, true
+  end
+end
+
+local function inside(r, x, y) return r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h end
+
+local function point(s, action)
+  local px, py = Screen.press(action, s)
+  return (px - s.left) / s.css, (s.top - py) / s.css
+end
+
+local function button_at(self, x, y)
+  for _, b in ipairs(self.buttons) do
+    if inside(b, x, y) and (not b.row or inside(self.at.list, x, y)) then return b end
+  end
+end
+
+local function hover(self, action)
+  if not html5 or action.screen_x == nil then return end
+  if html5.run("window.__tmPointerType||'mouse'") ~= "mouse" then return end
+  local over
+  if self.view then over = button_at(self, point(self.screen, action)) ~= nil
+  else over = not self.covered and not Overlays.any() and inside(self.bag_rect, point(self.U, action)) or false end
+  Cursor.over(OWNER, over, Cursor.P.hud, false)
+end
+
+local function scroll_to(self, to)
+  to = math.max(0, math.min(self.at.max_scroll, to))
+  if to ~= self.scroll then self.scroll, self.dirty = to, true end
+end
+
+function on_input(self, action_id, action)
+  if self.covered or not self.U then return false end
+  local view = self.view
+  -- Something on top (the account sheet, the backpack) has the screen.
+  for name in pairs(Overlays.open) do if name ~= "bag" then return false end end
+  local focused = Cursor.focused()
+  if focused and focused.owner == OWNER then
+    if action_id == ENTER and action.pressed then self.enter = focused.id; return true end
+    if action_id == JUMP then
+      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then self.enter = focused.id end
+      return true
+    end
+  end
+  if action_id == nil then hover(self, action) end
+  if not view then
+    if action_id ~= PRESS then return false end
+    local x, y = point(self.U, action)
+    if action.pressed then
+      self.press = inside(self.bag_rect, x, y) and { bag = true } or nil
+      return self.press ~= nil
+    end
+    if not self.press then return false end
+    if action.released then
+      self.press = nil
+      if inside(self.bag_rect, x, y) then open(self) end
+    end
+    return true
+  end
+  if not self.screen or self.dirty and not self.at then return true end
+  if action_id == TAB then
+    if action.pressed then Cursor.tab(html5 and html5.run("window.__tmShift?'1':''") == "1") end
+  elseif action_id == BACK then
+    if action.pressed then close(self) end
+  elseif action_id == WHEEL_UP or action_id == WHEEL_DOWN then
+    if action.pressed then scroll_to(self, (self.scroll or 0) + (action_id == WHEEL_DOWN and 30 or -30)) end
+  elseif action_id == PRESS or action_id == nil and self.press then
+    local x, y = point(self.screen, action)
+    local p = self.press
+    if action_id == PRESS and action.pressed then
+      local b = button_at(self, x, y)
+      self.press = { action = b and b.action, rect = b, y = y, scroll = self.scroll or 0, list = inside(self.at.list, x, y),
+        out = not b and not inside(self.at.panel, x, y) and not inside(self.at.ribbon, x, y) }
+    elseif p and action_id == PRESS and action.released then
+      self.press = nil
+      if p.moved then return true end
+      if p.action and inside(p.rect, x, y) then p.action()
+      elseif p.out and not inside(self.at.panel, x, y) then close(self) end
+    elseif p and p.list then
+      if math.abs(y - p.y) > 8 and self.at.max_scroll > 0 then p.moved = true end
+      if p.moved then scroll_to(self, p.scroll + p.y - y) end
+    end
+  end
+  return true
+end

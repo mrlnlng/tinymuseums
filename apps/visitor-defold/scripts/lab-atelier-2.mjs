@@ -690,19 +690,8 @@ async function defoldChecks(P) {
     await esc(P)
   }
 
-  // The keep stamp's face centre is logged in CSS px next to the visitor.
   await esc(P)
   await P.page.waitForTimeout(400)
-  check(await waitLine(P, /^TM_KEEPS at /, 5000), 'the Kiki dress offers a keep stamp')
-  const ke = last(P, /^TM_KEEPS at (\d+) (\d+)/)
-  if (ke) {
-    const face = { x: Number(ke[1]) - 26, y: Number(ke[2]) - 26, w: 52, h: 52 }
-    for (const p of points(face)) { const q = pg(p); await tapExpect(P, q.x, q.y, /TM_KEEPS press/, 'keep stamp') }
-    const out = pg({ x: face.x + face.w + 10, y: face.y + face.h / 2 })
-    await tapOutside(P, out.x, out.y, /TM_KEEPS press/, 'keep stamp')
-  }
-  // The outside stamp tap can land on the mirror's world button; give a late open a chance, then shut it.
-  for (let i = 0; i < 3; i++) { await esc(P); await P.page.waitForTimeout(400) }
 
   // The heading shrinks when folded, so each point is taken from the rect as currently drawn.
   const mapHead = () => {
@@ -752,18 +741,6 @@ async function defoldChecks(P) {
     check(await waitSince(P, mark, /^TM_VIEWER hits .* instagram:.* website:/, 4000),
       `the ${which} work draws Instagram and Website links (${lastSince(P, mark, /^TM_VIEWER hits .*/)?.[0] ?? 'no hits line'})`)
     const shows = (lastSince(P, mark, /^TM_VIEWER show \S+/) ?? [''])[0]
-    // Review-8 (i): the keep stamps sit under the viewer (web .keep-stamps z 6 under .wt z 10), so a
-    // press where a stamp is drawn reaches the viewer, never the stamp.
-    const kat = last(P, /^TM_KEEPS at (\d+) (\d+)/)
-    if (which === 'left' && kat) {
-      await P.page.waitForTimeout(800)
-      const km = P.lines.length
-      const q = pg({ x: Number(kat[1]), y: Number(kat[2]) })
-      await tap(P, q.x, q.y)
-      await P.page.waitForTimeout(600)
-      check(!lastSince(P, km, /^TM_KEEPS press/) && Boolean(lastSince(P, km, /^TM_VIEWER in /)),
-        'a press on a keep stamp under the open viewer reaches the viewer, not the stamp', since(P, km).filter((t) => /^TM_(KEEPS|VIEWER) /.test(t)).join(' | ') || 'no lines')
-    }
     await P.page.keyboard.down('ArrowRight'); await P.page.waitForTimeout(80); await P.page.keyboard.up('ArrowRight')
     const stepLines = since(P, mark).filter((t) => /^TM_VIEWER (slide|show|works)/.test(t)).join(' | ')
     check(await waitSince(P, mark, /^TM_VIEWER show atelier:bruce\./, 4000) &&

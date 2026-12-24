@@ -35,7 +35,7 @@ local Layers = require "lua.layers"
 local fixture = require "main.fixture"
 
 local PRESS, LEFT, RIGHT, JUMP, TAB, ENTER = hash("press"), hash("left"), hash("right"), hash("jump"), hash("tab"), hash("enter")
-local AUDIO, UI, HUD, KEEPS = "bootstrap:/audio#audio", "ui#gui", "bootstrap:/hud#hud", "ui#keeps"
+local AUDIO, UI, HUD, BAG = "bootstrap:/audio#audio", "ui#gui", "bootstrap:/hud#hud", "ui#bag"
 local MINIMAP = "minimap#minimap"
 local LOADING = "ui#loading"
 local ECONOMY, QUESTS = "bootstrap:/economy#economy", "bootstrap:/quests#quests"
@@ -173,7 +173,7 @@ local function adopt(self, member, doc)
   self.reflection:wear(self.look)
   paint_room_gems(self)
   for _, p in ipairs(self.pieces) do p.shown = worn_on_stand(self, p.id) and 0 or 1 end
-  msg.post(KEEPS, "look", self.look)
+  msg.post(BAG, "look", self.look)
   probe("TM_ATELIER wear " .. look_line(self.look))
 end
 
@@ -236,11 +236,11 @@ local function wear(self, look, change)
   self.visitor:wear(self.look)
   self.reflection:wear(self.look)
   paint_room_gems(self)
-  msg.post(KEEPS, "look", self.look)
+  msg.post(BAG, "look", self.look)
   if change then
     play(CHANGE_SOUND[change])
     -- room.ts sparkle: a still device gets no burst.
-    if not Motion.still(self.motion) then msg.post(KEEPS, "sparkle") end
+    if not Motion.still(self.motion) then msg.post(BAG, "sparkle") end
   end
   probe("TM_ATELIER wear " .. look_line(self.look))
   save(self, doc)
@@ -424,7 +424,7 @@ function init(self)
   end, function() presentable("failed") end)
   self.reflection = Figure.new(self.look)
   self.reflection:show(false)
-  msg.post(KEEPS, "look", self.look)
+  msg.post(BAG, "look", self.look)
 
   local ww, wh = window.get_size()
   local half = Camera.view_width(ww, wh) / 2
@@ -463,6 +463,7 @@ function final(self)
   msg.post(ECONOMY, "unsubscribe")
   clear_stage(self)
   msg.post(HUD, "cover", { on = false })
+  if self.bag then self.bag.figure:delete(); self.bag = nil end
   if self.visitor then self.visitor:delete() end
   if self.reflection then self.reflection:delete() end
 end
@@ -479,9 +480,9 @@ end
 
 function focus_stops(self)
   local v = self.view
-  if self.stage or self.leaving or not v then Cursor.stops("atelier", nil, nil); return end
+  if self.stage or self.bag or self.leaving or not v then Cursor.stops("atelier", nil, nil); return end
   local tap_items = {}
-  for _, it in ipairs(self.items) do if it.tap and it.tap ~= "door" then tap_items[#tap_items + 1] = it end end
+  for _, it in ipairs(self.items) do if it.tap and it.tap ~= "door" and not it.tag then tap_items[#tap_items + 1] = it end end
   local list = {}
   local function add(it)
     local x, y, w, h = css_rect(self, it)
@@ -505,7 +506,7 @@ end
 -- over its own buttons. While a close-up is up the GUI owns the cursor.
 function show_cursor(self)
   local kind
-  if not self.stage and not self.leaving then
+  if not self.stage and not self.bag and not self.leaving then
     kind = self.pointer.down and "grabbing" or self.hover_element and "pointer" or "grab"
   end
   if kind ~= self.cursor_kind then
@@ -540,7 +541,7 @@ function update(self, dt)
   -- and the walk out through the door it is not.
   Joystick.apply(t, not Overlays.any() and not Overlays.hud_panel and not self.stage and not self.leaving
     and self.rig_ready == true, Session.hooks)
-  if not self.stage then
+  if not self.stage and not self.bag then
     local count, step = Traversal.steps(dt)
     for _ = 1, count do t:update(step, Atelier.FLOOR.min, Atelier.FLOOR.max) end
     if t:take_jump() then play("jump") end
@@ -599,17 +600,20 @@ function update(self, dt)
   Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = l.top, shoes = l.shoes,
     look = { kind = l.kind or "bunny", costume = l.costume, bow = l.bow }, jump = t.jumps }
   Here.avatar = { x = t.x, centerY = b.centerY + t.height, height = b.height }
-  Here.camera, Here.figure, Here.covered = { x = cx, y = cy, height = fh }, b, self.stage ~= nil
+  Here.camera, Here.figure, Here.covered = { x = cx, y = cy, height = fh }, b, self.stage ~= nil or self.bag ~= nil
   -- The chat button is part of the room's chrome: hidden while a close-up covers it (the web dims it).
   Here.joined = self.stage == nil and Here.room ~= nil
 
-  -- The keep stamps follow the visitor's drawn box, in CSS px.
+  -- The bag's sparkles and flights start from the visitor's drawn box, in CSS px.
   local k = self.view.k
   local feet = b.centerY - b.height / 2 + t.height
   local vbox = Keeps.drawn_box(self.look.kind, css_w / 2 + (t.x - cx) / k, css_h / 2 - (feet - cy) / k, b.height / k)
   local key = ("%.0f %.0f %.0f"):format(vbox.x, vbox.y, vbox.h)
-  if key ~= self.box_key then self.box_key = key; msg.post(KEEPS, "visitor", vbox) end
+  if key ~= self.box_key then self.box_key = key; msg.post(BAG, "visitor", vbox) end
 
+  if self.bag then
+    self.bag.figure:pose({ dt = dt, x = self.bag.x, base = self.bag.base, height = self.bag.height, z = STAGE_Z + 0.1, moving = false, facing = "right" })
+  end
   local st = self.stage
   if self.pop_t and self.pop then
     -- closet-pop, 420 ms ease-out: 0 -> 1 at 30% -> 0.
@@ -627,6 +631,40 @@ function update(self, dt)
   end
 end
 
+local function same_look(a, b)
+  for _, k in ipairs({ "kind", "costume", "bow", "top", "shoes" }) do if a[k] ~= b[k] then return false end end
+  return true
+end
+
+-- The bag's checkout shows the visitor in what is ticked: a live figure on a white card in front of the room, seen
+-- through the page's hole (main/atelier/bag.gui_script). r: the hole in window px, y up, and the look; nil takes it away.
+local function stand(self, r)
+  if self.bag and not r then
+    go.delete(self.bag.card.id)
+    self.bag.figure:delete()
+    self.bag = nil
+    msg.post(MINIMAP, "cover", { on = false })
+    msg.post(HUD, "cover", { on = false })
+  elseif r and self.view then
+    local px = self.view.k * self.view.H / select(2, window.get_size()) -- world units in a window px
+    local x, y = self.view.cx + (r.x + r.w / 2) * px - self.view.W * self.view.k / 2, self.view.cy + (r.y + r.h / 2) * px - self.view.H * self.view.k / 2
+    local w, h = r.w * px, r.h * px
+    if not self.bag then
+      msg.post(MINIMAP, "cover", { on = true, blur = false })
+      msg.post(HUD, "cover", { on = true, blur = false })
+    end
+    local bag = self.bag or { figure = Figure.new(r.look), look = r.look,
+      card = spawn({ name = "white", color = { 0xfe / 255, 0xfa / 255, 0xf1 / 255 }, z = STAGE_Z }) }
+    self.bag = bag
+    go.set_position(vmath.vector3(x, y, STAGE_Z), bag.card.id)
+    go.set(bag.card.url, "size", vmath.vector3(w + 12 * px, h + 12 * px, 0))
+    if not same_look(bag.look, r.look) then bag.look = r.look; bag.figure:wear(r.look) end
+    local spec = Rig.SPECS[r.look.kind] or Rig.SPECS.bunny
+    bag.height = math.min(h * 0.8, w * 0.96 / spec.w_per_h)
+    bag.x, bag.base = x, y - bag.height * 0.53
+  end
+end
+
 function on_message(self, message_id, message)
   if message_id == hash("stage") then
     -- The close-up is showing `look` (or has closed: no mode).
@@ -639,7 +677,7 @@ function on_message(self, message_id, message)
       Here.joined = Here.room ~= nil
       msg.post(MINIMAP, "cover", { on = false })
       msg.post(HUD, "cover", { on = false })
-      msg.post(KEEPS, "cover", { on = false })
+      msg.post(BAG, "cover", { on = false })
       self.visitor:show(true)
       sprite.play_flipbook(self.wardrobe.url, "wardrobe-closed")
       return
@@ -659,7 +697,7 @@ function on_message(self, message_id, message)
       local blurred_back = self.blurred == true
       msg.post(MINIMAP, "cover", { on = true, blur = blurred_back })
       msg.post(HUD, "cover", { on = true, blur = blurred_back })
-      msg.post(KEEPS, "cover", { on = true })
+      msg.post(BAG, "cover", { on = true })
       if Session.hooks then probe("TM_ATELIER blur " .. tostring(self.blurred == true)) end
     end
     if message.mode == "mirror" then return sync_slides(self, message) end
@@ -672,14 +710,12 @@ function on_message(self, message_id, message)
     end
     local look = { kind = message.kind, costume = message.costume, bow = message.bow, top = message.top, shoes = message.shoes }
     if self.stage_figure then self.stage_figure:wear(look) else self.stage_figure = Figure.new(look) end
-  elseif message_id == hash("keep") then
-    msg.post(ECONOMY, "buy", { item_id = message.item_id }) -- a keep stamp held to the end (store.ts buy)
-  elseif message_id == hash("buy_result") then
-    msg.post(KEEPS, "kept", { item_id = message.item_id, outcome = message.outcome })
-    -- AtelierKeeps.tsx's sr-only live region says "Kept" when a stamp lands.
-    if message.outcome == "ok" then msg.post(AUDIO, "announce", { text = Announce.kept() }) end
+  elseif message_id == hash("stand") then
+    stand(self, message)
+  elseif message_id == hash("stand_off") then
+    stand(self, nil)
   elseif message_id == hash("wallet") then
-    msg.post(KEEPS, "wallet")
+    msg.post(BAG, "wallet")
     local w = Session.wallet
     probe("TM_ATELIER wallet " .. (message.balance and w and w.items and #w.items or "none"))
   elseif message_id == hash("become") then
@@ -715,7 +751,7 @@ local function fly_home(self)
     local to = st.part == "character" and homes.mirror or homes[st.id] or homes.wardrobe
     if to then out[#out + 1] = { item_id = st.item_id, part = st.part, id = st.id, x = to.x, y = to.y } end
   end
-  msg.post(KEEPS, "fly", { things = out })
+  msg.post(BAG, "fly", { things = out })
   return #out > 0 and 0.65 + (#out - 1) * 0.09 or 0
 end
 
@@ -828,7 +864,7 @@ local function focus_probe()
 end
 
 function on_input(self, action_id, action)
-  if self.stage or self.leaving or Overlays.open.npctalk then return false end
+  if self.stage or self.bag or self.leaving or Overlays.open.npctalk then return false end
   local t = self.t
   -- Keyboard focus (D2-10/H2-24): Tab walks every open owner's stops (the room's buttons, the keep
   -- stamps, the chrome); Enter presses the focused one and Space a focused button.

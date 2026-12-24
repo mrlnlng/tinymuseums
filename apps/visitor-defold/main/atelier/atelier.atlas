@@ -200,28 +200,16 @@ images {
   image: "/assets/atelier/gem-kept.png"
 }
 images {
-  image: "/assets/atelier/price-2.png"
-}
-images {
   image: "/assets/atelier/price-3.png"
 }
 images {
-  image: "/assets/atelier/keep-face.png"
-}
-images {
-  image: "/assets/atelier/keep-face-short.png"
+  image: "/assets/atelier/shopping-bag.png"
 }
 images {
   image: "/assets/atelier/keep-lock.png"
 }
 images {
   image: "/assets/atelier/purse-pill.png"
-}
-images {
-  image: "/assets/atelier/signin-pill.png"
-}
-images {
-  image: "/assets/atelier/prompt-pill.png"
 }
 images {
   image: "/assets/atelier/star.png"

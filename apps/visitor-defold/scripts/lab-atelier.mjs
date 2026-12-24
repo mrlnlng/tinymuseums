@@ -76,7 +76,7 @@ const server = createServer(async (req, res) => {
     let body = ''
     for await (const chunk of req) body += chunk
     buys.push(body)
-    const { itemId } = JSON.parse(body)
+    const parsed = JSON.parse(body), itemId = parsed.itemId ?? parsed.itemIds[0]
     const price = { 'character:otter': 250, 'character:bruce': 250, 'bow:kiki': 60 }[itemId] ?? 120
     if (wallet.balance < price) return json(402, { error: 'insufficient' })
     wallet = { balance: wallet.balance - price, items: [...wallet.items, itemId] }
@@ -242,7 +242,7 @@ async function visit(who, keeps) {
     await key('Enter')
   } else await press(L.done.x, L.done.y)
   check(await waitFor(() => seen(/^TM_ATELIER wear bunny kiki/), 5000), `"wear this" dresses the visitor: ${lines.filter((l) => /TM_ATELIER wear/.test(l)).join(' | ')}`)
-  const sparkled = await waitFor(() => seen(/^TM_KEEPS sparkle/), reduced ? 1000 : 3000)
+  const sparkled = await waitFor(() => seen(/^TM_BAG sparkle/), reduced ? 1000 : 3000)
   check(reduced ? !sparkled : sparkled, reduced ? 'reduced motion suppresses the change sparkle' : 'the change sparkles about the visitor')
   await page.waitForTimeout(250)
   await shot(`${who}-sparkle`)
@@ -288,8 +288,8 @@ async function visit(who, keeps) {
   await tapWorld(L.door)
   if (who === 'guest') {
     // What a guest cannot keep comes off and flies home (the Kiki dress to the wardrobe) before the room goes.
-    const flying = await waitFor(() => lines.slice(back).some((l) => /^TM_KEEPS fly [1-9]/.test(l)), reduced ? 500 : 3000)
-    check(reduced ? !flying : flying, reduced ? 'reduced motion skips the fly-home animation' : `what is not kept flies home: ${lines.slice(back).filter((l) => /TM_KEEPS fly/.test(l)).join(' | ')}`)
+    const flying = await waitFor(() => lines.slice(back).some((l) => /^TM_BAG fly [1-9]/.test(l)), reduced ? 500 : 3000)
+    check(reduced ? !flying : flying, reduced ? 'reduced motion skips the fly-home animation' : `what is not kept flies home: ${lines.slice(back).filter((l) => /TM_BAG fly/.test(l)).join(' | ')}`)
     await page.waitForTimeout(250)
     await shot(`${who}-fly-home`)
   }
@@ -364,7 +364,7 @@ check(stored.doc.character.v === 'cat', `the server keeps the cat: ${JSON.string
 check(errors.length === 0, `no errors: ${errors.join(' | ')}`)
 await page.close()
 
-// The member keeps the otter: in again, two along in the mirror, then hold the keep stamp.
+// The member keeps the otter: in again, two along in the mirror, then buy it from the bag.
 await open()
 await enter()
 await tapWorld(L.mirror)
@@ -373,32 +373,22 @@ await page.waitForTimeout(600)
 await press(L.next.x, L.next.y)
 await press(L.reflection.x, L.reflection.y)
 check(await waitFor(() => seen(/^TM_ATELIER wear otter/), 5000), 'the member becomes the otter')
-check(await waitFor(() => seen(/^TM_KEEPS character:otter\/ready/), 5000), `a keep stamp offers the otter: ${lines.filter((l) => l.startsWith('TM_KEEPS')).join(' | ')}`)
-check(seen(/^TM_KEEPS hint/), 'the first stamps of the session show how to keep')
-await page.waitForTimeout(1500)
-const at = lines.filter((l) => l.startsWith('TM_KEEPS at')).at(-1)?.split(' ').slice(2).map(Number)
-await shot('member-keep')
-if (at) {
-  await page.mouse.move(at[0], at[1])
-  await page.mouse.down()
-  await page.waitForTimeout(400)
-  await page.mouse.up() // let go early: nothing kept
-  await page.waitForTimeout(600)
-  check(buys.length === 0, 'letting go early keeps nothing')
-  await page.mouse.down()
-  await page.waitForTimeout(500)
-  await shot('member-keep-holding')
-  await page.waitForTimeout(1200)
-  await page.mouse.up()
+// It is in the bag: open it and buy.
+const inBag = async (label) => {
+  const [x, y] = await page.evaluate((label) => {
+    const s = window.__tmBag, b = label ? s.buttons.find((b) => b.label.startsWith(label)) : s.bag, r = document.querySelector('canvas').getBoundingClientRect()
+    return [r.x + b.x * r.width / (label ? s.w : b.w), r.y + b.y * r.height / (label ? s.h : b.h)]
+  }, label)
+  await press(x, y)
+  await page.waitForTimeout(700)
 }
-check(await waitFor(() => seen(/^TM_KEEPS kept character:otter ok/), 5000) && buys.length === 1, `holding it keeps the otter: ${buys.join(' | ')}; ${lines.filter((l) => l.startsWith('TM_KEEPS kept')).join(' | ')}`)
-let keptAnnounced = false
-for (let i = 0; i < 30 && !keptAnnounced; i++) {
-  keptAnnounced = (await page.evaluate(() => document.getElementById('tm-status')?.textContent)) === 'Kept'
-  if (!keptAnnounced) await page.waitForTimeout(100)
-}
-check(keptAnnounced, 'the keep stamp is announced')
-await page.waitForTimeout(1000)
+check(await page.evaluate(() => window.__tmBag.items) === 'character:otter*', 'the otter hops into the bag')
+await inBag()
+await shot('member-bag')
+await inBag('Buy for')
+check(await waitFor(() => seen(/^TM_BAG buy character:otter ok/), 5000) && buys.length === 1, `buying keeps the otter: ${buys.join(' | ')}`)
+check((await page.evaluate(() => document.getElementById('tm-status')?.textContent)) === 'All yours!', 'the purchase is announced')
+await inBag('Yay!')
 await shot('member-kept')
 const back = lines.length
 await tapWorld(L.door)

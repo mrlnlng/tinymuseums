@@ -152,6 +152,8 @@ function M.build(o)
     -- A panel or sheet is up under the bar: the chat panel and its bubble step aside so they do not
     -- cover it (the pill itself stays).
     quiet = o.quiet == true,
+    -- The atelier's checkout is up behind it: 1 darkens the bar with the room, 2 leaves the backpack lit.
+    dim = tonumber(o.dim) or 0,
     -- The visitor's own character, for the "You" row's avatar.
     me_kind = o.me_kind and tostring(o.me_kind) or "",
   }
@@ -170,7 +172,7 @@ function M.signature(st)
   h = mix(h, st.on and "1" or "0")
   h = mix(h, st.stamps); h = mix(h, st.room); h = mix(h, st.scene)
   h = mix(h, st.narrow and "1" or "0")
-  h = mix(h, st.quiet and "1" or "0"); h = mix(h, st.me_kind or "")
+  h = mix(h, st.quiet and "1" or "0"); h = mix(h, st.dim or 0); h = mix(h, st.me_kind or "")
   h = mix(h, st.mail and st.mail.count or 0)
   local c = st.chat or {}
   h = mix(h, c.sig); h = mix(h, c.unread or 0); h = mix(h, c.expanded and "1" or "0")
@@ -216,10 +218,10 @@ function M.json(st)
     chat.expanded and "true" or "false", chat.focused and "true" or "false", jstr(chat.draft),
     table.concat(people, ","), table.concat(lines, ","))
   return ('{"on":%s,"stamps":%s,"mail":{"count":%d,"show":%s},"sig":%s,'
-    .. '"room":%s,"scene":%s,"narrow":%s,"quiet":%s,"me":{"kind":%s},"chat":%s}'):format(
+    .. '"room":%s,"scene":%s,"narrow":%s,"quiet":%s,"dim":%d,"me":{"kind":%s},"chat":%s}'):format(
     st.on and "true" or "false", jstr(st.stamps), (st.mail and st.mail.count) or 0,
     st.mail and st.mail.show and "true" or "false", jstr(st.sig), jstr(st.room), jstr(st.scene),
-    st.narrow and "true" or "false", st.quiet and "true" or "false", jstr(st.me_kind), chat_json)
+    st.narrow and "true" or "false", st.quiet and "true" or "false", st.dim or 0, jstr(st.me_kind), chat_json)
 end
 
 function M.unescape(s)

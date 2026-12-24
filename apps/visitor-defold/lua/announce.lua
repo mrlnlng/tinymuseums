@@ -1,24 +1,14 @@
--- What the web player announces in polite live regions: the atelier's keep stamps, its loading curtain
--- and a door guide's lines (AtelierKeeps.tsx:236, AtelierLoading.tsx:17, GuideTalk.tsx:49, PondLoading.tsx).
+-- What the web player announces in polite live regions: the atelier's loading curtain
+-- and a door guide's lines (AtelierLoading.tsx:17, GuideTalk.tsx:49, PondLoading.tsx).
 -- On html5 the text goes into one off-screen role="status" region; native has no screen reader here, so
 -- the same text is only printed. No Defold calls, so it runs under plain LuaJIT.
 local M = {}
 
-M.KEPT = "Kept"
-M.SIGN_IN = "Sign in to keep what you're wearing."
 M.LOADING = {
   atelier = { title = "The Costume Atelier", note = "Threading the needle" },
   leaving = { title = "Tiny Museum", note = "Back to the collection" },
   pond = { title = "Monets Lily Pond", note = "Following the forest path to the water…" },
 }
-
-function M.kept()
-  return M.KEPT
-end
-
-function M.sign_in()
-  return M.SIGN_IN
-end
 
 -- room: "atelier" or "pond"; leaving: the atelier's way back (AtelierLoading leaving).
 function M.loading(room, leaving)

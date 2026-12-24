@@ -6,7 +6,7 @@ local Session = require "main.session"
 local Screen = require "lua.screen"
 local Cursor = require "lua.cursor"
 
-local KEEPS = "#keeps"
+local BAG = "#bag"
 local PRESS, TAB, ENTER, JUMP = hash("press"), hash("tab"), hash("enter"), hash("jump")
 local OWNER = "atelier-loading"
 local RING = { width = 2, offset = 3, color = "c22252" }
@@ -101,7 +101,7 @@ function init(self)
   text(self, "title", TITLE_PX, 29.28 * self.ts, "The Costume Atelier", rgb("f7a8c4"), L.title.y + L.title.h / 2)
   local note = text(self, "ui", UI_PX, 13.176 * self.ts, ("Threading the needle"):upper(), rgb("e9c9b8", 0.85), L.note.y + L.note.h / 2)
   gui.set_tracking(note, 0.08)
-  msg.post(KEEPS, "cover", { on = true })
+  msg.post(BAG, "cover", { on = true })
   -- Not a cover of the chrome: hud.gui_script reads a "cover" from the "loading" fragment as `top`
   -- (the web's .screen-chrome z 30 is over .atelier-loading z 4), so Home and Settings stay drawn
   -- above the curtain and keep their presses. It also raises them over the economy invite toast.
@@ -132,7 +132,7 @@ function update(self, dt)
   -- except on a warm entry, where stage.ts applies no minimum at all.
   if self.ready and not self.fade and self.t >= self.hold then
     self.fade = 0
-    msg.post(KEEPS, "cover", { on = false })
+    msg.post(BAG, "cover", { on = false })
     if Session.hooks then probe(("TM_ATELIER curtain lift after %.2fs"):format(self.t)) end
   end
   if self.fade then

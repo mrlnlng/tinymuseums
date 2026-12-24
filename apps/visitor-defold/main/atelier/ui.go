@@ -3,8 +3,8 @@ components {
   component: "/main/atelier/atelier.gui"
 }
 components {
-  id: "keeps"
-  component: "/main/atelier/keeps.gui"
+  id: "bag"
+  component: "/main/atelier/bag.gui"
 }
 components {
   id: "loading"

@@ -57,10 +57,10 @@ M.CHARACTER_ART = {
 }
 M.CHARACTER_LABELS = { bunny = "Bunny", cat = "Jiji", otter = "Otter", bruce = "Bruce", cheese = "Cheese" }
 local OUTFIT_LABELS = {
-  kiki = "Kiki", ["cardigan-red"] = "Red cardigan", ["sweater-carrot"] = "Carrot sweater",
+  ["costume:kiki"] = "Purple dress", ["bow:kiki"] = "Red bow", ["cardigan-red"] = "Red cardigan", ["sweater-carrot"] = "Carrot sweater",
   ["sweater-bear"] = "Bear sweater", ["shirt-yellow"] = "Yellow shirt", ["scarf-purple"] = "Purple scarf",
   ["blue-floral"] = "Blue floral", ["gold-sequin"] = "Gold sequin", ["gold-cape"] = "Gold cape", tutu = "Tutu",
-  ["flower-crown"] = "Flower crown", ["hibiscus-blue"] = "Blue hibiscus", ["hibiscus-yellow"] = "Yellow hibiscus",
+  ["flower-crown"] = "Rose tiara", ["hibiscus-blue"] = "Blue hibiscus", ["hibiscus-yellow"] = "Yellow hibiscus",
   ["hibiscus-pink"] = "Pink hibiscus", ["blue-cap"] = "Blue cap", ["daisy-clip"] = "Daisy clip", ["bow-purple"] = "Purple bow",
   ["lure-hat"] = "Fishing hat", ["cowboy-boots"] = "Cowboy boots",
   ["cheese-outfit"] = "Cheese's outfit", ["fish-cap"] = "Fish cap",
@@ -103,9 +103,19 @@ function M.objects(w, pond)
   return out
 end
 
+-- A thing to wear or be, as the backpack and the atelier's bag call and draw it: { label, texture, anim, aspect }.
+function M.wearable(slot, ref)
+  if slot == "character" then
+    local art = M.CHARACTER_ART[ref]
+    return { label = M.CHARACTER_LABELS[ref] or ref, texture = art[1], anim = art[2], aspect = art[3] }
+  end
+  local art = (slot == "bow" and M.BOW_ART or M.COSTUME_ART)[ref]
+  return { label = OUTFIT_LABELS[slot .. ":" .. ref] or OUTFIT_LABELS[ref] or (ref:gsub("-", " ")), texture = "atelier", anim = art[1], aspect = art[2] }
+end
+
 local function outfit_item(slot, ref, art)
   local item = { kind = "outfit", id = slot .. ":" .. ref, slot = slot, ref = ref,
-    label = OUTFIT_LABELS[ref] or (ref:gsub("-", " ")), texture = "atelier", anim = art[1], aspect = art[2] }
+    label = M.wearable(slot, ref).label, texture = "atelier", anim = art[1], aspect = art[2] }
   return item
 end
 

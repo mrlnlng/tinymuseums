@@ -215,7 +215,29 @@ function M.entrance(half)
   add({ name = "white", color = M.BAND, x = (first + swags_to) / 2, y = 0, w = swags_to - first, h = 2, z = 0.491, dock = -1.975 })
   M.collection(add, picture, standing)
   M.corner(function(name, l, t, r, z) return fit(name, M.CORNER_PX + l, t, M.CORNER_PX + r, z) end)
+  -- A price tag answers a tap as its costume does, before whatever it hangs over.
+  for i, t in ipairs(M.TAGS) do
+    table.insert(items, i, { name = false, tag = true, tap = t.tap, x = t.x, y = t.y, w = 76 * PS, h = 38 * PS, z = 0.5 })
+  end
   return items
+end
+
+-- The price tags (Costume Atelier mock, 2026-12-24): where each hangs (its middle, world units) and what it prices. The
+-- cushion of three flowers shares one.
+do
+  local C = M.ENTRANCE_PX + M.ROOM_W / 2
+  local K = M.CORNER_PX
+  M.TAGS = {
+    { x = X(392), y = Y(697), ids = { "bow:lure-hat" }, tap = "head:lure-hat" },
+    { x = X(511), y = Y(697), ids = { "costume:cowboy-boots" }, tap = "piece:cowboy-boots" },
+    { x = X(709), y = Y(582), ids = { "bow:flower-crown" }, tap = "head:flower-crown" },
+    { x = X(1162), y = Y(546), ids = { "costume:kiki" }, tap = "piece:kiki" },
+    { x = X(1361), y = Y(563), ids = { "bow:kiki" }, tap = "head:kiki" },
+    { x = wx(C), y = wy(424), ids = { "costume:tutu" }, tap = "piece:tutu" },
+    { x = wx(C + 324), y = wy(556), ids = { "bow:hibiscus-blue", "bow:hibiscus-yellow", "bow:hibiscus-pink" }, tap = "head:hibiscus-yellow" },
+    { x = X(K + 466), y = Y(560), ids = { "costume:cheese-outfit" }, tap = "piece:cheese-outfit" },
+    { x = X(K + 648), y = Y(586), ids = { "bow:fish-cap" }, tap = "head:fish-cap" },
+  }
 end
 
 -- The room mirror's gems round the frame's top arc (M.MIRROR.gems), over the art.

@@ -24,6 +24,8 @@ function M.set_chat(on) M.chat = on and true or nil end
 -- so it does not feed any(); the toolbar stands down while it is open (main/presence/chat.lua).
 function M.set_decor(on) M.decor = on and true or nil end
 
+-- M.toolbar_dim: the atelier's checkout keeps the toolbar up, darkened (1) or with only the backpack lit (2).
+
 -- The pond: the fishing view's modal cards (wager picker, catch card, keepsake) and the pond's full-screen
 -- sheets (bait shop, fish journal, trade, rules) cover the stage down to the bottom edge, so the toolbar
 -- stands down under them (main/presence/chat.lua). The open fishing view itself keeps the bar.

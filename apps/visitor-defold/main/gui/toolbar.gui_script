@@ -490,6 +490,7 @@ local function layout(self)
   self.hits, self.on = {}, on
   if not on then
     self.bar_rect, self.mail_rect, self.panel_rect = nil, nil, nil
+    Toolbar.spot, Toolbar.backpack_spot = nil, nil
     self.goal_rect, self.pill, self.pill_star = nil, nil, nil
     Joystick.toolbar_top = nil
     return
@@ -517,7 +518,7 @@ local function layout(self)
     + UI.text_width(stamp_text, U.stamp_font, true) + U.stamp_pad_r
   local order = {
     { id = "map", w = U.button, anim = "map", k = 1.15 }, { id = "home", w = U.art, pack = "home", k = 1.1 },
-    { id = "backpack", w = U.button, anim = "backpack", k = 1.15 }, { id = "camera", w = U.button, anim = "camera" },
+    { id = "backpack", w = U.button, anim = "backpack", k = 1.15 }, { id = "camera", w = U.button, anim = "camera", k = 1.15 },
     { id = "settings", w = U.art, pack = "gear", k = 1.1 },
   }
   local inner = stamp_w
@@ -539,11 +540,11 @@ local function layout(self)
     local cx = x + cell / 2
     local _, face = Dobo.disc(S, root, "round", "cream", cx, cy, w)
     local g = U.glyph * (k or 1)
+    if id == "backpack" then Toolbar.backpack_spot = { x = cx, y = cy, w = w } end
     if pack then
       Dobo.glyph(S, root, pack, cx, face.y + face.h / 2, g * 1.1)
     else
-      local icon = glyph(self, S, anim, cx, face.y + face.h / 2, g, g)
-      if anim == "camera" then gui.set_color(icon, INK) end
+      glyph(self, S, anim, cx, face.y + face.h / 2, g, g)
     end
     local hw = math.max(w, math.min(target, cell + gap))
     hit(self, id, "button", cx, cy, hw, row_h)
@@ -585,6 +586,10 @@ local function layout(self)
   else
     layout_goal(self, S, U, sc, safe, safe.left + 12 * sc, math.max(mail_y + U.mail_h, bar_y + bar_h) + 6 * sc + 22 * U.point, W - safe.right - 12 * sc)
   end
+  -- For the atelier's bag, which stands under the envelope (and under the goal when that hangs there).
+  local goal, bottom = self.goal_rect, mail_y + U.mail_h
+  if goal and goal.x < mail_x + U.mail_w then bottom = math.max(bottom, goal.y + goal.h) end
+  Toolbar.spot = { x = mail_x, y = bottom, w = U.mail_w, bar = bar_y + bar_h }
 end
 
 function init(self)
@@ -672,7 +677,7 @@ function update(self, dt)
 end
 
 function on_input(self, action_id, action)
-  if not self.on then return false end
+  if not self.on or (self.state.dim or 0) > 0 then return false end
   -- The installed app's keyboard types into the one draft chat.lua sends (main/presence/chat.lua's
   -- native_typing does the same for the old panel); every key is queued as the page's t event.
   if not html5 and self.focus then

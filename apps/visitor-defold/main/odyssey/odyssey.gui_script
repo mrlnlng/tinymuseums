@@ -302,7 +302,7 @@ local function build_landing(self)
         self.home_parts[e.name] = r
         self.parts[e.name] = box(self.land, PART_ART[e.name], r[1], r[2], r[3], r[4])
       elseif e.name == "hermit_crab" then
-        self.crab = box(self.land, "ph_crab", ox + e.x * m, oy + e.y * m, e.w * m, e.h * m)
+        self.crab = box(self.land, "landing_hermit_crab", ox + e.x * m, oy + e.y * m, e.w * m, e.h * m)
       elseif e.name == "player_character" then
         local x, y, w, h = Crew.stand_rect(self.crew, ox + e.x * m, oy + e.y * m, e.w * m, e.h * m)
         self.stand = { x, y, w, h }

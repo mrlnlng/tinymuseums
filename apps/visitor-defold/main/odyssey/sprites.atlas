@@ -35,7 +35,7 @@ images {
   image: "/assets/odyssey/round.png"
 }
 images {
-  image: "/assets/odyssey/ph_crab.png"
+  image: "/assets/odyssey/landing_hermit_crab.png"
 }
 images {
   image: "/assets/odyssey/ph_flag.png"

@@ -156,6 +156,7 @@ end
 function init(self)
   msg.post(".", "acquire_input_focus")
   msg.post(HOME, "cover", { on = true }) -- the house is the museum's; the landing shows only the settings
+  msg.post(AUDIO, "music", { track = "atelier" }) -- SoundProvider.tsx trackFor("/")
   Session.landing = true -- main/gui/hud.gui_script leaves out its Entrance row here
   self.a11y_target = msg.url()
   self.scene = box("scene")

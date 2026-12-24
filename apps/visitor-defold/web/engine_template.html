@@ -61,6 +61,11 @@
 					var p = ctx.resume();
 					if (p && p.catch) p.catch(function () {});
 				}
+				// A track the game started before the browser allowed sound (a wheel, Escape, a finger still down) was
+				// refused for good: start it from this press.
+				[window.__tmMusic, window.__tmSong].forEach(function (m) {
+					if (m && m.on && m.el.paused) m.el.play().catch(function () {});
+				});
 			}
 			['pointerdown', 'pointerup', 'mousedown', 'touchend', 'click', 'keydown'].forEach(function (type) {
 				window.addEventListener(type, unlock, { capture: true, passive: true });

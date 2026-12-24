@@ -43,17 +43,17 @@ local function web_play(self, track, gain)
   self.web_gain = ("%.3f"):format(gain)
   html5.run(([[(function(){var m=window.__tmMusic=window.__tmMusic||{};var t=%q;
 if(m.track!==t){if(m.el)m.el.pause();m.el=new Audio('audio/music/'+t+'.ogg');m.el.loop=true;m.el.preload='auto';m.track=t}
-m.el.volume=%s;m.el.play().catch(function(){})})()]]):format(track, self.web_gain))
+m.el.volume=%s;m.on=true;m.el.play().catch(function(){})})()]]):format(track, self.web_gain))
 end
 
 local function web_pause(self)
   self.web_gain = nil
-  html5.run("(function(){var m=window.__tmMusic;if(m&&m.el)m.el.pause()})()")
+  html5.run("(function(){var m=window.__tmMusic;if(m&&m.el){m.on=false;m.el.pause()}})()")
 end
 
 local function web_stop(self)
   self.web_gain = nil
-  html5.run("(function(){var m=window.__tmMusic;if(m&&m.el){m.el.pause();m.track=null}})()")
+  html5.run("(function(){var m=window.__tmMusic;if(m&&m.el){m.on=false;m.el.pause();m.track=null}})()")
 end
 
 function init(self)
@@ -113,7 +113,7 @@ local function step_music(self, dt)
     else sound.play("#music-" .. out.play) end
     probe("TM_AUDIO music play " .. out.play)
   elseif out.resume then
-    if web then web_set_gain(self, out.gain); html5.run("(function(){var m=window.__tmMusic;if(m&&m.el)m.el.play().catch(function(){})})()")
+    if web then web_set_gain(self, out.gain); html5.run("(function(){var m=window.__tmMusic;if(m&&m.el){m.on=true;m.el.play().catch(function(){})}})()")
     else sound.pause("#music-" .. track, false) end
     probe("TM_AUDIO music resume " .. tostring(track))
   elseif out.pause then
@@ -135,7 +135,7 @@ local function sync_song(self)
   self.song_sig = sig
   html5.run(([[(function(){var s=window.__tmSong=window.__tmSong||{};
 if(!s.el){s.el=new Audio('audio/music/pond-song.ogg');s.el.loop=true}s.el.volume=%s;
-if(%s){s.el.play().catch(function(){})}else{s.el.pause()}})()]]):format(("%.3f"):format(gain), play and "1" or "0"))
+s.on=!!%s;if(s.on){s.el.play().catch(function(){})}else{s.el.pause()}})()]]):format(("%.3f"):format(gain), play and "1" or "0"))
 end
 
 local function set_song(self, on)
@@ -147,7 +147,7 @@ local function set_song(self, on)
     sync_song(self)
     probe("TM_AUDIO song play")
   else
-    html5.run("(function(){var s=window.__tmSong;if(s&&s.el)s.el.pause()})()")
+    html5.run("(function(){var s=window.__tmSong;if(s&&s.el){s.on=false;s.el.pause()}})()")
     self.song_sig = nil
     probe("TM_AUDIO song pause")
   end

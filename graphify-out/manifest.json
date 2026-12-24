@@ -13,9 +13,9 @@
     "semantic_hash": ""
   },
   "amplify/backend.ts": {
-    "mtime": 1798011531.7883203,
-    "seen": 1798013549.3423183,
-    "ast_hash": "bbf9d6f8aa38bfcf998ec33b3ab2a693",
+    "mtime": 1798090433.523832,
+    "seen": 1798090774.6443672,
+    "ast_hash": "48b999086e35be134ebb807f87a0758a",
     "semantic_hash": ""
   },
   "amplify/functions/worker/handler.ts": {

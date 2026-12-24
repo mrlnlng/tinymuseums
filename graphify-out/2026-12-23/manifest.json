@@ -2258,9 +2258,9 @@
     "semantic_hash": ""
   },
   "packages/core/src/presence/protocol.ts": {
-    "mtime": 1798011532.93589,
-    "seen": 1798013549.3435674,
-    "ast_hash": "5f68bf20176aa4ea99d39d2a0210ad87",
+    "mtime": 1798054483.9340632,
+    "seen": 1798055065.3312516,
+    "ast_hash": "cb724400d77d3319348a2ac9ce6ff524",
     "semantic_hash": ""
   },
   "packages/core/src/presence/ticket.ts": {
@@ -2270,9 +2270,9 @@
     "semantic_hash": ""
   },
   "packages/core/src/presence/wire.test.ts": {
-    "mtime": 1798011532.93589,
-    "seen": 1798013549.3435688,
-    "ast_hash": "e8e83814b0ec8b350ad62b0398d42e1b",
+    "mtime": 1798054483.934149,
+    "seen": 1798055065.3312535,
+    "ast_hash": "03c6f91d8540f5675dcc9c98f0c4a8cc",
     "semantic_hash": ""
   },
   "packages/core/src/presence/wire.ts": {
@@ -4820,9 +4820,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/traversal.lua": {
-    "mtime": 1798011532.0990572,
-    "seen": 1798013549.3425446,
-    "ast_hash": "8cab490ecf3ec5572ae25865856b3581",
+    "mtime": 1798054483.934222,
+    "seen": 1798055065.33014,
+    "ast_hash": "0f60d523c2c6561ec4ac0ab163eab86e",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/fixture.lua": {
@@ -6758,21 +6758,21 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/presence.lua": {
-    "mtime": 1798011532.097057,
-    "seen": 1798013549.3425016,
-    "ast_hash": "2dd6a87e7ed9b8d9f1836d04a1acdb93",
+    "mtime": 1798054483.9343586,
+    "seen": 1798055065.3300915,
+    "ast_hash": "8e359afbcb0e01aeca70da1062d4f2c0",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/presence_peers.lua": {
-    "mtime": 1798011532.097057,
-    "seen": 1798013549.3425043,
-    "ast_hash": "95c593a4694a7e879bd82386ed1e4183",
+    "mtime": 1798054483.9344165,
+    "seen": 1798055065.3300965,
+    "ast_hash": "d5d8fc8c1c49a1416bdbd93cb63f14ad",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/presence_wire.lua": {
-    "mtime": 1798011532.097057,
-    "seen": 1798013549.3425052,
-    "ast_hash": "7f54fae3e86f6e04543628f22fded767",
+    "mtime": 1798054483.934294,
+    "seen": 1798055065.3300974,
+    "ast_hash": "2b2ce727b61808602c9c9c45957e4dc6",
     "semantic_hash": ""
   },
   "apps/visitor-defold/lua/viewer.lua": {
@@ -6794,15 +6794,15 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/presence/figure.lua": {
-    "mtime": 1798011532.1121528,
-    "seen": 1798013549.342647,
-    "ast_hash": "4ba822bd4f84daeed79932a2c1f7d1c7",
+    "mtime": 1798054483.9345896,
+    "seen": 1798055065.3302462,
+    "ast_hash": "f3127cda011a55c21a00b5db14ef1b28",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/presence/here.lua": {
-    "mtime": 1798011532.1121528,
-    "seen": 1798013549.3426478,
-    "ast_hash": "6f5a6c64a5672ac847cdc35b0989b0c6",
+    "mtime": 1798054483.9354463,
+    "seen": 1798055065.330247,
+    "ast_hash": "2570943e14264ac85a4e305b6b189611",
     "semantic_hash": ""
   },
   "apps/visitor-defold/main/presence/presence.go": {
@@ -6824,9 +6824,9 @@
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/presence_test.lua": {
-    "mtime": 1798011532.1420584,
-    "seen": 1798013549.34295,
-    "ast_hash": "71287cdb832b1fe7031be550d4b764da",
+    "mtime": 1798054483.935509,
+    "seen": 1798055065.330571,
+    "ast_hash": "dde18c3a2a127a328908834d37541f79",
     "semantic_hash": ""
   },
   "apps/visitor-defold/test/viewer_test.lua": {
@@ -25655,6 +25655,18 @@
     "mtime": 1798048334.1328366,
     "seen": 1798049008.6556127,
     "ast_hash": "7e5dc103f32119c9c642ded5fb33dcfb",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/lua/presence_leap.lua": {
+    "mtime": 1798054483.9344661,
+    "seen": 1798055065.3300948,
+    "ast_hash": "898998f12d9b599ee3a40e20ff158a23",
+    "semantic_hash": ""
+  },
+  "apps/visitor-defold/scripts/lab-jumps.mjs": {
+    "mtime": 1798054697.689396,
+    "seen": 1798055065.3303523,
+    "ast_hash": "23beac99604d1ec0171291d45bbd4d94",
     "semantic_hash": ""
   },
   "amplify/layers/sharp/nodejs/package-lock.json": {

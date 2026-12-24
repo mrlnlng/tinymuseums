@@ -1,7 +1,7 @@
 # Graph Report - qa-1223  (2026-12-23)
 
 ## Corpus Check
-- 1499 files · ~1,623,084 words
+- 1499 files · ~1,623,105 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 500 file(s) not represented in the graph (top: .atlas 69, .avif 67, .sound 55)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b6975618`
+- Built from commit: `00ac9c92`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 

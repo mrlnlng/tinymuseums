@@ -40,7 +40,7 @@ for (const size of SIZES) {
     const look = () => {
       const c = document.getElementById('tm-boot-load')
       if (c) {
-        const t = c.innerText.trim(), l = window.__seen
+        const t = document.getElementById('tm-boot-load-text').textContent, l = window.__seen
         if (l[l.length - 1] !== t) l.push(t)
         window.__alpha = Math.max(window.__alpha, +getComputedStyle(c).opacity)
       } else if (window.__seen.length) window.__gone = true
@@ -60,6 +60,8 @@ for (const size of SIZES) {
   })
   await page.screenshot({ path: join(out, `${size}.png`) })
   const { card, stage, note } = box
+  const once = () => page.evaluate(() => { const n = document.getElementById('tm-boot-load-once'); return n ? n.offsetHeight > 0 : null })
+  check(await once() === true, `${size} a first download says it is the only one`)
   check(card.x >= stage.x && card.r <= stage.r && card.y >= stage.y && card.b <= stage.b, `${size} card is inside the stage`, JSON.stringify(box))
   check(Math.abs((card.x + card.r) / 2 - (stage.x + stage.r) / 2) < 1, `${size} card is centred`)
   check(note.b + 4 <= card.y, `${size} card clears "Opening the doors…"`, JSON.stringify(box))
@@ -73,6 +75,8 @@ for (const size of SIZES) {
     await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
     const t = Date.now()
     await page.reload({ waitUntil: 'commit' })
+    await page.waitForFunction(() => window.__seen.length > 0)
+    check(await once() === false, `${size} a second visit is not told so again`)
     await page.waitForFunction(() => window.__gone, null, { timeout: 60000 })
     console.log(`INFO ${size} unthrottled reload: curtain handed over after ${Date.now() - t} ms, card opacity peaked at ${await page.evaluate(() => window.__alpha)}`)
   }

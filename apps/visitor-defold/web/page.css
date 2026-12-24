@@ -163,6 +163,16 @@ body { position: fixed; }
   background: #c22252;
   transition: width 0.18s ease;
 }
+#tm-boot-load-once {
+  margin-top: 10px;
+  font-size: 14px;
+}
+/* A sideways phone with the browser's bars: keep clear of "Opening the doors…". */
+@media (max-height: 340px) {
+  #tm-boot-load { padding: 10px 18px; }
+  #tm-boot-load .tm-boot-load-track { margin-top: 8px; }
+  #tm-boot-load-once { margin-top: 6px; }
+}
 @keyframes tm-boot-load-in {
   from { opacity: 0; }
 }

@@ -1111,9 +1111,10 @@
 			<div class="tm-boot-drape is-right" aria-hidden="true"></div>
 			<span class="tm-boot-note" aria-hidden="true">Opening the doors…</span>
 			<!-- The first download's progress, in the pond's card (main/pack_driver.lua ui_progress). -->
-			<div id="tm-boot-load" role="progressbar" aria-label="Downloading the museum" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+			<div id="tm-boot-load" role="progressbar" aria-label="Downloading the museum" aria-describedby="tm-boot-load-once" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
 				<div id="tm-boot-load-text">Downloading the museum… 0%</div>
 				<div class="tm-boot-load-track"><div id="tm-boot-load-fill"></div></div>
+				<div id="tm-boot-load-once" hidden>Just this once! Next time will be much faster.</div>
 			</div>
 		</div>
 		<div class="buttons-background">
@@ -1620,7 +1621,13 @@
 			// dmloader.js reports the first download (engine and game data, by bytes) as 0-100. The bar
 			// never moves back: a retried piece takes its bytes off the count again. The card fades in
 			// after a moment (page.css), so a visit served from the browser's cache does not flash it.
-			var bootShown = 0;
+			// The browser keeps the files (scripts/stage-amplify-web.mjs names them by content), so a first
+			// download says it is the only long one. A browser that has had it all before is not told so
+			// again: it is fetching an update, or files it dropped.
+			var bootShown = 0, DOWNLOADED = 'tiny-museum:downloaded';
+			try {
+				document.getElementById('tm-boot-load-once').hidden = localStorage.getItem(DOWNLOADED) === '1';
+			} catch (e) {} // no storage, so perhaps no cache either: promise nothing
 			CUSTOM_PARAMETERS.update_progress = function (percentage) {
 				var pct = Math.min(100, Math.floor(percentage || 0));
 				var card = document.getElementById('tm-boot-load');
@@ -1630,6 +1637,7 @@
 				document.getElementById('tm-boot-load-fill').style.width = pct + '%';
 				document.getElementById('tm-boot-load-text').textContent =
 					(pct < 100 ? 'Downloading' : 'Opening') + ' the museum… ' + pct + '%';
+				if (pct === 100) { try { localStorage.setItem(DOWNLOADED, '1'); } catch (e) {} }
 			};
 			// The quality governor replaces Module.getPixelRatio (lua/quality.lua, applied by
 			// main/hall.script) to step the canvas resolution down when frames are slow. A step taken

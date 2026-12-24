@@ -1105,11 +1105,16 @@
 			(main/gui/curtain.gui_script calls window.__tmBootHide once it has run), so the hand-off is
 			invisible. Drawn inside #app-container, clipped to the same desktop frame as the game.
 		-->
-		<div id="tm-boot" aria-hidden="true">
-			<div class="tm-boot-backing"></div>
-			<div class="tm-boot-drape is-left"></div>
-			<div class="tm-boot-drape is-right"></div>
-			<span class="tm-boot-note">Opening the doors…</span>
+		<div id="tm-boot">
+			<div class="tm-boot-backing" aria-hidden="true"></div>
+			<div class="tm-boot-drape is-left" aria-hidden="true"></div>
+			<div class="tm-boot-drape is-right" aria-hidden="true"></div>
+			<span class="tm-boot-note" aria-hidden="true">Opening the doors…</span>
+			<!-- The first download's progress, in the pond's card (main/pack_driver.lua ui_progress). -->
+			<div id="tm-boot-load" role="progressbar" aria-label="Downloading the museum" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+				<div id="tm-boot-load-text">Downloading the museum… 0%</div>
+				<div class="tm-boot-load-track"><div id="tm-boot-load-fill"></div></div>
+			</div>
 		</div>
 		<div class="buttons-background">
 {{#html5.show_fullscreen_button}}
@@ -1611,6 +1616,20 @@
 				b.style.transition = 'opacity 0.22s ease-out';
 				b.style.opacity = '0';
 				setTimeout(function () { if (b.parentNode) b.parentNode.removeChild(b) }, 260);
+			};
+			// dmloader.js reports the first download (engine and game data, by bytes) as 0-100. The bar
+			// never moves back: a retried piece takes its bytes off the count again. The card fades in
+			// after a moment (page.css), so a visit served from the browser's cache does not flash it.
+			var bootShown = 0;
+			CUSTOM_PARAMETERS.update_progress = function (percentage) {
+				var pct = Math.min(100, Math.floor(percentage || 0));
+				var card = document.getElementById('tm-boot-load');
+				if (!card || pct <= bootShown) return;
+				bootShown = pct;
+				card.setAttribute('aria-valuenow', String(pct));
+				document.getElementById('tm-boot-load-fill').style.width = pct + '%';
+				document.getElementById('tm-boot-load-text').textContent =
+					(pct < 100 ? 'Downloading' : 'Opening') + ' the museum… ' + pct + '%';
 			};
 			// The quality governor replaces Module.getPixelRatio (lua/quality.lua, applied by
 			// main/hall.script) to step the canvas resolution down when frames are slow. A step taken

@@ -129,8 +129,46 @@ body { position: fixed; }
   0%, 100% { opacity: 0.35; }
   50% { opacity: 0.75; }
 }
+/* The first download's progress: the same card, in the same place, as a room's download
+   (main/pack_driver.lua CARD, BODY, TRACK and FILL). Keep the two alike. */
+#tm-boot-load {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: min(360px, calc(100% - 24px));
+  padding: 16px 18px;
+  border: 2px solid #f3ddba;
+  border-radius: 18px;
+  background: #fff1d2;
+  color: #6d402e;
+  box-shadow: 0 12px 32px rgba(58, 7, 7, 0.3);
+  text-align: center;
+  font: 16px/1.35 "Sniglet", ui-rounded, system-ui, sans-serif;
+  animation: tm-boot-load-in 0.25s ease-out 1s both;
+}
+#tm-boot-load .tm-boot-load-track {
+  height: 8px;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #f3ddba;
+}
+#tm-boot-load-fill {
+  width: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: #c22252;
+  transition: width 0.18s ease;
+}
+@keyframes tm-boot-load-in {
+  from { opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   #tm-boot .tm-boot-note { animation: none; opacity: 0.6; }
+  #tm-boot-load-fill { transition: none; }
 }
 
 /* No WebGL (engine_template.html tmHasWebGL, or the engine's own check showing #webgl-not-supported):

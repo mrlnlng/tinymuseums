@@ -26,6 +26,10 @@ create table if not exists wallet_items (
   at         timestamptz not null default now(),
   primary key (member_id, item_id)
 );
+-- How many of the item the member has (furniture can be bought more than once); price is what they paid in all.
+alter table wallet_items add column if not exists count integer not null default 1;
+alter table wallet_items drop constraint if exists wallet_items_count;
+alter table wallet_items add constraint wallet_items_count check (count > 0);
 
 create table if not exists wallet_bait (
   member_id  uuid not null references members(id) on delete cascade,

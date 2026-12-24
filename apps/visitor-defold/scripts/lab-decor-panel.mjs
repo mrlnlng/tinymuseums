@@ -70,7 +70,10 @@ const server = createServer(async (req, res) => {
   if (path === '/api/wallet/buy' && req.method === 'POST') {
     state.buys += 1
     if (state.sells) {
-      const { itemId } = JSON.parse(await readBody(req))
+      const { itemId, have } = JSON.parse(await readBody(req))
+      // The server's rule: one more only when the buyer said how many they have, and that is still so.
+      const owned = state.items.filter((i) => i === itemId).length
+      if (have === undefined ? owned > 0 : owned > have) return json(res, 200, { balance: state.balance, items: state.items, bait: {} })
       const cost = PRICES[itemId]
       if (cost > state.balance) return json(res, 402, { error: 'insufficient', balance: state.balance, items: state.items })
       state.balance -= cost
@@ -304,7 +307,8 @@ async function market(w, h) {
   await shot(P, `${size.label}-own`)
   const sold = await toggle(true)
   requireCheck(/market=true/.test(drawer()) && sold.length > own.length, `${size.label} the button opens the market`, P)
-  const first = sold.find((c) => PRICES[`prop:${c.ref}`] > 0)
+  const first = sold.find((c) => PRICES[`prop:${c.ref}`] > 0 && !state.items.includes(`prop:${c.ref}`))
+  requireCheck(!sold.some((c) => c.ref === 'cottage-stump-low'), `${size.label} one stump, not two`, P)
   requireCheck(!state.items.includes(`prop:${first.ref}`) && sold.some((c) => c.ref === 'mug') && sold.some((c) => c.ref === 'coastal-armchair'), `${size.label} it lists everything sold, for sale first`, P)
   await shot(P, `${size.label}-open`)
   const cost = PRICES[`prop:${first.ref}`], before = state.balance
@@ -313,8 +317,21 @@ async function market(w, h) {
   requireCheck(cost > 0 && state.balance === before - cost && state.items.includes(`prop:${first.ref}`), `${size.label} for its price, ${cost}`, P)
   await P.page.waitForTimeout(500)
   await shot(P, `${size.label}-bought`)
+  // Another of the same: the first tap says how many they have, the second buys it.
+  const copies = () => state.items.filter((i) => i === `prop:${first.ref}`).length
+  const again = tiles(P).find((c) => c.ref === first.ref)
+  requireCheck(Math.abs(again.x - first.x) < 2 && Math.abs(again.y - first.y) < 2, `${size.label} the tile stays where it was`, P)
+  await press(P, again.x, again.y)
+  await P.page.waitForTimeout(500)
+  requireCheck(copies() === 1 && state.balance === before - cost, `${size.label} a tap on one they have only asks`, P)
+  await shot(P, `${size.label}-again`)
+  P.lines.push('--')
+  await press(P, again.x, again.y)
+  requireCheck(await waitFor(P, /^TM_TOAST .* you have 2 now!/, 5000) && copies() === 2 && state.balance === before - 2 * cost, `${size.label} a second tap buys another`, P)
+  await P.page.waitForTimeout(400)
+  await shot(P, `${size.label}-two`)
   state.balance = 1
-  const next = tiles(P).find((c) => PRICES[`prop:${c.ref}`] > 1)
+  const next = tiles(P).find((c) => PRICES[`prop:${c.ref}`] > 1 && !state.items.includes(`prop:${c.ref}`))
   const buys = state.buys
   await press(P, next.x, next.y)
   requireCheck(await waitFor(P, /^TM_TOAST Not enough stamps/, 5000) && state.buys === buys + 1, `${size.label} short of stamps, it says so`, P)

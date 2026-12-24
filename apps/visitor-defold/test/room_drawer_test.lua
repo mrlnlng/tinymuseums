@@ -26,7 +26,9 @@ test("room drawer: placed objects disappear and available objects show their own
     new_refs = { mug = true },
   }
   local cards = D.cards(view, "furniture")
-  eq(find(cards, "armchair"), nil)
+  eq(find(cards, "armchair").count, 1, "two owned, one put out")
+  view.placements[2] = { kind = "prop", ref = "armchair" }
+  eq(find(D.cards(view, "furniture"), "armchair"), nil, "both put out")
   eq(find(cards, "round-table"), nil)
   eq(find(cards, "mug").count, 1)
   eq(find(cards, "mug").new, true)
@@ -50,22 +52,25 @@ test("room drawer: shop objects keep their price and earned objects stay out of 
 end)
 
 test("room drawer: the market shows everything sold, cheapest first, and marks what is theirs", function()
-  local view = { is_member = true, items = { "prop:mug", "prop:jewelry-box", "prop:starter-cupboard" }, new_refs = { mug = true },
+  local view = { is_member = true, items = { "prop:mug", "prop:jewelry-box", "prop:jewelry-box", "prop:starter-cupboard" }, new_refs = { mug = true },
     placements = { { kind = "prop", ref = "jewelry-box" }, { kind = "finish", zone = "flooring", ref = "floor-honey" } } }
   local cards = D.cards(view, "furniture", { market = true })
   local at, seen_owned = 0, false
   for _, c in ipairs(cards) do
-    if c.owned then seen_owned = true; eq(c.price, nil)
+    if not c.price then seen_owned = true
     else ok(not seen_owned, "for sale before theirs"); ok(c.price >= at, "cheapest first"); at = c.price end
   end
   eq(find(cards, "mug").owned, true); ok(not find(cards, "mug").new)
   eq(find(cards, "jewelry-box").owned, true, "put out in the room")
+  -- Furniture they have is still sold, with how many they have.
+  ok(find(cards, "mug").again and find(cards, "mug").price); eq(find(cards, "mug").count, 1); eq(find(cards, "jewelry-box").count, 2)
+  eq(find(cards, "cottage-stump-low"), nil, "one stump"); ok(find(cards, "cottage-stump"))
   eq(find(cards, "starter-cupboard"), nil, "came with the room")
   local mine = D.cards(view, "furniture")
   for _, c in ipairs(mine) do eq(c.owned, true) end
-  ok(find(mine, "mug").new); eq(find(mine, "jewelry-box"), nil)
+  ok(find(mine, "mug").new); eq(find(mine, "jewelry-box").count, 1)
   local walls = D.cards(view, "surfaces", { market = true })
-  eq(find(walls, "floor-honey").owned, true); eq(find(walls, "wallpaper-space").price, 90)
+  eq(find(walls, "floor-honey").owned, true); eq(find(walls, "floor-honey").price, nil, "a floor is kept once"); eq(find(walls, "wallpaper-space").price, 90)
   ok(D.empty_text(true) ~= D.empty_text())
 end)
 

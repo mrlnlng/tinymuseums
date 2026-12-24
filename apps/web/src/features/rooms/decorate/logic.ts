@@ -234,7 +234,7 @@ const PROP_NAMES: Record<string, string> = {
   'reading-cabinet': 'Reading cabinet',
   'reading-nook-lamp': 'Brass table lamp',
   'cottage-tulips': 'Yellow tulips',
-  'cottage-stump': 'Tall stump stool',
+  'cottage-stump': 'Tree stump stool',
   'cottage-stump-low': 'Short stump stool',
   'cottage-mushroom-table': 'Mushroom table',
   'cottage-vine-shelf': 'Ivy shelf',

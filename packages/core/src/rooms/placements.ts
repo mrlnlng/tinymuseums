@@ -28,6 +28,8 @@ export interface Placement {
 
 export interface PlacementOwnership {
   ownsProp(propId: string): boolean
+  /** How many of it the member has; one when not given. */
+  propCopies?(propId: string): number
   hasPainting(pieceId: string): boolean
   /** Optional for older callers; a finish is not owned without it. */
   ownsFinish?(finishId: string): boolean
@@ -130,7 +132,7 @@ export function validatePlacements(
   if (placements.length > theme.maxPlacements) return { ok: false, reason: 'too_many' }
 
   const paintings = new Set<string>()
-  const props = new Set<string>()
+  const props = new Map<string, number>()
   const filled = new Map<string, number>()
   const byId = new Map(placements.map((placement) => [placement.id, placement]))
   const previousById = new Map((previous ?? []).map((placement) => [placement.id, placement]))
@@ -253,9 +255,10 @@ export function validatePlacements(
       }
 
       if (!can.ownsProp(placement.ref)) return fail('not_owned')
-      // Each prop is owned once, so it can stand in only one spot.
-      if (props.has(placement.ref)) return fail('duplicate_prop')
-      props.add(placement.ref)
+      // Each copy owned can stand in only one spot.
+      const out = (props.get(placement.ref) ?? 0) + 1
+      if (out > (can.propCopies?.(placement.ref) ?? 1)) return fail('duplicate_prop')
+      props.set(placement.ref, out)
     } else if (placement.kind === 'painting') {
       if (isArtRef(placement.ref)) {
         if (!can.ownsArtwork?.(placement.ref.slice(ART_REF_PREFIX.length))) return fail('unknown_painting')

@@ -380,11 +380,27 @@ test("a chosen wallpaper adds to coziness, the default does not", function()
   eq(M.cozyLevel(M.withFinish({}, "wallpaper", "wallpaper-ornate")).score, 3)
 end)
 
+test("buildChanges follows each copy of a piece by itself", function()
+  local function chair(id, x) return { id = id, kind = "prop", ref = "armchair", zone = "floor", x = x, d = 0.3 } end
+  local function ids(before, after)
+    local out = ""
+    for _, p in ipairs(M.buildChanges(before, after, M.COZY)) do out = out .. p.id end
+    return out
+  end
+  local a, b = chair("a", 3), chair("b", 7)
+  eq(ids({ a }, { a, b }), "b", "only the new one is built")
+  eq(ids({ a, b }, { a, b }), "")
+  eq(ids({ a, b }, { a, chair("b", 8) }), "b")
+  eq(ids({ a, b }, { b }), "")
+  eq(ids({ a }, { chair("pack-1", 3) }), "", "a theme's new id in the same spot is the same chair")
+end)
+
 test("thingsIn counts props; canPlaceNew refuses duplicates and a full room", function()
   eq(M.thingsIn({ { kind = "prop" }, { kind = "finish" }, { kind = "mess" }, { kind = "prop" } }), 2)
   eq(M.THING_LIMIT, 40)
   ok(M.canPlaceNew("shelf", {}))
   ok(not M.canPlaceNew("shelf", { { kind = "prop", ref = "shelf" } }))
+  ok(M.canPlaceNew("shelf", { { kind = "prop", ref = "shelf" } }, 2)); ok(not M.canPlaceNew("shelf", {}, 0))
   local many = {}
   for i = 1, 40 do many[i] = { id = "c" .. i, kind = "prop", ref = "chair" } end
   eq(M.thingsIn(many), 40)

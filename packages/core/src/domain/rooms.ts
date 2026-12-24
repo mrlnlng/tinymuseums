@@ -304,12 +304,16 @@ export async function hangablePaintings(client?: PoolClient): Promise<Set<string
 
 async function ownershipFor(client: PoolClient, room: RoomRow): Promise<PlacementOwnership & { width: number }> {
   const owned = new Set<string>()
+  const copies = new Map<string, number>()
   if (room.kind === 'personal' && room.ownerMemberId) {
-    const { rows } = await client.query<{ item_id: string }>(
-      `select item_id from wallet_items where member_id = $1`,
+    const { rows } = await client.query<{ item_id: string; count: number }>(
+      `select item_id, count from wallet_items where member_id = $1`,
       [room.ownerMemberId],
     )
-    for (const row of rows) owned.add(row.item_id)
+    for (const row of rows) {
+      owned.add(row.item_id)
+      copies.set(row.item_id, row.count)
+    }
     const { rows: [hunt] } = await client.query<{ doc: unknown }>(
       `select doc from member_slots where member_id = $1 and slot = $2`,
       [room.ownerMemberId, advent.name],
@@ -333,6 +337,7 @@ async function ownershipFor(client: PoolClient, room: RoomRow): Promise<Placemen
   return {
     ownsArtwork: (paintingId) => art.has(paintingId),
     ownsProp: (propId) => propId === 'easel' || owned.has(`prop:${propId}`),
+    propCopies: (propId) => copies.get(`prop:${propId}`) ?? 1,
     hasPainting: (pieceId) => pieces.has(pieceId),
     ownsFinish: (finishId) => owned.has(`finish:${finishId}`),
     width: room.kind === 'personal' ? roomSizeFor(owned).width : FULL_ROOM_WIDTH,

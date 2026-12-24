@@ -10,6 +10,7 @@ export { buyPondBait as buyBait, type PondBaitResult as BuyBaitResult } from './
 
 export interface Wallet {
   balance: number
+  /** Item ids, one entry per copy owned. */
   items: string[]
   bait: Record<string, number>
 }
@@ -41,11 +42,11 @@ export interface ClaimBatchResult {
 export interface WalletExport {
   balance: number
   claims: { claim_key: string; amount: number; at: string }[]
-  items: { item_id: string; price: number; at: string }[]
+  items: { item_id: string; price: number; count: number; at: string }[]
   bait: { bait_id: string; count: number }[]
 }
 
-export type BuyResult = Wallet | { error: 'unknown_item' | 'insufficient' | 'price_changed' | 'already_owned' }
+export type BuyResult = Wallet | { error: 'unknown_item' | 'insufficient' | 'price_changed' | 'already_owned' | 'too_many' }
 
 const MAX_BATCH = 64
 
@@ -64,7 +65,7 @@ async function lockWallet(client: PoolClient, memberId: string): Promise<number>
 
 async function itemsOf(client: PoolClient, memberId: string): Promise<string[]> {
   const { rows } = await client.query<{ item_id: string }>(
-    `select item_id from wallet_items where member_id = $1 order by item_id`,
+    `select item_id from wallet_items, generate_series(1, count) where member_id = $1 order by item_id`,
     [memberId],
   )
   return rows.map((row) => row.item_id)
@@ -139,7 +140,7 @@ export async function getWallet(memberId: string, today: string): Promise<Wallet
     [memberId],
   )
   const items = await query<{ item_id: string }>(
-    `select item_id from wallet_items where member_id = $1 order by item_id`,
+    `select item_id from wallet_items, generate_series(1, count) where member_id = $1 order by item_id`,
     [memberId],
   )
   const bait = await query<{ bait_id: string; count: number }>(
@@ -279,6 +280,45 @@ export async function undoAdminUnlock(memberId: string): Promise<Wallet> {
   })
 }
 
+/** Copies of one piece a member may own; a room holds fewer things than this. */
+export const MAX_COPIES = 50
+
+/** Furniture can be bought again. An original is one per player, and clothes, walls and floors are kept once. */
+export function canBuyAgain(itemId: string): boolean {
+  return isBuyable(itemId) && ITEMS[itemId].kind === 'prop' && !ITEMS[itemId].exclusiveGroup
+}
+
+/**
+ * One more copy of a piece. `have` is how many the buyer saw they owned: a retry of an order that already
+ * went through finds more than that and is not charged again.
+ */
+export async function buyCopy(memberId: string, itemId: string, have: number): Promise<BuyResult> {
+  if (!canBuyAgain(itemId)) return { error: 'unknown_item' }
+  return transaction(async (client) => {
+    const balance = await lockWallet(client, memberId)
+    const { rows } = await client.query<{ count: number }>(
+      `select count from wallet_items where member_id = $1 and item_id = $2`,
+      [memberId, itemId],
+    )
+    const owned = rows[0]?.count ?? 0
+    if (owned > have) return walletOf(client, memberId, balance)
+    if (owned >= MAX_COPIES) return { error: 'too_many' }
+    const price = priceOf(itemId) ?? 0
+    if (balance < price) return { error: 'insufficient' }
+    await client.query(
+      `insert into wallet_items (member_id, item_id, price) values ($1, $2, $3)
+       on conflict (member_id, item_id) do update
+         set count = wallet_items.count + 1, price = wallet_items.price + excluded.price`,
+      [memberId, itemId, price],
+    )
+    const updated = await client.query<{ balance: number }>(
+      `update wallets set balance = balance - $2 where member_id = $1 returning balance`,
+      [memberId, price],
+    )
+    return walletOf(client, memberId, updated.rows[0].balance)
+  })
+}
+
 export function buy(memberId: string, itemId: string): Promise<BuyResult> {
   return buyItems(memberId, [itemId])
 }
@@ -383,8 +423,8 @@ export async function exportWallet(memberId: string): Promise<WalletExport> {
     `select claim_key, amount, at from coin_claims where member_id = $1 order by at, claim_key`,
     [memberId],
   )
-  const items = await query<{ item_id: string; price: number; at: Date }>(
-    `select item_id, price, at from wallet_items where member_id = $1 order by at, item_id`,
+  const items = await query<{ item_id: string; price: number; count: number; at: Date }>(
+    `select item_id, price, count, at from wallet_items where member_id = $1 order by at, item_id`,
     [memberId],
   )
   const bait = await query<{ bait_id: string; count: number }>(
@@ -398,7 +438,7 @@ export async function exportWallet(memberId: string): Promise<WalletExport> {
       amount: row.amount,
       at: row.at.toISOString(),
     })),
-    items: items.map((row) => ({ item_id: row.item_id, price: row.price, at: row.at.toISOString() })),
+    items: items.map((row) => ({ item_id: row.item_id, price: row.price, count: row.count, at: row.at.toISOString() })),
     bait: bait.map((row) => ({ bait_id: row.bait_id, count: row.count })),
   }
 }

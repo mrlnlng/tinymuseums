@@ -50,7 +50,6 @@ M.PACKS = {
     { ref = "coastal-hanging-plant", zone = "wall", x = 6.83, y = 1.02 },
     { ref = "cottage-mushroom-table", zone = "floor", x = 5.42, d = 0.29 },
     { ref = "cottage-stump", zone = "floor", x = 4.25, d = 0.66 },
-    { ref = "cottage-stump-low", zone = "floor", x = 6.57, d = 0.61 },
   },
   space = {
     label = "Space Room",

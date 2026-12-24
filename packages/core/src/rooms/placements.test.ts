@@ -118,6 +118,16 @@ test('one owned prop can stand in only one spot', () => {
   })
 })
 
+test('two copies of a prop can stand in two spots, not three', () => {
+  const two = { ...ownsAll, propCopies: () => 2 }
+  const pillow = placement({ ref: 'pillow-red', x: 5 })
+  const pair = [pillow, { ...pillow, id: 'pl-2', x: 7 }]
+  assert.deepEqual(validatePlacements(THEMES.cozy, pair, two), { ok: true })
+  assert.deepEqual(validatePlacements(THEMES.cozy, [...pair, { ...pillow, id: 'pl-3', x: 9 }], two), {
+    ok: false, reason: 'duplicate_prop', id: 'pl-3',
+  })
+})
+
 test('a prop must be owned', () => {
   assert.deepEqual(validatePlacements(THEMES.cozy, [placement()], ownsNone), {
     ok: false,

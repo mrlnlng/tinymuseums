@@ -62,7 +62,7 @@ end
 --   items (wallet ids), placements, new_refs, balance, is_member.
 -- o: label(ref), price(item), spec, refs (all catalog prop refs in order), is_member, market.
 -- The drawer holds what the member owns and has not put out. market: everything sold instead, each with its
--- price, what they already own (put out or not) marked as theirs and last.
+-- price and how many they have; what is kept once (a wall, a floor, an original) is marked as theirs and last.
 function M.cards(view, tab, o)
   view, o = view or {}, o or {}
   local spec = o.spec or M.spec or {}
@@ -70,7 +70,7 @@ function M.cards(view, tab, o)
   local placed = {}
   local finish_at = {}
   for _, p in ipairs(view.placements or {}) do
-    if p.kind == "prop" then placed[p.ref] = true
+    if p.kind == "prop" then placed[p.ref] = (placed[p.ref] or 0) + 1
     elseif p.kind == "finish" then finish_at[p.zone] = p.ref end
   end
   local label = o.label or M.label
@@ -86,16 +86,21 @@ function M.cards(view, tab, o)
     if Decorate.isRetired(ref) then return end
     local item = "prop:" .. ref
     if market then
-      owned = owned or placed[ref] == true
+      owned = owned or placed[ref] ~= nil
+      count = math.max(count, placed[ref] or 0)
       -- Earned things (Pond fish, keepsakes) are not for sale, nor is what a room started with.
       if not (member and known and Catalog.is_buyable(item)) or owned and Catalog.ITEMS[item].starter then return end
-    elseif placed[ref] or not owned then return end
+    else
+      count = count - (placed[ref] or 0)
+      if count <= 0 then return end
+    end
     local cost = price(item)
+    local again = market and owned and Catalog.can_buy_again(item)
     out[#out + 1] = {
       kind = "prop", ref = ref, item = item, tab = M.tab_of(ref), label = label(ref),
       owned = owned, count = count,
       market = market or nil, new = not market and view.new_refs and view.new_refs[ref] == true,
-      price = not owned and cost or nil,
+      again = again or nil, price = (not owned or again) and cost or nil,
       art = Room.prop_image(ref), texture = "room", aspect = (spec.aspect or {})[ref],
     }
   end
@@ -159,7 +164,8 @@ function M.cards(view, tab, o)
   local order = {}
   for i, c in ipairs(out) do order[c] = i end
   table.sort(out, function(a, b)
-    if a.owned ~= b.owned then return b.owned end
+    local mine, other = a.owned and not a.again, b.owned and not b.again
+    if mine ~= other then return other end
     if tab ~= "surfaces" and (a.price or 0) ~= (b.price or 0) then return (a.price or 0) < (b.price or 0) end
     return order[a] < order[b]
   end)

@@ -462,7 +462,7 @@ function on_message(self, message_id, message, sender)
     self.economy:buy(item, function(outcome)
       probe("TM_WALLET buy " .. tostring(item) .. " " .. outcome)
       pcall(msg.post, sender, "buy_result", { item_id = item, outcome = outcome })
-    end)
+    end, message.have)
   elseif message_id == hash("buy_theme_pieces") then
     self.economy:buy_request({ itemIds = message.items, maxPrice = message.total }, function(outcome)
       pcall(msg.post, sender, "theme_purchase_result", { outcome = outcome, request = message.request })

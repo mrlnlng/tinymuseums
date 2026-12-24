@@ -452,9 +452,17 @@ local function tile_badges(self, c, r, origin, parent)
     editor_art(self, "label_new", { x = r.x + r.w - 44 * k, y = r.y, w = 44 * k, h = 27 * k },
       "cards", parent, origin)
   end
-  local price = not c.owned and c.price
+  local price = (not c.owned or c.again) and c.price
+  if c.again then
+    -- How many they have already, in the corner over the price.
+    local value, px = "×" .. c.count, math.max(11, 13 * k)
+    local w, h = width_of(hash("sniglet"), value, px) + 14 * k, math.max(20, 24 * k)
+    local x, y = r.x + r.w - w - 4 * k, r.y + 4 * k
+    round_rect(self, { x = x, y = y, w = w, h = h }, CREAM, h / 2, "cards", true, rgb("5f9a5b"), parent, origin)
+    set_text(self, text(self, "sniglet", rgb("fefaf1"), "cards", parent), value, px, x + w / 2, y + h / 2, gui.PIVOT_CENTER, origin)
+  end
   local count = not c.market and c.kind == "prop" and c.owned and c.count
-  local yours = c.market and c.owned
+  local yours = c.market and c.owned and not c.again
   if not (price or count or yours) then return end
   local px = math.max(11, 13 * k)
   local free = price == 0
@@ -605,6 +613,9 @@ local function draw_hint(self)
   local w = math.min(L.panel.w, width_of(hash("sniglet"), label, px) + 30)
   local h = 34 * L.scale
   local r = { x = (self.W - w) / 2, y = L.tab_area.y - h - 8 * L.scale, w = w, h = h }
+  -- An upright phone's sign is on the same line: the hint goes above it, so the balance stays readable.
+  local sign = self.market and self.sign
+  if sign and r.x + r.w > sign.x - 4 * L.scale and r.y + r.h > sign.y and r.y < sign.y + sign.h then r.y = sign.y - h - 6 * L.scale end
   round_rect(self, r, EDIT_INK, 14 * L.scale, "drawer", true, rgb("fff6e6"))
   local n = text(self, "sniglet", EDIT_INK, "drawer")
   set_text(self, n, label, px, self.W / 2, r.y + h / 2, gui.PIVOT_CENTER, nil, w - 12)
@@ -619,6 +630,7 @@ local function draw_sign(self)
   local nw, bw = width_of(hash("sniglet"), name, px), width_of(hash("sniglet"), balance, px)
   local gap, stamp = px * 0.7, px * 0.8
   local r = Drawer.sign_rect(self.L, nw + bw + stamp + gap * 3.5)
+  self.sign = r
   if not r then return end
   round_rect(self, r, EDIT_INK, r.h / 2, "drawer", true, rgb("fff6e6"))
   local y = r.y + r.h / 2
@@ -798,11 +810,12 @@ show_themes = function(self)
 end
 
 -- DecorDrawer purchase: `bought` is the "is yours" note, nil when the room celebrates it itself.
-local function purchase(self, item, bought, after)
+-- have: how many of a piece of furniture they own, so this buys one more.
+local function purchase(self, item, bought, after, have)
   if Session.hooks then probe("TM_BUY " .. tostring(item)) end
   self.buying, self.shop_note = item, nil
   self.pending = { item = item, bought = bought, after = after }
-  msg.post(ECONOMY, "buy", { item_id = item })
+  msg.post(ECONOMY, "buy", { item_id = item, have = have })
   layout_drawer(self)
 end
 
@@ -812,14 +825,17 @@ local function bought(self, item, outcome)
   self.pending, self.buying = nil, nil
   if outcome == "ok" then
     play("purchase")
+    require("lua.visit").track("market_buy")
     if p.after then p.after() end
     if p.bought then
       self.just_bought, self.just_left = p.bought, 1.8
-      show_toast(self, p.bought.name .. " is yours!", false, "success")
+      show_toast(self, p.bought.total and ("%s: you have %d now!"):format(p.bought.name, p.bought.total)
+        or p.bought.name .. " is yours!", false, "success")
     end
   else
     play("error")
-    self.shop_note = outcome == "insufficient" and "Not enough stamps for that yet." or "That could not be bought just now."
+    self.shop_note = outcome == "insufficient" and "Not enough stamps for that yet."
+      or outcome == "too_many" and "You have as many of those as one player can keep." or "That could not be bought just now."
     show_toast(self, self.shop_note, false, "warning")
   end
   if self.mode == "edit" then layout_drawer(self) end
@@ -1488,9 +1504,11 @@ local function set_market(self, on)
   self.armed, self.hint = nil, nil
   msg.post(ROOM, "arm")
   self.market = on or nil
+  self.again = nil
   self.cards_scroll, self.cards_goal = 0, nil
   play("select")
   layout_drawer(self)
+  if on then require("lua.visit").track("market") end
   probe("TM_MARKET " .. (on and "open" or "closed"))
 end
 
@@ -1514,14 +1532,23 @@ end
 local function tap_card(self, c, keyboard)
   if not c then return end
   self.armed = nil
+  if self.again ~= c.ref then self.again = nil end
   msg.post(ROOM, "arm")
-  if c.price and not c.owned then
+  if c.price and (not c.owned or c.again) then
     if c.kind == "prop" then
       if self.buying then return end
+      -- One they already have asks first, so a second tap on a new piece is not a second one by accident.
+      if c.again and self.again ~= c.ref then
+        self.again = c.ref
+        self.hint = { name = c.label, copy = ("you have %d. Tap again to buy another"):format(c.count) }
+        play("select")
+        return layout_drawer(self)
+      end
+      self.hint = nil
       local tab = Drawer.tab(c.tab)
-      purchase(self, c.item, { name = c.label, where = tab.label }, function()
+      purchase(self, c.item, { name = c.label, where = tab.label, total = c.again and c.count + 1 or nil }, function()
         msg.post(ROOM, "bought", { ref = c.ref })
-      end)
+      end, Catalog.can_buy_again(c.item) and c.count or nil)
     else
       apply_finish(self, c.zone, c.ref, false)
       layout_drawer(self)

@@ -173,6 +173,7 @@ export {
   undoAdminUnlock,
   unlockEverything,
   type BuyBaitResult,
+  buyCopy,
   type BuyResult,
   type ClaimBatchResult,
   type ClaimOutcome,

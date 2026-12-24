@@ -69,6 +69,9 @@ local function world_to_css(self, x, y)
   return S.css_w / 2 + (x - self.t.camera_x) * per, S.css_h / 2 - (y - self.camera_y) * per
 end
 
+local owned_items
+local function owned_count(ref) return RoomUI.counts(owned_items())["prop:" .. ref] or 0 end
+
 local function theme(self) return Decorate.sizedTheme(Decorate.COZY, self.width) end
 
 local function view_range(self)
@@ -79,7 +82,7 @@ end
 
 -- What the economy service last said the member owns (Session.wallet), read fresh each time.
 -- A guest in the demo room owns the starter items and nothing else (lua/demo_room.lua).
-local function owned_items()
+owned_items = function()
   if Session.in_demo then return Demo.owned(Catalog.STARTER_PROPS) end
   local items = {}
   for _, id in ipairs(Session.wallet and Session.wallet.items or {}) do
@@ -934,14 +937,15 @@ end
 
 local function place_new(self, ref)
   local s = self.decor
-  if not Decorate.canPlaceNew(ref, s.draft) then
+  local have = owned_count(ref)
+  if not Decorate.canPlaceNew(ref, s.draft, have) then
     if Decorate.thingsIn(s.draft) >= Decorate.THING_LIMIT then
       s.notice = ("Your room holds %d things at most. Put something away to make space."):format(Decorate.THING_LIMIT)
       send_view(self)
     end
     return
   end
-  local next = Decorate.placeNew(ref, s.draft, self.t.camera_x, view_range(self), nil, theme(self))
+  local next = Decorate.placeNew(ref, s.draft, self.t.camera_x, view_range(self), nil, theme(self), have)
   if not next then
     s.notice = "There is no space for that right now. Move something or put it away."
     send_view(self)
@@ -1046,7 +1050,7 @@ function M.on_message(self, message_id, message)
   elseif message_id == hash("carry") then
     self.armed, self.armed_press = nil, nil
     local zone = Decorate.zoneFor(theme(self), message.ref)
-    if zone and RoomUI.counts(owned_items())["prop:" .. message.ref] and Decorate.canPlaceNew(message.ref, s.draft) then
+    if zone and Decorate.canPlaceNew(message.ref, s.draft, owned_count(message.ref)) then
       frame_placement_zone(self, zone)
       self.glide = nil
       self.carry = { kind = "new", placement = { id = Decorate.newPlacementId(), kind = "prop", ref = message.ref, zone = zone, x = self.t.camera_x },
@@ -1406,7 +1410,7 @@ local function carry_end(self, c, sx, sy)
     play("blip")
   end
   if c.kind == "new" then
-    if not Decorate.canPlaceNew(placement.ref, s.draft) then
+    if not Decorate.canPlaceNew(placement.ref, s.draft, owned_count(placement.ref)) then
       probe("TM_DECOR returned " .. placement.ref)
       msg.post(GUI, "returned", { ref = placement.ref })
       play("close")
@@ -1502,8 +1506,7 @@ function M.on_input(self, action_id, action)
     local gesture = self.armed_press
     self.armed_press, self.pan = nil, nil
     if not gesture.panned and not over_drawer(self, sy) then
-      local item = "prop:" .. self.armed
-      if RoomUI.counts(owned_items())[item] and Decorate.canPlaceNew(self.armed, self.decor.draft) then
+      if Decorate.canPlaceNew(self.armed, self.decor.draft, owned_count(self.armed)) then
         carry_end(self, gesture, sx, sy)
       else
         drop_ghost(self)

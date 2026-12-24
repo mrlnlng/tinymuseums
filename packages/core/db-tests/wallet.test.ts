@@ -4,7 +4,9 @@ import { after, test } from 'node:test'
 import { deleteMember, signUp } from '../src/domain/members.ts'
 import { personalRoomFor, publish, saveDraft } from '../src/domain/rooms.ts'
 import {
+  MAX_COPIES,
   buy,
+  buyCopy,
   buyItems,
   buyBait,
   claim,
@@ -346,6 +348,49 @@ test('a player can buy only one frame of an original, and another player can buy
   assert.ok(saved.ok)
   assert.ok(await publish(room.slug, saved.version))
   assert.ok((await personalRoomFor(first)).published.some((item) => item.ref === placement.ref))
+})
+
+test('furniture can be bought again, each copy paid once and placed once', async () => {
+  const id = await member()
+  const price = ITEMS['prop:column'].price
+  await grantPearls(id, price * 3)
+  const count = (w: unknown) => (w as { items: string[] }).items.filter((item) => item === 'prop:column').length
+
+  assert.equal(count(await buyCopy(id, 'prop:column', 0)), 1)
+  const second = await buyCopy(id, 'prop:column', 1)
+  assert.equal(count(second), 2)
+  // The same request again (a retry) is not charged.
+  assert.deepEqual(await buyCopy(id, 'prop:column', 1), second)
+  // An older app, which does not say how many it has, keeps the one it owns uncharged.
+  assert.deepEqual(await buy(id, 'prop:column'), second)
+  assert.equal((await getWallet(id, today)).balance, price)
+  assert.equal(count(await getWallet(id, today)), 2)
+  const row = (await exportWallet(id)).items.find((item) => item.item_id === 'prop:column')
+  assert.equal(row?.count, 2)
+  assert.equal(row?.price, price * 2)
+
+  // Two taps at once, both seeing two: one more, charged once.
+  await Promise.all([buyCopy(id, 'prop:column', 2), buyCopy(id, 'prop:column', 2)])
+  assert.equal((await getWallet(id, today)).balance, 0)
+  assert.deepEqual(await buyCopy(id, 'prop:column', 3), { error: 'insufficient' })
+  await query(`update wallet_items set count = $2 where member_id = $1 and item_id = 'prop:column'`, [id, MAX_COPIES])
+  assert.deepEqual(await buyCopy(id, 'prop:column', MAX_COPIES), { error: 'too_many' })
+  await query(`update wallet_items set count = 2 where member_id = $1 and item_id = 'prop:column'`, [id])
+
+  // Originals, clothes, walls, floors and earned things are kept once.
+  for (const item of Object.keys(ITEMS).filter((key) => ITEMS[key].exclusiveGroup || ITEMS[key].kind !== 'prop' || ITEMS[key].earnedBy)) {
+    assert.deepEqual(await buyCopy(id, item, 0), { error: 'unknown_item' }, item)
+  }
+
+  await query(`insert into wallet_items (member_id, item_id, price) values ($1, 'room:studio', 0)`, [id])
+  const room = await personalRoomFor(id)
+  const at = (n: number, x: number) => ({ id: `col-${n}`, kind: 'prop', ref: 'column', zone: 'floor', x, d: 0.5 })
+  const bare = room.draft.filter((p) => p.kind !== 'prop')
+  const actor = { memberId: id }
+  assert.ok((await saveDraft(room.slug, [...bare, at(1, 3), at(2, 6)], actor)).ok)
+  assert.deepEqual(await saveDraft(room.slug, [...bare, at(1, 3), at(2, 6), at(3, 8)], actor), {
+    ok: false, reason: 'duplicate_prop', id: 'col-3',
+  })
 })
 
 test('admin unlock grants the general catalog free, once, and adds stamps', async () => {

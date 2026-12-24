@@ -143,6 +143,7 @@ local RETIRED = {
   ["ammonite-display"] = true, ["paint-stained-palette"] = true, sketchbooks = true, ["storeroom-letter"] = true,
   ["pillow-red"] = true, ["pillow-blue"] = true, shelf = true, ["midnight-study"] = true, ["gold-frame"] = true,
   ["attic-window"] = true, ["reading-lamp"] = true,
+  ["cottage-stump-low"] = true, -- the second of two stumps that looked the same (2026-12-24)
 }
 -- Walls and floors taken out of the drawer the same day. A room wearing one keeps it, and the theme packs built
 -- on the two floors still lay them.
@@ -220,7 +221,7 @@ local REASONS = {
   not_owned = "You do not own that yet.",
   unknown_painting = "That painting is not available.",
   duplicate_painting = "That painting is already hanging.",
-  duplicate_prop = "That is already out in your room.",
+  duplicate_prop = "Every one you have is already out in your room.",
   unknown_game = "That game is not available.",
   unknown_theme = "This room has an unknown theme.",
   unknown_finish = "That wallpaper is not available.",
@@ -305,7 +306,7 @@ local PROP_NAMES = {
   ["reading-cabinet"] = "Reading cabinet",
   ["reading-nook-lamp"] = "Brass table lamp",
   ["cottage-tulips"] = "Yellow tulips",
-  ["cottage-stump"] = "Tall stump stool",
+  ["cottage-stump"] = "Tree stump stool",
   ["cottage-stump-low"] = "Short stump stool",
   ["cottage-mushroom-table"] = "Mushroom table",
   ["cottage-vine-shelf"] = "Ivy shelf",
@@ -808,13 +809,19 @@ end
 -- Compare the final room with the published one, so saved drafts, undo, and presets all behave
 -- like manual placement. Surface decorations are installed after their supports.
 function M.buildChanges(before, after, theme)
-  local previous, queue, riders = {}, {}, {}
+  local queue, riders = {}, {}
+  -- Each piece is compared with itself, or (a theme lays everything out anew) with a copy of it that left.
+  local kept, by_id, left = {}, {}, {}
+  for _, p in ipairs(after) do if p.kind == "prop" then kept[p.id] = p.ref end end
   for _, p in ipairs(before) do
-    if p.kind == "prop" then previous[p.ref] = p end
+    if p.kind == "prop" then
+      if kept[p.id] == p.ref then by_id[p.id] = p
+      else left[p.ref] = left[p.ref] or {}; table.insert(left[p.ref], p) end
+    end
   end
   for _, p in ipairs(after) do
     if p.kind == "prop" and p.ref ~= M.EASEL then
-      local old = previous[p.ref]
+      local old = by_id[p.id] or left[p.ref] and table.remove(left[p.ref], 1)
       local moved = not old or p.zone ~= old.zone
       if not moved then
         local from = Layout.footprint(theme, old, before)
@@ -846,18 +853,21 @@ end
 
 M.THING_LIMIT = 40
 
-function M.canPlaceNew(ref, placements)
+-- have: how many of it the player owns (one when not said); each stands in one spot.
+function M.canPlaceNew(ref, placements, have)
+  local out = 0
   for _, placement in ipairs(placements) do
-    if placement.kind == "prop" and placement.ref == ref then return false end
+    if placement.kind == "prop" and placement.ref == ref then out = out + 1 end
   end
+  if out >= (have or 1) then return false end
   return M.thingsIn(placements) < M.THING_LIMIT
 end
 
 -- PersonalRoom.placeNew without the controller or React: where a new thing goes.
-function M.placeNew(ref, placements, center, view, id, theme)
+function M.placeNew(ref, placements, center, view, id, theme, have)
   theme = theme or COZY
   local zone = M.zoneFor(theme, ref)
-  if not zone or not M.canPlaceNew(ref, placements) then return nil end
+  if not zone or not M.canPlaceNew(ref, placements, have) then return nil end
   local rest = view and M.restInView(ref, view.left, view.right, center, placements, theme) or nil
   id = id or M.newPlacementId()
   if rest then

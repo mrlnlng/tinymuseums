@@ -353,4 +353,10 @@ function M.price_of(id) local item = M.ITEMS[id] return item and item.price or n
 -- Bought with stamps, not earned elsewhere (the pond's fish and keepsakes).
 function M.is_buyable(id) local item = M.ITEMS[id] return item ~= nil and item.earnedBy == nil end
 
+-- Furniture can be bought again; an original is one per player (core domain/wallet.ts canBuyAgain).
+function M.can_buy_again(id)
+  local item = M.ITEMS[id]
+  return M.is_buyable(id) and item.kind == "prop" and item.collection ~= "originals"
+end
+
 return M

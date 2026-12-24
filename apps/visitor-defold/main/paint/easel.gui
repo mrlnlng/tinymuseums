@@ -24,6 +24,10 @@ textures {
   texture: "/assets/painting-handoff/painting-handoff.atlas"
 }
 textures {
+  name: "mystudio"
+  texture: "/assets/my-studio/my-studio.atlas"
+}
+textures {
   name: "dobo"
   texture: "/assets/dobo/dobo.atlas"
 }
@@ -34,4 +38,4 @@ textures {
 material: "/builtins/materials/gui.material"
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 2048
-max_dynamic_textures: 48
+max_dynamic_textures: 80

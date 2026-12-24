@@ -17,13 +17,15 @@ local Thumbs = require "main.paint.thumbs"
 local UI = require "main.paint.ui"
 local Art = require "main.paint.art"
 local Dobo = require "main.ui_kit.dobo"
-local DArt = require "lua.dobo_art"
+local Studio = require "main.paint.my_studio"
+local Plan = require "lua.my_studio"
 
 local PRESS, PAN, TOUCH, BACK = hash("press"), hash("paint_pan"), hash("paint_touch"), hash("back")
 local SAVE_FILE = sys.get_save_file("TinyMuseums", "paint-outbox")
+local SEEN_FILE = sys.get_save_file("TinyMuseums", "studio-seen") -- the finished paintings each member has looked at here
 local NOTICE = {
-  offline = "Waiting for a connection", no_canvas = "You’re out of that canvas.",
-  no_slot = "Your easels are full.", portfolio_full = "Make room in your portfolio before taking it down.",
+  offline = "Waiting for a connection", no_canvas = "You need a blank canvas first.",
+  portfolio_full = "You have 24 paintings. Sell one to finish this one.", bad_title = "Try a different name.",
   wall_busy = "Something is already there. Try a different spot.", bad_wall_spot = "Choose a spot farther from the edge.",
   no_paint = "Pick a color first!", bad_strokes = "That stroke could not be saved.",
   seq_conflict = "This canvas changed on another device.", paint_changed = "Your palette changed. Pick a color!",
@@ -46,7 +48,7 @@ local function point(s, action)
 end
 
 local function hit(x, y, r)
-  return r and x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h
+  return r and x >= r.x and x < r.x + r.w and y >= r.y and y < r.y + r.h and (not r.clip or y >= r.clip.y)
 end
 
 local function reset_canvas(self)
@@ -86,7 +88,7 @@ local function close(self)
   end_stroke(self, false)
   self.state:flush()
   self.open = false
-  self.confirm, self.sliding = nil, nil
+  self.confirm, self.sliding, self.studio.sheet = nil, nil, nil
   self.pressed, self.panning, self.gesture, self.touch_blocked = nil, nil, nil, nil
   gui.hide_keyboard()
   gui.set_enabled(self.root, false)
@@ -94,6 +96,7 @@ local function close(self)
   msg.post(".", "release_input_focus")
   if self.controls then gui.delete_node(self.controls); self.controls = nil end -- before the textures it shows
   self.thumbs:clear()
+  self.big:clear()
 end
 
 local open_palette
@@ -118,7 +121,42 @@ end
 local function create(self, size)
   if self.loading then return end
   self.loading = true
-  self.state:create(size, function(ok) canvas_ready(self, ok) end)
+  self.state:create(size, function(ok)
+    canvas_ready(self, ok)
+    if not ok then self.state:load(function() self.dirty = true end) end
+  end)
+  self.dirty = true
+end
+
+local function member_key(self) return tostring(self.member or "guest") end
+
+-- Marks the finished paintings this device has not shown yet as new.
+local function note_new(self)
+  local list = Plan.finished(self.state.view)
+  if not list or self.practice then return end
+  local all = sys.load(SEEN_FILE)
+  local seen, changed = Plan.seen(list, all[member_key(self)])
+  if changed then all[member_key(self)] = seen; sys.save(SEEN_FILE, all) end
+  self.studio.new = {}
+  for _, p in ipairs(list) do if not seen[p.id] then self.studio.new[p.id] = true end end
+end
+
+local function mark_seen(self, id)
+  if not (self.studio.new and self.studio.new[id]) then return end
+  self.studio.new[id] = nil
+  local all = sys.load(SEEN_FILE)
+  local seen = all[member_key(self)] or {}
+  seen[id] = true
+  all[member_key(self)] = seen
+  sys.save(SEEN_FILE, all)
+end
+
+local function reload(self, done)
+  self.state:load(function(ok)
+    if ok then note_new(self) end
+    self.dirty = true
+    if done then done(ok) end
+  end)
 end
 
 local function show_easels(self)
@@ -129,8 +167,8 @@ local function show_easels(self)
     self.busy, self.dirty = false, true
   end
   self.state:flush(function()
-    self.easels = true
-    self.state:load(ready)
+    self.easels, self.status = true, nil
+    reload(self, ready)
   end, ready)
 end
 
@@ -203,21 +241,56 @@ local function resume_from_wall(self)
   msg.post(".", "acquire_input_focus")
 end
 
-local function place(self, id, data)
-  if self.busy then return end
+-- Goes up where the player pressed; the page stays away, so the painting is there to see. A bad spot asks again.
+local function hang_at(self, id, spot)
+  local gen, source = Session.gen, self.source
+  show_wall_hint(self, false)
   self.busy = true
-  self.state:request("POST", "/api/paint/paintings/" .. id .. "/hang", data, function(body, status)
+  self.state:request("POST", "/api/paint/paintings/" .. id .. "/hang", spot, function(body, status)
     self.busy = false
+    if gen ~= Session.gen then return end
     if status == 200 then
-      self.status = data.takeDown and "Painting moved to your portfolio." or "Painting hung."
       self.state.notice = nil
-      self.state:load(function() self.dirty = true end)
-      if self.source then msg.post(self.source, "paint_refresh") end
+      msg.post("controls#decor", "toast", { text = "Your painting is up!", tone = "success" })
+      msg.post(source, "paint_refresh")
+    elseif body.error == "wall_busy" or body.error == "bad_wall_spot" then
+      msg.post("controls#decor", "toast", { text = NOTICE[body.error], tone = "warning" })
+      choose_wall(self, "hang", id)
     else
       self.state.notice = body.error or "offline"
+      resume_from_wall(self)
     end
-    self.dirty = true
   end)
+end
+
+local function take_down(self, id)
+  if self.busy then return end
+  self.busy, self.dirty = true, true
+  self.state:request("POST", "/api/paint/paintings/" .. id .. "/hang", { takeDown = true }, function(body, status)
+    self.busy, self.dirty, self.studio.sheet = false, true, nil
+    if status == 200 then
+      self.state.notice = nil
+      if self.source then msg.post(self.source, "paint_refresh") end
+    else self.state.notice = body.error or "offline" end
+    reload(self)
+  end)
+end
+
+-- Something to do on the player's own wall. In their room already: now. Anywhere else: on the way home, and the room
+-- picks it up when it is ready (main/room/paint.lua).
+local function on_my_wall(self, errand)
+  if self.source and errand.hang then return choose_wall(self, "hang", errand.hang) end
+  local source = self.source
+  close(self)
+  if source then return msg.post(source, "paint_show", { id = errand.show }) end
+  errand.at = socket.gettime()
+  Session.paint_errand = errand
+  if not Session.in_own_room then msg.post("bootstrap:/home#home", "go_home") end
+end
+
+local function full(self)
+  local list = not self.practice and Plan.finished(self.state.view)
+  return list and #list >= Plan.MAX
 end
 
 local function finish(self, action)
@@ -231,20 +304,16 @@ local function finish(self, action)
   local body = action == "sign" and { title = self.title, wall = self.wall } or nil
   self.state:finish(action, body, function(ok, result)
     self.busy = false
-    if not ok and action == "sign" and result.error == "choose_wall_spot" then
-      choose_wall(self, "sign", self.state.id)
-      return
-    end
     if not ok and (result.error == "wall_busy" or result.error == "bad_wall_spot") then self.wall = nil end
     if not ok and action == "sign" and result.error == "no_paint" then self.confirm = nil end -- chips show in the notice
     if ok then
       if self.wall and self.source then msg.post(self.source, "paint_refresh") end
       self.confirm, self.wall = nil, nil
       self.state.notice = nil
-      self.status = self.practice and "Painting saved on this device." or "The appraiser is looking over your painting."
-      self.easels = true
+      self.status = self.practice and "Your painting is saved on this device." or nil
+      self.easels, self.studio.scroll = true, 0
       if action == "sign" then msg.post("bootstrap:/quests#quests", "quest", { kind = "paint-signed" }) end
-      self.state:load(function() self.dirty = true end)
+      reload(self)
     end
     self.dirty = true
   end)
@@ -292,17 +361,6 @@ local function artwork(s, root, x, y, w, h)
   gui.set_scale(node, vmath.vector3(1, -1, 1))
   return node
 end
--- A pack picture frame (frame_cream / frame_wood) drawn with its painted border scaled by `k`; returns the node and the
--- width of the border in css px, so the picture can sit in the white window.
-local function picture_frame(s, root, name, x, y, w, h, k)
-  local a = DArt.art[name]
-  local n = Dobo.image(s, root, name, x, y, w, h)
-  gui.set_slice9(n, vmath.vector4(a.slice[1], a.slice[2], a.slice[3], a.slice[4]))
-  gui.set_size(n, vmath.vector3(w * s.css * DArt.SCALE / k, h * s.css * DArt.SCALE / k, 0))
-  gui.set_scale(n, vmath.vector3(k / DArt.SCALE, k / DArt.SCALE, 1))
-  return n, a.slice[1] / DArt.SCALE * k
-end
-
 local function rgb_of(recipe)
   local rgb = Mix.mix_color(recipe)
   return rgb[1] * 65536 + rgb[2] * 256 + rgb[3]
@@ -332,19 +390,13 @@ local function pill(self, root, label, x, y, w, h, action, kind, size, icon, stu
   return n
 end
 
--- The close glyph (a red disc with an X) on its own.
-local function close_button(self, root, x, y, size, action)
-  local n = Dobo.glyph(self.screen, root, "close", x + size / 2, y + size / 2, size)
-  self.buttons[#self.buttons + 1] = { node = n, action = action, x = x, y = y, w = size, h = size }
-  return n
-end
-
 local function sign_up(self)
   msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" })
 end
 
 local function start_signing(self)
   if self.busy then return end
+  if full(self) then self.state.notice, self.dirty = "portfolio_full", true; return end
   if self.title_canvas ~= self.state.id then self.title_canvas, self.title = self.state.id, "" end
   self.confirm, self.dirty = "sign", true
 end
@@ -353,20 +405,13 @@ local function toast(self, root, r)
   local s = self.screen
   local text = notice_text(self)
   if not text then return end
-  local w, h = math.min(r.w - 16, 300), 30
+  local w, h = math.min(r.w - 16, math.max(300, UI.text_width(text, 13) + 28)), 30
   local x, y = r.x + (r.w - w) / 2, r.y + 8
   local tone = (self.state.notice == "offline" or self.state.notice == "no_paint") and "warning" or "error"
   Dobo.notice(UI.box(s, root, x, y, w, h), tone, w, h, s.css)
   if not notice_chips(self, root, x, y + 5, w) then
     UI.label(s, root, text, x, y + 8, w, 13, { center = true })
   end
-end
-
-local function toggle_portfolio(self)
-  self.portfolio = not self.portfolio
-  self.status, self.state.notice = nil, nil
-  self.dirty = true
-  if self.portfolio then self.state:load(function() self.dirty = true end) end
 end
 
 local PANEL_PAD, PANEL_ROW = Tools.PANEL_PAD, Tools.PANEL_ROW
@@ -696,382 +741,95 @@ local function finish_screen(self, width, height)
   end
 end
 
--- "Your easels" sheet (mock 04-slots): easel strip, one card per easel, the free-easel row, the easel
--- price row, then the portfolio grid and "Hang in room". Prices are the catalog's easel:3..6 items.
-local EASEL_PRICE = { [3] = 150, [4] = 300, [5] = 500, [6] = 800 }
-local ORDINAL = { [3] = "3rd", [4] = "4th", [5] = "5th", [6] = "6th" }
-
--- Canvas ids a player can still hold: the current ones, then the legacy (smaller) ones.
-local function canvas_ids()
-  local ids = {}
-  for _, id in ipairs(State.ORDER) do ids[#ids + 1] = id end
-  local legacy = {}
-  for id, c in pairs(State.CANVASES) do if c.legacy then legacy[#legacy + 1] = id end end
-  table.sort(legacy, function(a, b) return State.CANVASES[a].w < State.CANVASES[b].w end)
-  for _, id in ipairs(legacy) do ids[#ids + 1] = id end
-  return ids
-end
-
-local function painting_name(painting)
-  return painting.title or (State.CANVASES[painting.canvasId] or {}).label or "Untitled"
-end
-
--- The painting itself, or bare canvas until its picture is here.
-local function picture(self, root, x, y, w, h, painting, finished)
-  local n = UI.box(self.screen, root, x, y, w, h, 0xffffff)
-  local name = self.thumbs:texture(painting.id, painting.strokeCount or 0, finished)
-  if name then gui.set_texture(n, name) else gui.set_color(n, UI.rgb(STUDIO_CREAM)) end
-end
-
--- A framed painting tile.
-local function tile(self, root, x, y, w, h, painting, ring, active)
-  local s = self.screen
-  if ring then Dobo.panel(s, root, "box_blue", x - 4, y - 4, w + 8, h + 8) end
-  local _, b = picture_frame(s, root, "frame_cream", x, y, w, h, 0.5)
-  picture(self, root, x + b, y + b, w - 2 * b, h - 2 * b, painting, not active)
-end
-
-local function easel_glyph(s, root, x, y, size, color)
-  local t = math.max(2, size * 0.1)
-  UI.box(s, root, x + size * 0.2, y, size * 0.6, size * 0.5, color)
-  UI.box(s, root, x + size * 0.2 + t, y + t, size * 0.6 - 2 * t, size * 0.5 - 2 * t, SHEET)
-  UI.spin(UI.box(s, root, x + size * 0.28, y + size * 0.5, t, size * 0.5, color), 18)
-  UI.spin(UI.box(s, root, x + size * 0.68, y + size * 0.5, t, size * 0.5, color), -18)
-  UI.box(s, root, x + size * 0.5 - t / 2, y + size * 0.5, t, size * 0.32, color)
-end
-
-local function status_chip(self, root, label, x, y, fill)
-  local cw = UI.text_width(label, 11, true) + 18
-  local _, face = Dobo.button(self.screen, root, "pill", fill, x, y - 3, cw, 24)
-  UI.label(self.screen, root, label, face.x, face.y + (face.h - 11) / 2 - 3, face.w, 11, { center = true, heading = true, color = Dobo.INK })
-end
-
--- Left/top part: the strip, the easel cards, the free easel and the price row. Returns the next y.
-local function easel_part(self, root, x, y, w)
-  local s = self.screen
-  local view = self.state.view or {}
-  local slots = view.slots or { total = 0, used = 0 }
-  local total, used = slots.total or 0, slots.used or 0
-  -- Strip
-  Dobo.panel(s, root, "box_gray", x, y, w, 52)
-  local gs = total <= 3 and 26 or 20
-  for i = 1, total do easel_glyph(s, root, x + 12 + (i - 1) * (gs + 6), y + (52 - gs) / 2, gs, i <= used and CRIMSON or 0xc9b490) end
-  local gx = x + 12 + total * (gs + 6) + 4
-  local tag = "Easels " .. used .. "/" .. total
-  local tw = UI.text_width(tag, 13, true) + 28
-  UI.label(s, root, used .. " of " .. total .. " in use", gx, y + 17, w - (gx - x) - tw - 22, 14, { heading = true })
-  pill(self, root, tag, x + w - tw - 8, y + 9, tw, 34, nil, "cream", 13)
-  y = y + 60
-  -- One card per easel: active canvases first, then paintings on the wall.
-  local entries = {}
-  for _, item in ipairs(view.active or {}) do entries[#entries + 1] = { painting = item } end
-  for _, item in ipairs(view.hung or {}) do entries[#entries + 1] = { painting = item, hung = true } end
-  for _, entry in ipairs(entries) do
-    local p = entry.painting
-    local id = p.id
-    Dobo.panel(s, root, "box_gray", x, y, w, 80)
-    tile(self, root, x + 12, y + 10, 80, 60, p, false, not entry.hung)
-    local bw = entry.hung and 118 or 100
-    local tx, tw2 = x + 104, w - 104 - bw - 22
-    UI.label(s, root, painting_name(p), tx, y + 9, tw2, 14, { heading = true })
-    UI.label(s, root, entry.hung and "On your wall" or ((State.CANVASES[p.canvasId] or {}).label or "Canvas") .. " · autosaved",
-      tx, y + 29, tw2, 12, { color = 0x8a5a3c })
-    status_chip(self, root, entry.hung and "No easel needed" or "On the easel", tx, y + 49, entry.hung and "pink" or "white")
-    if entry.hung then
-      pill(self, root, "Take down", x + w - bw - 10, y + 18, bw, 44,
-        function() place(self, id, { takeDown = true }) end, "cream", 14)
-    else
-      pill(self, root, "Continue", x + w - bw - 10, y + 18, bw, 44,
-        function() self.portfolio = false; open_canvas(self, id) end, "red", 14)
-    end
-    y = y + 88
-  end
-  -- The free easel
-  if used < total then
-    local stock_id, stock
-    for _, cid in ipairs(canvas_ids()) do
-      local n = (view.canvases or {})[cid] or 0
-      if n > 0 then stock_id, stock = cid, n; break end
-    end
-    Dobo.panel(s, root, "box_gray", x, y, w, 76)
-    picture_frame(s, root, "frame_cream", x + 12, y + 8, 80, 60, 0.5)
-    UI.label(s, root, "+", x + 12, y + 20, 80, 30, { center = true, heading = true, color = 0xc2a77c })
-    UI.label(s, root, "A free easel", x + 104, y + 17, w - 104 - 96, 14, { heading = true })
-    UI.label(s, root, stock and (stock .. " blank canvas" .. (stock == 1 and "" or "es"))
-      or "No canvas in stock", x + 104, y + 37, w - 104 - 96, 12, { color = 0x8a5a3c, wrap = true })
-    pill(self, root, "Start", x + w - 82, y + 16, 74, 44, stock_id and function()
-      self.portfolio = false
-      create(self, stock_id)
-    end or nil, stock_id and "green" or "gray", 14)
-    y = y + 84
-  end
-  -- Price of the next easel (catalog easel:N)
-  local nextn = total + 1
-  if EASEL_PRICE[nextn] then
-    UI.label(s, root, "Want another easel? The " .. ORDINAL[nextn] .. " costs", x, y + 6, w - 230, 12, { wrap = true, color = 0x8a5a3c })
-    local px = x + w - 222
-    Dobo.button(s, root, "pill", "white", px, y + 4, 92, 36)
-    UI.coin(s, root, px + 10, y + 10, 24, "")
-    UI.label(s, root, tostring(EASEL_PRICE[nextn]), px + 38, y + 14, 50, 14, { heading = true })
-    pill(self, root, "At Ochre's", x + w - 124, y, 124, 44, function()
-      msg.post("bootstrap:/paintshop#paintshop", "open", { page = "easels" })
-    end, "cream", 13)
-    y = y + 52
-  end
-  return y
-end
-
--- Portfolio heading, progress bar, the 4-wide thumbnail grid (paged when it overflows) and "Hang in room".
-local function portfolio_part(self, root, x, y, w, bottom)
-  local s = self.screen
-  local view = self.state.view or {}
-  local list = view.portfolio or {}
-  Dobo.strip(s, root, "label_cream", x, y - 2, 110, 22)
-  UI.label(s, root, "Portfolio", x, y, 110, 14, { center = true, heading = true })
-  UI.label(s, root, "Signed paintings kept safe, no easel needed", x, y + 24, w - 80, 12, { color = 0x8a5a3c })
-  UI.label_right(s, root, #list .. " / 24", x + w, y + 3, 18, { heading = true })
-  y = y + 46
-  Dobo.strip(s, root, "bar_bg", x, y, w, 14)
-  local frac = math.min(1, #list / 24)
-  if frac > 0 then Dobo.strip(s, root, "bar_green", x, y, math.max(14, w * frac), 14) end
-  y = y + 24
-  local btn_h = 44
-  local grid_bottom = bottom - btn_h - 12
-  local gap_x, cell_w = 10, (w - 30) / 4
-  local th = cell_w * 3 / 4
-  local row_h = th + 22 + 12
-  local rows = math.max(1, math.floor((grid_bottom - y + 12) / row_h))
-  local per = rows * 4
-  local pages = #list > per
-  if pages then rows = math.max(1, math.floor((grid_bottom - 34 - y + 12) / row_h)); per = rows * 4 end
-  local max = math.max(0, #list - per)
-  self.portfolio_offset = math.max(0, math.min(self.portfolio_offset or 0, max))
-  for i = 1, per do
-    local item = list[self.portfolio_offset + i]
-    if not item then break end
-    local cx = x + ((i - 1) % 4) * (cell_w + gap_x)
-    local cy = y + math.floor((i - 1) / 4) * row_h
-    local picked = self.portfolio_pick == item.id
-    tile(self, root, cx, cy, cell_w, th, item, picked)
-    UI.label(s, root, painting_name(item), cx - 4, cy + th + 6, cell_w + 8, 12, { center = true })
-    local id = item.id
-    UI.hit_area(self, cx, cy, cell_w, th + 22, function()
-      self.portfolio_pick = picked and nil or id
-      self.dirty = true
-    end)
-  end
-  if #list == 0 then
-    UI.label(s, root, "Your signed paintings will wait here.", x, y + 8, w, 14, { center = true, wrap = true })
-  end
-  if pages then
-    local py = grid_bottom - 34
-    pill(self, root, "Previous", x, py, 90, 34, function()
-      self.portfolio_offset = self.portfolio_offset - per; self.dirty = true
-    end, "cream", 13)
-    pill(self, root, "Next", x + w - 90, py, 90, 34, function()
-      self.portfolio_offset = self.portfolio_offset + per; self.dirty = true
-    end, "cream", 13)
-  end
-  local notice = notice_text(self) or self.status
-  if notice then UI.label(s, root, notice, x + 100, grid_bottom - 28, w - 200, 12, { center = true, wrap = true }) end
-  local pick
-  for _, item in ipairs(list) do if item.id == self.portfolio_pick then pick = item.id end end
-  pill(self, root, "Hang in room", x, bottom - btn_h, w, btn_h, pick and function()
-    choose_wall(self, "hang", pick)
-  end or nil, pick and "green" or "gray", 15)
-end
-
-local function draw_portfolio(self, width, height)
-  local s, root = self.screen, self.controls
-  local compact = height < 560
-  local sheet = width <= 600 and not compact
-  local w = sheet and width or math.min(width - 16, compact and 760 or 520)
-  local top = sheet and 30 or 8
-  local h = height - top - (sheet and 0 or 8)
-  local x = (width - w) / 2
-  Dobo.panel(s, root, "box_cream", x, top, w, h + (sheet and 40 or 0))
-  if sheet then Art.sprite(s, root, "handle", (width - 64) / 2, top + 9) end
-  local pad = 16
-  local ty = top + (sheet and 16 or 10)
-  Dobo.strip(s, root, "header_red", x + pad, ty - 4, w - 2 * pad - 52, 36)
-  UI.label(s, root, "YOUR EASELS", x + pad, ty + 1, w - 2 * pad - 52, 24, { center = true, heading = true, color = 0xffffff })
-  UI.label(s, root, "Each easel holds one painting at a time", x + pad + 8, ty + 36, w - 90, 12, { color = 0x8a5a3c })
-  local close_at = function() self.portfolio = false; self.portfolio_pick = nil; self.dirty = true end
-  close_button(self, root, x + w - pad - 44, ty - 2, 44, close_at)
-  local cy = ty + 56
-  if compact then
-    local cw = (w - 3 * pad) / 2
-    easel_part(self, root, x + pad, cy, cw)
-    portfolio_part(self, root, x + 2 * pad + cw, cy, cw, top + h - 10)
-  else
-    local ny = easel_part(self, root, x + pad, cy, w - 2 * pad)
-    portfolio_part(self, root, x + pad, ny + 6, w - 2 * pad, top + h - 16)
-  end
-end
-
-local function shop(self)
-  if State.shop_ready then msg.post("bootstrap:/paintshop#paintshop", "open", {}) end
-end
-
--- resume: go straight back to the canvas in progress.
-local function load_easels(self, resume)
+-- resume: go straight back to the canvas in progress. painting: open this finished one's sheet.
+local function load_studio(self, resume, painting)
   self.loading, self.dirty, self.state.notice = true, true, nil
   self.state:open(function(ok, got_kit)
     self.loading = false
     self.dirty = true
-    if got_kit then self.status = "Ochre left you a canvas and five paints." end
+    if ok then note_new(self) end
+    if got_kit then self.status = "Ochre left you a canvas and five paints!" end
     local first = self.state.view.active and self.state.view.active[1]
     if ok and resume and first then open_canvas(self, first.id) end
+    if ok and painting then mark_seen(self, painting) end
   end)
 end
 
-local function my_easels(self, width, height)
-  local s, root, view = self.screen, self.controls, self.state.view
-  local w = math.min(560, width - 24)
-  local x = (width - w) / 2
-  local compact = height < 530
-  local columns = compact and width >= 590 and 2 or 1
-  local banner_w = math.min(w - 108, 284)
-  local banner_h = math.min(54, banner_w / 4.2)
-  ribbon(s, root, "My Easels", (width - banner_w) / 2, 10, banner_w, banner_h)
-  local close_x = x + w - 44
-  local close_node = handoff(s, root, "close", close_x + 2, 12, 40, 42)
-  self.buttons[#self.buttons + 1] = { node = close_node, x = close_x, y = 10, w = 44, h = 46,
-    action = function() close(self) end }
-  UI.label(s, root, "Each easel holds one canvas.", x, 69, w, 15,
-    { center = true, color = STUDIO_CREAM })
-
-  local stock, blank_count = {}, 0
-  for _, id in ipairs(canvas_ids()) do
-    local n = (view.canvases or {})[id] or 0
-    if n > 0 then
-      stock[#stock + 1] = { id = id, count = n }
-      blank_count = blank_count + n
-    end
-  end
-  local slots = view.slots or {}
-  local active = view.active or {}
-  local hung = view.hung or {}
-  local footer = height - (compact and 62 or 115)
-  local first_y, row_h = 98, compact and 95 or 150
-  local per_page = columns * math.max(1, math.floor((footer - first_y - (compact and 0 or 48)) / (row_h + 8)))
-  local total = math.max(slots.total or 0, #active) -- a painting on the wall takes no easel
-  local page_count = math.max(1, math.ceil(total / per_page))
-  self.easel_page = math.min(self.easel_page or 1, page_count)
-
-  local function button_for_stock(id)
-    return function()
-      if self.loading or self.busy then return end
-      self.canvas_picker = false
-      create(self, id)
-      self.dirty = true
-    end
-  end
-  local start = (self.easel_page - 1) * per_page + 1
-  local last = math.min(total, start + per_page - 1)
-  for i = start, last do
-    local w = (w - 8 * (columns - 1)) / columns
-    local x = x + (i - start) % columns * (w + 8)
-    local y = first_y + math.floor((i - start) / columns) * (row_h + 8)
-    local p = active[i]
-    local action, label
-    if p then
-      action, label = function() open_canvas(self, p.id) end, "Keep painting"
-    elseif #stock == 1 then
-      action, label = button_for_stock(stock[1].id), "Start painting"
-    elseif #stock > 1 then
-      label = "Start painting"
-      action = function() self.canvas_picker, self.dirty = true, true end
-    elseif State.shop_ready and not self.practice then
-      action, label = function() shop(self) end, "Get a canvas"
-    end
-    UI.round(s, root, x, y, w, row_h, 14, 0xfefaf1, 0xead6b8, 2)
-    local ih = row_h - 12
-    local iw = ih * 337 / 470
-    local ix, iy = x + 12, y + 6
-    handoff(s, root, "easel", ix, iy, iw, ih)
-    local paper_w = iw * 0.63
-    local paper_x, paper_y = ix + (iw - paper_w) / 2, iy + ih * 0.26
-    UI.box(s, root, paper_x - 1, paper_y - 1, paper_w + 2, paper_w * 0.75 + 2, 0x70243a)
-    if p and p.id == self.state.id and self.canvas then
-      artwork(s, root, paper_x, paper_y, paper_w, paper_w * 0.75)
-    else
-      if p then picture(self, root, paper_x, paper_y, paper_w, paper_w * 0.75, p, false)
-      else UI.box(s, root, paper_x, paper_y, paper_w, paper_w * 0.75, STUDIO_CREAM) end
-    end
-    local tx = ix + iw + 14
-    local title = p and (p.title or "My painting") or "Blank canvas"
-    UI.label(s, root, "Easel " .. i, tx, y + 5, x + w - tx - 12, 12)
-    UI.label(s, root, title, tx, y + (compact and 18 or 24), x + w - tx - 12, 15, { color = STUDIO_TITLE })
-    if action then
-      local by = y + row_h - 48
-      pill(self, root, label, tx, by, math.min(176, x + w - tx - 10), 44, action, p and "pink" or "cream", 14, nil, true)
-      if Session.hooks and html5 then
-        html5.run(("window.%s={x:%f,y:%f}"):format(p and "__tmPaintResume" or "__tmPaintCreate",
-          tx + math.min(176, x + w - tx - 10) / 2, by + 22))
-      end
-    else
-      UI.label(s, root, "Get a canvas at Ochre’s.", tx, y + row_h - 25, x + w - tx - 12, 13)
-    end
-  end
-  local y = first_y + math.ceil(math.max(0, last - start + 1) / columns) * (row_h + 8)
-  if page_count > 1 then
-    local function go(offset)
-      return function() self.easel_page, self.dirty = self.easel_page + offset, true end
-    end
-    local nav_y = columns == 2 and 55 or y
-    local nav_w = columns == 2 and 84 or 100
-    pill(self, root, "Previous", x, nav_y, nav_w, 44, self.easel_page > 1 and go(-1) or nil, "cream", 14)
-    pill(self, root, "Next", x + w - nav_w, nav_y, nav_w, 44, self.easel_page < page_count and go(1) or nil, "cream", 14)
-    if columns == 1 then
-      UI.label(s, root, self.easel_page .. " / " .. page_count, x + 102, y + 11, w - 204, 14,
-        { center = true, color = STUDIO_CREAM })
-      y = y + 44
-    end
-  end
-
-  local status = self.loading and "Loading…" or notice_text(self) or self.status
-  if status then UI.label(s, root, status, x, y + 3, w, 13, { center = true, color = STUDIO_CREAM }) end
-  local failed = not self.loading and not view.slots -- the easels never arrived
-  if failed then
-    pill(self, root, "Try again", (width - 140) / 2, y + 28, 140, 44, function() load_easels(self) end, "cream", 15, nil, true)
-  end
-
-  footer = math.min(footer, y + (failed and 82 or status and 24 or 8))
-  UI.round(s, root, x, footer, w, 56, 12, 0x4a2a32)
-  UI.label(s, root, tostring(blank_count) .. (blank_count == 1 and " blank canvas" or " blank canvases"),
-    x + 12, footer + 17, w - 70, 15, { color = STUDIO_CREAM })
-  if not self.practice and (#(view.portfolio or {}) > 0 or #hung > 0) then
-    pill(self, root, "Portfolio", x + w - 162, footer + 6, 100, 44,
-      function() toggle_portfolio(self) end, "cream", 14)
-  end
-  if self.practice then
-    pill(self, root, "Sign up", x + w - 162, footer + 6, 100, 44, function() sign_up(self) end, "green", 15)
-  end
-  local shop_node = handoff(s, root, "shop", x + w - 49, footer + 8, 38, 36)
-  self.buttons[#self.buttons + 1] = { node = shop_node, x = x + w - 52, y = footer + 6, w = 44, h = 44,
-    action = function() shop(self) end }
-  if self.practice and not compact then
-    UI.label(s, root, "Your paintings are saved on this device.", x, height - 42, w, 13,
-      { center = true, color = STUDIO_CREAM })
-  end
-
-  if self.canvas_picker and #stock > 0 then
-    self.buttons = {}
-    gui.set_alpha(UI.box(s, root, 0, 0, width, height, 0x13090c), 0.68)
-    local ph = 72 + 50 * math.ceil(#stock / 2)
-    local py = height - ph - 12
-    UI.round(s, root, x, py, w, ph, 14, 0xfefaf1, 0xead6b8, 2)
-    UI.label(s, root, "Choose a blank canvas", x + 14, py + 14, w - 64, 17, { color = STUDIO_TITLE })
-    close_button(self, root, x + w - 51, py + 6, 44, function() self.canvas_picker, self.dirty = false, true end)
-    local bw = (w - 32) / 2
-    for i, canvas in ipairs(stock) do
-      local name = State.CANVASES[canvas.id].label .. (State.CANVASES[canvas.id].legacy and " classic" or "")
-      pill(self, root, name .. " · " .. canvas.count, x + 12 + (i - 1) % 2 * (bw + 8),
-        py + 62 + math.floor((i - 1) / 2) * 50, bw, 44, button_for_stock(canvas.id), "cream", 14)
-    end
-  end
+local function open_sheet(self, name, pick)
+  self.studio.sheet, self.studio.pick, self.state.notice, self.status = name, pick, nil, nil
+  self.dirty = true
 end
+
+local function count_stamps(self, done)
+  self.state:request("GET", "/api/wallet", nil, function(body, status)
+    if status == 200 and type(body.balance) == "number" then self.studio.balance = body.balance
+    elseif not self.studio.balance then self.studio.failed = "I can’t see your stamps. Try again in a moment." end
+    self.dirty = true
+    if done then done() end
+  end)
+end
+
+local function buy_sheet(self)
+  local wallet = Session.wallet
+  open_sheet(self, "buy")
+  self.studio.qty, self.studio.failed = 1, nil
+  self.studio.balance = wallet and wallet.is_member and wallet.balance or nil
+  count_stamps(self)
+end
+
+local function buy_canvases(self)
+  if self.busy then return end
+  self.busy, self.dirty, self.studio.failed = true, true, nil
+  self.state:request("POST", "/api/paint/buy-basket", { items = { { item = "canvas:" .. State.CANVAS_ID, qty = self.studio.qty } } },
+    function(body, status)
+      self.busy, self.dirty = false, true
+      msg.post("bootstrap:/economy#economy", "refresh")
+      if status == 200 then
+        self.state.view.canvases, self.studio.balance = body.canvases, body.balance
+        self.studio.scroll = 0
+        if self.studio.sheet == "buy" then self.studio.sheet = nil end
+        return
+      end
+      -- No answer may still be a purchase: count again before the player presses Buy twice.
+      self.studio.failed = status ~= 402 and "That didn’t work. Try again!" or nil
+      count_stamps(self)
+      reload(self)
+    end)
+end
+
+local function sell(self, id)
+  msg.post("bootstrap:/auction#auction", "open", { painting = id, from_studio = true })
+end
+
+local function studio_actions(self)
+  local function idle(run)
+    return function(...) if not self.busy and not self.loading then run(...) end end
+  end
+  return {
+    close = function() close(self) end,
+    retry = function() load_studio(self) end,
+    sign_up = function() sign_up(self) end,
+    start = idle(function(canvas) create(self, canvas) end),
+    keep_painting = idle(function(p) open_canvas(self, p.id) end),
+    pick = idle(function(p) if not self.practice then mark_seen(self, p.id); open_sheet(self, "finished", p.id) end end),
+    buy_sheet = idle(function() buy_sheet(self) end),
+    close_sheet = function() if not self.busy then open_sheet(self) end end,
+    quantity = idle(function(by) self.studio.qty, self.dirty = self.studio.qty + by, true end),
+    buy = idle(function() buy_canvases(self) end),
+    hang = idle(function(p) self.studio.sheet = nil; on_my_wall(self, { hang = p.id }) end),
+    see = idle(function(p) on_my_wall(self, { show = p.id }) end),
+    take_down = idle(function(p) take_down(self, p.id) end),
+    sell = idle(function(p) sell(self, p.id) end),
+    notice = function() return notice_text(self) end,
+  }
+end
+
+local function in_studio(self)
+  return not self.confirm and (self.state.canvas == nil or self.easels == true)
+end
+
+-- The canvas is drawn to the shared stage; My Studio to a sideways phone's own px.
+local function view_screen(self) return in_studio(self) and Studio.screen() or Screen.ui_live() end
 
 draw = function(self)
   if not self.open then return end
@@ -1079,8 +837,9 @@ draw = function(self)
   if Session.hooks and html5 then html5.run("window.__tmPaintEaselShown=true") end
   if self.controls then gui.delete_node(self.controls) end
   if self.stand then gui.delete_node(self.stand); self.stand = nil end
+  local held = self.pressed
   self.pressed = nil
-  self.screen = Screen.ui_live()
+  self.screen = view_screen(self)
   local s = self.screen
   local width, height = s.css_w, s.css_h
   local root = gui.new_box_node(vmath.vector3(), vmath.vector3())
@@ -1089,15 +848,14 @@ draw = function(self)
   UI.place(self.background, s, 0, 0, width, height)
   gui.set_color(self.background, UI.rgb(STUDIO_WINE))
   self.art, self.dabs, self.slider = nil, nil, nil
-  local canvas_view = self.state.canvas ~= nil and not self.portfolio and not self.easels and not self.confirm
+  local studio = in_studio(self)
+  local canvas_view = not studio and not self.confirm
   if Session.hooks and html5 then
-    local view = self.portfolio and "portfolio" or self.confirm and "finish" or canvas_view and "canvas" or "easels"
+    local view = self.confirm and "finish" or canvas_view and "canvas" or "easels"
     html5.run(("window.__tmPaintView='%s'"):format(view))
   end
   gui.set_enabled(self.clip, canvas_view)
-  if self.portfolio then
-    draw_portfolio(self, width, height)
-  elseif self.confirm then
+  if self.confirm then
     finish_screen(self, width, height)
   elseif canvas_view then
     local at = Tools.plan(width, height)
@@ -1124,22 +882,26 @@ draw = function(self)
     if not self.palette_visible then controls(self, width, height, at) end
     show_ring(self, self.ring_at and self.ring_at[1], self.ring_at and self.ring_at[2])
   else
-    my_easels(self, width, height)
+    Studio.draw(self, width, height, self.actions)
+  end
+  -- A picture can arrive while a finger is down: the same button is still the one being pressed.
+  for _, b in ipairs(held and self.buttons or {}) do
+    if b.x == held.x and b.y == held.y and b.w == held.w and b.label == held.label then self.pressed = b; break end
   end
   self.focus = math.min(self.focus or 0, #self.buttons)
-  if self.focus > 0 then
-    local n = self.buttons[self.focus].node
-    gui.set_color(n, UI.rgb(UI.GOLD))
-  end
+  local focused = self.buttons[self.focus]
+  if focused and focused.node then gui.set_color(focused.node, UI.rgb(UI.GOLD)) end
 end
 
 local function load(self, message, sender)
   if not self.net then return end
   if self.open then return end
   self.open, self.loading, self.status = true, true, nil
-  self.source, self.portfolio, self.portfolio_offset = message.memberId and message.from_room ~= false and sender or nil, message.portfolio == true, 0
+  self.source = message.memberId and message.from_room ~= false and sender or nil
+  self.studio = { scroll = 0, sheet = message.painting and "finished" or nil, pick = message.painting }
   self.wall, self.title_canvas = nil, nil
-  self.easels, self.easel_page, self.canvas_picker = true, 1, false
+  self.easels, self.focus = true, 0
+  self.actions = self.actions or studio_actions(self)
   self.tool, self.size, self.opacity, self.well = "brush", Tools.SIZE.start, Tools.OPACITY.start, 0
   self.practice = message.practice == true
   self.member = message.memberId or Account.member
@@ -1148,7 +910,7 @@ local function load(self, message, sender)
   gui.set_enabled(self.root, true)
   msg.post(".", "acquire_input_focus")
   Overlays.set("paint", true)
-  load_easels(self, message.resume == true)
+  load_studio(self, message.resume == true, message.painting)
 end
 
 function init(self)
@@ -1210,11 +972,17 @@ function init(self)
     if self.practice then return done(404) end
     self.net:request({ path = path, retry = false, done = function(r) done(r.status, r.body) end })
   end, function() self.dirty = true end)
+  -- A finished painting's sheet shows it large, from the full-size picture.
+  self.big = Thumbs.new(self.thumbs.json, self.net and function(path, done)
+    self.thumbs.image(path:gsub("%?thumb$", ""), done)
+  end, function() self.dirty = true end, "big")
+  self.studio = { scroll = 0 }
 end
 
 function final(self)
   Overlays.set("paint", false)
   self.thumbs:clear()
+  self.big:clear()
   if self.canvas then
     gui.set(msg.url(), "textures", nil, { key = "art" })
     self.canvas:release()
@@ -1225,17 +993,18 @@ end
 function update(self, dt)
   if self.net then self.net:update(dt) end
   self.state:update(dt)
-  if self.open and (not self.art or self.portfolio) then self.thumbs:update() end
+  if self.open and not self.art then self.thumbs:update(); self.big:update() end
   if self.account ~= Account.version then
     self.account = Account.version
     if self.open and self.member ~= Account.member then close(self) end
     self.state:set_member(Account.member)
     self.thumbs:clear()
+    self.big:clear()
     self.dirty = true
     -- Naming the same member again would drop the answers on their way and leave "Loading…" up for good.
     if self.net and (self.net.member ~= Account.member or self.net.token ~= Account.token) then
       self.net:set_member(Account.member, Account.token)
-      if self.open and self.loading then load_easels(self) end
+      if self.open and self.loading then load_studio(self) end
     end
   end
   if Session.hooks and html5 then
@@ -1253,7 +1022,7 @@ function update(self, dt)
     return
   end
   if self.canvas then self.canvas:step() end
-  local s = Screen.ui_live()
+  local s = view_screen(self)
   if self.dirty or not self.screen or s.css_w ~= self.screen.css_w or s.css_h ~= self.screen.css_h then draw(self) end
 end
 
@@ -1262,12 +1031,18 @@ function on_message(self, id, message, sender)
   elseif id == hash("wall_chosen") and self.wall_mode then
     local mode, painting = self.wall_mode, self.wall_id
     self.wall_mode, self.wall_id = nil, nil
-    resume_from_wall(self)
     local spot = { x = message.x, y = message.y }
-    if mode == "sign" then self.wall = spot else place(self, painting, spot) end
+    if mode == "sign" then resume_from_wall(self); self.wall = spot else hang_at(self, painting, spot) end
   elseif id == hash("wall_cancelled") and self.wall_mode then
     self.wall_mode, self.wall_id = nil, nil
     resume_from_wall(self)
+  elseif id == hash("hang_here") and not self.open and not self.busy then
+    self.source = sender
+    choose_wall(self, "hang", message.id)
+  elseif id == hash("studio_refresh") and self.open then
+    -- Back from Sothebys: a sold painting is gone from here and from the wall.
+    if self.source then msg.post(self.source, "paint_refresh") end
+    reload(self)
   elseif id == hash("close") and self.open then close(self)
   elseif id == hash("palette_visible") then
     self.palette_visible = message.open == true
@@ -1351,8 +1126,7 @@ local function key(self, id, action)
     if self.confirm then
       self.confirm, self.edit_title, self.wall, self.dirty = nil, nil, nil, true
       gui.hide_keyboard()
-    elseif self.canvas_picker then self.canvas_picker, self.dirty = false, true
-    elseif self.portfolio then toggle_portfolio(self)
+    elseif in_studio(self) and self.studio.sheet then self.actions.close_sheet()
     elseif self.art then show_easels(self)
     else close(self) end
   elseif id == hash("ctrl") then
@@ -1371,7 +1145,12 @@ local function key(self, id, action)
     self.title = self.title:gsub("[\032-\127\194-\244][\128-\191]*$", "")
     self.dirty = true
   elseif id == hash("tab") and action.pressed and #self.buttons > 0 then
-    self.focus = (self.focus or 0) % #self.buttons + 1
+    for _ = 1, #self.buttons do
+      self.focus = (self.focus or 0) % #self.buttons + 1
+      if not self.buttons[self.focus].still then break end
+    end
+    local b, st = self.buttons[self.focus], self.studio
+    if b.content_y then st.scroll = Plan.reveal(st.scroll, st.view_h, st.max, b.content_y, b.h) end
     self.dirty = true
   elseif id == hash("submit") and action.pressed then
     if self.edit_title then self.edit_title, self.dirty = nil, true; gui.hide_keyboard()
@@ -1390,6 +1169,11 @@ local function key(self, id, action)
       end
     end
   end
+end
+
+local function scroll_studio(self, to)
+  to = math.max(0, math.min(self.studio.max or 0, to))
+  if to ~= self.studio.scroll then self.studio.scroll, self.dirty = to, true end
 end
 
 local function scroll_dabs(self, to)
@@ -1412,6 +1196,8 @@ function on_input(self, id, action)
           break
         end
       end
+      local st = self.studio
+      self.page_drag = in_studio(self) and not st.sheet and hit(x, y, st.clip) and { y = y, scroll = st.scroll } or nil
       self.sliding = not self.pressed and self.art and hit(x, y, self.slider) or nil
       if self.sliding then slide_to(self, x) end
       show_ring(self, x, y)
@@ -1424,8 +1210,8 @@ function on_input(self, id, action)
       if self.live then extend(self, x, y); end_stroke(self, false) end
       local pressed = self.pressed
       self.pressed = nil
-      local dragged = self.dab_drag and self.dab_drag.moved
-      self.dab_drag = nil
+      local dragged = self.dab_drag and self.dab_drag.moved or self.page_drag and self.page_drag.moved
+      self.dab_drag, self.page_drag = nil, nil
       if pressed and not dragged and hit(x, y, pressed) then pressed.action() end
       if not self.gesture then self.touch_blocked = false end
     end
@@ -1436,6 +1222,10 @@ function on_input(self, id, action)
     show_ring(self, x, y)
     if self.sliding then
       if self.slider then slide_to(self, x) end
+    elseif self.page_drag then
+      local drag = self.page_drag
+      if math.abs(y - drag.y) > 8 then drag.moved = true end
+      if drag.moved then scroll_studio(self, drag.scroll + drag.y - y) end
     elseif self.dab_drag then
       local drag = self.dab_drag
       if math.abs(y - drag.y) > 12 then drag.moved = true end
@@ -1444,6 +1234,10 @@ function on_input(self, id, action)
       zoom(self, 1, x, y, x - self.panning[1], y - self.panning[2])
       self.panning = { x, y }
     elseif self.live then extend(self, x, y) end
+  elseif (id == hash("wheel_up") or id == hash("wheel_down")) and in_studio(self) then
+    if action.pressed and not self.studio.sheet then
+      scroll_studio(self, (self.studio.scroll or 0) + (id == hash("wheel_down") and 60 or -60))
+    end
   elseif (id == hash("wheel_up") or id == hash("wheel_down")) and self.art and self.dabs and hit(x, y, self.dabs) then
     if action.pressed then scroll_dabs(self, (self.dab_scroll or 0) + (id == hash("wheel_down") and 1 or -1)) end
   elseif (id == hash("wheel_up") or id == hash("wheel_down")) and hit(x, y, self.art) then

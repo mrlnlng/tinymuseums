@@ -14,7 +14,7 @@ local function stroke(x2) return { well = 0, brush = 1, t = 0, points = { { 10, 
 
 local s = D.new()
 local st, v = call(s, "GET", "/api/paint")
-assert(st == 200 and v.canvases.gallery2 == 1 and v.slots.total == 1 and v.tubes[0] and not v.tubes[13])
+assert(st == 200 and v.canvases.gallery2 == 1 and v.tubes[0] and not v.tubes[13])
 assert(call(s, "GET", "/api/rooms/x") == nil, "other paths are not ours")
 
 -- mixing: basic paints only, no stolen heritage tube; mixing overwrites the well; a pot is only a recipe
@@ -25,11 +25,11 @@ st, v = call(s, "POST", "/api/paint/pots/mix", { well = 0, recipe = { { 0, 1 } }
 assert(st == 200 and v.pots[1].recipe[1][1] == 0 and v.pots[1].cu == nil)
 assert(select(2, call(s, "POST", "/api/paint/pots/mix", { well = 120, recipe = { { 0, 1 } } })).error == "bad_well")
 
--- painting: one canvas, one slot
+-- painting: one canvas
 st, v = call(s, "POST", "/api/paint/paintings", { canvasId = "gallery2" })
 assert(st == 201 and s.postcards == 0)
 local id = v.paintingId
-assert(select(2, call(s, "POST", "/api/paint/paintings", { canvasId = "gallery2" })).error == "no_slot")
+assert(select(2, call(s, "POST", "/api/paint/paintings", { canvasId = "gallery2" })).error == "no_canvas")
 local data = b64(Strokes.encode_strokes({ stroke(60), stroke(90) }, CANVAS))
 st, v = call(s, "POST", "/api/paint/paintings/" .. id .. "/strokes", { fromSeq = 0, data = data })
 assert(st == 200 and v.seq == 1 and v.strokeCount == 2, tostring(v.error))
@@ -59,7 +59,7 @@ assert(st == 200 and #v.batches == 1 and v.painting.canvasId == "gallery2")
 assert(select(1, call(s, "POST", "/api/paint/paintings/" .. id .. "/sign", {})) == 200)
 local out = D.import_body(s)
 assert(out.canvasId == "gallery2" and #out.batches == 1 and out.batches[1].recipes["0"])
-assert(select(2, call(s, "POST", "/api/paint/paintings", { canvasId = "gallery2" })).error == "no_slot")
+assert(select(2, call(s, "POST", "/api/paint/paintings", { canvasId = "gallery2" })).error == "no_canvas")
 
 -- clearing a well is immediate, no proof of lost paint
 st = call(s, "POST", "/api/paint/pots/0/scrape", {})

@@ -14,7 +14,6 @@ import {
   setOpen,
   sweepRoom,
 } from '../src/domain/rooms.ts'
-import { getPaintState } from '../src/domain/paint.ts'
 import { mergeSlot, signUp } from '../src/domain/members.ts'
 import { STARTER_PROPS } from '../src/economy/catalog.ts'
 import { closePool, query, queryOne } from '../src/infra/db.ts'
@@ -479,13 +478,12 @@ test('one painting hangs in one place only', async () => {
   assert.deepEqual(result, { ok: false, reason: 'duplicate_painting', id: 'hang-2' })
 })
 
-test('hung paintings need no easel', async () => {
+test('several paintings hang while others are in progress', async () => {
   const owner = await member()
   const room = await personalRoomFor(owner)
-  const slots = (await getPaintState(owner)).easelSlots
-  for (let i = 0; i < slots; i++) await painting(owner, 'active')
+  for (let i = 0; i < 2; i++) await painting(owner, 'active')
   const ids: string[] = []
-  for (let i = 0; i < slots + 1; i++) ids.push(await painting(owner, 'signed'))
+  for (let i = 0; i < 3; i++) ids.push(await painting(owner, 'signed'))
   const hung = [...junkOf(room.draft), ...ids.map((id, i) => art(`hang-${i}`, id, 3 + i))]
   assert.equal((await saveDraft(room.slug, hung, { memberId: owner, isOwnerArtist: false })).ok, true)
 })
@@ -529,21 +527,4 @@ test('a partially swept room keeps the remaining dust across visits', async () =
 
   await sweepRoom(room.slug, ['dust-2'], actor, now)
   assert.deepEqual((await roomPageView(room.slug, actor))?.dust, [])
-})
-
-test('a purchased easel authorizes its own room placement', async () => {
-  const owner = await member()
-  const room = await personalRoomFor(owner)
-  const actor = { memberId: owner }
-  const easel = { id: 'studio-easel', kind: 'prop', ref: 'easel-3', zone: 'floor', x: 8.5 } as const
-  const draft = [...withoutFreeMesses(room.draft), easel]
-  const unowned = await saveDraft(room.slug, draft, actor)
-  assert.equal(!unowned.ok && unowned.reason, 'not_owned')
-
-  await query('insert into wallet_items (member_id, item_id, price) values ($1, $2, $3)', [owner, 'easel:3', 150])
-  const saved = await saveDraft(room.slug, draft, actor)
-  assert.ok(saved.ok)
-  assert.ok(await publish(room.slug, saved.version))
-  assert.ok((await roomPageView(room.slug, actor))?.published.some((p) => p.ref === 'easel-3'))
-  assert.equal((await getPaintState(owner)).easelSlots, 3)
 })

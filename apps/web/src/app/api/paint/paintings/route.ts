@@ -8,5 +8,5 @@ export async function POST(request: Request) {
   const { canvasId } = guard.body
   if (typeof canvasId !== 'string') return json({ error: 'bad_canvas' }, 400)
   const result = await createPainting(guard.memberId, canvasId)
-  return 'error' in result ? paintError(result, ['no_slot', 'no_canvas']) : json(result, 201)
+  return 'error' in result ? paintError(result, ['no_canvas']) : json(result, 201)
 }

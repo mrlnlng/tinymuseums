@@ -83,8 +83,6 @@ local function owned_items()
   local items = {}
   for _, id in ipairs(Session.wallet and Session.wallet.items or {}) do
     items[#items + 1] = id
-    local slot = id:match("^easel:([3-6])$")
-    if slot then items[#items + 1] = "prop:easel-" .. slot end
   end
   -- The Christmas tree comes with starting the Advent Hunt; the server checks the same slot.
   if Session.advent and Session.advent.tree then items[#items + 1] = "prop:" .. Advent.TREE end

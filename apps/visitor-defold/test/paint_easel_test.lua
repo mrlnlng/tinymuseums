@@ -99,11 +99,13 @@ test("sign refused with no_paint keeps the painting active and keeps the colours
   eq(sent[3].path, "/api/paint") -- tubes are refreshed
 end)
 
--- The "Your easels" sheet (main/paint/easel.gui_script draw_portfolio) played off-engine with a stand-in gui.
-local function sheet_harness(W, H, view)
+-- My Studio (main/paint/easel.gui_script + main/paint/my_studio.lua) played off-engine with a stand-in gui.
+local function studio_harness(W, H, view, o)
+  o = o or {}
   local V = {}
   V.__index = V
   local function vec(x, y, z, w) return setmetatable({ x = x or 0, y = y or 0, z = z or 0, w = w or 0 }, V) end
+  V.__unm = function(v) return vec(-v.x, -v.y, -v.z) end
   local h = { texts = {}, posts = {}, created = {}, resumed = {} }
   local function node(text) return { text = text, children = {} } end
   local gui = setmetatable({
@@ -112,56 +114,80 @@ local function sheet_harness(W, H, view)
     new_pie_node = function() return node() end,
     new_text_node = function(_, s) local n = node(s); h.texts[#h.texts + 1] = s; return n end,
     get_font_resource = function() return 0 end,
+    get_position = function() return vec() end,
   }, { __index = function() return function() end end })
   local stubs = { "main.account", "main.session", "main.site", "lua.net", "lua.screen", "lua.overlays", "lua.paint_strokes",
-    "lua.paint_mix", "lua.demo_paint", "main.paint.canvas", "main.paint.thumbs" }
+    "lua.paint_mix", "lua.demo_paint", "main.paint.canvas", "main.paint.thumbs", "main.paint.my_studio" }
   local saved = {}
   for _, n in ipairs(stubs) do saved[n] = package.loaded[n] end
   package.loaded["main.account"] = { version = 1 }
-  package.loaded["main.session"] = {}
+  local session = o.session or {}
+  package.loaded["main.session"] = session
   package.loaded["main.site"] = {}
   package.loaded["lua.net"] = {}
-  package.loaded["lua.screen"] = { ui_live = function() return { css_w = W, css_h = H, css = 1, left = 0, top = H } end, press = function() end }
+  package.loaded["lua.screen"] = { ui_live = function() return { css_w = W, css_h = H, css = 1, left = 0, top = H, safe = {} } end, press = function() end,
+    safe_units = function() return 0 end, boosted = function(s) return s end }
   package.loaded["lua.overlays"] = { set = function() end }
   package.loaded["lua.paint_strokes"] = {}
   package.loaded["lua.paint_mix"] = {}
   package.loaded["lua.demo_paint"] = {}
   package.loaded["main.paint.canvas"] = {}
   package.loaded["main.paint.thumbs"] = {}
-  package.loaded["main.paint.ui"] = nil
+  package.loaded["main.paint.ui"], package.loaded["main.paint.my_studio"] = nil, nil
   local env = setmetatable({}, { __index = _G })
   env.gui, env.html5 = gui, nil
   env.vmath = { vector3 = vec, vector4 = vec }
   env.msg = { post = function(to, id, m) h.posts[#h.posts + 1] = { to = to, id = id, m = m } end }
   env.hash = function(s) return s end
-  env.sys = { get_save_file = function() return "x" end }
-  env.resource = { get_text_metrics = function(_, s) return { width = #s * 16 } end }
+  h.saved = o.saved or {}
+  env.sys = { get_save_file = function() return "x" end, load = function() return h.saved end, save = function(_, d) h.saved = d end }
+  env.resource = { get_text_metrics = function(_, s, opts)
+    local lines = opts and math.ceil(#s * 16 / opts.width) or 1
+    return { width = #s * 16, height = 40 * lines }
+  end }
   env.socket = { gettime = function() return 0 end }
   local chunk = assert(loadfile("main/paint/easel.gui_script"))
   setfenv(chunk, env)
+  local keep_g = { gui = _G.gui, vmath = _G.vmath, resource = _G.resource, hash = _G.hash }
+  _G.gui, _G.vmath, _G.resource, _G.hash = gui, env.vmath, env.resource, env.hash
   chunk()
+  _G.gui, _G.vmath, _G.resource, _G.hash = keep_g.gui, keep_g.vmath, keep_g.resource, keep_g.hash
   package.loaded["main.paint.ui"], package.loaded["lua.paint_tools"] = nil, nil
   for _, n in ipairs(stubs) do package.loaded[n] = saved[n] end
   local state = { view = view, update = function() end, set_member = function() end, notice = nil,
     resume = function(_, id) h.resumed[#h.resumed + 1] = id end,
     create = function(_, size) h.created[#h.created + 1] = size end,
-    request = function(_, method, path, body) h.posts[#h.posts + 1] = { method = method, path = path, body = body } end }
-  local self = { open = true, dirty = true, portfolio = true, state = state, root = node(), background = node(), clip = node(),
-    account = 1, buttons = {},
-    thumbs = { asked = {}, update = function() end, clear = function() end,
-      texture = function(t, id, _, finished) t.asked[id] = finished and "finished" or "strokes" end } }
-  function h.redraw()
-    local keep = { gui = _G.gui, vmath = _G.vmath, resource = _G.resource, hash = _G.hash }
-    _G.gui, _G.vmath, _G.resource, _G.hash = gui, env.vmath, env.resource, env.hash
-    package.loaded["main.paint.ui"] = nil
-    local good, err = pcall(env.update, self, 0)
-    _G.gui, _G.vmath, _G.resource, _G.hash = keep.gui, keep.vmath, keep.resource, keep.hash
+    open = function(_, done) done(true) end, load = function(_, done) h.loads = (h.loads or 0) + 1; done(true) end, flush = function() end,
+    request = function(_, method, path, body, done) h.posts[#h.posts + 1] = { method = method, path = path, body = body, done = done } end }
+  local function pictures(asked)
+    return { asked = asked, update = function() end, clear = function() end,
+      texture = function(t, id, _, finished) t.asked[id] = finished and "finished" or "strokes" end }
+  end
+  local self = { state = state, root = node(), background = node(), clip = node(), wall_hint = node(), wall_label = node(),
+    account = 1, buttons = {}, net = { set_member = function() end, update = function() end }, thumbs = pictures({}), big = pictures({}), studio = { scroll = 0 } }
+  h.self, h.env, h.state = self, env, state
+  -- The drawing helpers are modules of their own and look the engine up globally.
+  function h.run(fn, ...)
+    local keep = { gui = _G.gui, vmath = _G.vmath, resource = _G.resource, hash = _G.hash, socket = _G.socket }
+    _G.gui, _G.vmath, _G.resource, _G.hash, _G.socket = gui, env.vmath, env.resource, env.hash, env.socket
+    local good, err = pcall(fn, ...)
+    _G.gui, _G.vmath, _G.resource, _G.hash, _G.socket = keep.gui, keep.vmath, keep.resource, keep.hash, keep.socket
     if not good then error(err, 0) end
   end
+  function h.redraw()
+    h.texts, self.dirty = {}, true
+    h.run(env.update, self, 0)
+    return table.concat(h.texts, "|")
+  end
+  function h.send(id, message, sender) h.run(env.on_message, self, id, message or {}, sender) end
+  function h.last(id)
+    for n = #h.posts, 1, -1 do if h.posts[n].id == id or h.posts[n].path == id then return h.posts[n] end end
+  end
+  h.send("open", o.open or { memberId = "m" }, "room")
   h.redraw()
   function h.tap(label)
     for _, b in ipairs(self.buttons) do
-      if b.label == label and b.action then b.action(); return b end
+      if b.label == label and b.action then h.run(b.action); h.redraw(); return b end
     end
   end
   function h.labels()
@@ -169,63 +195,156 @@ local function sheet_harness(W, H, view)
     for _, b in ipairs(self.buttons) do out[#out + 1] = b.label or "?" end
     return out
   end
-  h.self, h.env = self, env
   return h
 end
 
-local sheet_view = {
-  slots = { total = 3, used = 1 }, canvases = { gallery2 = 1 },
-  active = { { id = "a1", canvasId = "postcard2" } },
-  hung = { { id = "h1", canvasId = "postcard2", title = "Sunny Pot" } },
-  portfolio = { { id = "p1", canvasId = "postcard2", title = "Golden Field" }, { id = "p2", canvasId = "postcard2" } },
-}
+local function studio_view(o)
+  local view = { canvases = { gallery2 = 1 }, active = { { id = "a1", canvasId = "gallery2" } },
+    hung = { { id = "h1", title = "Sunny Pot", signedAt = "2026-12-02" } },
+    portfolio = { { id = "p1", title = "Golden Field", signedAt = "2026-12-03" }, { id = "p2", signedAt = "2026-12-01" } } }
+  for k, v in pairs(o or {}) do view[k] = v end
+  return view
+end
 
-test("easels sheet shows the strip, the cards, the free easel and the price row", function()
-  local h = sheet_harness(390, 844, sheet_view)
-  local shown = table.concat(h.texts, "|")
-  for _, word in ipairs({ "YOUR EASELS", "1 of 3 in use", "Easels 1/3", "On the easel", "No easel needed", "A free easel",
-    "1 blank canvas", "Want another easel? The 4th costs", "300", "Portfolio", "2 / 24", "Golden Field" }) do
-    ok(shown:find(word, 1, true), word)
-  end
-  for _, label in ipairs({ "Continue", "Take down", "Start", "At Ochre's" }) do
-    local found = false
-    for _, l in ipairs(h.labels()) do if l == label then found = true end end
-    ok(found, label)
-  end
-  ok(shown:find("Hang in room", 1, true))
-  eq(h.self.thumbs.asked.a1, "strokes"); eq(h.self.thumbs.asked.h1, "finished"); eq(h.self.thumbs.asked.p1, "finished")
-  ok(not shown:find("Auction", 1, true))
-end)
-
-test("easels sheet keeps every action and every tap target is at least 44px", function()
-  local h = sheet_harness(390, 844, sheet_view)
-  for _, b in ipairs(h.self.buttons) do
-    if b.label == "Continue" or b.label == "Take down" or b.label == "Start" or b.label == "Hang in room" then
-      ok(b.h >= 44, b.label)
+test("my studio shows one easel, the paintings in progress and the finished ones", function()
+  for _, size in ipairs({ { 390, 844 }, { 844, 390 }, { 1366, 768 } }) do
+    local h = studio_harness(size[1], size[2], studio_view())
+    local shown = h.redraw()
+    for _, word in ipairs({ "My Studio", "New painting", "You have 1 blank canvas", "Start", "In progress", "Finished", "3 / 24", "Golden Field" }) do
+      ok(shown:find(word, 1, true), word)
     end
+    for _, gone in ipairs({ "Easel 1", "Portfolio", "Previous", "Next", "easels", "Ochre" }) do ok(not shown:find(gone, 1, true), gone) end
+    for _, b in ipairs(h.self.buttons) do ok(b.still or b.h >= 44 and b.w >= 44, b.label) end
   end
-  h.tap("Continue")
-  eq(h.resumed[1], "a1")
-  ok(h.self.portfolio == false)
-  h = sheet_harness(390, 844, sheet_view)
-  h.tap("Take down")
-  eq(h.posts[#h.posts].path, "/api/paint/paintings/h1/hang")
-  h = sheet_harness(390, 844, sheet_view)
-  h.tap("Start")
-  eq(h.created[1], "gallery2")
-  h = sheet_harness(390, 844, sheet_view)
-  h.tap("At Ochre's")
-  eq(h.posts[#h.posts].m.page, "easels")
+  local h = studio_harness(390, 844, studio_view({ active = {} }))
+  local shown = h.redraw()
+  ok(not shown:find("In progress", 1, true)); ok(not shown:find("lands here", 1, true))
+  h = studio_harness(390, 844, studio_view({ hung = {}, canvases = { gallery2 = 1, postcard2 = 2 } }))
+  shown = h.redraw()
+  ok(shown:find("Finish a painting and it lands here!", 1, true)); ok(shown:find("You have 3 blank canvases", 1, true))
 end)
 
-test("easels sheet fits the sideways phone and hangs only a picked portfolio painting", function()
-  local h = sheet_harness(757, 283, sheet_view)
-  ok(#h.texts > 10)
-  ok(not h.tap("Hang in room"))
-  h.self.portfolio_pick = "p1"
-  h.self.dirty = true
+test("my studio: Start uses a blank canvas and a painting in progress is picked up again", function()
+  local h = studio_harness(390, 844, studio_view())
+  ok(h.tap("Start")); eq(h.created[1], "gallery2")
+  ok(h.redraw():find("Opening", 1, true)); eq(#h.created, 1)
+  h = studio_harness(390, 844, studio_view())
+  ok(h.tap("My painting")); eq(h.resumed[1], "a1")
+end)
+
+test("my studio: a press survives a picture arriving under the finger", function()
+  local h = studio_harness(390, 844, studio_view())
+  for _, b in ipairs(h.self.buttons) do if b.label == "Start" then h.self.pressed = b end end
   h.redraw()
-  ok(h.tap("Hang in room"))
+  eq(h.self.pressed.label, "Start")
+  h.self.studio.sheet, h.self.studio.pick = "finished", "p1"
+  h.redraw(); eq(h.self.pressed, nil, "another page's buttons are not it")
+end)
+
+test("my studio: a canvas is bought right there, never more than the stamps cover", function()
+  local session = { wallet = { is_member = true, balance = 45 } }
+  local h = studio_harness(390, 844, studio_view({ canvases = {} }), { session = session })
+  ok(h.redraw():find("You need a blank canvas to paint on", 1, true))
+  ok(h.tap("Get a canvas"))
+  h.last("/api/wallet").done({ balance = 45 }, 200)
+  ok(h.tap("One more canvas")); ok(not h.tap("One more canvas"), "45 stamps buy two")
+  ok(h.tap("Buy for 40"))
+  local order = h.last("/api/paint/buy-basket")
+  eq(order.body.items[1].item, "canvas:gallery2"); eq(order.body.items[1].qty, 2)
+  h.tap("Buying…"); h.tap("Close")
+  eq(h.last("/api/paint/buy-basket"), order); eq(h.self.studio.sheet, "buy", "it stays until the answer")
+  order.done({ canvases = { gallery2 = 2 }, balance = 5 }, 200)
+  ok(h.redraw():find("You have 2 blank canvases", 1, true)); eq(h.self.studio.sheet, nil)
+  eq(h.last("refresh").to, "bootstrap:/economy#economy")
+  -- A lost answer counts the canvases and stamps again before a second try.
+  h = studio_harness(844, 390, studio_view({ canvases = {} }), { session = session })
+  h.tap("Get a canvas"); h.tap("Buy for 20")
+  local loads = h.loads or 0
+  h.last("/api/paint/buy-basket").done({}, 0)
+  eq(h.loads, loads + 1); eq(h.posts[#h.posts].path, "/api/wallet"); ok(h.redraw():find("Try again!", 1, true))
+end)
+
+test("my studio: too few stamps says how many more and sells nothing", function()
+  local h = studio_harness(390, 844, studio_view({ canvases = {} }), { session = { wallet = { is_member = true, balance = 8 } } })
+  h.tap("Get a canvas")
+  local shown = h.redraw()
+  ok(shown:find("You need 12 more stamps for a canvas.", 1, true))
+  ok(not h.tap("Buy for 20")); ok(not h.tap("One more canvas"))
+end)
+
+test("my studio: a finished painting can be hung, found, taken down or sold", function()
+  local h = studio_harness(390, 844, studio_view())
+  ok(h.tap("Golden Field")); eq(h.self.big.asked.p1, "finished")
+  ok(not h.tap("Take it down"), "it is not up")
+  ok(h.tap("Hang in my room"))
+  eq(h.last("paint_wall").to, "room"); eq(h.self.open, false)
+  h.send("wall_chosen", { x = 4, y = 2 })
+  local hang = h.last("/api/paint/paintings/p1/hang")
+  eq(hang.body.x, 4)
+  h.run(hang.done, { error = "wall_busy" }, 409)
+  h.send("wall_chosen", { x = 6, y = 2 }) -- a busy spot asks for another
+  h.run(h.last("/api/paint/paintings/p1/hang").done, {}, 200)
+  eq(h.last("paint_refresh").to, "room"); eq(h.self.open, false)
+
+  h = studio_harness(844, 390, studio_view(), { open = { memberId = "m", painting = "h1" } })
+  ok(h.redraw():find("See it in my room", 1, true), "a painting pressed on the wall opens its own sheet")
+  ok(h.tap("Take it down"))
+  local down = h.last("/api/paint/paintings/h1/hang")
+  eq(down.body.takeDown, true)
+  down.done({}, 200); eq(h.last("paint_refresh").to, "room")
+  h.redraw(); h.tap("Sunny Pot"); h.tap("See it in my room")
+  eq(h.last("paint_show").m.id, "h1"); eq(h.self.open, false)
+
+  h = studio_harness(390, 844, studio_view())
+  h.tap("Golden Field"); ok(h.tap("Sell to Sothebys"))
+  eq(h.last("open").to, "bootstrap:/auction#auction"); eq(h.last("open").m.painting, "p1")
+  h.state.view.portfolio = {}
+  h.send("studio_refresh")
+  h.redraw(); eq(h.self.studio.sheet, nil, "the sold painting's sheet is gone")
+end)
+
+test("my studio: away from the room, hanging goes home first", function()
+  local session = {}
+  local h = studio_harness(390, 844, studio_view(), { session = session, open = { memberId = "m", from_room = false } })
+  h.tap("Golden Field"); h.tap("Hang in my room")
+  eq(session.paint_errand.hang, "p1"); eq(h.last("go_home").to, "bootstrap:/home#home"); eq(h.self.open, false)
+  h.send("hang_here", { id = "p1" }, "my-room")
+  eq(h.last("paint_wall").to, "my-room")
+end)
+
+test("my studio: what was finished since the last look is new until it is opened", function()
+  local h = studio_harness(390, 844, studio_view())
+  eq(next(h.self.studio.new), nil); ok(h.saved.m.p1)
+  local again = studio_harness(390, 844, studio_view({ portfolio = { { id = "p9", title = "Fresh" }, { id = "p1" } } }), { saved = h.saved })
+  eq(again.self.studio.new.p9, true); eq(again.self.studio.new.p1, nil)
+  again.tap("Fresh")
+  eq(again.self.studio.new.p9, nil); eq(again.saved.m.p9, true)
+end)
+
+test("my studio: hung paintings count toward the 24", function()
+  local full = {}
+  for i = 1, 23 do full[i] = { id = "p" .. i, title = "P" .. i } end
+  local h = studio_harness(390, 844, studio_view({ portfolio = full }))
+  ok(h.redraw():find("24 / 24", 1, true))
+end)
+
+test("my studio: a guest is asked to sign up for more", function()
+  local h = studio_harness(390, 844, { canvases = { gallery2 = 0 }, active = {}, portfolio = {}, hung = {} }, { open = { memberId = "practice", practice = true } })
+  local shown = h.redraw()
+  ok(shown:find("Sign up to get more canvases", 1, true)); ok(not shown:find("/ 24", 1, true))
+  h.tap("Sign up"); eq(h.last("open").m.sheet, "account")
+end)
+
+test("my studio: a failed load can be tried again", function()
+  local h = studio_harness(390, 844, {})
+  h.state.notice = "unauthorized"
+  ok(h.redraw():find("Sign in again to paint.", 1, true))
+  local opened
+  h.state.open = function(_, done) opened = done end
+  ok(h.tap("Try again")); eq(h.self.loading, true)
+  h.state.view = studio_view()
+  h.run(opened, true)
+  eq(h.self.loading, false); ok(h.redraw():find("Finished", 1, true))
 end)
 
 -- A member who never had Ochre's free kit owns no canvas, paint or mixed colour: opening the easel must leave
@@ -242,13 +361,13 @@ test("easel: a member without the starter kit gets it on opening, and can then p
   local state, sent = fresh_member()
   local result
   state:open(function(ok_, kit) result = { ok_, kit } end)
-  sent[1].done(200, { tubes = {}, canvases = {}, pots = {}, active = {}, slots = { total = 2, used = 0 }, starterKitClaimed = false })
+  sent[1].done(200, { tubes = {}, canvases = {}, pots = {}, active = {}, starterKitClaimed = false })
   eq(sent[2].method, "POST"); eq(sent[2].path, "/api/paint/starter-kit"); eq(result, nil)
-  sent[2].done(200, { easelSlots = 2 })
+  sent[2].done(200, {})
   eq(sent[3].path, "/api/paint")
   local tubes = { ["0"] = 5, ["1"] = 5, ["2"] = 5, ["3"] = 5, ["4"] = 5 }
-  sent[3].done(200, { tubes = tubes, canvases = { postcard2 = 1 }, pots = {}, active = {}, slots = { total = 2, used = 0 }, starterKitClaimed = true })
-  eq(result[1], true); eq(result[2], true); eq(state.view.canvases.postcard2, 1); eq(state.view.slots.total, 2)
+  sent[3].done(200, { tubes = tubes, canvases = { postcard2 = 1 }, pots = {}, active = {}, starterKitClaimed = true })
+  eq(result[1], true); eq(result[2], true); eq(state.view.canvases.postcard2, 1)
   state:create("postcard2", function() end)
   sent[4].done(201, { paintingId = "first", state = { pots = {}, tubes = tubes } })
   sent[5].done(200, { painting = { canvasId = "postcard2", status = "active" }, batches = {} })
@@ -261,34 +380,15 @@ test("easel: the kit is asked for once, and a refused one never leaves the easel
   local state, sent = fresh_member()
   local calls = 0
   state:open(function() calls = calls + 1 end)
-  sent[1].done(200, { slots = {}, starterKitClaimed = true })
+  sent[1].done(200, { starterKitClaimed = true })
   eq(#sent, 1); eq(calls, 1)
   state:open(function() calls = calls + 1 end)
-  sent[2].done(200, { slots = {}, starterKitClaimed = false })
+  sent[2].done(200, { starterKitClaimed = false })
   sent[3].done(429, { error = "slow_down" })
   eq(calls, 2); eq(#sent, 3)
   state:open(function() calls = calls + 1 end)
   sent[4].done(0)
   eq(calls, 3); eq(state.notice, "offline")
-end)
-
-test("easel: with no canvas left the blank easel leads to Ochre's, and a failed load can be tried again", function()
-  State.shop_ready = true
-  local h = sheet_harness(390, 844, { slots = { total = 2, used = 0 }, canvases = {}, active = {}, hung = {} })
-  h.self.portfolio, h.self.easels, h.self.dirty = false, true, true
-  h.redraw()
-  ok(h.tap("Get a canvas"))
-  eq(h.posts[#h.posts].to, "bootstrap:/paintshop#paintshop")
-  State.shop_ready = nil
-  h = sheet_harness(390, 844, {})
-  h.self.portfolio, h.self.easels, h.self.dirty, h.self.state.notice = false, true, true, "unauthorized"
-  h.redraw()
-  ok(table.concat(h.texts, "|"):find("Sign in again to paint.", 1, true))
-  local opened
-  h.self.state.open = function(_, done) opened = done end
-  ok(h.tap("Try again")); ok(opened); eq(h.self.loading, true)
-  opened(true)
-  eq(h.self.loading, false)
 end)
 
 test("paint easel: a mix is in the palette at once, survives other answers, and strokes wait for it", function()

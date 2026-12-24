@@ -15,13 +15,13 @@ export async function GET() {
   const hung = new Set(room?.draft.flatMap((placement) =>
     placement.kind === 'painting' && isArtRef(placement.ref) ? [placement.ref.slice(4)] : [],
   ))
-  const { easelSlots, ...supplies } = inventory
   return json({
-    ...supplies,
+    ...inventory,
     active: paintings.active,
     portfolio: paintings.portfolio.filter((painting) => !hung.has(painting.id)),
     hung: paintings.portfolio.filter((painting) => hung.has(painting.id)),
-    slots: { total: easelSlots, used: paintings.active.length },
+    // For a game tab opened before My Studio, which only starts a painting on a free easel.
+    slots: { total: paintings.active.length + 1, used: paintings.active.length },
     pigmentsVersion: PIGMENTS_VERSION,
   })
 }

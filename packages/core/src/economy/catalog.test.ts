@@ -13,10 +13,6 @@ import {
 import { THEMES } from '../rooms/themes.ts'
 
 const expected: Record<string, number> = {
-  'easel:3': 150,
-  'easel:4': 300,
-  'easel:5': 500,
-  'easel:6': 800,
   'bow:kiki': 60,
   'bow:flower-crown': 60,
   'bow:hibiscus-blue': 60,
@@ -185,7 +181,7 @@ const expected: Record<string, number> = {
   'clean:mess-floor-wear': 30,
 }
 
-const slots: readonly string[] = ['bow', 'costume', 'character', 'prop', 'finish', 'room', 'clean', 'keepsake', 'easel']
+const slots: readonly string[] = ['bow', 'costume', 'character', 'prop', 'finish', 'room', 'clean', 'keepsake']
 
 test('the catalog is exactly the wardrobe and prop list, keyed by slot:id', () => {
   assert.deepEqual(Object.keys(ITEMS).sort(), Object.keys(expected).sort())
@@ -240,9 +236,9 @@ test('the starter props are free and flagged', () => {
 test('every cozy prop except the fish and the retired cat has a catalog item', () => {
   for (const propId of Object.keys(THEMES.cozy.props)) {
     if (propId.startsWith('fish-')) continue
-    const easel = /^easel-([3-6])$/.exec(propId)
-    if (easel) {
-      assert.ok(isCatalogItem(`easel:${easel[1]}`), propId)
+    // Extra easels left the shop on 2026-12-24 (schema/zz_easel_refund.sql); their theme entries stay so saved rooms still parse.
+    if (/^easel-[3-6]$/.test(propId)) {
+      assert.ok(!isCatalogItem(propId.replace('-', ':')))
       continue
     }
     // The standing cat left the shop on 2026-12-08; its theme entry stays so saved rooms still parse.

@@ -28,18 +28,6 @@ export function hungPaintings(placements: readonly Placement[]): Set<string> {
   return new Set(placements.flatMap((p) => p.kind === 'painting' && isArtRef(p.ref) ? [p.ref.slice(4)] : []))
 }
 
-export async function countEaselUse(client: PoolClient, memberId: string, room: PaintRoom | null) {
-  const hung = hungPaintings(room?.draft ?? [])
-  const { rows: [counts] } = await client.query<{ active: number; portfolio: number }>(
-    `select count(*) filter (where status = 'active' and painter_id = $1)::int as active,
-            count(*) filter (where status in ('signed', 'appraising') and owner_id = $1
-                               and id::text <> all($2::text[]))::int as portfolio
-       from paintings where painter_id = $1 or owner_id = $1`,
-    [memberId, [...hung]],
-  )
-  return { active: counts!.active, portfolio: counts!.portfolio }
-}
-
 /** Add only this painting to both arrangements, keeping the rest of the owner's edits private. */
 export async function hangOnWall(client: PoolClient, memberId: string, room: PaintRoom, paintingId: string, spot: WallSpot) {
   const { rows } = await client.query<{ item_id: string }>(

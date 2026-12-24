@@ -113,6 +113,7 @@ local function close(self)
   self.thumbs:clear()
   Overlays.set("paint", self.was_paint)
   msg.post(".", "release_input_focus")
+  if self.from_studio then self.from_studio = nil; msg.post("bootstrap:/easel#easel", "studio_refresh") end
 end
 
 local function load(self)
@@ -123,6 +124,11 @@ local function load(self)
     self.loading = false
     self.state = r.status == 200 and Desk.state(decode(r)) or nil
     if not self.state then self.status = "I couldn't find your paintings. Try again in a moment." end
+    -- My Studio sends the painting along: straight to its offer.
+    for _, p in ipairs(self.state and self.want and self.state.paintings or {}) do
+      if p.id == self.want then self.view, self.selected = "offer", p end
+    end
+    self.want = nil
     draw(self)
   end })
   draw(self)
@@ -400,8 +406,10 @@ local function fetch_image(self, p, kind)
   })
 end
 
-local function open(self)
+-- message.painting: the one to make an offer for. message.from_studio: My Studio waits underneath.
+local function open(self, message)
   if self.open or not self.net then return end
+  self.want, self.from_studio = message.painting, message.from_studio
   self.open, self.loading, self.waiting = true, true, false
   self.generation = self.generation + 1
   self.view, self.state, self.member, self.selected, self.status = "pick", nil, nil, nil, nil
@@ -447,8 +455,8 @@ end
 
 function final(self) Session.auction_ready = nil end
 
-function on_message(self, id)
-  if id == hash("open") then open(self) end
+function on_message(self, id, message)
+  if id == hash("open") then open(self, message) end
 end
 
 function update(self, dt)
@@ -459,7 +467,7 @@ function update(self, dt)
     if self.net then self.net:set_member(nil, Account.token) end
   end
   if Session.hooks and html5 and not self.open then
-    if html5.run("(function(){var v=window.__tmAuctionOpen||'';window.__tmAuctionOpen='';return v})()") ~= "" then open(self) end
+    if html5.run("(function(){var v=window.__tmAuctionOpen||'';window.__tmAuctionOpen='';return v})()") ~= "" then open(self, {}) end
   end
   if not self.open then return end
   self.elapsed = self.elapsed + dt

@@ -76,19 +76,10 @@ function M.cards(view, tab, o)
   local member = o.is_member
   if member == nil then member = view.is_member end
   local out = {}
-  -- Each bought easel is its own ref (easel-3..6): the ones still put away share one card, and it places the first.
-  local easels, easel_ref = 0, nil
-  for _, item in ipairs(view.items or {}) do
-    local ref = item:match("^prop:(easel%-[3-6])$")
-    if ref and not placed[ref] then
-      easels = easels + 1
-      if not easel_ref or ref < easel_ref then easel_ref = ref end
-    end
-  end
   local function add_prop(ref)
     local known = is_prop(ref)
     local owned = (counts["prop:" .. ref] or 0) > 0
-    local count = ref == easel_ref and easels or counts["prop:" .. ref] or 0
+    local count = counts["prop:" .. ref] or 0
     if placed[ref] or Decorate.isRetired(ref) then return end
     local item = "prop:" .. ref
     -- Earned things (Pond fish, keepsakes) are not for sale; only owned ones appear.
@@ -148,7 +139,6 @@ function M.cards(view, tab, o)
         if ref then refs[#refs + 1] = ref end
       end
     end
-    if easel_ref and (tab == "all" or tab == "furniture") then add_prop(easel_ref) end
     for _, ref in ipairs(refs) do
       if (spec.aspect or {})[ref] ~= nil then
         local which = M.tab_of(ref)

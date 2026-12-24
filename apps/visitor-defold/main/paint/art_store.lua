@@ -147,20 +147,20 @@ local function start(self, s, root, x, y, w, h, actions)
     end
     add(self, cx, cy, card_w, card_h, action)
   end
-  card(x, paint_y, "Paint your own", "Get easels, canvases and paints. Then make your own paintings!", actions.supplies)
+  card(x, paint_y, "Paint your own", "Get canvases and paints. Then make your own paintings!", actions.supplies)
   card(art_x, art_y, "Buy a painting", "Pick a painting by Marlene. Hang it in your room!", actions.originals)
   paint_scene(s, root, x + 8, paint_y + 8, card_w - 16, art_h)
   buy_scene(s, root, art_x + 8, art_y + 8, card_w - 16, art_h)
   if tags then
     local size = 13
     local avail = card_w - 16
-    local total = UI.text_width("Pick easels & canvases", size) + UI.text_width("Pick your paints", size) + 44 + 20
+    local total = UI.text_width("Pick canvases", size) + UI.text_width("Pick your paints", size) + 44 + 20
     if total > avail then size = math.max(10, size * avail / total) end
-    local c1 = UI.text_width("Pick easels & canvases", size) + 22
+    local c1 = UI.text_width("Pick canvases", size) + 22
     local c2 = UI.text_width("Pick your paints", size) + 22
     local tx = x + (card_w - (c1 + c2 + 20)) / 2
     local ty = paint_y + card_h - 40
-    chip(s, root, "Pick easels & canvases", tx, ty, size)
+    chip(s, root, "Pick canvases", tx, ty, size)
     sprite(s, root, "handoff", "chevron", tx + c1 + 6, ty + 7, 8, 14)
     chip(s, root, "Pick your paints", tx + c1 + 20, ty, size)
     local ow = UI.text_width("Only one of each", size) + 22

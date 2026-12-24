@@ -156,11 +156,3 @@ test("backpack: every thumbnail names a real atlas animation and keeps its aspec
     end
   end
 end)
-
-test("backpack: purchased easels appear together in Objects", function()
-  local objects = B.objects(wallet({ "easel:3", "easel:4" }))
-  eq(#objects, 1)
-  eq(objects[1].id, "easels")
-  eq(objects[1].anim, "easel")
-  eq(objects[1].count, 2)
-end)

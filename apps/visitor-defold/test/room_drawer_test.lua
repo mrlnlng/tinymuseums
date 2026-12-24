@@ -127,25 +127,3 @@ test("the room action leaves clearance above the live toolbar and safe edge", fu
   eq(above_toolbar.x, normal.x)
   ok(above_toolbar.y < normal.y)
 end)
-
-test("room drawer: purchased easels can be placed independently", function()
-  local view = {
-    items = { "prop:easel-3", "prop:easel-4" },
-    placements = { { kind = "prop", ref = "easel-3" } },
-    is_member = true,
-  }
-  local cards = D.cards(view, "furniture")
-  eq(find(cards, "easel-3"), nil)
-  eq(find(cards, "easel-4").art, "prop-easel")
-  eq(find(cards, "easel-4").owned, true)
-  eq(find(cards, "easel-5"), nil)
-end)
-
-test("room drawer: easels put away share one card with their number", function()
-  local view = { items = { "prop:easel-3", "prop:easel-4", "prop:easel-5" }, placements = {}, is_member = true }
-  local cards = D.cards(view, "furniture")
-  eq(find(cards, "easel-3").count, 3)
-  eq(find(cards, "easel-4"), nil); eq(find(cards, "easel-5"), nil)
-  view.placements = { { kind = "prop", ref = "easel-3" } }
-  eq(find(D.cards(view, "furniture"), "easel-4").count, 2)
-end)

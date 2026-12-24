@@ -1109,6 +1109,9 @@ function on_message(self, message_id, message)
   elseif message_id == hash("paint_refresh") then
     PaintRoom.refresh(self)
     return
+  elseif message_id == hash("paint_show") then
+    PaintRoom.show(self, message.id)
+    return
   elseif message_id == hash("paint_easel") then
     PaintRoom.open(self)
     return

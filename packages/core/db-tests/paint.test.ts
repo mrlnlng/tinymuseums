@@ -133,16 +133,39 @@ test('starter kit is free and once only', async () => {
   assert.equal(await balanceOf(id), 0)
 })
 
-test('easel slots come from catalog items easel:3..6', async () => {
+test('extra easels are not sold any more', async () => {
   const id = await member(500)
-  assert.equal((await getPaintState(id)).easelSlots, 2)
-  await buy(id, 'easel:3')
-  assert.equal((await getPaintState(id)).easelSlots, 3)
-  assert.equal(await balanceOf(id), 350)
-  const poor = await member(100)
-  assert.deepEqual(await buy(poor, 'easel:3'), { error: 'insufficient' })
-  assert.equal((await getPaintState(poor)).easelSlots, 2)
-  assert.equal(await balanceOf(poor), 100)
+  assert.deepEqual(await buy(id, 'easel:3'), { error: 'unknown_item' })
+  assert.deepEqual(await buyBasket(id, [{ item: 'easel:3', qty: 1 }]), { error: 'unknown_item' })
+  assert.equal(await balanceOf(id), 500)
+})
+
+test('extra easels already bought are paid back once and leave the room', async () => {
+  const sql = await readFile(join(repoRoot, 'packages/core/schema/zz_easel_refund.sql'), 'utf8')
+  const id = await member(40)
+  const given = await member(7) // an admin unlock gave its easel for nothing
+  const other = await member(9)
+  const room = await personalRoomFor(id)
+  const before = (await getRoom(room.slug))!
+  const chair = { id: 'my-chair', kind: 'prop', ref: 'chair', zone: 'floor', x: 5 }
+  const easel = { id: 'my-easel', kind: 'prop', ref: 'easel-3', zone: 'floor', x: 8.5 }
+  await query('update rooms set draft = draft || $2::jsonb, published = published || $3::jsonb where slug = $1',
+    [room.slug, JSON.stringify([easel, chair]), JSON.stringify([easel])])
+  await query(`insert into wallet_items (member_id, item_id, price) values
+    ($1, 'easel:3', 150), ($1, 'easel:4', 300), ($1, 'prop:chair', 12), ($2, 'easel:3', 0)`, [id, given])
+  for (let run = 0; run < 2; run++) {
+    await query(sql)
+    assert.equal(await balanceOf(id), 40 + 450)
+    assert.equal(await balanceOf(given), 7)
+    assert.equal(await balanceOf(other), 9)
+    const after = (await getRoom(room.slug))!
+    assert.deepEqual(after.draft, [...before.draft, chair])
+    assert.deepEqual(after.published, before.published)
+    assert.equal(after.draftVersion, before.draftVersion + 1) // an open editor reloads; the second run touches nothing
+  }
+  const left = await query<{ item_id: string }>(`select item_id from wallet_items where member_id = any($1::uuid[]) and item_id like 'easel:%'`, [[id, given]])
+  assert.deepEqual(left, [])
+  assert.ok(await queryOne(`select 1 from wallet_items where member_id = $1 and item_id = 'prop:chair'`, [id]))
 })
 
 test('mix needs owned pigments, sets a reduced well and never touches the tubes', async () => {
@@ -238,32 +261,26 @@ async function painter(): Promise<{ id: string; pid: string }> {
 const usesOf = async (id: string, pigment: number) =>
   (await getPaintState(id)).tubes[pigment] ?? 0
 
-test('create consumes a canvas, needs one, and respects easel slots', async () => {
+test('create consumes a canvas and needs one; any number can be in progress', async () => {
   const id = await member(200)
   assert.deepEqual(await createPainting(id, 'huge'), { error: 'bad_canvas' })
   assert.deepEqual(await createPainting(id, 'gallery2'), { error: 'no_canvas' })
   await buyPaint(id, 'canvas:gallery2', 4)
-  const a = await createPainting(id, 'gallery2')
-  assert.ok('paintingId' in a)
-  assert.equal(a.state.canvases.gallery2, 3)
-  assert.ok('paintingId' in (await createPainting(id, 'gallery2')))
-  assert.deepEqual(await createPainting(id, 'gallery2'), { error: 'no_slot' })
-  assert.equal((await getPaintState(id)).canvases.gallery2, 2)
-  // A third easel frees a slot; scraping frees one too.
-  await query(`insert into wallet_items (member_id, item_id, price) values ($1, 'easel:3', 150)`, [id])
-  assert.ok('paintingId' in (await createPainting(id, 'gallery2')))
-  assert.deepEqual(await createPainting(id, 'gallery2'), { error: 'no_slot' })
-  assert.deepEqual(await scrapePainting(id, a.paintingId), { ok: true })
-  assert.ok('paintingId' in (await createPainting(id, 'gallery2')))
+  for (let left = 3; left >= 0; left--) {
+    const made = await createPainting(id, 'gallery2')
+    assert.ok('paintingId' in made)
+    assert.equal(made.state.canvases.gallery2 ?? 0, left)
+  }
+  assert.deepEqual(await createPainting(id, 'gallery2'), { error: 'no_canvas' })
+  assert.equal((await listPaintings(id)).active.length, 4)
 })
 
-test('two concurrent creates with one slot left: one wins', async () => {
+test('two concurrent creates with one canvas left: one wins', async () => {
   const id = await member(200)
-  await buyPaint(id, 'canvas:gallery2', 4)
-  assert.ok('paintingId' in (await createPainting(id, 'gallery2')))
+  await buyPaint(id, 'canvas:gallery2', 1)
   const rs = await Promise.all([createPainting(id, 'gallery2'), createPainting(id, 'gallery2')])
   assert.equal(rs.filter((r) => 'paintingId' in r).length, 1)
-  assert.equal(rs.filter((r) => 'error' in r && r.error === 'no_slot').length, 1)
+  assert.equal(rs.filter((r) => 'error' in r && r.error === 'no_canvas').length, 1)
 })
 
 test('Sothebys buys a finished painting from the wall and pays exactly once', async () => {
@@ -305,7 +322,7 @@ test('Sothebys buys a finished painting from the wall and pays exactly once', as
   assert.equal(await artworkImageKey(finished.paintingId, null, false), null)
 })
 
-test('a full portfolio can start a canvas, which needs a wall spot to sign', async () => {
+test('24 finished paintings are the most, hung ones included; one sold makes room for the next', async () => {
   const id = await member(100)
   const room = await personalRoomFor(id)
   const draftOnly = { id: 'draft-only', kind: 'prop', ref: 'shelf', zone: 'wall', x: 7, y: 1.3 }
@@ -315,28 +332,27 @@ test('a full portfolio can start a canvas, which needs a wall spot to sign', asy
   for (const status of ['listed', 'sold', 'scraped']) {
     await query(`insert into paintings (painter_id, owner_id, canvas_id, status) values ($1, $1, 'postcard', $2)`, [id, status])
   }
-  for (let i = 0; i < 23; i++) {
+  for (let i = 0; i < 22; i++) {
     await query(`insert into paintings (painter_id, owner_id, canvas_id, status) values ($1, $1, 'postcard', $2)`, [
       id, i % 2 ? 'signed' : 'appraising',
     ])
   }
   const last = await createPainting(id, 'gallery2')
   assert.ok('paintingId' in last)
-  assert.deepEqual(await signPainting(id, last.paintingId), { ok: true }) // the 24th portfolio painting
+  assert.deepEqual(await signPainting(id, last.paintingId), { ok: true }) // the 23rd
 
   const next = await createPainting(id, 'gallery2')
   assert.ok('paintingId' in next)
-  assert.deepEqual(await signPainting(id, next.paintingId), { error: 'choose_wall_spot' })
   assert.deepEqual(await signPainting(id, next.paintingId, undefined, { x: 0, y: 2 }), { error: 'bad_wall_spot' })
   assert.deepEqual(await signPainting(id, next.paintingId, undefined, { x: 7, y: 1.3 }), { error: 'wall_busy' }) // on the shelf
   assert.deepEqual(await signPainting(id, next.paintingId, undefined, { x: 3, y: 0.4 }), { error: 'wall_busy' }) // behind the cabinet
-  assert.deepEqual(await signPainting(id, next.paintingId, 'Direct to the wall', { x: 9, y: 2 }), { ok: true })
-  assert.deepEqual(await placeSignedPainting(id, next.paintingId, null), { error: 'portfolio_full' })
-  // A painting on the wall takes no easel: both are free.
-  await buyPaint(id, 'canvas:gallery2', 1)
-  assert.ok('paintingId' in (await createPainting(id, 'gallery2')))
-  assert.ok('paintingId' in (await createPainting(id, 'gallery2')))
-  assert.deepEqual(await createPainting(id, 'gallery2'), { error: 'no_slot' })
+  assert.deepEqual(await signPainting(id, next.paintingId, 'Direct to the wall', { x: 9, y: 2 }), { ok: true }) // the 24th, hung
+
+  const extra = await createPainting(id, 'gallery2')
+  assert.ok('paintingId' in extra)
+  assert.deepEqual(await signPainting(id, extra.paintingId), { error: 'portfolio_full' })
+  assert.deepEqual(await signPainting(id, extra.paintingId, undefined, { x: 12, y: 2 }), { error: 'portfolio_full' })
+  assert.equal((await listPaintings(id)).active.length, 1) // still there to finish later
   const saved = (await getRoom(room.slug))!
   assert.ok(saved.draft.some((p) => p.id === 'draft-only'))
   assert.ok(!saved.published.some((p) => p.id === 'draft-only'))
@@ -345,6 +361,10 @@ test('a full portfolio can start a canvas, which needs a wall spot to sign', asy
   await query("update paintings set render_key = 'test-art.png' where id = $1", [next.paintingId])
   assert.equal(await artworkImageKey(next.paintingId, id, false), 'test-art.png')
   assert.equal(await artworkImageKey(next.paintingId, null, false), null)
+
+  assert.deepEqual(await placeSignedPainting(id, next.paintingId, null), { ok: true }) // off the wall is always fine
+  assert.deepEqual(await sellPaintingToSothebys(id, last.paintingId, SOTHEBYS_SALE_PRICE), { price: SOTHEBYS_SALE_PRICE })
+  assert.deepEqual(await signPainting(id, extra.paintingId), { ok: true })
 })
 
 test('strokes never debit paint, snapshot the recipe and advance seq', async () => {

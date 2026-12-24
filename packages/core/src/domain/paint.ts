@@ -2,18 +2,15 @@ import type { PoolClient } from 'pg'
 import { transaction } from '../infra/db.ts'
 import { enqueue } from '../infra/jobs.ts'
 import { CANVAS_ID, CANVASES, ERASER_WELL, SHOP_CANVAS_IDS, WELL_COUNT } from '../paint/canvas.ts'
-import { priceOf } from '../economy/catalog.ts'
 import { PAINTINGS_PER_TUBE, pigmentOf } from '../paint/pigments.ts'
 import { reduceRecipe, validRecipe, type Recipe } from '../paint/pots.ts'
-import { countEaselUse, hangOnWall, hungPaintings, lockPaintRoom, takeOffWall, type WallSpot } from './paint-wall.ts'
+import { hangOnWall, hungPaintings, lockPaintRoom, takeOffWall, type WallSpot } from './paint-wall.ts'
 import { MAX_BYTES, MAX_STROKES, decodeStrokes, encodeStrokes, type Stroke } from '../paint/strokes.ts'
 
-/** Paint inventory: tubes, canvases, the starter kit, easel slots and the member-wide pots (spec 3.3, 9.1). */
+/** Paint inventory: tubes, canvases, the starter kit and the member-wide pots (spec 3.3, 9.1). */
 
-export const BASE_EASEL_SLOTS = 2
 export const SOTHEBYS_SALE_PRICE = 50
 export const MAX_BUY_QTY = 10
-export const EASEL_ITEMS = ['easel:3', 'easel:4', 'easel:5', 'easel:6'] as const
 /** One tube each of Primary Yellow, Primary Red, Primary Blue, Zinc White and Ivory Black, plus a canvas. */
 export const STARTER_KIT = { tubes: [0, 1, 2, 3, 4], canvases: [CANVAS_ID] } as const
 
@@ -29,8 +26,6 @@ export interface PaintState {
   /** Non-empty wells only: a well is just a mixed colour. */
   pots: Record<number, Well>
   starterKitClaimed: boolean
-  /** Base slots plus owned easel:3..6 items. */
-  easelSlots: number
 }
 
 export type PaintError = 'unknown_item' | 'bad_qty' | 'insufficient' | 'already_claimed'
@@ -80,7 +75,7 @@ async function paintState(client: PoolClient, memberId: string): Promise<PaintSt
   const tubes: Record<number, number> = {}
   const canvases: Record<string, number> = {}
   const pots: Record<number, Well> = {}
-  const [t, c, p, k, e] = await Promise.all([
+  const [t, c, p, k] = await Promise.all([
     client.query<{ pigment_id: number }>(`select pigment_id from paint_tubes where member_id = $1`, [memberId]),
     client.query<{ canvas_id: string; count: number }>(`select canvas_id, count from paint_canvases where member_id = $1`, [memberId]),
     client.query<{ well: number; recipe: Recipe }>(
@@ -88,10 +83,6 @@ async function paintState(client: PoolClient, memberId: string): Promise<PaintSt
       [memberId],
     ),
     client.query(`select 1 from paint_starter_kits where member_id = $1`, [memberId]),
-    client.query<{ n: number }>(
-      `select count(*)::int as n from wallet_items where member_id = $1 and item_id = any($2::text[])`,
-      [memberId, EASEL_ITEMS],
-    ),
   ])
   for (const r of t.rows) tubes[r.pigment_id] = PAINTINGS_PER_TUBE
   const blanks = c.rows.reduce((sum, r) => sum + r.count, 0)
@@ -102,7 +93,6 @@ async function paintState(client: PoolClient, memberId: string): Promise<PaintSt
     canvases,
     pots,
     starterKitClaimed: k.rows.length > 0,
-    easelSlots: BASE_EASEL_SLOTS + e.rows[0]!.n,
   }
 }
 
@@ -128,13 +118,13 @@ export const MAX_BASKET_LINES = 40
 export const MAX_BASKET_QTY = 20
 
 export interface BasketLine {
-  kind: 'tube' | 'canvas' | 'easel'
+  kind: 'tube' | 'canvas'
   id: string
   qty: number
   price: number
 }
 
-/** Prices a basket (easels at full price) without touching the database: item is 'tube:<id>', 'canvas:<id>' or 'easel:<3..6>'; qty 1..20 (easels: 1). */
+/** Prices a basket without touching the database: item is 'tube:<id>' or 'canvas:<id>'; qty 1..20. */
 export function priceBasket(items: unknown): { lines: BasketLine[]; total: number } | { error: 'unknown_item' | 'bad_qty' } {
   if (!Array.isArray(items) || items.length < 1 || items.length > MAX_BASKET_LINES) return { error: 'bad_qty' }
   const lines: BasketLine[] = []
@@ -146,9 +136,8 @@ export function priceBasket(items: unknown): { lines: BasketLine[]; total: numbe
     let price: number
     if (kind === 'tube' && /^(0|[1-9]\d*)$/.test(id) && pigmentOf(Number(id))) price = pigmentOf(Number(id))!.price
     else if (kind === 'canvas' && isCanvasId(id) && SHOP_CANVAS_IDS.includes(id)) price = CANVASES[id].price
-    else if (kind === 'easel' && (EASEL_ITEMS as readonly string[]).includes(item)) price = priceOf(item) ?? 0
     else return { error: 'unknown_item' }
-    if (typeof qty !== 'number' || !Number.isInteger(qty) || qty < 1 || qty > (kind === 'easel' ? 1 : MAX_BASKET_QTY)) {
+    if (typeof qty !== 'number' || !Number.isInteger(qty) || qty < 1 || qty > MAX_BASKET_QTY) {
       return { error: 'bad_qty' }
     }
     lines.push({ kind: kind as BasketLine['kind'], id, qty, price })
@@ -157,8 +146,8 @@ export function priceBasket(items: unknown): { lines: BasketLine[]; total: numbe
 }
 
 /**
- * Buys a whole basket in one transaction under one wallet lock: all lines or nothing. Easels already owned cost nothing
- * and are skipped, and so are owned paints (one tube lasts forever); new easels are bought in order (3..6). Errors: unknown_item, bad_qty, insufficient.
+ * Buys a whole basket in one transaction under one wallet lock: all lines or nothing. Owned paints cost nothing and are
+ * skipped (one tube lasts forever). Errors: unknown_item, bad_qty, insufficient.
  */
 export async function buyBasket(
   memberId: string,
@@ -168,25 +157,12 @@ export async function buyBasket(
   if ('error' in priced) return priced
   return transaction(async (client) => {
     await lockWallet(client, memberId)
-    const owned = new Set(
-      (await client.query<{ item_id: string }>(
-        `select item_id from wallet_items where member_id = $1 and item_id = any($2::text[])`,
-        [memberId, EASEL_ITEMS],
-      )).rows.map((r) => r.item_id),
-    )
-    const easels = [...new Set(priced.lines.filter((l) => l.kind === 'easel').map((l) => `easel:${l.id}`))]
-      .filter((id) => !owned.has(id))
-      .sort()
-    // Extra easels are bought in order: owned plus new must be a prefix of easel:3..6.
-    const after = new Set([...owned, ...easels])
-    if (!EASEL_ITEMS.slice(0, after.size).every((id) => after.has(id))) return { error: 'unknown_item' as const }
     const asked = [...new Set(priced.lines.filter((l) => l.kind === 'tube').map((l) => Number(l.id)))]
     const have = await ownedTubes(client, memberId, asked)
     const tubes = asked.filter((id) => !have.has(id))
     let total = 0
     for (const l of priced.lines) if (l.kind === 'canvas') total += l.price * l.qty
     for (const id of tubes) total += pigmentOf(id)!.price
-    for (const id of easels) total += priceOf(id) ?? 0
     const spent = await client.query<{ balance: number }>(
       `update wallets set balance = balance - $2 where member_id = $1 and balance >= $2 returning balance`,
       [memberId, total],
@@ -194,13 +170,6 @@ export async function buyBasket(
     if (spent.rows.length === 0) return { error: 'insufficient' }
     for (const id of tubes) await addTube(client, memberId, id, PAINTINGS_PER_TUBE)
     for (const l of priced.lines) if (l.kind === 'canvas') await addCanvas(client, memberId, l.id, l.qty)
-    if (easels.length > 0) {
-      await client.query(
-        `insert into wallet_items (member_id, item_id, price)
-         select $1, item_id, price from unnest($2::text[], $3::integer[]) as pieces(item_id, price)`,
-        [memberId, easels, easels.map((id) => priceOf(id) ?? 0)],
-      )
-    }
     return { state: await paintState(client, memberId), balance: spent.rows[0]!.balance }
   })
 }
@@ -278,14 +247,14 @@ export async function scrapePot(memberId: string, well: number, _lostCu?: number
 
 /** Painting: create, stroke batches, undo, scrape canvas, sign (spec 3.3, 4, 5, 9). Paint is never used up. */
 
-/** The portfolio holds up to 24 appraising or signed paintings that are off the wall. */
+/** A member keeps up to 24 finished paintings, the ones on the wall included. At 24, one must be sold before the next is signed. */
 export const PORTFOLIO_CAP = 24
 export const MAX_BATCH_STROKES = 200
 export const MAX_BATCH_BYTES = 32 * 1024
 export const MAX_UNDO_STROKES = 30
 export const MAX_TITLE = 40
 
-export type CreateError = 'bad_canvas' | 'no_slot' | 'no_canvas'
+export type CreateError = 'bad_canvas' | 'no_canvas'
 export type StrokesError =
   | 'not_found' | 'not_active' | 'seq_conflict' | 'bad_strokes' | 'batch_too_big' | 'too_many_strokes' | 'too_large'
 export type PaintingStrokesResult =
@@ -297,7 +266,7 @@ export type UndoResult =
   | { error: 'not_found' | 'not_active' | 'bad_truncate' | 'below_undo_floor' }
 export type CreateResult = { paintingId: string; canvasId: string; state: PaintState } | { error: CreateError }
 export type FinishResult = { ok: true } | {
-  error: 'not_found' | 'not_active' | 'bad_title' | 'choose_wall_spot' | 'bad_wall_spot' | 'wall_busy'
+  error: 'not_found' | 'not_active' | 'bad_title' | 'portfolio_full' | 'bad_wall_spot' | 'wall_busy'
 }
 
 interface PaintingRow {
@@ -338,17 +307,12 @@ const uuidOk = (id: unknown): id is string =>
   typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
 
 /**
- * Starts a canvas (always CANVAS_ID, whichever size was asked for) when there is an easel slot. A full portfolio is checked when signing.
- * The slot and room locks serialize starts, wall updates and signatures.
+ * Starts a painting on one of the member's blank canvases (always CANVAS_ID, whichever size was asked for). Any number can
+ * be in progress: each costs a canvas. The 24-painting limit is checked when signing.
  */
 export async function createPainting(memberId: string, canvasId: string): Promise<CreateResult> {
   if (typeof canvasId !== 'string' || !isCanvasId(canvasId)) return { error: 'bad_canvas' }
   return transaction(async (client) => {
-    await lockPaintingSlots(client, memberId)
-    const state = await paintState(client, memberId)
-    const room = await lockPaintRoom(client, memberId)
-    const use = await countEaselUse(client, memberId, room)
-    if (use.active >= state.easelSlots) return { error: 'no_slot' }
     // Any blank will do: the older sizes count as the one size there is now.
     const took = await client.query(
       `update paint_canvases set count = count - 1
@@ -500,8 +464,11 @@ export async function signPainting(memberId: string, paintingId: string, title?:
     const p = await lockPainting(client, memberId, paintingId)
     if (!p) return { error: 'not_found' }
     if (p.status !== 'active') return { error: 'not_active' }
-    const counts = await countEaselUse(client, memberId, room)
-    if (counts.portfolio >= PORTFOLIO_CAP && !wall) return { error: 'choose_wall_spot' }
+    const { rows: [kept] } = await client.query<{ n: number }>(
+      `select count(*)::int as n from paintings where owner_id = $1 and status in ('signed', 'appraising')`,
+      [memberId],
+    )
+    if (kept!.n >= PORTFOLIO_CAP) return { error: 'portfolio_full' }
     if (wall) {
       if (!room) return { error: 'bad_wall_spot' }
       const placed = await hangOnWall(client, memberId, room, paintingId, wall)
@@ -527,10 +494,7 @@ export async function placeSignedPainting(memberId: string, paintingId: string, 
       [paintingId, memberId],
     )
     if (!painting || !['appraising', 'signed'].includes(painting.status)) return { error: 'not_found' } as const
-    const hung = hungPaintings(room.draft).has(paintingId)
-    const use = await countEaselUse(client, memberId, room)
     if (!wall) {
-      if (hung && use.portfolio >= PORTFOLIO_CAP) return { error: 'portfolio_full' } as const
       await takeOffWall(client, room, paintingId)
       return { ok: true } as const
     }

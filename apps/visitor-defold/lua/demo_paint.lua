@@ -1,6 +1,6 @@
 -- The guest's practice easel: answers the /api/paint routes the easel and palette call, from a table kept on the
--- device (lua/demo_room.lua keeps it in the demo state). Basic paints that never run out, one canvas, one
--- slot; paint is unlimited and nothing is ever consumed (no uses, no stroke cost). Pure: no Defold calls.
+-- device (lua/demo_room.lua keeps it in the demo state). Basic paints that never run out, one canvas;
+-- paint is unlimited and nothing is ever consumed (no uses, no stroke cost). Pure: no Defold calls.
 -- On sign-up the signed painting is posted once to /api/paint/import-practice (main/room/demo.lua carry).
 local Pots = require "lua.paint_pots"
 local Strokes = require "lua.paint_strokes"
@@ -53,8 +53,8 @@ end
 
 local function view(state)
   local active = state.painting and { summary(state.painting) } or {}
-  return { tubes = tubes(), canvases = { gallery2 = state.postcards }, pots = state.pots, starterKitClaimed = true,
-    active = active, portfolio = {}, hung = {}, slots = { total = 1, used = #active }, pigmentsVersion = 1 }
+  return { tubes = tubes(), canvases = { gallery2 = (state.painting or state.signed) and 0 or state.postcards }, pots = state.pots, starterKitClaimed = true,
+    active = active, portfolio = {}, hung = {}, pigmentsVersion = 1 }
 end
 
 local function all_basic(recipe)
@@ -135,8 +135,7 @@ function M.handle(state, method, path, body)
   if method ~= "POST" then return 404, { error = "not_found" } end
   if path == "api/paint/paintings" then
     if not CANVAS[body.canvasId] then return 400, { error = "bad_canvas" } end
-    if state.painting or state.signed then return 409, { error = "no_slot" } end
-    if state.postcards < 1 then return 409, { error = "no_canvas" } end
+    if state.painting or state.signed or state.postcards < 1 then return 409, { error = "no_canvas" } end
     state.postcards, state.id = state.postcards - 1, state.id + 1
     state.painting = { id = "practice-" .. state.id, canvasId = body.canvasId, batches = {}, strokeCount = 0, bytes = 0, undoFloor = 0 }
     return 201, { paintingId = state.painting.id, canvasId = body.canvasId, state = view(state) }

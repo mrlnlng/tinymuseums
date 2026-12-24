@@ -5,11 +5,12 @@ local Sketch = require "lua.paint_thumbs"
 local M = {}
 local mt = { __index = M }
 local STEP_SECONDS = 0.006
-local KEEP = 30
+local KEEP = 48
 
 -- json(path, done(status, body)); image(path, done(status, bytes)) or nil without a server; changed() asks for a redraw.
-function M.new(json, image, changed)
-  return setmetatable({ json = json, image = image, changed = changed, pictures = {}, queue = {}, count = 0, life = 0 }, mt)
+-- prefix: set when one gui holds two of these, so their texture names differ.
+function M.new(json, image, changed, prefix)
+  return setmetatable({ json = json, image = image, changed = changed, prefix = prefix or "painting", pictures = {}, queue = {}, count = 0, life = 0 }, mt)
 end
 
 -- The texture's name once it is there. version: another one means the painting has changed since. finished: the
@@ -34,7 +35,7 @@ end
 
 function M:settle(p, w, h, kind, pixels, flip)
   self.serial = (self.serial or 0) + 1
-  local name = "painting-" .. p.id .. "-" .. self.serial
+  local name = self.prefix .. "-" .. p.id .. "-" .. self.serial
   if self.pictures[p.id] == p and gui.new_texture(name, w, h, kind, pixels, flip) then
     if p.old then drop(p.old); p.old = nil end
     p.name = name

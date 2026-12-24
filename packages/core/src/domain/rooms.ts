@@ -14,8 +14,7 @@ import {
 import { FULL_ROOM_WIDTH, roomSizeFor, sizedTheme } from '../rooms/sizes.ts'
 import { THEMES, type ThemeId } from '../rooms/themes.ts'
 import { STARTER_DUST, dustSpotsFor, isRepair, isSweepId, sweptPlacements, withoutFreeMesses, type DustSpot } from '../rooms/work.ts'
-import { PORTFOLIO_CAP } from './paint.ts'
-import { countEaselUse, hungPaintings } from './paint-wall.ts'
+import { hungPaintings } from './paint-wall.ts'
 import { nameOf } from './members.ts'
 import { sealEpoch } from './epoch.ts'
 import { advent, hungTreats } from '../slots/advent.ts'
@@ -333,10 +332,7 @@ async function ownershipFor(client: PoolClient, room: RoomRow): Promise<Placemen
   const pieces = await hangablePaintings(client)
   return {
     ownsArtwork: (paintingId) => art.has(paintingId),
-    ownsProp: (propId) => {
-      const easel = /^easel-([3-6])$/.exec(propId)
-      return owned.has(easel ? `easel:${easel[1]}` : `prop:${propId}`)
-    },
+    ownsProp: (propId) => owned.has(`prop:${propId}`),
     hasPainting: (pieceId) => pieces.has(pieceId),
     ownsFinish: (finishId) => owned.has(`finish:${finishId}`),
     width: room.kind === 'personal' ? roomSizeFor(owned).width : FULL_ROOM_WIDTH,
@@ -379,16 +375,6 @@ export async function saveDraft(
     const ownership = await ownershipFor(client, room)
     const result = validatePlacements(sizedTheme(theme, ownership.width), parsed, ownership, room.draft)
     if (!result.ok) return result
-    if (room.kind === 'personal' && room.ownerMemberId) {
-      const before = hungPaintings(room.draft)
-      const after = hungPaintings(parsed)
-      if (before.size !== after.size || [...after].some((id) => !before.has(id))) {
-        const use = await countEaselUse(client, room.ownerMemberId, room)
-        if (after.size < before.size && use.portfolio + before.size - after.size > PORTFOLIO_CAP) {
-          return { ok: false, reason: 'portfolio_full' }
-        }
-      }
-    }
     const { rows: [updated] } = await client.query<{ draftVersion: number }>(
       `update rooms set draft = $2::jsonb, draft_version = draft_version + 1, updated_at = now()
         where slug = $1 returning draft_version as "draftVersion"`,

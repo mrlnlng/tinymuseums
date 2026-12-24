@@ -6,6 +6,7 @@ local Session = require "main.session"
 local Demo = require "lua.demo_room"
 local Room = require "lua.room"
 local Layout = require "lua.room_layout"
+local Overlays = require "lua.overlays"
 local M = {}
 local EASEL = "bootstrap:/easel#easel"
 local W, H = 1.2, 0.9
@@ -28,7 +29,7 @@ local function unlocked(self)
   return false
 end
 
--- The easel every painter starts with. It stands in its corner until the owner places one they bought.
+-- Everyone's one easel stands in its corner.
 local function make_easel(self)
   local starter = Room.finish_in(self.arrangement, "wallpaper") == "wallpaper-starter-cream"
   local x = starter and 8.35 or 4.75
@@ -38,11 +39,6 @@ local function make_easel(self)
   local id = self.spawn("prop-easel", x, y, 0.30, w, h, false)
   if Session.hooks then print(("TM_EASEL_WORLD %.2f %.2f"):format(x, 1.1)) end
   return { x = x, y = y, w = w, h = h, id = id }
-end
-
-local function placed_easel(self)
-  for _, item in ipairs(self.items or {}) do if item.image == "prop-easel" then return true end end
-  return false
 end
 
 local function release_picture(v)
@@ -104,11 +100,30 @@ function M.sync(self)
   end
 end
 
+-- Walks the owner over to a painting on their wall.
+function M.show(self, id)
+  local v = self.paintings and self.paintings[id]
+  if not v then return end
+  local x = math.max(self.min_x or 0, math.min(self.max_x or self.width, v.x))
+  self.t:hold(x, true)
+  self.paint_walk_to = x
+end
+
 function M.update(self, dt)
   if not self.ready then return end
-  if placed_easel(self) then
-    if self.paint_easel then go.delete(self.paint_easel.id); self.paint_easel = nil end
-  elseif not self.paint_easel and (unlocked(self) or (self.can_edit and Session.in_demo and Demo.paint_ready)) then
+  local walk, t = self.paint_walk_to, self.t
+  if walk and (t.held_at ~= walk or math.abs(t.x - walk) < 0.05 or t:key_input() ~= 0 or t.dragging) then
+    if t.held_at == walk then t:hold(nil) end
+    self.paint_walk_to = nil
+  end
+  local errand = Session.paint_errand
+  if errand and self.can_edit and not Session.in_demo and not Overlays.any() then
+    Session.paint_errand = nil
+    if socket.gettime() - errand.at < 60 then
+      if errand.hang then msg.post(EASEL, "hang_here", { id = errand.hang }) else M.show(self, errand.show) end
+    end
+  end
+  if not self.paint_easel and (unlocked(self) or (self.can_edit and Session.in_demo and Demo.paint_ready)) then
     self.paint_easel = make_easel(self)
   end
   if Session.hooks and html5 and self.paint_easel and self.cam then
@@ -161,7 +176,7 @@ end
 
 function M.open(self)
   if not self.can_edit or not (self.net.member or Session.in_demo) then return end
-  msg.post(EASEL, "open", { memberId = self.net.member or "practice", portfolio = false, practice = Session.in_demo })
+  msg.post(EASEL, "open", { memberId = self.net.member or "practice", practice = Session.in_demo })
 end
 
 function M.tap(self, x, y)
@@ -173,16 +188,10 @@ function M.tap(self, x, y)
     return true
   end
   if self.paint_easel and inside(self.paint_easel, x, y) then M.open(self); return true end
-  for _, item in ipairs(self.items or {}) do
-    if self.can_edit and item.image == "prop-easel" and inside(item, x, y) then
-      M.open(self)
-      return true
-    end
-  end
   for _, v in pairs(self.paintings or {}) do
     if inside(v, x, y) then
       if self.can_edit then
-        msg.post(EASEL, "open", { memberId = self.net.member, portfolio = true })
+        msg.post(EASEL, "open", { memberId = self.net.member, painting = v.id })
       elseif Session.art_report_ready then
         local r = screen_rect(self, v) or {}
         msg.post("bootstrap:/artcard#artcard", "open", {

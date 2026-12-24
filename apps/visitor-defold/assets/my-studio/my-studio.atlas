@@ -1,0 +1,27 @@
+images {
+  image: "/assets/my-studio/ms_panel.png"
+}
+images {
+  image: "/assets/my-studio/ms_pink.png"
+}
+images {
+  image: "/assets/my-studio/ms_cream.png"
+}
+images {
+  image: "/assets/my-studio/ms_gray.png"
+}
+images {
+  image: "/assets/my-studio/ms_new.png"
+}
+images {
+  image: "/assets/my-studio/ms_minus.png"
+}
+images {
+  image: "/assets/my-studio/ms_plus.png"
+}
+images {
+  image: "/assets/my-studio/ms_berry.png"
+}
+margin: 2
+extrude_borders: 2
+inner_padding: 0

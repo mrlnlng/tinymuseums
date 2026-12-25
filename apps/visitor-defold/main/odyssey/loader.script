@@ -2,12 +2,27 @@
 -- app is opened and unloaded when it is closed (the way rooms.script treats a room), not part of the bootstrap
 -- world. The GUI inside (odyssey.gui_script) opens itself when the collection initialises and posts "close"
 -- here when the player leaves.
+-- On the web that art is its own download (lua/pack.lua), fetched the first time the game is opened, with the
+-- card that shows it over a hall the visitor can go on walking in. "give_up" is that card's Not now.
 local Session = require "main.session"
+local Pack = require "lua.pack"
+local Overlays = require "lua.overlays"
 local OPEN = hash("open")
 
 function init(self)
-  self.state = "idle" -- idle | loading | open | closing
+  self.state = "idle" -- idle | fetching | loading | open | closing
   self.again = false
+  self.asked = 0
+end
+
+-- The answer comes in the pack script's context, so it is posted here; `asked` tells an old one from this one.
+local function fetch(self)
+  self.state, self.asked, self.gen = "fetching", self.asked + 1, Session.gen
+  self.under_overlay = Overlays.any()
+  local me, asked = msg.url("#"), self.asked
+  -- A download that failed is asked for again, as the card's Try again does.
+  if Pack.status("odyssey") == "failed" then Pack.retry("odyssey") end
+  Pack.ensure("odyssey", function(ok) msg.post(me, "fetched", { ok = ok, asked = asked }) end)
 end
 
 -- Test builds only: window.__tmOdyssey = 1 opens the game, 2 the computer's desktop, 3 jumps to the game-over card and 4 two minutes
@@ -35,12 +50,21 @@ end
 
 function on_message(self, message_id, message, sender)
   if message_id == OPEN then
-    if self.state == "idle" then
+    if self.state == "idle" or self.state == "fetching" then
+      if Pack.needs("odyssey") and Pack.status("odyssey") ~= "ready" then return fetch(self) end
       self.state = "loading"
       msg.post("#odyssey", "async_load")
     elseif self.state == "closing" then
       self.again = true -- a tap during the unload: open once it is gone
     end
+  elseif message_id == hash("fetched") then
+    if self.state ~= "fetching" or message.asked ~= self.asked then return end
+    self.state = "idle"
+    -- Someone who went to another room or opened something else meanwhile is not pulled into the game.
+    local elsewhere = Session.gen ~= self.gen or (Overlays.any() and not self.under_overlay)
+    if message.ok and not elsewhere then msg.post("#", "open") end
+  elseif message_id == hash("give_up") then
+    if self.state == "fetching" then self.state = "idle" end
   elseif message_id == hash("proxy_loaded") then
     msg.post(sender, "init")
     msg.post(sender, "enable")

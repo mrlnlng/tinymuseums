@@ -42,7 +42,7 @@ end
 local function web_play(self, track, gain)
   self.web_gain = ("%.3f"):format(gain)
   html5.run(([[(function(){var m=window.__tmMusic=window.__tmMusic||{};var t=%q;
-if(m.track!==t){if(m.el)m.el.pause();m.el=new Audio('audio/music/'+t+'.ogg');m.el.loop=true;m.el.preload='auto';m.track=t}
+if(m.track!==t){if(m.el)m.el.pause();m.el=new Audio(window.__tmAsset('audio/music/'+t+'.ogg'));m.el.loop=true;m.el.preload='auto';m.track=t}
 m.el.volume=%s;m.on=true;m.el.play().catch(function(){})})()]]):format(track, self.web_gain))
 end
 
@@ -134,7 +134,7 @@ local function sync_song(self)
   if sig == self.song_sig then return end
   self.song_sig = sig
   html5.run(([[(function(){var s=window.__tmSong=window.__tmSong||{};
-if(!s.el){s.el=new Audio('audio/music/pond-song.ogg');s.el.loop=true}s.el.volume=%s;
+if(!s.el){s.el=new Audio(window.__tmAsset('audio/music/pond-song.ogg'));s.el.loop=true}s.el.volume=%s;
 s.on=!!%s;if(s.on){s.el.play().catch(function(){})}else{s.el.pause()}})()]]):format(("%.3f"):format(gain), play and "1" or "0"))
 end
 

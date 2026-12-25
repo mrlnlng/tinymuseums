@@ -77,6 +77,10 @@ end
 
 function M.cancel(url)
   if not url or not http or not http.cancel then return false end
+  if type(url) == "table" then
+    for _, part in ipairs(url) do pcall(http.cancel, part) end
+    return true
+  end
   local ok = pcall(http.cancel, url)
   return ok
 end
@@ -122,8 +126,10 @@ end
 
 -- bytes: the pack's size from the manifest. A fixed 60 s limit failed the 15 MB pond pack on every
 -- link under ~2 Mbit/s, so the room could never open there; the limit now allows 200 kbit/s.
+-- url: one address, or a list of the pack's parts in order.
 function M.download(url, path, progress, cb, bytes)
   local timeout = M.timeout_for(bytes)
+  if type(url) == "table" then return M.download_parts(url, path, progress, cb, bytes, timeout) end
   local done = false
   local function finish(ok, err)
     if done then return end
@@ -157,6 +163,40 @@ function M.download(url, path, progress, cb, bytes)
   if not ok then finish(false, tostring(err)) end
 end
 
+-- The parts arrive in any order and are written in theirs. One that fails fails the pack; those that came stay in
+-- the browser's cache for the next try.
+function M.download_parts(urls, path, progress, cb, bytes, timeout)
+  local got, bodies, waiting, done = {}, {}, #urls, false
+  local function finish(ok, err)
+    if done then return end
+    done = true
+    if not ok then M.cancel(urls) end
+    cb(ok, err)
+  end
+  for i, url in ipairs(urls) do
+    local ok, err = pcall(http.request, url, "GET", function(_, _, response)
+      if done then return end
+      if response.status == 200 and response.response then
+        bodies[i], waiting = response.response, waiting - 1
+        if waiting > 0 then return end
+        local f, open_err = io.open(path, "wb")
+        if not f then return finish(false, "could not save the pack: " .. tostring(open_err)) end
+        for _, body in ipairs(bodies) do f:write(body) end
+        f:close()
+        return finish(true)
+      end
+      if not response.error and (response.status or 0) == 0 and response.bytes_received then
+        got[i] = response.bytes_received
+        local sum = 0
+        for _, n in pairs(got) do sum = sum + n end
+        return progress(sum, bytes)
+      end
+      finish(false, response.error or "HTTP " .. tostring(response.status or "network error"))
+    end, nil, nil, { timeout = timeout, report_progress = true })
+    if not ok then return finish(false, tostring(err)) end
+  end
+end
+
 -- Seconds a pack download may take: 60, or its size at 200 kbit/s when that is longer.
 function M.timeout_for(bytes)
   return math.max(60, math.ceil((tonumber(bytes) or 0) / 25000))
@@ -185,6 +225,9 @@ function M.mount(name, path, cb)
   return true
 end
 
+-- A game opens over the hall, which stays in play while it downloads: its card can be sent away.
+local GAMES = { odyssey = "The Odyssey Dash" }
+
 function M.ui_progress(name, received, total, label)
   local pct = total and total > 0 and math.floor(received * 100 / total + 0.5) or nil
   local message = label or "Downloading…"
@@ -203,6 +246,10 @@ function M.ui_progress(name, received, total, label)
       "var k=document.createElement('div');k.style.cssText=" .. text(TRACK) .. ";" ..
       "var f=document.createElement('div');f.id='tm-pack-fill';f.style.cssText=" .. text(FILL) .. ";" ..
       "k.appendChild(f);d.appendChild(k);" ..
+      (GAMES[name] and ("var row=document.createElement('div');row.style.cssText=" .. text(ROW) .. ";" ..
+        "var b=document.createElement('button');b.type='button';b.textContent='Not now';" ..
+        "b.style.cssText=" .. text(SECONDARY) .. ";b.onclick=function(){" .. BACK_FLAG .. "=true};" ..
+        "row.appendChild(b);d.appendChild(row);") or "") ..
     "}" ..
     "var t=document.getElementById('tm-pack-text');if(t)t.textContent=" .. text(message) .. ";" ..
     "var f=document.getElementById('tm-pack-fill');if(f){f.style.width=" .. text(width) .. ";" ..
@@ -213,9 +260,9 @@ end
 function M.ui_error(name, err)
   last_ui[name] = nil
   -- err is already in the TM_PACK fail console line; the card never shows technical detail.
-  local what = name == "pond" and "The pond" or "That room"
+  local what = GAMES[name] or name == "pond" and "The pond" or "That room"
   local heading = what .. " couldn't open just yet"
-  local body = "The museum is still getting things ready. Try again, or wander back to the hall."
+  local body = "The museum is still getting things ready. Try again, or " .. (GAMES[name] and "come back to it later." or "wander back to the hall.")
   overlay(
     "var d=document.getElementById('tm-pack');" ..
     "if(!d){d=document.createElement('div');d.id='tm-pack';document.body.appendChild(d);}" ..
@@ -229,7 +276,7 @@ function M.ui_error(name, err)
     "var r=document.createElement('button');r.type='button';r.textContent='Try again';" ..
       "r.style.cssText=" .. text(PRIMARY) .. ";" ..
       "r.onclick=function(){" .. RETRY_FLAG .. "=" .. text(name) .. "};" ..
-    "var b=document.createElement('button');b.type='button';b.textContent='Back to the hall';" ..
+    "var b=document.createElement('button');b.type='button';b.textContent=" .. text(GAMES[name] and "Not now" or "Back to the hall") .. ";" ..
       "b.style.cssText=" .. text(SECONDARY) .. ";" ..
       "b.onclick=function(){" .. BACK_FLAG .. "=true};" ..
     "row.appendChild(r);row.appendChild(b);d.appendChild(row);"

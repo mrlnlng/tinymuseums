@@ -1,0 +1,2 @@
+script: "/main/landing/landing.gui_script"
+material: "/builtins/materials/gui.material"

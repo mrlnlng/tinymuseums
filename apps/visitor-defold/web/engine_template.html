@@ -45,6 +45,36 @@
 			});
 		})();
 	</script>
+	<script id='tm-named' type='text/javascript'>
+		// The files the game asks for by name while it runs. scripts/stage-amplify-web.mjs fills the table in with
+		// each one's own address, which changes only when the file does, so a browser keeps it for good. The game's
+		// requests are XMLHttpRequests; the page's own pictures and sounds ask __tmAsset.
+		window.__tmNamed = {};
+		(function () {
+			var named = window.__tmNamed, asked = {};
+			var known = function (name) { return Object.prototype.hasOwnProperty.call(named, name); };
+			window.__tmAsset = function (name) { return known(name) ? named[name] : name; };
+			var open = XMLHttpRequest.prototype.open;
+			XMLHttpRequest.prototype.open = function (method, url) {
+				var args = Array.prototype.slice.call(arguments), base = window.__tmBundleBase;
+				var full = new URL(url, document.baseURI).href;
+				if (/^get$/i.test(method) && base && full.indexOf(base) === 0) {
+					var at = full.indexOf('?'), name = full.slice(base.length, at < 0 ? undefined : at).replace(/^\/+/, '');
+					if (known(name)) {
+						// A query is there to get past a bad copy in the cache: the first request has none to get past.
+						args[1] = base + named[name] + (asked[name] && at >= 0 ? full.slice(at) : '');
+						asked[name] = true;
+					}
+				}
+				return open.apply(this, args);
+			};
+			// The site's root opens on the entrance, whose art is a pack: fetch it beside the game, not after it.
+			var list = window.location.pathname === '/' && named['packs/manifest.json'];
+			if (list) fetch(list).then(function (r) { return r.json(); }).then(function (doc) {
+				doc.packs.landing.parts.forEach(function (part) { fetch(part.file); });
+			}).catch(function () {});
+		})();
+	</script>
 	<script id='tm-sound-unlock' type='text/javascript'>
 		// A browser holds a page's sound until the visitor presses something. The engine asks for it back only on
 		// presses on its own canvas, so a visitor who came in by the keyboard, the joystick or the toolbar heard no
@@ -1971,7 +2001,7 @@
 				if (!sprite) {
 					sprite = castSprites[name] = new Image();
 					sprite.onload = function () { if (window.__tmCast) drawCast(window.__tmCast); };
-					sprite.src = new URL('fishing-ui/' + name + '.png', window.__tmBundleBase || document.baseURI);
+					sprite.src = new URL(window.__tmAsset('fishing-ui/' + name + '.png'), window.__tmBundleBase || document.baseURI);
 				}
 				if (!sprite.complete || !sprite.naturalWidth) return false;
 				var aspect = sprite.naturalWidth / sprite.naturalHeight;
@@ -2593,7 +2623,7 @@
 				el.className = 'tm-chat-avatar';
 				el.setAttribute('aria-hidden', 'true');
 				var k = AVATARS[kind] ? kind : 'bunny';
-				el.style.backgroundImage = 'url("toolbar/avatar-' + k + '.png")';
+				el.style.backgroundImage = 'url("' + window.__tmAsset('toolbar/avatar-' + k + '.png') + '")';
 				return el;
 			}
 			// The owner's mark for someone they know, beside the name.

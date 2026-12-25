@@ -38,6 +38,8 @@ applications:
                 cd ../visitor-defold || exit 1
                 TEST_SWITCHES=$([ "$AWS_BRANCH" = gamma ] && echo 1) bash scripts/build.sh html5 || exit 1
                 node scripts/stage-amplify-web.mjs dist/html5/TinyMuseums ../web/public/__defold || exit 1
+                # Tabs open over this release still ask for the live build's files.
+                node scripts/keep-last-release.mjs ../web/public/__defold "https://$AWS_BRANCH.$AWS_APP_ID.amplifyapp.com/__defold/" || exit 1
                 mkdir -p ../web/defold-page && cp -f ../web/public/__defold/index.html ../web/defold-page/ || exit 1
               )
             # SSR compute does not receive build-time variables; Next.js loads .env.production at runtime.

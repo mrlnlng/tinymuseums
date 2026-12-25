@@ -12,4 +12,6 @@ node --no-warnings tools/export-pondtables.mjs --check
 node --no-warnings test/keyboard_viewport_test.mjs
 # The page never zooms (tm-zoom-guard) on a simulated iOS Safari.
 node --no-warnings test/zoom_guard_test.mjs
+# How the web build is cut, named and staged.
+node --no-warnings --test --test-reporter=dot test/web_release_test.mjs
 exec toolchain/luajit/bin/luajit test/run.lua test/*_test.lua

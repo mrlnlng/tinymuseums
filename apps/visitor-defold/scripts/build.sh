@@ -22,6 +22,8 @@ native=()
 web=()
 live=()
 if [ "$1" = html5 ]; then
+  # web.settings repeats game.project's custom_resources without the atelier's framed paintings: the page
+  # serves those, from pieces/ below. (A settings file cannot hold a comment.)
   native=(--settings settings/web.settings --exclude-build-folder tmsecure)
   # Line A: the browser build gets a generated rooms component with the pond, atelier, member room and
   # studio proxies excluded and non-loaded logic proxies that keep every script, GUI script and Lua
@@ -90,13 +92,15 @@ if [ "$1" != android ]; then
     fi
     [ -n "$pack" ] || { echo "bob published no liveupdate pack" >&2; exit 2; }
     # Line A: Bob publishes one zip for the whole split. game.graph.json says which deferred resource
-    # belongs to which room, so split it into the pond pack, the atelier's and one for the other two rooms (no
-    # shared bytes, no inter-pack dependency; scripts/pack-shape.mjs documents the choice).
+    # belongs to which pack (scripts/pack-shape.mjs documents them).
     node scripts/split-liveupdate-pack.mjs "$pack" "build/$platform/game.graph.json" "$packs"
     rm -f build/liveupdate-previous.zip
-    node scripts/liveupdate-manifest.mjs "$packs/pond.zip" pond "$DEFOLD_VERSION" "$packs/manifest.json"
-    node scripts/liveupdate-manifest.mjs "$packs/atelier.zip" atelier "$DEFOLD_VERSION" "$packs/manifest.json"
-    node scripts/liveupdate-manifest.mjs "$packs/rooms.zip" rooms "$DEFOLD_VERSION" "$packs/manifest.json"
+    for pack in "$packs"/*.zip; do
+      node scripts/liveupdate-manifest.mjs "$pack" "$(basename "$pack" .zip)" "$DEFOLD_VERSION" "$packs/manifest.json"
+    done
+    # The same resources in the same places every build, so a release leaves most of a visitor's copy good.
+    node scripts/order-archive.mjs "$out/TinyMuseums" "build/$platform/game.graph.json"
+    node scripts/base-archive.mjs "$out/TinyMuseums" "build/$platform/game.graph.json" --check
     # Beside index.html (bob writes the bundle into $out/TinyMuseums), as the page asks for audio/music/<name>.ogg.
     music="$out/TinyMuseums/audio/music"
     mkdir -p "$music"
@@ -110,6 +114,10 @@ if [ "$1" != android ]; then
     mkdir -p "$pieces"
     cp -f assets/pieces/npc-*.png "$pieces/"
     cp -f assets/pieces/scenery-*.png "$pieces/"
+    # The atelier's framed paintings, for the viewer (main/atelier/atelier.script page_picture).
+    for name in bruce-painting-garden-framed bruce-painting-pond-framed cheese-shark-viewer cheese-pigeons-viewer brioche-frame kiki-frame; do
+      cp -f "assets/atelier/$name.png" "$pieces/scenery-atelier-$name.png"
+    done
     # The toolbar's page-served art: the owner's SVGs, their rasterized copies, the ui atlas home/
     # settings art, the stamp and Percy's idle frame. web/engine_template.html asks for toolbar/.
     toolbar="$out/TinyMuseums/toolbar"

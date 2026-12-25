@@ -25,7 +25,7 @@ import { closePool, query, queryOne } from '../src/infra/db.ts'
 import { ITEMS, STARTER_PROPS } from '../src/economy/catalog.ts'
 import { localDay } from '../src/economy/day.ts'
 import { POND_BAIT_COST } from '../src/economy/pond.ts'
-import { SECRET_FEATURES } from '../src/economy/rules.ts'
+import { GAME_BURST, GAME_PER_MINUTE, GAME_RUN_CAP, SECRET_FEATURES } from '../src/economy/rules.ts'
 
 after(() => closePool())
 
@@ -218,7 +218,7 @@ test('the account export includes the wallet ledger', async () => {
   await assertInvariant(id)
 })
 
-test('games have no daily cap: every run pays its full score', async () => {
+test('games have no daily cap: honest runs pay their full score', async () => {
   const id = await member()
   assert.deepEqual(await claim(id, gameRequest('colorrecall', 20), now), {
     granted: 20,
@@ -230,12 +230,66 @@ test('games have no daily cap: every run pays its full score', async () => {
     balance: 40,
     capped: false,
   })
-  assert.deepEqual(await claim(id, gameRequest('odyssey', 340), now), {
-    granted: 340,
-    balance: 380,
+  assert.deepEqual(await claim(id, gameRequest('odyssey', 240), now), {
+    granted: 240,
+    balance: 280,
     capped: false,
   })
-  assert.equal((await getWallet(id, today)).today.games, 380)
+  assert.equal((await getWallet(id, today)).today.games, 280)
+  await assertInvariant(id)
+})
+
+test('game stamps are capped per run and per minute, and the allowance comes back with time', async () => {
+  const id = await member()
+  const paid = async (score: number) => (await claim(id, gameRequest('odyssey', score), now) as ClaimResult).granted
+  const minutesPass = (n: number) => query(`update coin_claims set at = at - make_interval(mins => $2) where member_id = $1`, [id, n])
+  assert.equal(await paid(100_000), GAME_RUN_CAP)
+  assert.deepEqual(await claim(id, gameRequest('sketch', 9), now), { granted: 0, balance: GAME_RUN_CAP, capped: true })
+
+  await minutesPass(1)
+  assert.equal(await paid(9), 9)
+  assert.equal(await paid(500), GAME_PER_MINUTE - 9)
+  assert.equal(await paid(5), 0)
+
+  await minutesPass(5)
+  assert.equal(await paid(500), 5 * GAME_PER_MINUTE)
+  // Other earnings are not held back.
+  assert.equal((await claim(id, { source: 'coin', tzOffsetMinutes: 0 }, now) as ClaimResult).granted, 10)
+
+  await minutesPass(61)
+  assert.equal(await paid(GAME_RUN_CAP), GAME_RUN_CAP)
+  await assertInvariant(id)
+})
+
+test('many made-up runs sent together or at once share one allowance', async () => {
+  const batched = await member()
+  const batch = await claimBatch(batched, Array.from({ length: 10 }, () => gameRequest('odyssey', 250)), now)
+  assert.equal(batch.balance, GAME_BURST)
+  const racing = await member()
+  await Promise.all(Array.from({ length: 6 }, () => claim(racing, gameRequest('odyssey', 250), now)))
+  assert.equal((await getWallet(racing, today)).balance, GAME_BURST)
+  await assertInvariant(racing)
+})
+
+test("a guest's saved runs are all paid on joining", async () => {
+  const id = await member()
+  const { results } = await claimBatch(id, Array.from({ length: 30 }, () => gameRequest('sketch', 9)), now)
+  assert.equal(results.reduce((sum, result) => sum + result.granted, 0), 270)
+})
+
+test('room sizes are bought in order', async () => {
+  const id = await member()
+  await query(`insert into wallet_items (member_id, item_id, price) values ($1, 'room:closet', 0)`, [id])
+  await query(`insert into coin_claims (member_id, claim_key, source, amount) values ($1, 'test:stamps', 'admin', 2000)`, [id])
+  await query(`insert into wallets (member_id, balance) values ($1, 2000) on conflict (member_id) do update set balance = 2000`, [id])
+  assert.deepEqual(await buy(id, 'room:studio'), { error: 'room_order' })
+  assert.deepEqual(await buy(id, 'room:backroom'), { error: 'room_order' })
+  assert.deepEqual(await buyItems(id, ['room:storeroom', 'room:studio'], 2000), { error: 'room_order' })
+  assert.equal((await getWallet(id, today)).balance, 2000)
+  assert.ok('items' in await buy(id, 'room:storeroom'))
+  const rest = await buyItems(id, ['room:studio', 'room:backroom'], 2000)
+  assert.ok('items' in rest)
+  assert.equal(rest.balance, 2000 - 120 - 250 - 450)
   await assertInvariant(id)
 })
 
@@ -556,7 +610,7 @@ test('the balance invariant holds after 200 random operations', async () => {
     } else {
       const itemId = catalog[Math.floor(Math.random() * catalog.length)]
       const result = await buy(id, itemId)
-      assert.ok('balance' in result || result.error === 'insufficient')
+      assert.ok('balance' in result || result.error === 'insufficient' || result.error === 'room_order')
     }
     await assertInvariant(id)
   }

@@ -12,6 +12,8 @@ local Pointer = require "lua.pointer"
 local Rig = require "lua.rig"
 local Net = require "lua.net"
 local Outfit = require "lua.outfit"
+local Owned = require "lua.owned"
+local Wardrobe = require "lua.wardrobe"
 local C = require "lua.config"
 local Art = require "lua.art"
 local Room = require "lua.room"
@@ -719,11 +721,13 @@ end
 
 local function wear_doc(self, doc)
   self.outfit_doc = doc
-  local kind, dress, bow, top, shoes = Outfit.worn(doc)
-  self.outfit = { dress = dress, bow = bow, top = top, shoes = shoes }
-  Walker.load(self, Walker.RIGS[kind] and kind or "bunny")
+  -- Only what the wallet keeps is worn, as in the pond; update() looks again once the wallet is known.
+  local look = Owned.owned_look(Wardrobe.look_of(doc), Session.wallet)
+  self.worn = look
+  self.outfit = { dress = look.costume, bow = look.bow, top = look.top, shoes = look.shoes }
+  Walker.load(self, Walker.RIGS[look.kind] and look.kind or "bunny")
   Walker.apply_outfit(self)
-  if Session.hooks then probe(("TM_ROOM outfit %s %s %s %s"):format(kind, dress or "-", bow or "-", top or "-")) end
+  if Session.hooks then probe(("TM_ROOM outfit %s %s %s %s"):format(look.kind, look.costume or "-", look.bow or "-", look.top or "-")) end
 end
 
 local function load_room(self)
@@ -952,6 +956,11 @@ function update(self, dt)
   local saved = Session.outfit
   if saved and self.net and saved.member == self.net.member and saved.doc ~= self.outfit_doc then
     wear_doc(self, saved.doc)
+  end
+  self.outfit_check = (self.outfit_check or 0) - dt
+  if self.outfit_check <= 0 and self.outfit_doc then
+    self.outfit_check = 0.25
+    if Owned.changed(Owned.owned_look(Wardrobe.look_of(self.outfit_doc), Session.wallet), self.worn) then wear_doc(self, self.outfit_doc) end
   end
   if Session.in_demo then demo_signed_up(self) end
   -- The owner's hunt arrived or changed: their tree, if it stands here, is drawn again with its treats.

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  GAME_RUN_CAP,
   GAME_SCORE_SANITY,
   GAMES,
   SECRET_FEATURES,
@@ -78,10 +79,12 @@ test('games pay one per score point, keyed by day and run, with no daily cap', (
   assert.equal(at({ source: 'game', game: 'colorrecall', runId: 'run-12345678', score: 0 })?.requested, 0)
 })
 
-test('one run can pay any number of stamps', () => {
-  const run = at({ source: 'game', game: 'odyssey', runId: 'run-12345678', score: 340 })
-  assert.equal(run?.requested, 340)
-  assert.equal(run?.dailyCap, null)
+test('a run pays its score up to the cap for one run, with no cap for the day', () => {
+  const run = (score: number) => at({ source: 'game', game: 'odyssey', runId: 'run-12345678', score })
+  assert.equal(run(GAME_RUN_CAP)?.requested, GAME_RUN_CAP)
+  assert.equal(run(GAME_RUN_CAP + 40)?.requested, GAME_RUN_CAP)
+  assert.equal(run(GAME_SCORE_SANITY)?.requested, GAME_RUN_CAP)
+  assert.equal(run(340)?.dailyCap, null)
 })
 
 test('games reject unknown games, bad run ids and impossible scores', () => {

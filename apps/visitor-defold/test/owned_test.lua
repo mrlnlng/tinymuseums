@@ -36,3 +36,32 @@ test("owned: the price tag shows under an unkept piece only", function()
   eq(O.price_tag(s, "costume", nil), nil); eq(O.price_tag(O.GUEST, "costume", "tutu"), 120)
 end)
 
+
+local TryOn = require "lua.owned"
+
+test("trying on: only what is owned is saved, and an unpaid thing leaves what was worn before in its place", function()
+  local w = { is_member = true, balance = 5, items = { "costume:tutu", "bow:kiki", "costume:cardigan-red", "costume:gold-sequin" } }
+  local saved = { kind = "cat", costume = "tutu", bow = "kiki", top = "cardigan-red" }
+  local function keep(look) return TryOn.keep(look, saved, w) end
+  local k = keep({ kind = "otter", costume = "tutu", bow = "lure-hat", top = "cardigan-red", shoes = "cowboy-boots" })
+  eq(k.kind, "cat"); eq(k.bow, "kiki"); eq(k.costume, "tutu"); eq(k.top, "cardigan-red"); eq(k.shoes, nil)
+  -- owned things put on and taken off are saved
+  k = keep({ kind = "bunny", costume = "gold-sequin" })
+  eq(k.kind, "bunny"); eq(k.costume, "gold-sequin"); eq(k.bow, nil); eq(k.top, nil)
+  -- the unpaid cape pushed the cardigan off: both the dress and the cardigan come back
+  k = keep({ kind = "cat", costume = "gold-cape", bow = "kiki" })
+  eq(k.costume, "tutu"); eq(k.top, "cardigan-red")
+  -- a guest owns nothing, and an old outfit saved with unpaid things does not bring them back
+  k = TryOn.keep({ kind = "otter", bow = "lure-hat" }, { kind = "cheese", costume = "tutu", bow = "fish-cap" }, TryOn.GUEST)
+  eq(k.kind, "bunny"); eq(k.costume, nil); eq(k.bow, nil)
+end)
+
+test("trying on: a change saved elsewhere goes on without taking off the rest of what is tried on", function()
+  local look = { kind = "otter", costume = "gold-sequin", bow = "lure-hat" }
+  local l = TryOn.follow(look, { kind = "bunny" }, { kind = "bunny" })
+  ok(not TryOn.changed(l, look))
+  l = TryOn.follow(look, { kind = "bunny" }, { kind = "bunny", bow = "kiki" })
+  eq(l.kind, "otter"); eq(l.costume, "gold-sequin"); eq(l.bow, "kiki")
+  l = TryOn.follow({ kind = "cat", costume = "gold-cape" }, { kind = "cat" }, { kind = "cat", top = "cardigan-red" })
+  eq(l.top, "cardigan-red"); eq(l.costume, nil)
+end)

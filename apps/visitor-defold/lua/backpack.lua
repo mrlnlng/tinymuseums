@@ -126,8 +126,6 @@ local function guest_set(look)
   if look.top then set["costume:" .. look.top] = true end
   if look.shoes then set["costume:" .. look.shoes] = true end
   if look.bow then set["bow:" .. look.bow] = true end
-  -- What this device's guest wore before (lua/guest_items.lua): still theirs after the look changes.
-  if type(look.collected) == "table" then for id in pairs(look.collected) do set[id] = true end end
   return set
 end
 

@@ -163,18 +163,28 @@ end
 
 -- The outfit: the server's merged with what this session already chose (Session.outfit), so a change
 -- whose write has not landed yet still shows.
-local function adopt(self, member, doc)
-  local mine = Session.outfit
-  if mine and mine.member == member then doc = Outfit.merge(doc, mine.doc) end
-  Session.outfit = { member = member, doc = doc }
-  self.outfit_doc = doc
-  self.look = Wardrobe.look_of(doc)
+-- What is being tried on stays on; only what the slot changed follows (Owned.follow).
+local function saved_look(self) return Wardrobe.look_of(self.outfit_doc or Outfit.empty()) end
+
+local function show_look(self, look)
+  self.look = look
   self.visitor:wear(self.look)
   self.reflection:wear(self.look)
   paint_room_gems(self)
-  for _, p in ipairs(self.pieces) do p.shown = worn_on_stand(self, p.id) and 0 or 1 end
   msg.post(BAG, "look", self.look)
   probe("TM_ATELIER wear " .. look_line(self.look))
+end
+
+local function adopt(self, member, doc)
+  local mine = Session.outfit
+  if mine and mine.member == member then doc = Outfit.merge(doc, mine.doc) end
+  local before = saved_look(self)
+  Session.outfit = { member = member, doc = doc }
+  self.outfit_doc = doc
+  local look = Owned.follow(self.look, before, Owned.owned_look(Wardrobe.look_of(doc), Session.wallet))
+  if not Owned.changed(look, self.look) then return end
+  show_look(self, look)
+  for _, p in ipairs(self.pieces) do p.shown = worn_on_stand(self, p.id) and 0 or 1 end
 end
 
 local function decode(body)
@@ -229,21 +239,25 @@ local function save(self, doc)
   end })
 end
 
+-- Trying on is only in this room: what is saved, and so worn everywhere else however the visitor leaves, is what
+-- they keep (Owned.keep). Until the wallet is known nothing is saved; its arrival saves (on_message "wallet").
+local function save_kept(self)
+  if not Owned.ready(Session.wallet) then return end
+  local doc = Session.outfit and Session.outfit.doc or Outfit.empty()
+  local saved = Wardrobe.look_of(doc)
+  local kept = Owned.keep(self.look, saved, Session.wallet)
+  if Owned.changed(kept, saved) then save(self, Wardrobe.dress(doc, kept, socket.gettime() * 1000)) end
+end
+
 -- What the visitor wears now; `change` names the sound.
 local function wear(self, look, change)
-  local doc = Wardrobe.dress(Session.outfit and Session.outfit.doc or Outfit.empty(), look, socket.gettime() * 1000)
-  self.look = Wardrobe.look_of(doc)
-  self.visitor:wear(self.look)
-  self.reflection:wear(self.look)
-  paint_room_gems(self)
-  msg.post(BAG, "look", self.look)
+  show_look(self, look)
   if change then
     play(CHANGE_SOUND[change])
     -- room.ts sparkle: a still device gets no burst.
     if not Motion.still(self.motion) then msg.post(BAG, "sparkle") end
   end
-  probe("TM_ATELIER wear " .. look_line(self.look))
-  save(self, doc)
+  save_kept(self)
 end
 
 -- .closet-view's backdrop-filter: blur(6px), desktop only (lua/blur.lua). Its dim (rgb(30 4 4 / .8))
@@ -412,7 +426,8 @@ function init(self)
   msg.post(AUDIO, "music", { track = "atelier" }) -- SoundProvider.tsx ATELIER_TRACK
   msg.post(AUDIO, "announce", { text = Announce.loading_text("atelier") }) -- AtelierLoading role=status
   local mine = Session.outfit
-  self.look = mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }
+  self.outfit_doc = mine and mine.doc or nil
+  self.look = Owned.owned_look(saved_look(self), Session.wallet)
   local function presentable(status)
     msg.post(LOADING, status)
     msg.post("bootstrap:/rooms#rooms", "room_presentable", { room = "atelier" })
@@ -715,6 +730,11 @@ function on_message(self, message_id, message)
   elseif message_id == hash("stand_off") then
     stand(self, nil)
   elseif message_id == hash("wallet") then
+    -- Clothes saved before they were paid for come off now that it is known; what was just bought is saved.
+    local saved = saved_look(self)
+    local look = Owned.follow(self.look, saved, Owned.owned_look(saved, Session.wallet))
+    if Owned.changed(look, self.look) then show_look(self, look) end
+    save_kept(self)
     msg.post(BAG, "wallet")
     local w = Session.wallet
     probe("TM_ATELIER wallet " .. (message.balance and w and w.items and #w.items or "none"))
@@ -914,7 +934,7 @@ function on_input(self, action_id, action)
           -- Out through the door, whatever is not kept comes off (Atelier.tsx leave, ownedLook) and flies
           -- home (atelier.ts flyHome) before the room goes.
           local flight = fly_home(self)
-          local kept = Owned.owned_look(self.look, Session.wallet)
+          local kept = Owned.keep(self.look, saved_look(self), Session.wallet)
           if Owned.changed(kept, self.look) then wear(self, kept) end
           Session.from = "atelier"
           timer.delay(flight, false, function() Session.enter("hall") end)

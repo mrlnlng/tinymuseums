@@ -34,6 +34,16 @@ export function roomSizeFor(items: Iterable<string>): RoomSize {
   return best ?? ROOM_SIZES[ROOM_SIZES.length - 1]
 }
 
+/** Whether these room items can be bought by someone who owns `owned`: each wall needs the one before it, owned or in the same order. */
+export function roomSizesInOrder(buying: readonly string[], owned: Iterable<string>): boolean {
+  const have = new Set([...owned, ...buying])
+  return buying.every((item) => {
+    const index = ROOM_SIZES.findIndex((entry) => `room:${entry.id}` === item)
+    // The closet is free and comes with the room, so the storeroom needs nothing before it.
+    return index < 2 || have.has(`room:${ROOM_SIZES[index - 1].id}`)
+  })
+}
+
 export function nextRoomSize(current: RoomSize): RoomSize | null {
   const index = ROOM_SIZES.findIndex((entry) => entry.id === current.id)
   return ROOM_SIZES[index + 1] ?? null

@@ -33,7 +33,8 @@ export async function POST(request: Request) {
 function answer(result: BuyResult) {
   if ('error' in result) {
     return json({ error: result.error }, result.error === 'insufficient' ? 402
-      : result.error === 'price_changed' || result.error === 'already_owned' || result.error === 'too_many' ? 409 : 400)
+      : result.error === 'price_changed' || result.error === 'already_owned' || result.error === 'too_many'
+        || result.error === 'room_order' ? 409 : 400)
   }
   return json(result)
 }

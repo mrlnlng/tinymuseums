@@ -22,6 +22,8 @@ local Account = require "main.account"
 local Rig = require "lua.rig"
 local Net = require "lua.net"
 local Outfit = require "lua.outfit"
+local Owned = require "lua.owned"
+local Wardrobe = require "lua.wardrobe"
 local OutfitStore = require "main.outfit_store"
 local Figure = require "main.figure"
 local C = require "lua.config"
@@ -813,12 +815,26 @@ local function load_rig(self, kind)
   end)
 end
 
-local function wear_doc(self, doc)
-  self.outfit_doc = doc
-  local kind, dress, bow, top, shoes = Outfit.worn(doc)
-  self.outfit = { dress = dress, bow = bow, top = top, shoes = shoes }
-  load_rig(self, RIGS[kind] and kind or "bunny")
+-- The saved outfit with only what the wallet keeps worn, as main/pond/pond.script dresses. `any`: a test's own
+-- outfit, worn whoever owns it.
+local function wear_doc(self, doc, any)
+  self.outfit_doc, self.outfit_any = doc, any
+  local look = Wardrobe.look_of(doc)
+  if not any then look = Owned.owned_look(look, Session.wallet) end
+  self.worn = look
+  self.outfit = { dress = look.costume, bow = look.bow, top = look.top, shoes = look.shoes }
+  load_rig(self, RIGS[look.kind] and look.kind or "bunny")
   apply_outfit(self)
+end
+
+-- The wallet arrived or changed since the outfit was put on.
+local function check_outfit(self, dt)
+  self.outfit_check = (self.outfit_check or 0) - dt
+  if self.outfit_check > 0 or not self.outfit_doc or self.outfit_any then return end
+  self.outfit_check = 0.25
+  if Owned.changed(Owned.owned_look(Wardrobe.look_of(self.outfit_doc), Session.wallet), self.worn) then
+    wear_doc(self, self.outfit_doc)
+  end
 end
 
 -- JSON null as lua/outfit.lua's NULL (a Lua table cannot hold nil).
@@ -902,7 +918,7 @@ local function load_member(self)
       local kept = OutfitStore.load(decode)
       Session.outfit = kept and { doc = kept } or nil
       if kept then wear_doc(self, kept)
-      elseif self.outfit then self.outfit = nil; load_rig(self, "bunny"); apply_outfit(self) end
+      elseif self.outfit then self.outfit, self.outfit_doc = nil, nil; load_rig(self, "bunny"); apply_outfit(self) end
       self.member_id = nil
       -- The member door stays locked (lua/hall.lua MEMBER_DOOR), or locks again after signing out.
       local cleared = self.hall:set_room_name(nil)
@@ -1920,6 +1936,7 @@ function update(self, dt)
   self.frames = (self.frames or 0) + 1
   self.treats = self.treats or Treats.new("hall", "#treats")
   Treats.update(self.treats, self.layout)
+  check_outfit(self, dt)
   self.cost_frames = self.cost_frames + 1
   -- Art and pages start once the lobby has drawn its first frame, so they never delay it.
   if self.frames == 2 then
@@ -2207,7 +2224,7 @@ function update(self, dt)
       -- Test builds only: the outfit doc arriving for another body (a member's otter, say) while the
       -- visitor sits; lua/outfit.lua's doc shape, nothing else worn.
       local kind = hook:sub(6)
-      if RIGS[kind] then wear_doc(self, { character = { v = kind }, costume = { v = nil }, bow = { v = nil }, top = { v = nil }, shoes = { v = nil } }) end
+      if RIGS[kind] then wear_doc(self, { character = { v = kind }, costume = { v = nil }, bow = { v = nil }, top = { v = nil }, shoes = { v = nil } }, true) end
     elseif hook == "pins" then
       -- Test builds only: which of the rig's painted pins are showing (hidden by the outfit or the perch).
       local shown = {}
@@ -2400,8 +2417,8 @@ function on_message(self, message_id, message)
     if saved and saved.member == self.member_id and saved.doc ~= self.outfit_doc then
       wear_doc(self, saved.doc)
       if Session.hooks then
-        local kind, costume, bow, top, shoes = Outfit.worn(saved.doc)
-        probe(("TM_HALL outfit %s %s %s %s %s"):format(kind, costume or "-", bow or "-", top or "-", shoes or "-"))
+        local l = self.worn
+        probe(("TM_HALL outfit %s %s %s %s %s"):format(l.kind, l.costume or "-", l.bow or "-", l.top or "-", l.shoes or "-"))
       end
     end
   elseif message_id == hash("guide_go") then self.guide_go = { to = message.to, frames = 1 }

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { ITEMS, STARTER_PROPS, isBuyable, priceOf } from '../economy/catalog.ts'
-import { SOURCES, validateClaim, type ParsedClaim } from '../economy/rules.ts'
+import { GAME_BURST, GAME_PER_MINUTE, SOURCES, validateClaim, type ParsedClaim } from '../economy/rules.ts'
+import { ROOM_SIZES, roomSizesInOrder } from '../rooms/sizes.ts'
 import { localDay } from '../economy/day.ts'
 import { query, queryOne, transaction } from '../infra/db.ts'
 import { baitOf } from './pond.ts'
@@ -46,7 +47,7 @@ export interface WalletExport {
   bait: { bait_id: string; count: number }[]
 }
 
-export type BuyResult = Wallet | { error: 'unknown_item' | 'insufficient' | 'price_changed' | 'already_owned' | 'too_many' }
+export type BuyResult = Wallet | { error: 'unknown_item' | 'insufficient' | 'price_changed' | 'already_owned' | 'too_many' | 'room_order' }
 
 const MAX_BATCH = 64
 
@@ -91,6 +92,21 @@ async function pieceIsPublished(client: PoolClient, pieceId: string): Promise<bo
   return rows.length > 0
 }
 
+/**
+ * Game stamps this member can still be paid now. Since any of their recent runs, games may have paid GAME_BURST plus
+ * GAME_PER_MINUTE for each minute gone by. The caller holds the wallet lock, so two claims cannot both use it.
+ */
+async function gameAllowance(client: PoolClient, memberId: string): Promise<number> {
+  const { rows } = await client.query<{ left: number | null }>(
+    `select floor(min($2 + $3 * greatest(0, extract(epoch from clock_timestamp() - at)) / 60 - paid))::int as left
+       from (select at, sum(amount) over (order by at desc) as paid
+               from coin_claims
+              where member_id = $1 and source = 'game' and at > clock_timestamp() - interval '1 hour') runs`,
+    [memberId, GAME_BURST, GAME_PER_MINUTE],
+  )
+  return rows[0]?.left ?? GAME_BURST
+}
+
 async function applyClaim(
   client: PoolClient,
   memberId: string,
@@ -119,6 +135,7 @@ async function applyClaim(
     )
     amount = Math.min(amount, claim.dailyCap - rows[0].total)
   }
+  if (claim.source === 'game' && amount > 0) amount = Math.min(amount, await gameAllowance(client, memberId))
   if (amount <= 0) return { granted: 0, balance, capped: true }
 
   await client.query(
@@ -333,7 +350,7 @@ export async function buyItems(memberId: string, itemIds: readonly string[], max
     const candidates = groups.size ? Object.keys(ITEMS).filter((id) => groups.has(ITEMS[id].exclusiveGroup)) : []
     const owned = await client.query<{ item_id: string }>(
       `select item_id from wallet_items where member_id = $1 and item_id = any($2::text[])`,
-      [memberId, [...itemIds, ...candidates]],
+      [memberId, [...itemIds, ...candidates, ...ROOM_SIZES.map((size) => `room:${size.id}`)]],
     )
     const ownedIds = new Set(owned.rows.map((row) => row.item_id))
     const missing = [...new Set(itemIds)].filter((id) => !ownedIds.has(id))
@@ -345,6 +362,7 @@ export async function buyItems(memberId: string, itemIds: readonly string[], max
       if (usedGroups.has(group)) return { error: 'already_owned' }
       usedGroups.add(group)
     }
+    if (!roomSizesInOrder(missing.filter((id) => id.startsWith('room:')), ownedIds)) return { error: 'room_order' }
     const prices = missing.map((id) => priceOf(id) ?? 0)
     const price = prices.reduce((sum, cost) => sum + cost, 0)
     if (price > maxPrice) return { error: 'price_changed' }

@@ -6,13 +6,26 @@ import { localDay } from './day.ts'
  */
 export const GAME_SCORE_SANITY = 100_000
 
+/**
+ * What one run pays at most. Flawless sailing earns about 33 stamps a minute, so this is some ten minutes of it;
+ * a real run pays a handful. A higher score is still accepted and pays this. lua/economy.lua keeps the same number.
+ */
+export const GAME_RUN_CAP = 300
+
+/**
+ * Game stamps over time (domain/wallet.ts gameAllowance): this many at once, so a long run or a guest's saved runs
+ * are paid in full, and then this many more for each minute that passes. There is no limit per day.
+ */
+export const GAME_BURST = 300
+export const GAME_PER_MINUTE = 30
+
 export const SOURCES = {
   welcome: { amount: 60, limit: 'once' },
   coin: { amount: 10, limit: 'daily' },
   secret: { amount: 10, limit: 'once' },
   art: { amount: 5, limit: 'once' },
-  // Games pay one stamp per score point with no ceiling, per run or per day: the owner chose
-  // unlimited play-to-earn. The day still keys each run's claim and the wallet's per-day tally.
+  // Games pay one stamp per score point, however much is played in a day: the owner chose unlimited play-to-earn.
+  // GAME_RUN_CAP and GAME_PER_MINUTE only stop made-up scores. The day still keys each run's claim and the tally.
   game: { perScore: true, limit: 'daily' },
   note: { amount: 5, limit: 'daily' },
   // The broom's finishing reward: five stamps, once per local day, however many times the room is swept.
@@ -134,7 +147,7 @@ export function validateClaim(request: unknown, now: Date): ParsedClaim | null {
       source,
       claimKey: `game:${day}:${runId}`,
       day,
-      requested: score as number,
+      requested: Math.min(score as number, GAME_RUN_CAP),
       dailyCap: null,
     }
   }

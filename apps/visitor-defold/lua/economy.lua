@@ -9,12 +9,14 @@ local M = {}
 -- core economy/rules.ts
 -- Not a limit on play: the server turns away a made-up score above this (core economy/rules.ts, same number).
 M.GAME_SCORE_SANITY = 100000
+-- What one run pays at most; the server pays this for anything higher (core economy/rules.ts GAME_RUN_CAP, same number).
+M.GAME_RUN_CAP = 300
 M.SOURCES = {
   welcome = { amount = 60, limit = "once" },
   coin = { amount = 10, limit = "daily" },
   secret = { amount = 10, limit = "once" },
   art = { amount = 5, limit = "once" },
-  game = { per_score = true, limit = "daily" }, -- no cap, per run or per day
+  game = { per_score = true, limit = "daily" }, -- no cap for the day
   note = { amount = 5, limit = "daily" },
 }
 M.SECRET_FEATURES = { statue = true, cafe_cat = true, matcha = true, helm = true, beanbag = true, help = true,
@@ -178,7 +180,7 @@ function M.toast_for(event, capped_seen)
   if event.granted > 0 then return { kind = "earned", amount = event.granted, text = "+" .. M.stamp_label(event.granted) } end
   if event.capped and not capped_seen[event.source] then
     capped_seen[event.source] = true
-    return { kind = "capped", text = "Your stamp book is full for today" }
+    return { kind = "capped", text = event.source == "game" and "That's all the game stamps for now" or "Your stamp book is full for today" }
   end
   return nil
 end

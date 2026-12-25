@@ -2,6 +2,7 @@
 -- over main/presence/socket.lua, draws up to 8 of them nearest the local visitor as their own character in
 -- their outfit, behind ours, and hands their names and messages to presence.gui_script. A room adds
 -- /main/presence/presence.go and keeps main/presence/here.lua current (see there).
+local Owned = require "lua.owned"
 local Presence = require "lua.presence"
 local Wire = require "lua.presence_wire"
 local Socket = require "main.presence.socket"
@@ -106,11 +107,28 @@ function final(self)
   Here.ask, Here.answer, Here.rps = nil, nil, nil
 end
 
+-- The room server shows the others only the pieces the ticket lists, so wearing one kept since then needs a fresh one.
+local function follow_wallet(self, p)
+  local w, me = Session.wallet, Here.self
+  if not (w and w.is_member and Owned.ready(w)) then return end
+  self.granted = self.granted or w
+  if not me or self.granted.items == w.items then return end
+  local look = { kind = me.look.kind, costume = me.look.costume, bow = me.look.bow, top = me.top, shoes = me.shoes }
+  if not Owned.changed(Owned.owned_look(look, w), Owned.owned_look(look, self.granted)) then return end
+  self.granted = w
+  p:reconnect()
+  probe("TM_PRESENCE reconnect outfit")
+end
+
 local function join(self, room)
   if self.presence or not Wire.valid_base(room) then return end
   self.presence = Presence.new({
     room = room, seed = seed(), rest_depth = room:match("^hall") and Booth.LINE or 0,
-    fetch_ticket = fetch_ticket,
+    fetch_ticket = function(...)
+      local w = Session.wallet
+      self.granted = w and w.is_member and Owned.ready(w) and w or nil
+      fetch_ticket(...)
+    end,
     connect = Socket.connect,
     now = function() return self.clock end,
     wall = function() return socket.gettime() * 1000 end,
@@ -193,6 +211,7 @@ function update(self, dt)
     p:reconnect()
     probe("TM_PRESENCE reconnect account")
   end
+  follow_wallet(self, p)
   if Here.name_account ~= Account.version then
     Here.own_name, Here.own_verified, Here.name_account = nil, nil, Account.version
   end

@@ -391,3 +391,11 @@ test("presence: the owner's verified badge travels from the room to the names, a
   t:heard(Wire.parse(peer({ t = "state", seq = 6 })), 2)
   eq(t:verified(OTHER), false, "gone once the owner takes it off")
 end)
+
+test("presence: a change of shoes alone is sent at once", function()
+  local h = rig(); h.join({ peer() }); h.step(0.01)
+  local n = #h.sock().sent
+  h.self.shoes = "cowboy-boots"; h.step(0.01)
+  eq(#h.sock().sent, n + 1); ok(h.sock().sent[n + 1]:find('"shoes":"cowboy-boots"', 1, true))
+  h.step(0.01); eq(#h.sock().sent, n + 1, "once")
+end)

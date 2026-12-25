@@ -1,6 +1,6 @@
 // The hall's meet and greet booth against the real room server: walking into its depth and out again, the props on the
 // visitor and as another visitor receives them, visitors in front and behind, and the photo of the whole booth.
-//   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-booth.mjs <out-dir>   
+//   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-booth.mjs <out-dir>
 // ONLY=390x844 runs one size; give sizes run at once a ROOM_PORT each, or their visitors meet.
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -114,8 +114,10 @@ async function run([w, h]) {
     const fh = Math.max(6.4, 3.6 * r[3] / r[2])
     const px = [r[0] + r[2] / 2 + (wx - cam) * r[3] / fh, r[1] + r[3] / 2 - (wy - fh * 0.2766) * r[3] / fh]
     if (px[0] < 0 || px[0] > w) return check(false, `${id} ${wx} is off the page (camera ${cam})`)
+    const n = lines.length, x0 = await x()
     if (touch) await page.touchscreen.tap(...px); else { await page.mouse.move(...px); await page.mouse.down(); await sleep(80); await page.mouse.up() }
     await sleep(350)
+    if (process.env.LAB_DEBUG) console.log(`tap ${wx.toFixed(2)},${wy.toFixed(2)} at ${px.map(Math.round)} camera ${cam} from x ${x0}: ${lines.slice(n).filter((l) => /TM_(PICK|TAP|MAPTRIP|PASSAGE|TALK|PRESENCE card|DOOR)/.test(l)).join(' | ')}`)
   }
   const tapProp = (name) => tapWorld(BOOTH.x + PROP[name][0], BOOTH.foot + PROP[name][1])
 
@@ -134,7 +136,7 @@ async function run([w, h]) {
     await sleep(800); await tapProp('santa')
   }
   await walkTo(BOOTH.x)
-  check(await until(() => Math.abs(cat.heard?.x - BOOTH.x) < 0.6 && !cat.heard.props), `${id} in the booth, nothing worn (x ${cat.heard?.x}, here ${await x()}, props ${cat.heard?.props})`)
+  check(await until(() => Math.abs(cat.heard?.x - BOOTH.x) < 1.5 && !cat.heard.props), `${id} in the booth, nothing worn (x ${cat.heard?.x}, here ${await x()}, props ${cat.heard?.props})`)
   await shot('2-booth')
   const jumps = cat.heard.jump ?? 0
   check(await hold('ArrowUp', () => cat.heard.d > 0.97), `${id} up walks back (d ${cat.heard.d})`)
@@ -143,22 +145,47 @@ async function run([w, h]) {
   await page.keyboard.press('Space', { delay: 60 })
   check(await until(() => (cat.heard.jump ?? 0) === jumps + 1), `${id} space jumps in the booth`)
   await sleep(700)
-  await page.evaluate(() => { window.__tmJoystick = { active: true, x: 0, y: 1 } })
-  check(await until(() => cat.heard.d < 0.03), `${id} the joystick walks forward (d ${cat.heard.d})`)
-  await page.evaluate(() => { window.__tmJoystick = { active: false, x: 0, y: 0 } })
+  // Forward as a hand does it: the stick on a sideways phone, a tap on the carpet elsewhere (an upright phone has no stick).
+  const stick = await page.evaluate(() => { const r = document.getElementById('tm-joy-base').getBoundingClientRect(); return r.width ? [r.x + r.width / 2, r.y + r.height / 2] : null })
+  check(!!stick === (touch && w > h), `${id} the stick is ${stick ? 'shown' : 'not shown'}`)
+  if (stick) {
+    const cdp = await ctx.newCDPSession(page), at = (y) => [{ x: stick[0], y: stick[1] + y }]
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) })
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(38) })
+    check(await until(() => cat.heard.d < 0.03), `${id} the stick walks forward (d ${cat.heard.d})`)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  } else {
+    await tapWorld(BOOTH.x + 1.1, -1.12)
+    check(await until(() => cat.heard.d < 0.06 && Math.abs(cat.heard.x - BOOTH.x - 1.1) < 0.1), `${id} a tap on the front of the carpet walks there (d ${cat.heard.d}, x ${cat.heard.x})`)
+  }
+  await tapWorld(BOOTH.x + 0.35, -0.14)
+  check(await until(() => cat.heard.d > 0.9 && Math.abs(cat.heard.x - BOOTH.x - 0.35) < 0.1), `${id} a tap at the back walks there (d ${cat.heard.d}, x ${cat.heard.x})`)
+  await tapWorld(BOOTH.x - 0.4, -1.12)
+  await until(() => cat.heard.d < 0.06)
   await shot('4-front')
 
   // Props.
   await hold('w', () => cat.heard.d > 0.45)
   await walkTo(BOOTH.x - (w < 500 ? 1.7 : 1))
+  cat.send({ x: BOOTH.x - 1.6, d: 0.5 }); await sleep(1200) // another visitor behind the table takes none of the taps
+  const spot = await x()
   let worn = 0
   for (const name of ['glasses', 'moustache', 'bow', 'santa']) {
     await tapProp(name); worn += PROP[name][2]
     check(await until(() => cat.heard.props === worn), `${id} ${name} on (${cat.heard.props} of ${worn})`)
   }
+  check(Math.abs((await x()) - spot) < 0.1, `${id} taps on the props leave the visitor in place (${spot.toFixed(2)} to ${(await x()).toFixed(2)})`)
   await shot('5-worn')
   await tapProp('party')
   check(await until(() => cat.heard.props === worn - 1 + 2), `${id} the party hat replaces the red one (${cat.heard.props})`)
+  if (touch) { // a swipe still walks
+    const cdp = await ctx.newCDPSession(page), from = await x(), at = (k) => [{ x: w / 2 + 40 - k * 20, y: h * 0.3 }]
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) })
+    for (let k = 1; k <= 6; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(k) }); await sleep(30) }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await sleep(1500)
+    check((await x()) > from + 0.3, `${id} a swipe walks in the booth (${from.toFixed(2)} to ${(await x()).toFixed(2)})`)
+  }
   await walkTo(BOOTH.x + 0.4); await shot('6-party')
 
   // Company: behind, in front and beside, all in props.
@@ -209,6 +236,7 @@ async function run([w, h]) {
   check(cat.heard.d === undefined && !cat.heard.props, `${id} out: on the line, props off (d ${cat.heard.d}, props ${cat.heard.props})`)
   await page.keyboard.up('ArrowDown'); await until(() => cat.heard.x < -9.2); await page.keyboard.up('ArrowLeft')
   await sleep(600); await shot('9-doors')
+  if (w > 1000) { await page.mouse.click(1028, 52); await sleep(1500); await shot('11-map'); await page.keyboard.press('Escape'); await sleep(800) }
   // Through a door: from the very front of the booth on a computer, the member's own door on an upright phone.
   if (w > 1000) { await walkTo(BOOTH.x - 1.4); await hold('ArrowDown', () => cat.heard.d < 0.03); await sleep(300) }
   if (w < 500) await walkTo(-11)

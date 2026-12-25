@@ -2,6 +2,7 @@
 -- presence.script and the room keep in main/presence/here.lua.
 local Here = require "main.presence.here"
 local HallView = require "lua.hall_view"
+local Booth = require "lua.booth"
 local Chat = require "main.presence.chat"
 local Card = require "main.presence.card"
 local Notice = require "main.presence.notice"
@@ -693,7 +694,16 @@ end
 
 local PRESS = hash("press")
 
+-- The booth's table stands in front of everyone, so a press on one of its props is the hall's.
+local function booth_prop(x, y)
+  local cam, S = Here.camera, Screen.ui_live()
+  if Session.room ~= "hall" or not cam then return false end
+  local per = (S.top - S.bottom) / cam.height
+  return Booth.prop_at(cam.x + (x - (S.left + S.right) / 2) / per, cam.y + (y - (S.top + S.bottom) / 2) / per) ~= nil
+end
+
 local function hit_visitor(self, x, y)
+  if booth_prop(x, y) then return nil end
   local top = self.H - y
   for _, h in ipairs(self.hits) do
     if math.abs(x - h.x) <= h.w / 2 and math.abs(top - h.y) <= h.h / 2 then return h end

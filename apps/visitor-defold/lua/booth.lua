@@ -21,6 +21,19 @@ function M.inside(x) return M.room(x) > 0 end
 
 function M.new() return { d = 0, v = 0, props = 0 } end
 
+-- A tap on the carpet: the depth that puts the feet there (line: the feet's height on the hall's line).
+function M.carpet_at(wx, wy, line)
+  if not M.inside(wx) or wy < M.FOOT or wy > line + BACK.lift + 0.2 then return nil end
+  local up, room = wy - line, M.room(wx)
+  return clamp(up > 0 and up / BACK.lift or -up / FRONT.lift, -room, room)
+end
+
+-- Which way to step to reach depth goal, easing in; nil once there.
+function M.steer(s, goal)
+  if math.abs(goal - s.d) < 0.02 then return nil end
+  return clamp((goal - s.d) * 5, -1, 1)
+end
+
 -- One frame of s = { d, v }; want: 1 back, -1 forward.
 function M.step(s, dt, want, x)
   local room = M.room(x)
@@ -81,6 +94,12 @@ M.PROPS = { "santa", "party", "glasses", "bow", "moustache" }
 M.HATS = { santa = true, party = true }
 local BIT = {}
 for i, name in ipairs(M.PROPS) do BIT[name] = 2 ^ (i - 1) end
+
+-- The bow goes where these characters wear their own: hide it in enabled (lua/rig.lua costumes) while the prop is on.
+function M.hide_own_bow(enabled, props)
+  if not M.wears(props or 0, "bow") then return end
+  for _, node in ipairs({ "bowtie", "cat_ribbon" }) do if enabled[node] then enabled[node] = false end end
+end
 
 function M.wears(props, name) return math.floor(props / BIT[name]) % 2 == 1 end
 

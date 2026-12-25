@@ -755,6 +755,7 @@ local function apply_outfit(self)
   local o = self.outfit or {}
   local enabled = Rig.costumes(RIGS[self.rig_kind].parts, o.dress, o.bow, o.top, o.shoes)
   if self.helm_hides then enabled[self.helm_hides] = false end -- the otter's star, under the helmet
+  Booth.hide_own_bow(enabled, self.booth and self.booth.props)
   for node, on in pairs(enabled) do
     if not pcall(model.set_mesh_enabled, self.rig_model, node, on) and node ~= "bowtie" then probe("TM_RIG no mesh " .. node) end
   end
@@ -1098,6 +1099,7 @@ function booth_wear(self, name)
   local s = self.booth
   s.props = Booth.toggle(s.props, name)
   if Booth.HATS[name] and Booth.wears(s.props, name) and Helm.worn(self.helm) then Carried.toggle(self.helm.carried) end
+  apply_outfit(self)
   play("click")
   probe(("TM_BOOTH props %d"):format(s.props))
 end
@@ -1111,6 +1113,14 @@ function booth_tap(self, wx, wy)
   return true
 end
 
+-- A tap on the carpet walks there, depth and all: the only way up and down on an upright phone, which has no joystick.
+function booth_carpet(self, wx, wy)
+  local goal = Booth.carpet_at(wx, wy, self.bunny.centerY - self.bunny.height / 2)
+  if not goal or self.passage or self.t:locked() then return false end
+  self.booth.goal = goal
+  return map_walk(self, "booth", wx)
+end
+
 -- One frame of depth: where the figure stands (self.body) and its speed over the carpet, both ways together.
 function booth_step(self, dt, velocity)
   local s, t = self.booth, self.t
@@ -1120,12 +1130,14 @@ function booth_step(self, dt, velocity)
   s.jump, s.up_pressed = false, false
   local want = (s.up and 1 or 0) - (s.down and 1 or 0)
   if want == 0 then want = -(t.analog_y or 0) end
-  if t:locked() or t.held_at then want = 0 end
+  if want ~= 0 or t:locked() then s.goal = nil end
+  if s.goal then want = Booth.steer(s, s.goal) if not want then want, s.goal = 0, nil end
+  elseif t:locked() or t.held_at then want = 0 end
   local from = Booth.place(s.d)
   Booth.step(s, dt, want, t.x)
   self.body = Booth.body(self.bunny, s.d)
   local inside = Booth.inside(t.x)
-  if not inside and s.props ~= 0 then s.props = 0; probe("TM_BOOTH props 0") end
+  if not inside and s.props ~= 0 then s.props = 0; apply_outfit(self); probe("TM_BOOTH props 0") end
   View.props, View.in_booth = s.props, inside
   Here.place = Booth.peer_place
   local climb = dt > 0 and (Booth.place(s.d) - from) / dt or 0
@@ -1191,7 +1203,7 @@ local function passage_step(self, dt)
   local t = self.t
   if p.phase == "approach" then
     if not t.following then
-      self.passage = nil
+      self.passage, self.booth.goal = nil, nil
       t:hold(nil)
       invalidate(self, "overlay")
       return hprobe(self, "TM_PASSAGE cancel")
@@ -2390,6 +2402,9 @@ function on_input(self, action_id, action)
     if action.pressed then
       Pointer.press(self.pointer, action.screen_x, action.screen_y)
       t:press(action.screen_x)
+      -- A press starts a walk to the middle of the view; in the booth only a drag does, or a tap on a prop could end
+      -- outside with the props off.
+      if Booth.inside(t.x) then t:stand() end
       press_started(self, action)
     elseif action.released then
       if flicked(self, action) then return end
@@ -2411,6 +2426,7 @@ function on_input(self, action_id, action)
         -- stage.ts handleClick: a tap on the character itself jumps, ahead of whatever stands behind it
         -- (but not a door's guide: on the web that is a button over the canvas).
         if not (item and item.guide) and Input.under(figure_now(self), wx, wy) and t:jump() then return probe("TM_PICK character") end
+        if not item and booth_carpet(self, wx, wy) then return probe("TM_PICK booth carpet") end
         probe(("TM_TAP %.4f %.4f"):format(wx, wy))
         probe("TM_PICK " .. (item and item.name or "none"))
         -- room.ts tap: a pedestal's helmet onto the head (secret helm), or back onto its stand.
@@ -2473,6 +2489,7 @@ function on_input(self, action_id, action)
     if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * Screen.display_scale()) then
       -- %.0f: an epoch in ms overflows %d, which is 32-bit in HTML5 Lua.
       if self.hooks then probe(("TM_IN %.0f"):format(socket.gettime() * 1000)) end
+      if not self.pointer.tap then t.steering = false end
       t:drag(action.screen_x)
     end
   end

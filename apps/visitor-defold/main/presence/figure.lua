@@ -3,6 +3,7 @@
 -- Call from the script that owns the collection factories.
 local Rig = require "lua.rig"
 local C = require "lua.config"
+local Booth = require "lua.booth"
 local Worn = require "main.booth_worn"
 
 local M = {}
@@ -35,8 +36,9 @@ function M.new(kind, ids, facing)
   return f
 end
 
-function M.dress(f, dress, bow, top, shoes)
+function M.dress(f, dress, bow, top, shoes, props)
   local enabled = Rig.costumes(RIGS[f.kind].parts, dress, bow, top, shoes)
+  Booth.hide_own_bow(enabled, props)
   for node, on in pairs(enabled) do pcall(model.set_mesh_enabled, f.model, node, on) end
   for _, p in ipairs(f.pins) do
     p.hidden = enabled[p.name] == false

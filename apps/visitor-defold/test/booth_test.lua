@@ -27,6 +27,30 @@ test("booth: depth opens inside and every way out lands on the hall's line", fun
   end
 end)
 
+test("booth: a tap on the carpet is the depth whose feet land there, and steering gets there", function()
+  local line = b.centerY - b.height / 2
+  for _, d in ipairs({ -1, -0.4, 0.5, 1 }) do
+    local lift = Booth.place(d)
+    local goal = Booth.carpet_at(Booth.X, line + lift, line)
+    near(goal, d, 1e-6)
+    local s = Booth.new()
+    for _ = 1, 240 do Booth.step(s, 1 / 60, Booth.steer(s, goal) or 0, Booth.X) end
+    near(s.d, d, 0.04)
+  end
+  eq(Booth.carpet_at(Booth.X, 1.5, line), nil, "the backdrop is no floor")
+  eq(Booth.carpet_at(Booth.X + 3, line, line), nil)
+end)
+
+test("booth: the bow takes the place of the character's own", function()
+  local on = { bowtie = true, otter_star = true }
+  Booth.hide_own_bow(on, 1)
+  eq(on.bowtie, true)
+  Booth.hide_own_bow(on, 8)
+  eq(on.bowtie, false)
+  eq(on.otter_star, true)
+  eq(on.cat_ribbon, nil)
+end)
+
 test("booth: farther back is higher and smaller, nearer is lower and larger, feet on the lift", function()
   local back, front = Booth.body(b, 1), Booth.body(b, -1)
   ok(back.height < b.height and front.height > b.height)

@@ -96,8 +96,10 @@ M.HATS = { santa = true, party = true }
 local BIT = {}
 for i, name in ipairs(M.PROPS) do BIT[name] = 2 ^ (i - 1) end
 
--- The bow goes where these characters wear their own: hide it in enabled (lua/rig.lua costumes) while the prop is on.
+-- The bow goes where these characters wear their own, and the red hat over the otter's star: hide those in enabled
+-- (lua/rig.lua costumes) while the prop is on.
 function M.hide_own_bow(enabled, props)
+  if M.wears(props or 0, "santa") and enabled.otter_star then enabled.otter_star = false end
   if not M.wears(props or 0, "bow") then return end
   for _, node in ipairs({ "bowtie", "cat_ribbon" }) do if enabled[node] then enabled[node] = false end end
 end

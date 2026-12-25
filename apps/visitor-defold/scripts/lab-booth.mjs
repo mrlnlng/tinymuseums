@@ -214,23 +214,26 @@ async function run([w, h]) {
   }
   await sleep(500); await shot('8-after-photo')
 
-  // Every character in every prop, both ways.
+  // Every character in every prop, both ways, once in each hat.
   if (w > 1000) {
     for (const b of bots.splice(1)) { clearInterval(b.beat); b.ws.close() }
     cat.send({ x: 1, d: undefined, props: undefined })
     await walkTo(BOOTH.x - 0.6)
-    const cells = []
-    for (const kind of ['bunny', ...kinds]) {
-      await page.evaluate((k) => { window.__tmHook = 'wear:' + k }, kind); await sleep(1200)
-      for (const key of ['ArrowRight', 'ArrowLeft']) {
-        await page.keyboard.down(key); await sleep(160); await page.keyboard.up(key); await sleep(500)
-        const cam = Number(lines.findLast((l) => /^TM_STATS .*camera=/.test(l)).match(/camera=([-\d.]+)/)[1])
-        const left = Math.round(w / 2 + ((await x()) - cam) * 744 / 6.4) - 100
-        cells.push(await page.screenshot({ clip: { x: left, y: 455, width: 200, height: 225 } }))
+    for (const hat of ['party', 'santa']) {
+      if (hat === 'santa') await tapProp(hat)
+      const cells = []
+      for (const kind of ['bunny', ...kinds]) {
+        await page.evaluate((k) => { window.__tmHook = 'wear:' + k }, kind); await sleep(1200)
+        for (const key of ['ArrowRight', 'ArrowLeft']) {
+          await page.keyboard.down(key); await sleep(160); await page.keyboard.up(key); await sleep(500)
+          const cam = Number(lines.findLast((l) => /^TM_STATS .*camera=/.test(l)).match(/camera=([-\d.]+)/)[1])
+          const left = Math.round(w / 2 + ((await x()) - cam) * 744 / 6.4) - 100
+          cells.push(await page.screenshot({ clip: { x: left, y: 455, width: 200, height: 225 } }))
+        }
       }
+      await sharp({ create: { width: 1000, height: 450, channels: 3, background: '#000' } })
+        .composite(cells.map((input, i) => ({ input, left: Math.floor(i / 2) * 200, top: (i % 2) * 225 }))).png().toFile(join(out, `characters-${hat}.png`))
     }
-    await sharp({ create: { width: 1000, height: 450, channels: 3, background: '#000' } })
-      .composite(cells.map((input, i) => ({ input, left: Math.floor(i / 2) * 200, top: (i % 2) * 225 }))).png().toFile(join(out, 'characters.png'))
   }
 
   // Out at full depth with the key still down: back on the line, props off, on to the doors.

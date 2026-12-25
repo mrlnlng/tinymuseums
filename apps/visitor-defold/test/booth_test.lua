@@ -41,10 +41,14 @@ test("booth: a tap on the carpet is the depth whose feet land there, and steerin
   eq(Booth.carpet_at(Booth.X + 3, line, line), nil)
 end)
 
-test("booth: the bow takes the place of the character's own", function()
+test("booth: the bow takes the place of the character's own, and the red hat of the otter's star", function()
+  local star = { bowtie = true, otter_star = true }
+  Booth.hide_own_bow(star, 1)
+  eq(star.bowtie, true)
+  eq(star.otter_star, false)
   local on = { bowtie = true, otter_star = true }
-  Booth.hide_own_bow(on, 1)
-  eq(on.bowtie, true)
+  Booth.hide_own_bow(on, 2)
+  eq(on.otter_star, true)
   Booth.hide_own_bow(on, 8)
   eq(on.bowtie, false)
   eq(on.otter_star, true)

@@ -219,6 +219,7 @@ door as `broom-stand`; its floor shadow is part of the drawing. The held broom r
 - `atelier/atelier-door.png` (716x1024): the owner's drawing of the hanger arch (1668x2420), cropped to its paint
   and set on the old gallery arch's canvas, as wide as the old arch and standing on the same foot. Used by the hall
   and the atelier room; `tools/export-atelier.mjs` leaves it as it is.
+  Its saturation is raised 20% (2026-12-25, the owner's ask).
 
 ## Cottage and space floors (2026-12-21)
 

@@ -75,7 +75,7 @@ export async function memberReport(id: string): Promise<MemberReport | null> {
   const [activity, money, earned, items, room, art, works, pond, fish, games, sessions, slots] = await Promise.all([
     byDay('Days they were active', 'things done', 90, `(select at from ${ACTIVITY} where member_id = $2) mine`, 'at', 'count(*)', [id]),
     one(`select (select balance from wallets where member_id = $1)::int as balance,
-                (select coalesce(sum(amount), 0) from coin_claims where member_id = $1 and source <> 'admin')::int as earned,
+                (select coalesce(sum(amount), 0) from coin_claims where member_id = $1 and source not in ('admin', 'gift'))::int as earned,
                 (select coalesce(sum(price), 0) from wallet_items where member_id = $1)::int as spent,
                 (select coalesce(sum(count), 0) from wallet_items where member_id = $1 and price > 0)::int as bought`),
     query<{ source: string; stamps: number; times: number }>(
@@ -184,6 +184,26 @@ export async function setMemberVerified(id: string, on: boolean): Promise<boolea
   const row = await queryOne(
     `update members set verified_badge_at = case when $2 then coalesce(verified_badge_at, now()) end where id = $1 returning id`, [id, on])
   return row !== null
+}
+
+export const MAX_GIFT = 10_000
+
+/**
+ * The owner gives each of these members some stamps; answers how many members got them.
+ * One `key` pays a member once, so a form sent twice gives nothing more.
+ */
+export async function giveStamps(ids: readonly string[], amount: number, key: string): Promise<number> {
+  if (!Number.isInteger(amount) || amount < 1 || amount > MAX_GIFT || !UUID.test(key)) return 0
+  const given = await query(
+    `with gift as (
+       insert into coin_claims (member_id, claim_key, source, amount)
+       select id, $3, 'gift', $2 from members where id = any($1::uuid[])
+       on conflict do nothing returning member_id, amount)
+     insert into wallets (member_id, balance) select member_id, amount from gift
+     on conflict (member_id) do update set balance = wallets.balance + excluded.balance
+     returning member_id`,
+    [ids.filter((id) => UUID.test(id)), amount, `gift:${key}`])
+  return given.length
 }
 
 export async function memberVerified(id: string): Promise<boolean> {

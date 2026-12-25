@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, test } from 'node:test'
 import { METRIC_SECTIONS, memberContacts, museumMetrics, type MetricSectionId } from '../src/domain/museum-metrics.ts'
-import { listMembers, memberReport, memberVerified, setMemberVerified } from '../src/domain/member-directory.ts'
+import { giveStamps, listMembers, memberReport, memberVerified, setMemberVerified } from '../src/domain/member-directory.ts'
 import { exportMember, signUp } from '../src/domain/members.ts'
 import { personalRoomFor } from '../src/domain/rooms.ts'
 import { buyCopy, claim, grantWelcome } from '../src/domain/wallet.ts'
@@ -75,6 +75,16 @@ test('every member is listed with their own numbers, and the owner can verify on
   const things = (r: typeof report | null) => r!.groups.flatMap((g) => g.stats).find((s) => s.label === 'Things bought')!.value
   assert.equal(things(report), 1)
   assert.equal(things(await memberReport(other.member.id)), 0, 'nobody else\'s numbers')
+
+  const purse = async (who: string) => (await listMembers()).find((m) => m.id === who)!.stamps
+  const [mine, theirs, gift] = [await purse(id), await purse(other.member.id), randomUUID()]
+  const earned = await stat('stamps', 'Stamps earned')
+  assert.equal(await giveStamps([id, other.member.id, id, randomUUID(), 'not-an-id'], 50, gift), 2)
+  assert.equal(await giveStamps([id, other.member.id], 50, gift), 0, 'the same form sent twice')
+  for (const bad of [0, -5, 1.5, NaN, 10_001]) assert.equal(await giveStamps([id], bad, randomUUID()), 0)
+  assert.equal(await purse(id), mine + 50)
+  assert.equal(await purse(other.member.id), theirs + 50)
+  assert.equal(await stat('stamps', 'Stamps earned'), earned, 'a gift is not earned')
 
   assert.equal(await setMemberVerified(id, true), true)
   assert.equal(await memberVerified(id), true)

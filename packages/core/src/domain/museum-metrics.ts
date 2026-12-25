@@ -93,12 +93,12 @@ export const EARNED: Record<string, string> = {
   welcome: 'Welcome gift', coin: 'Hidden coins', secret: 'Hall secrets found', art: 'Looking at paintings', game: 'Games',
   note: 'Guest board notes', sweep: 'Sweeping their room', pondCatch: 'Pond catches', pondTreasure: 'Pond treasure',
   pondBounty: 'Pond bounties', pondSpecial: 'Fish of the day', pondJunk: 'Trades with Wade', auction: 'Paintings sold',
-  rps: 'Rock paper scissors', exchange: 'Pearls exchanged', sothebys: 'Paintings sold (old price)', paintkit: 'Paint kits', admin: 'Test unlocks',
+  rps: 'Rock paper scissors', exchange: 'Pearls exchanged', sothebys: 'Paintings sold (old price)', paintkit: 'Paint kits', admin: 'Test unlocks', gift: 'Gifts from the museum',
 }
 
 /** Every dated thing a member does that is kept, for who was active when. */
 export const ACTIVITY = `(
-  select member_id, at from coin_claims
+  select member_id, at from coin_claims where source <> 'gift'
   union all select member_id, at from wallet_items where price > 0
   union all select member_id, at from pond_catches
   union all select member_id, at from pond_photos
@@ -116,7 +116,7 @@ async function overview(days: number | null): Promise<MetricSection> {
                 (percentile_cont(0.5) within group (order by duration_ms))::float as time from visits where ${since('recorded_at')}`, p),
     one(`select (select count(*) from members)::int as total, (select count(*) from members where ${since('created_at')})::int as fresh,
                 (select count(distinct member_id) from ${ACTIVITY} where ${since('at')})::int as active`, p),
-    one(`select (select coalesce(sum(amount), 0) from coin_claims where source <> 'admin' and ${since('at')})::int as earned,
+    one(`select (select coalesce(sum(amount), 0) from coin_claims where source not in ('admin', 'gift') and ${since('at')})::int as earned,
                 (select coalesce(sum(price), 0) from wallet_items where ${since('at')})::int as spent`, p),
     one(`select (select count(*) from paintings where signed_at is not null and ${since('signed_at')})::int as paintings,
                 (select count(*) from pond_catches where ${since('at')})::int as fish,
@@ -220,14 +220,14 @@ async function members(days: number | null): Promise<MetricSection> {
 async function stamps(days: number | null): Promise<MetricSection> {
   const p = [days]
   const [totals, purses, chart, sources, spent] = await Promise.all([
-    one(`select (select coalesce(sum(amount), 0) from coin_claims where source <> 'admin' and ${since('at')})::int as earned,
-                (select count(distinct member_id) from coin_claims where source <> 'admin' and ${since('at')})::int as earners,
+    one(`select (select coalesce(sum(amount), 0) from coin_claims where source not in ('admin', 'gift') and ${since('at')})::int as earned,
+                (select count(distinct member_id) from coin_claims where source not in ('admin', 'gift') and ${since('at')})::int as earners,
                 (select coalesce(sum(price), 0) from wallet_items where price > 0 and ${since('at')})::int as spent,
                 (select coalesce(sum(count), 0) from wallet_items where price > 0 and ${since('at')})::int as items,
                 (select count(distinct member_id) from wallet_items where price > 0 and ${since('at')})::int as buyers`, p),
     one(`select coalesce(sum(balance), 0)::int as total, avg(balance)::float as mean,
                 (percentile_cont(0.5) within group (order by balance))::float as median, max(balance)::int as most from wallets`),
-    byDay('Stamps earned by day', 'stamps', days, `(select * from coin_claims where source <> 'admin') c`, 'at', 'sum(amount)'),
+    byDay('Stamps earned by day', 'stamps', days, `(select * from coin_claims where source not in ('admin', 'gift')) c`, 'at', 'sum(amount)'),
     table('Where stamps come from', ['Source', 'Stamps', 'Members'],
       `select source as key, sum(amount)::int as n, count(distinct member_id)::int as m from coin_claims where ${since('at')} group by 1 order by n desc`, p,
       (id) => EARNED[id] ?? words(id)),

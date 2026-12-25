@@ -232,11 +232,14 @@
 .st-verified { width: 1.05em; height: 1.05em; margin-left: .35em; vertical-align: -.17em; flex: none; }
 .st-find { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-bottom: 12px; }
 .st-find input[type="search"] { flex: 1 1 220px; min-width: 0; }
-.st-find input[type="search"], .st-find select { min-height: 44px; padding: 8px 14px; border: 2px solid #d8b98c; border-radius: 14px; background: #fffaf0; color: var(--ink); font-size: 16px; }
+.st-find input[type="number"] { width: 110px; }
+.st-find input[type="search"], .st-find input[type="number"], .st-find select { min-height: 44px; padding: 8px 14px; border: 2px solid #d8b98c; border-radius: 14px; background: #fffaf0; color: var(--ink); font-size: 16px; }
 .st-find label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
 .st-people { overflow-x: auto; }
-.st-people td:first-child { overflow-wrap: anywhere; min-width: 170px; }
+.st-people td:nth-child(2) { overflow-wrap: anywhere; min-width: 170px; }
 .st-people td.num { white-space: nowrap; }
+.st-tick { display: grid; place-items: center; width: 44px; height: 44px; cursor: pointer; }
+.st-tick input { width: 20px; height: 20px; }
 .st-people a { display: inline-block; padding: 4px 0; }
 .st-people + .st-btn { margin-top: 14px; }
 .st-group { display: grid; gap: 14px; }

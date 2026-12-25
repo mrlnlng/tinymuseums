@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { setMemberVerified, type MuseumDoor } from '@tiny/core'
+import { giveStamps, MAX_GIFT, setMemberVerified, type MuseumDoor } from '@tiny/core'
 import { clientIp } from '@/shared/lib/client-ip'
 import {
   clearSessionCookie,
@@ -116,6 +116,17 @@ export async function setMemberVerifiedAction(formData: FormData): Promise<void>
   if (!(await setMemberVerified(id, on))) back('/studio/metrics/people', 'That member no longer exists', 'bad')
   revalidatePath('/studio/metrics/people')
   back(`/studio/metrics/people/${id}`, on ? 'Verified. The badge shows the next time they enter a room.' : 'Badge removed. It goes the next time they enter a room.')
+}
+
+export async function giveStampsAction(formData: FormData): Promise<void> {
+  await requireHallOwner()
+  const page = '/studio/metrics/people'
+  const amount = Number(formData.get('amount'))
+  if (!Number.isInteger(amount) || amount < 1 || amount > MAX_GIFT) back(page, `Choose a whole number of stamps from 1 to ${MAX_GIFT.toLocaleString('en-US')}`, 'bad')
+  const given = await giveStamps(formData.getAll('id').map(String), amount, String(formData.get('key') ?? ''))
+  if (given === 0) back(page, 'No stamps were given: nobody was chosen, or this gift was already sent', 'bad')
+  revalidatePath(page)
+  back(page, `Gave ${amount.toLocaleString('en-US')} ${amount === 1 ? 'stamp' : 'stamps'} to ${given.toLocaleString('en-US')} ${given === 1 ? 'member' : 'members'}. They see them the next time they open the museum.`)
 }
 
 function returnTo(formData: FormData, fallback: string): string {

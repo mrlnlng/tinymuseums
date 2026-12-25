@@ -39,7 +39,9 @@ export {
   type MetricTable,
 } from './domain/museum-metrics.ts'
 export {
+  giveStamps,
   listMembers,
+  MAX_GIFT,
   memberReport,
   memberVerified,
   setMemberVerified,

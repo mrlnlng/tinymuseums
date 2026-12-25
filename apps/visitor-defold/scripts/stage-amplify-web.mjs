@@ -1,10 +1,14 @@
 // Stage the browser bundle for Amplify under content-hashed paths that customHttp.yml caches forever.
+// A path has no build id, offset or piece number in it, only the bytes' digest and a name for people: what a
+// release does not change, a returning visitor already has.
 // Files stay uncompressed: Amplify rejects a custom Content-Encoding header, so compression is the CDN's job.
 // Bob's bundle and archive manifest are kept verbatim for other hosts, labs, and native builds.
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import sharp from 'sharp'
+import { readArchive } from './base-archive.mjs'
+import { archivePieces, packPieces } from './stable-pieces.mjs'
 
 const [sourcePath, targetPath] = process.argv.slice(2)
 if (!sourcePath || !targetPath) throw new Error('Usage: stage-amplify-web.mjs <Bob bundle> <Amplify public bundle>')
@@ -20,7 +24,7 @@ function write(path, data) {
 }
 
 function stage(name, data) {
-  const path = `immutable/raw/${digest(data)}/${name}`
+  const path = `immutable/raw/${digest(data).slice(0, 32)}/${name}`
   write(path, data)
   return path
 }
@@ -38,13 +42,16 @@ const engineDirectory = `immutable/raw/${digest(enginePayloads.map(digest).join(
 for (const [index, file] of engineFiles.entries()) write(`${engineDirectory}/${file}`, enginePayloads[index])
 const loader = stage('dmloader.js', readFileSync(join(source, 'dmloader.js')))
 
-const archiveFiles = readFileSync(join(source, 'archive', 'archive_files.json'))
-const archiveUrls = { '/archive_files.json': stage('archive_files.json', archiveFiles) }
-for (const file of JSON.parse(archiveFiles).content) {
-  for (const piece of file.pieces) {
-    archiveUrls[`/${piece.name}`] = stage(piece.name, readFileSync(join(source, 'archive', piece.name)))
-  }
-}
+// The loader puts a file together from pieces at any offsets, so the list names our cuts by their own paths.
+const archive = readArchive(source)
+const archiveFiles = stage('archive_files.json', JSON.stringify({
+  content: Object.entries(archive).map(([name, data]) => ({
+    name,
+    size: data.length,
+    pieces: (name === 'game.arcd' ? archivePieces(archive['game.arci'], data) : [{ offset: 0, data }])
+      .map((piece) => ({ name: stage(name, piece.data), offset: piece.offset })),
+  })),
+}))
 
 const packs = JSON.parse(readFileSync(join(source, 'packs', 'manifest.json'), 'utf8'))
 for (const pack of Object.values(packs.packs)) {
@@ -52,8 +59,22 @@ for (const pack of Object.values(packs.packs)) {
   const filename = pack.file.split('/').at(-1)
   if (bytes.length !== pack.bytes || digest(bytes) !== pack.sha256) throw new Error(`Pack does not match its manifest: ${pack.file}`)
   pack.file = stage(filename, bytes)
+  pack.parts = packPieces(bytes).map((piece) => ({ file: stage('pack.bin', piece.data), bytes: piece.data.length }))
 }
-write('packs/manifest.json', JSON.stringify(packs) + '\n')
+const packList = JSON.stringify(packs) + '\n'
+write('packs/manifest.json', packList)
+
+// What the running game asks for by name (lua/hall.lua, main/npcs/npcs.script, lua/viewer.lua, main/audio/audio.script,
+// web/engine_template.html), and where this build has it. The plain names stay for a page that has no such table.
+// The pack list is here too: a tab left open over a release goes on opening its own build's rooms.
+const named = { 'packs/manifest.json': stage('packs.json', packList) }
+for (const folder of ['audio', 'fishing-ui', 'pieces', 'toolbar']) {
+  for (const entry of readdirSync(join(source, folder), { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue
+    const path = join(entry.parentPath, entry.name)
+    named[relative(source, path).split(sep).join('/')] = stage(entry.name, readFileSync(path))
+  }
+}
 
 const replaced = new Set(['index.html', 'dmloader.js', 'archive', 'packs', ...engineFiles])
 for (const name of readdirSync(source)) {
@@ -61,15 +82,12 @@ for (const name of readdirSync(source)) {
 }
 
 let html = readFileSync(join(source, 'index.html'), 'utf8')
-html = replaceRequired(html, 'href="archive/archive_files.json"', `href="${archiveUrls['/archive_files.json']}"`)
+html = replaceRequired(html, 'href="archive/archive_files.json"', `href="${archiveFiles}"`)
 html = replaceRequired(html, 'src="dmloader.js"></script>', `src="${loader}"></script>
   <script>
     (function () {
-      var paths = ${JSON.stringify(archiveUrls)};
-      var original = CUSTOM_PARAMETERS.archive_location_filter;
       CUSTOM_PARAMETERS.archive_location_filter = function (path, attempt) {
-        var url = paths[path];
-        if (!url) return original(path, attempt);
+        var url = path === '/archive_files.json' ? '${archiveFiles}' : path.slice(1);
         return attempt ? FileLoader.addCacheBuster(url, attempt) : url;
       };
     })();
@@ -86,4 +104,21 @@ for (const path of toolbarPngs) {
   const url = stage(path.split('/').at(-1).replace(/\.png$/, '.webp'), webp)
   html = html.replaceAll(path, url)
 }
+// The page's pictures and its long scripts are files of their own, so a visitor who has them does not get them
+// again with every page, and the CDN compresses the scripts. The styles stay: the first curtain needs them.
+html = html.replace(/ src="data:image\/webp;base64,([^"]+)"/g, (_, data) =>
+  ` loading="lazy" src="${stage('picture.webp', Buffer.from(data, 'base64'))}"`)
+// The boot curtain's words are in these faces, so the page asks for them before it reaches the styles.
+const fonts = []
+html = html.replace(/url\("data:font\/(\w+);base64,([^"]+)"\)/g, (_, type, data) => {
+  const url = stage(`font.${type}`, Buffer.from(data, 'base64'))
+  if (fonts.length < 2) fonts.push(`<link rel="preload" as="font" type="font/${type}" crossorigin href="${url}">`)
+  return `url("${url}")`
+})
+html = replaceRequired(html, "<script id='tm-named'", `${fonts.join('\n\t')}\n\t<script id='tm-named'`)
+// So do the scripts in the head, which run before anything is drawn.
+const body = html.indexOf('<body>')
+html = html.replace(/<script id='([\w-]+)' type='text\/javascript'>([\s\S]*?)<\/script>/g, (tag, id, code, at) =>
+  at < body || code.length < 4096 ? tag : `<script id='${id}' type='text/javascript' src="${stage(`${id}.js`, code)}"></script>`)
+html = replaceRequired(html, 'window.__tmNamed = {};', `window.__tmNamed = ${JSON.stringify(named)};`)
 write('index.html', html)

@@ -22,12 +22,16 @@ const out = join(app, 'web-input')
 const dataLine = (collection, exclude) =>
   `  data: "collection: \\"${collection}\\"\\n${exclude ? 'exclude: true\\n' : ''}"\n`
 
-function roomsFile(source) {
+/** `file` with each of its packs' proxies excluded and that pack's logic proxy beside it. */
+function proxiesFile(file) {
+  const source = readFileSync(join(app, file), 'utf8')
+  const expected = Object.keys(PACKS).filter((id) => (PACKS[id].source ?? 'main/rooms.go') === file)
+  const found = []
   const blocks = source.split('embedded_components {')
   const kept = [blocks[0]]
   for (const block of blocks.slice(1)) {
     const id = block.match(/\n  id: "([^"]+)"/)?.[1]
-    const pack = PACKS[id]
+    const pack = expected.includes(id) && PACKS[id]
     if (!pack) {
       kept.push(block)
       continue
@@ -37,6 +41,7 @@ function roomsFile(source) {
     // Rebuild only the data line; keep the rest of the proxy block (formatting/order) intact.
     const excluded = block.replace(/  data: "collection: \\"[^"]+\\"\\n"\n/, dataLine(collection, true))
     if (excluded === block) throw new Error(`could not add exclude to the ${id} proxy`)
+    found.push(id)
     kept.push(excluded)
     kept.push(`
   id: "${pack.proxy}"
@@ -45,10 +50,10 @@ ${dataLine(pack.logic, false)}  ""
 }
 `)
   }
+  if (found.length !== expected.length) throw new Error(`${file} has proxies ${found.join(', ')}, expected ${expected.join(', ')}`)
   return kept.join('embedded_components {')
 }
 
-const rooms = readFileSync(join(app, 'main/rooms.go'), 'utf8')
 const bootstrap = readFileSync(join(app, 'main/bootstrap.collection'), 'utf8')
 if (!bootstrap.includes('/main/rooms.go')) throw new Error('bootstrap.collection does not load main/rooms.go')
 
@@ -73,10 +78,12 @@ const audio = readFileSync(join(app, 'main/audio/audio.go'), 'utf8')
 if (!bootstrap.includes('/main/audio/audio.go')) throw new Error('bootstrap.collection does not load main/audio/audio.go')
 
 mkdirSync(out, { recursive: true })
-writeFileSync(join(out, 'rooms_web.go'), roomsFile(rooms))
+if (!bootstrap.includes('/main/odyssey/odyssey.go')) throw new Error('bootstrap.collection does not load main/odyssey/odyssey.go')
+writeFileSync(join(out, 'rooms_web.go'), proxiesFile('main/rooms.go'))
+writeFileSync(join(out, 'odyssey_web.go'), proxiesFile('main/odyssey/odyssey.go'))
 writeFileSync(join(out, 'audio_web.go'), audioFile(audio, webTracks))
 writeFileSync(join(out, 'bootstrap.collection'),
-  bootstrap.replace('/main/rooms.go', '/web-input/rooms_web.go').replace('/main/audio/audio.go', '/web-input/audio_web.go'))
+  bootstrap.replace('/main/rooms.go', '/web-input/rooms_web.go').replace('/main/odyssey/odyssey.go', '/web-input/odyssey_web.go').replace('/main/audio/audio.go', '/web-input/audio_web.go'))
 writeFileSync(join(out, 'bootstrap.settings'), '[bootstrap]\nmain_collection = /web-input/bootstrap.collectionc\n')
 
 const names = Object.keys(PACKS)

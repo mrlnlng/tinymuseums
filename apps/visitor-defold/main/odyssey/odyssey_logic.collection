@@ -1,0 +1,6 @@
+name: "odyssey_logic"
+instances {
+  id: "gui"
+  prototype: "/main/odyssey/logic/odyssey_gui.go"
+}
+scale_along_z: 0

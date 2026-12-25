@@ -32,7 +32,8 @@ end
 local INK, INK_SOFT, SCRIPT = rgba("6d402e"), rgba("9a7361"), rgba("c22252")
 local LETTER_INK, KICKER = rgba("4a2e22"), rgba("a52b50")
 
--- The decor atlas pieces the sheet uses: their 3x shadow padding and their CSS corner radius.
+-- The room decoration pieces the sheet uses (main/gui/letter.atlas has copies of just these, so the rest of
+-- the rooms' art is not in the web's first download): their 3x shadow padding and their CSS corner radius.
 local META = {
   sheet = { pad = { 0, 0, 0, 0 } },
   tape = { pad = { 6, 6, 6, 6 } },

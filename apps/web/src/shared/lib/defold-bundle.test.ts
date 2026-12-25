@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import {
   SHARE_IMAGE_HEIGHT,
@@ -20,6 +23,35 @@ const TITLE = 'Inspiratiq’s Tiny Museum'
 const DESCRIPTION = 'A tiny museum you can walk through. Every artist gets a wall; every wall is worth stopping at.'
 const PAGE = 'https://museum.example/museum/r/my-room'
 const IMAGE = 'https://museum.example/og/preview.jpg'
+
+test('an unchanged page answers a matching validator with no body', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'defold-page-'))
+  const page = (text: string) => writeFile(join(folder, 'index.html'), `<html><head></head><body>${text}</body></html>`)
+  process.env.DEFOLD_BUNDLE_DIR = folder
+  // The bundle's folder is read once, when the module loads.
+  const { defoldPage } = await import(`./defold-bundle.ts?bundle=${encodeURIComponent(folder)}`) as typeof import('./defold-bundle.ts')
+  delete process.env.DEFOLD_BUNDLE_DIR
+  const ask = (path: string, tag?: string) => defoldPage(new Request(`https://museum.test${path}`, { headers: tag ? { 'if-none-match': tag } : {} }))
+  await page('one')
+  const first = await ask('/museum')
+  const tag = first.headers.get('etag')!
+  assert.equal(first.status, 200)
+  assert.equal(first.headers.get('cache-control'), 'no-cache')
+  for (const value of [tag, `W/${tag}`, `"other", ${tag}`]) {
+    const again = await ask('/museum', value)
+    assert.equal(again.status, 304, value)
+    assert.equal(await again.text(), '')
+    assert.equal(again.headers.get('etag'), tag)
+    assert.equal(again.headers.get('cache-control'), 'no-cache')
+  }
+  // The share tags name the address, so another address is another page.
+  assert.equal((await ask('/museum?from=atelier', tag)).status, 200)
+  await page('two')
+  const changed = await ask('/museum', tag)
+  assert.equal(changed.status, 200)
+  assert.match(await changed.text(), /two/)
+  await rm(folder, { recursive: true })
+})
 
 test('the preview tags are complete and absolute', () => {
   const tags = shareHeadTags({ url: PAGE, image: IMAGE })

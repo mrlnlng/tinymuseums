@@ -10,10 +10,10 @@
 local M = {
   FORMAT = 1,
   -- Room -> pack. Keep in step with scripts/pack-shape.mjs.
-  PACKED = { pond = "pond", atelier = "atelier", personal = "rooms", studio = "rooms" },
+  PACKED = { pond = "pond", atelier = "atelier", personal = "rooms", studio = "rooms", landing = "landing", odyssey = "odyssey" },
   -- Known pack names, shared with the web bundle builder.
-  PACK_ORDER = { "pond", "atelier", "rooms" },
-  LABELS = { pond = "the pond", atelier = "the atelier", rooms = "the room" },
+  PACK_ORDER = { "pond", "atelier", "rooms", "odyssey", "landing" },
+  LABELS = { pond = "the pond", atelier = "the atelier", rooms = "the room", odyssey = "The Odyssey Dash", landing = "the entrance" },
   manifest_url = "packs/manifest.json",
   enabled = false,
   manifest = nil,
@@ -83,6 +83,15 @@ function M.validate(doc, engine)
     if type(p.digest) ~= "string" or not p.digest:match("^murmur2a64%-nul1:[0-9a-fA-F]+$") then
       return nil, "pack " .. name .. " has a bad digest"
     end
+    -- The same bytes in pieces, in order (scripts/stable-pieces.mjs): optional.
+    local sum = 0
+    for _, part in ipairs(p.parts or {}) do
+      if type(part.file) ~= "string" or not part.file:match("^immutable/raw/%x+/[%w%-]+%.bin$") or type(part.bytes) ~= "number" then
+        return nil, "pack " .. name .. " has a bad part"
+      end
+      sum = sum + part.bytes
+    end
+    if p.parts and sum ~= p.bytes then return nil, "pack " .. name .. " has parts of the wrong size" end
   end
   return doc
 end
@@ -103,6 +112,12 @@ end
 
 local function hide() if M.driver and M.driver.ui_hide then M.driver.ui_hide() end end
 
+-- A download the visitor walked away from (M.dismiss) goes on without its card.
+local function progress_card(name, received, total, line)
+  if entry(name).quiet or not (M.driver and M.driver.ui_progress) then return end
+  M.driver.ui_progress(name, received, total, line)
+end
+
 local function finish(name, ok, err)
   local e = entry(name)
   e.status = ok and "ready" or "failed"
@@ -115,7 +130,9 @@ local function finish(name, ok, err)
     if e.retried and M.on_ready then M.on_ready(e.room or name) end
   else
     tell("TM_PACK fail " .. name .. " " .. tostring(err))
-    if M.driver and M.driver.ui_error then M.driver.ui_error(name, err) end
+    -- Nobody is waiting to be told: the next visit asks again.
+    if e.quiet then e.status = "idle"
+    elseif M.driver and M.driver.ui_error then M.driver.ui_error(name, err) end
   end
   e.retried = false
 end
@@ -138,7 +155,7 @@ local function mount(name)
     e.status = "ready"
     return finish(name, true)
   end
-  if M.driver.ui_progress then M.driver.ui_progress(name, e.total, e.total, "Opening " .. label(name) .. "…") end
+  progress_card(name, e.total, e.total, "Opening " .. label(name) .. "…")
   local token = e.token
   local called = false
   local function done(ok, err)
@@ -161,12 +178,20 @@ local fetch_manifest
 -- Staged assets already change URL when their bytes change. Keep the first immutable request
 -- cacheable, and bypass a bad cached body on Retry. Unversioned builds still need a cache buster.
 local function fingerprinted(file)
-  return file and file:match("^immutable/raw/%x+/[%w%-]+%.zip$")
+  return file and (file:match("^immutable/raw/%x+/[%w%-]+%.zip$") or file:match("^immutable/raw/%x+/[%w%-]+%.bin$"))
 end
 
 local function download_url(file, token, retry)
   if not retry and fingerprinted(file) then return file end
   return file .. (file:find("?", 1, true) and "&" or "?") .. "t=" .. tostring(os.time()) .. "-" .. tostring(token)
+end
+
+-- What to ask the driver for: the pack's address, or a list of its parts' addresses.
+local function download_from(p, token, retry)
+  if not p.parts then return download_url(p.file, token, retry) end
+  local urls = {}
+  for i, part in ipairs(p.parts) do urls[i] = download_url(part.file, token, retry) end
+  return urls
 end
 
 -- Download, verify and mount one pack. Called by ensure (room waiting) and after a prefetch.
@@ -176,7 +201,7 @@ local function start(name)
     or e.status == "fetch" then return end
   if not M.manifest then
     e.status = "manifest"
-    if M.driver and M.driver.ui_progress then M.driver.ui_progress(name, 0, 0, "Preparing " .. label(name) .. "…") end
+    progress_card(name, 0, 0, "Preparing " .. label(name) .. "…")
     fetch_manifest()
     return
   end
@@ -210,20 +235,20 @@ local function start(name)
   end
   e.status = "download"
   e.received, e.total, e.err = 0, p.bytes, nil
-  if M.driver.ui_progress then M.driver.ui_progress(name, 0, p.bytes, "Downloading " .. label(name) .. "…") end
+  progress_card(name, 0, p.bytes, "Downloading " .. label(name) .. "…")
   tell("TM_PACK download " .. name .. " " .. tostring(p.bytes))
-  local url = download_url(p.file, token, e.retried)
+  local url = download_from(p, token, e.retried)
   M.driver.download(url, e.file, function(received, total)
     if e.token ~= token or e.status ~= "download" then return end
     e.received = received or e.received
     -- A chunked response reports total 0: keep the manifest size as the denominator.
     if total and total > 0 then e.total = total end
-    if M.driver.ui_progress then M.driver.ui_progress(name, e.received, e.total, "Downloading " .. label(name) .. "…") end
+    progress_card(name, e.received, e.total, "Downloading " .. label(name) .. "…")
   end, function(ok, err)
     if e.token ~= token or e.status ~= "download" then return end
     if not ok then return fail(name, err or "download failed") end
     e.status = "verify"
-    if M.driver.ui_progress then M.driver.ui_progress(name, p.bytes, p.bytes, "Checking the pack…") end
+    progress_card(name, p.bytes, p.bytes, "Checking the pack…")
     local n, hex = M.driver.digest_file(e.file)
     if not n then return fail(name, "could not read the pack") end
     if n ~= p.bytes then return fail(name, "digest mismatch: size " .. tostring(n) .. " != " .. tostring(p.bytes)) end
@@ -280,7 +305,7 @@ function M.prefetch(name)
   local token = e.token
   e.status, e.received, e.total, e.err = "fetch", 0, p.bytes, nil
   tell("TM_PACK prefetch " .. pack .. " " .. tostring(p.bytes))
-  local url = download_url(p.file, token, false)
+  local url = download_from(p, token, false)
   e.url = url
   local ok, err = pcall(M.driver.download, url, e.file, function(received, total)
     if e.token ~= token or e.status ~= "fetch" then return end
@@ -412,9 +437,9 @@ function M.ensure(room, cb, keep_ui)
   if e.status == "failed" then return cb(false, e.err) end
   M.waiters[name] = M.waiters[name] or {}
   table.insert(M.waiters[name], cb)
-  e.keep_ui = keep_ui
-  if e.status == "download" and M.driver.ui_progress then
-    M.driver.ui_progress(name, e.received, e.total, "Downloading " .. label(name) .. "…")
+  e.keep_ui, e.quiet = keep_ui, nil
+  if e.status == "download" then
+    progress_card(name, e.received, e.total, "Downloading " .. label(name) .. "…")
   end
   -- A background fetch is not restarted; its completion mounts if this waiter is still there.
   if e.status ~= "fetch" then start(name) end
@@ -434,6 +459,7 @@ function M.retry(room)
     or (fingerprinted(e.pack and e.pack.file) and e.err:find("HTTP 404", 1, true)))
   local target = M.PACKED[room] and room or e.room
   e.room, e.status, e.err, e.retried, e.received, e.total = target, "idle", nil, true, 0, 0
+  e.quiet = nil
   if M.manifest_status == "failed" or stale then
     M.manifest, M.manifest_status = nil, "idle"
   end
@@ -446,7 +472,13 @@ function M.retry(room)
   return true
 end
 
-function M.dismiss() hide() end
+-- The card goes away and stays away, whatever is still arriving.
+function M.dismiss()
+  for _, e in pairs(M.state) do
+    if e.status == "manifest" or e.status == "download" or e.status == "verify" or e.status == "mount" then e.quiet = true end
+  end
+  hide()
+end
 
 function M.status(name)
   local pack = M.pack_for(name)

@@ -1,0 +1,24 @@
+images {
+  image: "/assets/decor/chip.png"
+}
+images {
+  image: "/assets/decor/done.png"
+}
+images {
+  image: "/assets/decor/dot.png"
+}
+images {
+  image: "/assets/decor/quest.png"
+}
+images {
+  image: "/assets/decor/quest-done.png"
+}
+images {
+  image: "/assets/decor/sheet.png"
+}
+images {
+  image: "/assets/decor/tape.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

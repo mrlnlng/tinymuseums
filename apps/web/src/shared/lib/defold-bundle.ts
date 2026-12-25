@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { extname, join, resolve, sep } from 'node:path'
 import { BRAND } from '@tiny/core'
@@ -107,6 +108,12 @@ export function injectShareHead(html: string, options: ShareHeadOptions & { base
   return `${cleaned.slice(0, at)}\n\t${tags}${cleaned.slice(at)}`
 }
 
+/** Whether If-None-Match names this page. A CDN that compressed it marks our tag weak (W/), which is still a match here. */
+function sameTag(header: string | null, tag: string): boolean {
+  if (!header) return false
+  return header.split(',').some((value) => value.trim() === '*' || value.trim().replace(/^W\//, '') === tag)
+}
+
 /** The game's page for a visitor address. Its <base> keeps assets and the API under /__defold at any depth. */
 export async function defoldPage(request: Request): Promise<Response> {
   try {
@@ -117,9 +124,11 @@ export async function defoldPage(request: Request): Promise<Response> {
       url: requestPageUrl(request),
       image: `${origin}${SHARE_IMAGE_PATH}`,
     })
-    return new Response(page, {
-      headers: { 'content-type': TYPES['.html'], 'cache-control': 'no-cache' },
-    })
+    // Of the finished page: its address and share tags are in it, so each address has its own.
+    const etag = `"${createHash('sha256').update(page).digest('base64url').slice(0, 27)}"`
+    const headers = { etag, 'cache-control': 'no-cache' }
+    if (sameTag(request.headers.get('if-none-match'), etag)) return new Response(null, { status: 304, headers })
+    return new Response(page, { headers: { ...headers, 'content-type': TYPES['.html'] } })
   } catch {
     return new Response('The museum is not available right now.', { status: 503 })
   }

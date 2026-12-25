@@ -1,3 +1,4 @@
 [project]
 dependencies#0 =
 dependencies#1 =
+custom_resources = /assets/masks,/assets/hall-pages,/assets/pond/edge-right.json,/assets/guestboard

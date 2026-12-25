@@ -1,0 +1,6 @@
+name: "landing_logic"
+instances {
+  id: "gui"
+  prototype: "/main/landing/logic/landing_gui.go"
+}
+scale_along_z: 0

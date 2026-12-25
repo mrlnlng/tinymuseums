@@ -18,7 +18,7 @@ test('the welcome purse is a fixed once-ever claim', () => {
     source: 'welcome',
     claimKey: 'welcome',
     day: null,
-    requested: 60,
+    requested: 1000,
     dailyCap: null,
   })
 })

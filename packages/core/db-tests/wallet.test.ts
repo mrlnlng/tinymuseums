@@ -116,9 +116,9 @@ test('the welcome purse is created lazily and granted once', async () => {
     bait: {},
     today: { coin: 0, games: 0, note: 0 },
   })
-  assert.deepEqual(await grantWelcome(id), { granted: 60, balance: 60, capped: false })
-  assert.deepEqual(await grantWelcome(id), { granted: 0, balance: 60, capped: false, already: true })
-  assert.equal((await getWallet(id, today)).balance, 60)
+  assert.deepEqual(await grantWelcome(id), { granted: 1000, balance: 1000, capped: false })
+  assert.deepEqual(await grantWelcome(id), { granted: 0, balance: 1000, capped: false, already: true })
+  assert.equal((await getWallet(id, today)).balance, 1000)
   await assertInvariant(id)
 })
 
@@ -199,11 +199,11 @@ test('the account export includes the wallet ledger', async () => {
   assert.ok('balance' in (await buy(id, 'bow:kiki')))
 
   const exported = await exportWallet(id)
-  assert.equal(exported.balance, 10)
+  assert.equal(exported.balance, 950)
   assert.deepEqual(
     exported.claims.map((claim) => [claim.claim_key, claim.amount]),
     [
-      ['welcome', 60],
+      ['welcome', 1000],
       ['secret:statue', 10],
     ],
   )
@@ -331,7 +331,7 @@ test('concurrent game claims each pay in full', async () => {
 
 test('concurrent buys with funds for one let exactly one through', async () => {
   const id = await member()
-  await grantWelcome(id)
+  await claim(id, gameRequest('sketch', 60), now)
   const results = await Promise.all([buy(id, 'bow:kiki'), buy(id, 'bow:flower-crown')])
   assert.equal(results.filter((result) => 'balance' in result).length, 1)
   assert.deepEqual(
@@ -346,7 +346,7 @@ test('concurrent buys with funds for one let exactly one through', async () => {
 
 test('buying an owned item again does not charge twice', async () => {
   const id = await member()
-  await grantWelcome(id)
+  await claim(id, gameRequest('sketch', 60), now)
   const first = await buy(id, 'bow:kiki')
   assert.deepEqual(first, { balance: 0, items: ['bow:kiki'], bait: {} })
   assert.deepEqual(await buy(id, 'bow:kiki'), { balance: 0, items: ['bow:kiki'], bait: {} })
@@ -464,7 +464,7 @@ test('admin unlock grants the general catalog free, once, and adds stamps', asyn
 
 test('turning admin mode off takes back the unlocks, their stamps and what those stamps bought', async () => {
   const id = await member()
-  await grantWelcome(id)
+  await claim(id, gameRequest('sketch', 60), now)
   const mirror = await buy(id, 'prop:mirror')
   assert.ok('items' in mirror)
   const before = await getWallet(id, today)
@@ -523,7 +523,7 @@ test('buy still refuses fish props', async () => {
   const id = await member()
   await grantWelcome(id)
   assert.deepEqual(await buy(id, 'prop:fish-minnow'), { error: 'unknown_item' })
-  assert.equal((await getWallet(id, today)).balance, 60)
+  assert.equal((await getWallet(id, today)).balance, 1000)
   await assertInvariant(id)
 })
 
@@ -532,7 +532,7 @@ test('an unknown or free item is rejected', async () => {
   await grantWelcome(id)
   assert.deepEqual(await buy(id, 'bow:nope'), { error: 'unknown_item' })
   assert.deepEqual(await buy(id, 'character:bunny'), { error: 'unknown_item' })
-  assert.equal((await getWallet(id, today)).balance, 60)
+  assert.equal((await getWallet(id, today)).balance, 1000)
   await assertInvariant(id)
 })
 
@@ -610,7 +610,7 @@ test('the balance invariant holds after 200 random operations', async () => {
     } else {
       const itemId = catalog[Math.floor(Math.random() * catalog.length)]
       const result = await buy(id, itemId)
-      assert.ok('balance' in result || result.error === 'insufficient' || result.error === 'room_order')
+      assert.ok('balance' in result || ['insufficient', 'room_order', 'already_owned'].includes(result.error))
     }
     await assertInvariant(id)
   }

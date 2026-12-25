@@ -20,7 +20,7 @@ export const GAME_BURST = 300
 export const GAME_PER_MINUTE = 30
 
 export const SOURCES = {
-  welcome: { amount: 60, limit: 'once' },
+  welcome: { amount: 1000, limit: 'once' },
   coin: { amount: 10, limit: 'daily' },
   secret: { amount: 10, limit: 'once' },
   art: { amount: 5, limit: 'once' },

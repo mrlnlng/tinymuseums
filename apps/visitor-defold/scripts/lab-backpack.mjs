@@ -331,7 +331,7 @@ for (const size of SIZES) {
   check(!!await waitFor(P, /^TM_BACKPACK model guest /, 4000), 'guest: the model is signed out')
   const signin = last(P.lines, /^TM_BACKPACK meta signin (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)/)
   check(!signin && !rectFor(P, 'signin'), 'guest: the sign-in invitation waits for onboarding')
-  check(!rectFor(P, 'item'), 'guest: no item thumbs')
+  check(!!rectFor(P, 'item'), 'guest: the photo album is there')
   await P.shot('portrait-390x844-guest')
   await P.context.close()
 }

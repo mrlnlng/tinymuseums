@@ -81,8 +81,13 @@ local function owned_set(w)
   return set
 end
 
+-- Everyone has the camera, so everyone has the album; a guest's asks for an account when it is opened.
+local ALBUM = { kind = "object", id = "album", label = "Photo album", texture = "foldertabs", anim = "photo-album",
+  aspect = 351 / 385, gadget = "album" }
+
 function M.objects(w, pond)
-  if not w or w.is_member == false then return {} end
+  if not w then return {} end
+  if w.is_member == false then return { ALBUM } end
   local out, kept = {}, {}
   local function add(id, label, anim, count, gadget)
     local aw, ah = PondArt.fit(anim, 1, 1)
@@ -91,13 +96,9 @@ function M.objects(w, pond)
     if gadget then kept[anim] = out[#out] end
   end
   for _, row in ipairs(Photo.gadget_rows(w)) do
-    if row.id == "album" then
-      out[#out + 1] = { kind = "object", id = row.id, label = row.name, texture = "foldertabs",
-        anim = "photo-album", aspect = 351 / 385, gadget = row.id }
-    else
-      add("keepsake:" .. row.id, row.name, row.icon, nil, row.id)
-    end
+    if row.id ~= "album" then add("keepsake:" .. row.id, row.name, row.icon, nil, row.id) end
   end
+  out[#out + 1] = ALBUM
   local bucket = pond and pond.bucket or {}
   for _, row in ipairs(Pond.trade_rows(bucket, nil, pond and pond.fish)) do
     if kept[row.art] then kept[row.art].count = row.count

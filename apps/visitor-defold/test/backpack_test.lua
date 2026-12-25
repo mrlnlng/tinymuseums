@@ -24,7 +24,7 @@ local ITEMS = {
 test("backpack: guests and opening members get the sign-in/loading line", function()
   local guest = B.model(wallet(ITEMS, false), "objects", "bunny")
   eq(guest.status, "guest")
-  eq(#guest.objects, 0); eq(#guest.outfits, 0); eq(#guest.characters, 2) -- the free bunny and Jiji
+  eq(#guest.objects, 1); eq(guest.objects[1].gadget, "album"); eq(#guest.outfits, 0); eq(#guest.characters, 2) -- the free bunny and Jiji
   local worn = B.model(wallet(ITEMS, false), "outfits", { kind = "bunny", costume = "tutu", bow = "kiki" })
   eq(#worn.outfits, 2)
   eq(worn.outfits[1].ref, "tutu")
@@ -47,6 +47,7 @@ test("backpack: objects show current catches and owned gadgets", function()
   local ids = {}
   for _, item in ipairs(m.objects) do ids[item.id] = item end
   eq(m.counts.objects, 5)
+  eq(B.model(wallet({}), "objects", "bunny").objects[1].gadget, "album", "every member has the album")
   eq(ids["keepsake:camera"].gadget, "camera")
   eq(ids.album.gadget, "album"); eq(ids.album.anim, "photo-album"); eq(ids.album.texture, "foldertabs")
   eq(ids["keepsake:camera"].count, 1, "the camera catch and keepsake share one slot")
@@ -117,7 +118,7 @@ test("backpack: a short window scrolls the grid and keeps the header fixed", fun
     end
   end
   local m = B.model(wallet({}), "objects", "bunny", pond)
-  eq(#m.objects, 20)
+  eq(#m.objects, 21)
   local L = B.layout(m, 1266, 420, measure, {})
   ok(L.content > L.clip.h, "more slots than the page can show")
   ok(B.max_scroll(L) > 100)
@@ -128,13 +129,13 @@ test("backpack: a short window scrolls the grid and keeps the header fixed", fun
   end
   ok(row3, "a scrolled item")
   eq(B.hit_at(L, row3.r.x + 5, row3.r.y + 5, 0), nil, "below the page before scrolling")
-  local hit = B.hit_at(L, row3.r.x + 5, row3.r.y + 5 - B.max_scroll(L), B.max_scroll(L))
+  local hit = B.hit_at(L, row3.r.x + 5, L.clip.y + 5, row3.r.y - L.clip.y)
   ok(hit and hit.id == "item" and hit.data.id == row3.data.id, "scrolled hit")
   eq(B.clamp_scroll(999999, L), B.max_scroll(L))
   eq(B.clamp_scroll(-10, L), 0)
 end)
 
-test("backpack: a guest sees the journal's sign-in line and plain empty slots", function()
+test("backpack: a guest sees the journal's sign-in line, the album and plain empty slots", function()
   local m = B.model(wallet(ITEMS, false), "objects", "bunny")
   local L = B.layout(m, 390, 844, measure, { top = 20, right = 0, bottom = 0, left = 0 })
   ok(L.meta and L.meta.signin and L.meta.signin_link, "the sign-in line")
@@ -146,7 +147,7 @@ test("backpack: a guest sees the journal's sign-in line and plain empty slots", 
     if h.id == "item" then items = items + 1 end
   end
   eq(signin, true)
-  eq(items, 0)
+  eq(items, 1, "the album")
 end)
 
 test("backpack: every thumbnail names a real atlas animation and keeps its aspect", function()

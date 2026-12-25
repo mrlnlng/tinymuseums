@@ -2,9 +2,9 @@
 local P = require "lua.pondphoto"
 
 test("pondphoto: the camera is a wallet keepsake", function()
-  eq(P.owns_camera({ items = { "hat:blue", "keepsake:camera" } }), true)
-  eq(P.owns_camera({ items = { "keepsake:mp3-player" } }), false)
-  eq(P.owns_camera(nil), false)
+  eq(P.owns({ items = { "hat:blue", "keepsake:camera" } }, "camera"), true)
+  eq(P.owns({ items = { "keepsake:mp3-player" } }, "camera"), false)
+  eq(P.owns(nil, "camera"), false)
 end)
 
 test("pondphoto: upload keys fit the route's rule", function()

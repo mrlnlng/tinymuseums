@@ -1,4 +1,4 @@
--- The photo album: the pictures a member took with the Digi-Cam, opened from the Backpack's Photo album. Photos
+-- The photo album: the pictures a member took, opened from the Backpack's Photo album. Photos
 -- are GET /api/pond/photos; a tap opens one large, where its caption can be edited or the photo deleted.
 -- Layout: lua/photo_album.lua. The page makes the small pictures itself (a photo is up to 1600 px wide), so a full
 -- album does not hold every original in memory; the installed app decodes the original of the photos on screen.
@@ -442,7 +442,12 @@ draw = function(self)
     local y = b.y + math.max(0, b.h / 2 - 60)
     if heading then UI.label(s, root, heading, b.x, y, b.w, 20, { center = true, heading = true, color = BROWN }) end
     UI.label(s, root, words, b.x + 10, y + (heading and 32 or 20), b.w - 20, 16, { center = true, wrap = true, color = SOFT })
-    if self.state == "failed" then
+    if self.state == "guest" then
+      pill(self, root, "Make an account", b.x + b.w / 2 - 90, y + 88, 180, 44, PINK, function()
+        close(self, true)
+        msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account" }) -- offers signing in too
+      end)
+    elseif self.state == "failed" then
       pill(self, root, "Try again", b.x + b.w / 2 - 70, y + 84, 140, 44, PINK, function()
         if self.net.member then load(self) else close(self, true); open(self) end
         self.dirty = true

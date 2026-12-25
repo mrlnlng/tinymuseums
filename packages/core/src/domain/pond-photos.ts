@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { env } from '../infra/env.ts'
 import { query, transaction } from '../infra/db.ts'
 import { getStorage } from '../media/storage.ts'
-import { pondKeepsakeItem } from '../economy/pond.ts'
 
 export const POND_PHOTO_LIMIT = 24
 export const POND_PHOTO_MAX_BYTES = 1_500_000
@@ -31,7 +30,7 @@ export interface PondPhoto {
 
 export type AddPondPhotoResult =
   | { ok: true; photo: PondPhoto; repeated?: true }
-  | { ok: false; error: 'no_camera' | 'invalid' | 'too_large' | 'album_full' }
+  | { ok: false; error: 'invalid' | 'too_large' | 'album_full' }
 
 interface PhotoRow {
   id: string
@@ -97,14 +96,6 @@ export async function addPondPhoto(
       if (requestKey !== null) {
         const again = await client.query<PhotoRow>(REPEAT_SQL, [memberId, requestKey])
         if (again.rows[0]) return { ok: true, photo: view(again.rows[0]), repeated: true }
-      }
-      // The pond is photographed only with the pond's camera keepsake; other rooms need only a member.
-      if (resolved === 'pond') {
-        const camera = await client.query(`select 1 from wallet_items where member_id = $1 and item_id = $2`, [
-          memberId,
-          pondKeepsakeItem('camera'),
-        ])
-        if (camera.rows.length === 0) return { ok: false, error: 'no_camera' }
       }
       const count = await client.query<{ n: number }>(`select count(*)::int as n from pond_photos where member_id = $1`, [memberId])
       if (count.rows[0].n >= POND_PHOTO_LIMIT) return { ok: false, error: 'album_full' }

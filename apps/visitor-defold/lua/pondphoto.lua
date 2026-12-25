@@ -23,7 +23,6 @@ function M.owns(wallet, id)
   for _, item in ipairs(wallet.items) do if item == "keepsake:" .. id then return true end end
   return false
 end
-function M.owns_camera(wallet) return M.owns(wallet, "camera") end
 
 -- The gadget menu's rows for what the member found (journal.ts KEEPSAKES order, then the album with the camera).
 M.GADGET_ROWS = {
@@ -122,7 +121,6 @@ M.ERRORS = {
   album_full = "Your album is full. Delete one in the Photo album to make room.",
   rate_limited = "That is a lot of photos for one hour. Try again a little later.",
   signed_out = "Sign in to keep photos in your album.",
-  no_camera = "Find the camera in the pond to take photos.",
 }
 function M.error_text(err, status)
   if status == 401 then return M.ERRORS.signed_out end

@@ -44,9 +44,9 @@ end
 -- Heading (or nil) and words for a state with no photos to show.
 function M.message(state)
   if state == "loading" then return nil, "Opening your album…" end
-  if state == "guest" then return "Your album", "Sign in to see the photos you took." end
+  if state == "guest" then return "Your album", "Make an account or sign in to see the photos you took." end
   if state == "failed" then return "The album didn't open", "Check your connection and try again." end
-  return "No photos yet", "Take one with your Digi-Cam and it lands here."
+  return "No photos yet", "Take one with your camera and it lands here."
 end
 
 -- A rect of the given aspect, centred in r with `pad` around it.

@@ -58,7 +58,7 @@ export async function POST(request: Request) {
 
   const result = await addPondPhoto(guard.member.id, body, requestKey, place)
   if (!result.ok) {
-    const status = { no_camera: 403, invalid: 400, too_large: 413, album_full: 409 }[result.error]
+    const status = { invalid: 400, too_large: 413, album_full: 409 }[result.error]
     return json({ error: result.error }, status)
   }
   return json({ photo: result.photo }, result.repeated ? 200 : 201)

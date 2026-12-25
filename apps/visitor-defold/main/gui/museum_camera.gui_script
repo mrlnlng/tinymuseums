@@ -1,9 +1,9 @@
 -- The toolbar camera: a snapshot of the game view (the toolbar/HUD and the hall minimap hidden for the
--- frame), a white shutter flash, and the pond camera's sign-in line for a guest. The JPEG goes to
+-- frame), and a white shutter flash. The JPEG goes to
 -- /api/pond/photos with the current room's place (pond photo helpers in lua/pondphoto.lua). The shot shows as
--- a small polaroid over the upload's words; a press on it puts it away.
+-- a small polaroid over the upload's words; a press on it puts it away. A guest's photos wait here, while the
+-- page is open, and go to the album of the account they make or sign in to.
 local P = require "lua.pondphoto"
-local PondNet = require "main.pond.pondnet"
 local Screen = require "lua.screen"
 local Session = require "main.session"
 local Account = require "main.account"
@@ -20,6 +20,7 @@ local HUD, AUDIO = "bootstrap:/hud#hud", "bootstrap:/audio#audio"
 local PRESS = hash("press")
 local FLASH = 0.24
 local EASE, STAY, SAVING = 0.3, 4, 60
+local KEEP = 10 -- a guest's newest photos, up to 1.5 MB each
 local EDGE, STRIP, TILT = 10, 34, 3
 local INK = Dobo.INK
 
@@ -190,12 +191,6 @@ end
 
 local function snap(self)
   if self.capturing then return end
-  -- The pond is photographed only with the pond's own camera (the server says the same, 403 no_camera).
-  if Session.room == "pond" and PondNet.wallet and not P.owns_camera(PondNet.wallet) then
-    probe("TM_CAMTOOL locked pond")
-    toast(self, P.ERRORS.no_camera, "warning")
-    return
-  end
   self.capturing, self.capture_step = true, 0
   Here.toolbar_photo = true
   self.toast, self.flash_alpha = nil, 0
@@ -217,9 +212,43 @@ local function decode(body)
   return ok and value or nil
 end
 
+-- A signed-in guest's waiting photos, one at a time. Each leaves the list only once the server has answered for
+-- it, and repeats keep its key, so none is lost or saved twice. They belong to the first account that claims them.
+local function send_kept(self, saved)
+  if self.sending or not self.member then return end
+  self.kept_for = #self.kept > 0 and (self.kept_for or self.member) or nil
+  if self.kept_for and self.kept_for ~= self.member then self.kept, self.kept_for = {}, nil end
+  local photo = self.kept[1]
+  if not photo then
+    if saved then
+      toast(self, saved == 1 and "Your photo is in the Photo album in your Backpack."
+        or ("Your %d photos are in the Photo album in your Backpack."):format(saved), "success", STAY)
+    end
+    return
+  end
+  local version = Account.version
+  self.sending = true
+  local req = P.upload_opts(photo.bytes, photo.key, photo.place)
+  req.done = function(r)
+    self.inbox[#self.inbox + 1] = function()
+      if version ~= Account.version then return end
+      self.sending = false
+      local result = P.upload_result(r, decode)
+      probe("TM_CAMTOOL kept " .. tostring(result.ok) .. " " .. tostring(result.status))
+      if not result.ok then
+        toast(self, P.error_text(result.error, result.status), "error", STAY)
+        return
+      end
+      table.remove(self.kept, 1)
+      send_kept(self, (saved or 0) + 1)
+    end
+  end
+  self.net:request(req)
+end
+
 local upload
 local function start_net(self)
-  self.net, self.member, self.member_known = nil, nil, false
+  self.net, self.member, self.member_known, self.sending = nil, nil, false, false
   local base = Site.base("tiny.api_base")
   if not base then self.member_known = true; return end
   self.account_version = Account.version
@@ -254,11 +283,20 @@ local function start_net(self)
       local pending = self.pending_upload
       self.pending_upload = nil
       if pending then upload(self, pending.bytes, pending.place, pending.shot) end
+      send_kept(self)
     end
   end)
 end
 
 function upload(self, bytes, place, shot)
+  if self.net and guest() then
+    if self.kept_for then self.kept, self.kept_for = {}, nil end
+    self.kept[#self.kept + 1] = { bytes = bytes, place = place, key = P.new_key() }
+    if #self.kept > KEEP then table.remove(self.kept, 1) end
+    probe("TM_CAMTOOL held " .. #self.kept)
+    toast(self, "Nice photo! Make an account to keep it in your Photo album.", "success")
+    return
+  end
   if not self.net or not self.member then
     probe("TM_CAMTOOL upload_failed signed_out")
     toast(self, P.ERRORS.signed_out, "warning")
@@ -273,6 +311,7 @@ function upload(self, bytes, place, shot)
         probe("TM_CAMTOOL saved " .. tostring(result.photo.id) .. " " .. tostring(result.status))
         -- An older photo's answer must not speak for the newer one still on its way.
         if shot == self.shot then toast(self, "Saved! See it in the Photo album in your Backpack.", "success") end
+        send_kept(self)
       else
         probe("TM_CAMTOOL upload_failed " .. tostring(result.error or result.status))
         toast(self, shot == self.shot and P.error_text(result.error, result.status)
@@ -287,7 +326,7 @@ function init(self)
   self.clock, self.capturing, self.capture_step, self.turn_covered = 0, false, 0, false
   self.flash_alpha, self.toast, self.flash_at = 0, nil, nil
   self.shot, self.card_press = 0, false
-  self.inbox, self.member_known, self.pending_upload = {}, false, nil
+  self.inbox, self.member_known, self.pending_upload, self.kept = {}, false, nil, {}
   self.flash = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_color(self.flash, vmath.vector4(1, 1, 1, 1))
   gui.set_pivot(self.flash, gui.PIVOT_CENTER)
@@ -435,11 +474,6 @@ function on_message(self, message_id, message)
   if message_id ~= hash("toolbar_camera") then return end
   probe("TM_CAMTOOL message toolbar_camera")
   if self.capturing then return end
-  if guest() then
-    probe("TM_CAMTOOL guest")
-    toast(self, P.ERRORS.signed_out, "warning")
-    return
-  end
   if not html5 then
     toast(self, "The camera works in the web player for now.")
     return

@@ -4,7 +4,7 @@ local SHOT = "data:image/jpeg;base64,/9j/4A=="
 
 local function with_camera(aspect, W, H, fn)
   local names = { "lua.screen", "lua.net", "lua.overlays", "main.session", "main.account", "main.site",
-    "main.pond.pondnet", "main.ui_kit.dobo", "main.paint.ui", "main.presence.here" }
+    "main.ui_kit.dobo", "main.paint.ui", "main.presence.here" }
   local globals = { "gui", "vmath", "msg", "html5", "resource", "image", "hash", "json", "http",
     "init", "update", "final", "on_input", "on_message" }
   local loaded, saved = {}, {}
@@ -42,11 +42,10 @@ local function with_camera(aspect, W, H, fn)
       return { set_member = function() end, update = function() end, request = function(_, r) T.request = r end }
     end }
     package.loaded["lua.overlays"] = { any = function() return T.overlay end }
-    package.loaded["main.session"] = { room = "hall", guest = function() return false end,
+    package.loaded["main.session"] = { room = "hall", guest = function() return T.guest == true end,
       me = function(_, _, done) T.me = done end }
-    package.loaded["main.account"] = { version = 1 }
+    T.account = { version = 1 }; package.loaded["main.account"] = T.account
     package.loaded["main.site"] = { base = function() return "http://x" end }
-    package.loaded["main.pond.pondnet"] = {}
     T.presence = {}
     package.loaded["main.presence.here"] = T.presence
     package.loaded["main.ui_kit.dobo"] = { INK = 0, notice = function() end }
@@ -129,4 +128,28 @@ test("museum camera: the card fits between the top bar and its words at every si
       ok(r.y >= 60 and r.y + r.h < self.toast_y and r.x > 0 and r.x + r.w < s[1])
     end)
   end
+end)
+
+test("museum camera: a guest's photos wait, then go one by one to the first account that claims them", function()
+  with_camera(1, 390, 844, function(T, self)
+    local function sign_in(id)
+      T.guest = id == nil
+      T.account.version = T.account.version + 1
+      T.step(0.1); T.me({ body = { member = id and { id = id } or nil } }); T.request = nil; T.step(0.1)
+    end
+    sign_in(nil)
+    for _ = 1, 12 do T.snap(); T.step(1) end
+    ok(self.card, "a guest sees the photo"); eq(T.request, nil, "and nothing is sent")
+    ok(self.toast:find("Make an account")); eq(#self.kept, 10, "the newest ten")
+    while #self.kept > 2 do table.remove(self.kept) end
+    sign_in("m")
+    local key = T.request.key
+    T.answer(500, {}); T.step(0.1); eq(#self.kept, 2, "a failed one waits")
+    sign_in("m"); eq(T.request.key, key, "and goes again under its key")
+    T.answer(201, PHOTO); T.step(0.1); ok(T.request.key ~= key)
+    T.answer(201, PHOTO); T.step(0.1)
+    eq(#self.kept, 0); eq(self.toast, "Your 2 photos are in the Photo album in your Backpack.")
+    sign_in(nil); T.snap(); T.step(1); sign_in("m"); T.answer(500, {}); T.step(0.1)
+    sign_in("other"); eq(T.request.key, nil, "never to someone else"); eq(#self.kept, 0)
+  end)
 end)

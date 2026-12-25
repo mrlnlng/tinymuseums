@@ -577,11 +577,9 @@ test('today\'s special fish pays once per member per day', async () => {
 
 test('a photo upload retried with the same Idempotency-Key saves one photo; other keys save their own', async () => {
   const { addPondPhoto, listPondPhotos } = await import('../src/domain/pond-photos.ts')
-  const { pondKeepsakeItem } = await import('../src/economy/pond.ts')
   const started = await signUp(`photo-${randomBytes(6).toString('hex')}@example.test`, 'correct horse')
   assert.ok('member' in started)
   const id = started.member.id
-  await query(`insert into wallet_items (member_id, item_id, price) values ($1, $2, 0)`, [id, pondKeepsakeItem('camera')])
   const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9])
   const first = await addPondPhoto(id, jpeg, 'retry-key-0123456789')
   assert.ok(first.ok && !first.repeated)
@@ -594,7 +592,7 @@ test('a photo upload retried with the same Idempotency-Key saves one photo; othe
   assert.equal((await listPondPhotos(id)).length, 3)
 })
 
-test('a photo outside the pond needs no camera; a pond photo still does', async () => {
+test('every member can take photos in every room, the pond included', async () => {
   const { addPondPhoto, listPondPhotos } = await import('../src/domain/pond-photos.ts')
   const started = await signUp(`place-${randomBytes(6).toString('hex')}@example.test`, 'correct horse')
   assert.ok('member' in started)
@@ -608,9 +606,6 @@ test('a photo outside the pond needs no camera; a pond photo still does', async 
   assert.ok(again.ok && again.repeated)
   assert.equal(again.photo.id, hall.photo.id)
 
-  assert.deepEqual(await addPondPhoto(id, jpeg, null, 'pond'), { ok: false, error: 'no_camera' })
-  assert.deepEqual(await addPondPhoto(id, jpeg), { ok: false, error: 'no_camera' })
-
   // An old row has no place; a new one records the room.
   const old = await queryOne<{ id: string }>(
     `insert into pond_photos (member_id, key) values ($1, $2) returning id`,
@@ -621,7 +616,6 @@ test('a photo outside the pond needs no camera; a pond photo still does', async 
   assert.equal(listed.find((photo) => photo.id === hall.photo.id)?.place, 'hall')
   assert.equal(listed.find((photo) => photo.id === old.id)?.place, null)
 
-  await query(`insert into wallet_items (member_id, item_id, price) values ($1, $2, 0)`, [id, 'keepsake:camera'])
   const pond = await addPondPhoto(id, jpeg)
   assert.ok(pond.ok)
   assert.equal(pond.photo.place, 'pond')

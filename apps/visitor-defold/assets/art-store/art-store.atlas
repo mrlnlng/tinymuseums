@@ -1,4 +1,19 @@
 images {
+  image: "/assets/art-store/start_hills.png"
+}
+images {
+  image: "/assets/art-store/mix_line.png"
+}
+images {
+  image: "/assets/art-store/mix_fill.png"
+}
+images {
+  image: "/assets/art-store/dish.png"
+}
+images {
+  image: "/assets/art-store/tube_base.png"
+}
+images {
   image: "/assets/art-store/basket.png"
 }
 images {

@@ -117,18 +117,15 @@ end
 -- ---------------------------------------------------------------------------------------------------
 -- Drawing
 -- ---------------------------------------------------------------------------------------------------
-local Dobo = require "main.ui_kit.dobo"
 local UI = require "main.paint.ui"
-local ArtG = require "main.paint.art"
+local F = require "main.paint.store_frame"
 
-local WHITE, PINK, PLUM, REST, INK = 0xfefaf1, 0xe0668c, 0x7a1f3d, 0xead6b8, 0x4a2c22
-local OUTLINE, SELECTED, TICK, TRACK = 0x70243a, 0xfff0f4, 0x3fae5a, 0x5a3a3a
-local STAMP = 68 / 78
+local WHITE, PINK, PLUM, REST, INK = F.WHITE, F.PINK, F.PLUM, F.REST, F.INK
+local OUTLINE, SELECTED, TRACK = F.OUTLINE, F.SELECTED, 0x3b3b3b
 
 local function sprite(s, root, name, x, y, w, h, color)
-  local node = UI.box(s, root, x, y, w, h, color or 0xffffff)
-  gui.set_texture(node, "artstore")
-  gui.play_flipbook(node, name)
+  local node = F.sprite(s, root, "artstore", name, x, y, w, h)
+  if color then gui.set_color(node, UI.rgb(color)) end
   return node
 end
 
@@ -138,62 +135,52 @@ local function add(self, x, y, w, h, action)
   if action then self.buttons[#self.buttons + 1] = { x = x, y = y, w = w, h = h, action = function() action(); redraw() end } end
 end
 
+local function button(self, s, root, text, x, y, w, h, action, ...)
+  F.button(self, s, root, text, x, y, w, h, action and function() action(); redraw() end, ...)
+end
+
 local function label(s, root, text, x, y, w, size, color, center, wrap)
   return UI.label(s, root, text, x, y, w, size, { center = center, color = color or PLUM, wrap = wrap })
 end
 
-local function text_h(text, size, w)
-  return math.max(1, math.ceil(UI.text_width(text, size) * 1.08 / math.max(1, w))) * size * 1.3
-end
+local text_h = F.text_h
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
 local function number_of(rgb) return rgb[1] * 65536 + rgb[2] * 256 + rgb[3] end
 
-local function card(s, root, x, y, w, h) UI.round(s, root, x, y, w, h, 14, WHITE, REST, 2) end
+local function dot(s, root, cx, cy, d, color)
+  UI.circle(s, root, cx - d / 2 - 2, cy - d / 2 - 2, d + 4, OUTLINE)
+  UI.circle(s, root, cx - d / 2, cy - d / 2, d, color)
+end
 
 -- A paint tube h css px tall. Static pigments take their mixed colour; the iridescent ones use a baked gradient.
-local function tube(s, root, x, y, h, id, rgb)
+function M.tube(s, root, x, y, h, id, rgb)
   local w = h * 132 / 252
   local row = Pigments.PIGMENTS[id + 1]
-  local dot
-  if row and row.sheen then
-    sprite(s, root, "irid_" .. id, x, y, w, h)
-    dot = M.hex_number(row.sheen[2])
-  else
-    local color = rgb or Mix.mix_color({ { id, 1 } })
-    dot = number_of(color)
-    sprite(s, root, "tube_fill", x, y, w, h, dot)
-  end
+  sprite(s, root, "tube_base", x, y, w, h)
+  if row and row.sheen then sprite(s, root, "irid_" .. id, x, y, w, h)
+  else sprite(s, root, "tube_fill", x, y, w, h, number_of(rgb or Mix.mix_color({ { id, 1 } }))) end
   sprite(s, root, "tube_line", x, y, w, h)
-  ArtG.image(s, root, "tube_dot", x, y, w, h, dot)
   return w
 end
-
-local function stamp_text(s, root, value, text, x, y, h, size)
-  local icon = UI.box(s, root, x, y + (h - (size + 2)) / 2, (size + 2) * STAMP, size + 2, 0xffffff)
-  gui.set_texture(icon, "economy")
-  gui.play_flipbook(icon, "stamp")
-  label(s, root, value .. text, x + (size + 2) * STAMP + 5, y + (h - size) / 2 - 2, 120, size, INK, false)
-end
-
-M.tube = tube
+local tube = M.tube
 
 -- A tube's tile: tube art over its name; in the basket it gets the pink outline and a green tick.
 local function tube_tile(self, s, root, x, y, w, h, id, name, qty, size, points)
   local owned = Store.owns_paint(self.inventory.tubes, id)
   local picked = qty > 0
-  UI.round(s, root, x, y, w, h, 12, picked and SELECTED or WHITE, picked and PINK or REST, picked and 3 or 2)
+  UI.round(s, root, x, y, w, h, 14, picked and SELECTED or F.CREAM, picked and PINK or REST, 3)
   local lh = text_h(name, size, w - 8)
   local drop = owned and 15 or 0 -- room for the "Yours" tag above the tube
-  local th = clamp(h - lh - 14 - drop, 20, 74)
+  local th = clamp(h - lh - 18 - drop, 20, 70)
   local tw = th * 132 / 252
-  tube(s, root, x + (w - tw) / 2, y + 6 + drop, th, id)
+  tube(s, root, x + (w - tw) / 2, y + 9 + drop, th, id)
   if Pigments.PIGMENTS[id + 1] and Pigments.PIGMENTS[id + 1].sheen then
     local sw = math.min(th * 0.62, w * 0.3)
     sprite(s, root, "sparkles", x + w / 2 + tw / 2 - sw * 0.15, y + 4 + drop, sw, sw)
   end
-  label(s, root, name, x + 4, y + 6 + drop + th + 3, w - 8, size, INK, true, true)
+  label(s, root, name, x + 4, y + 9 + drop + th + 2, w - 8, size, INK, true, true)
   if owned then
     local cw = UI.text_width("Yours", 11) + 12
     UI.round(s, root, x + (w - cw) / 2, y + 4, cw, 16, 8, 0xcfe6d8)
@@ -201,7 +188,10 @@ local function tube_tile(self, s, root, x, y, w, h, id, name, qty, size, points)
     points.tubes[#points.tubes + 1] = { x = x + w / 2, y = y + h / 2, id = id, owned = true }
     return
   end
-  if picked then UI.tick(s, root, x + w - 10, y + 12, 26, TICK) end
+  if picked then
+    local d = math.min(32, w * 0.36)
+    F.sprite(s, root, "handoff", "check", x + w - d * 0.68, y - d * 0.36, d, d * 0.94)
+  end
   add(self, x, y, w, h, function()
     if self.waiting then return end
     M.toggle(self.basket, id, self.owned)
@@ -210,29 +200,32 @@ local function tube_tile(self, s, root, x, y, w, h, id, name, qty, size, points)
 end
 
 local function tabs(self, s, root, x, y, w, th, state, points)
-  local size = th < 40 and 12 or 14
+  local size = th < 40 and 12 or th > 44 and 17 or 14
+  local pad, badge = 13, th * 0.7
   local function widths()
     local list, sum = {}, 0
     for i, ser in ipairs(M.SERIES) do
-      list[i] = UI.text_width(ser.name, size) + 26 + (M.series_count(self.basket, ser.id) > 0 and th * 0.7 or 0)
+      list[i] = UI.text_width(ser.name, size) + 2 * pad + (M.series_count(self.basket, ser.id) > 0 and badge or 0)
       sum = sum + list[i]
     end
     return list, sum + (#M.SERIES - 1) * 6
   end
   local list, sum = widths()
-  while sum > w - 8 and size > 9 do size = size - 1; list, sum = widths() end
+  while sum > w - 8 and size > 10 do size = size - 1; list, sum = widths() end
+  if sum > w - 8 then pad, badge = 8, 22; list, sum = widths() end
+  while sum > w and size > 8 do size = size - 0.5; list, sum = widths() end
   local px = x + (w - sum) / 2
   points.tabs = {}
   for i, ser in ipairs(M.SERIES) do
     local on = state.series == ser.id
     local tw = list[i]
-    UI.round(s, root, px, y, tw, th, th / 2, on and SELECTED or WHITE, on and PINK or REST, on and 3 or 2)
+    UI.round(s, root, px, y, tw, th, th / 2, on and SELECTED or WHITE, on and PINK or REST, 3)
     local count = M.series_count(self.basket, ser.id)
-    local text_w = tw - 26 - (count > 0 and th * 0.7 or 0)
-    label(s, root, ser.name, px + 13, y + (th - size) / 2 - 2, text_w + 4, size, PLUM, false)
+    local text_w = tw - 2 * pad - (count > 0 and badge or 0)
+    label(s, root, ser.name, px + pad, y + (th - size) / 2 - 2, text_w + 4, size, on and PLUM or INK, false)
     if count > 0 then
-      local d = th * 0.52
-      local bx = px + 13 + text_w + 6
+      local d = math.min(th * 0.52, badge - 4)
+      local bx = px + pad + text_w + badge - d
       UI.round(s, root, bx, y + (th - d) / 2, d, d, d / 2, PINK)
       label(s, root, tostring(count), bx - 2, y + (th - 11) / 2 - 2, d + 4, 11, 0xffffff, true)
     end
@@ -242,24 +235,32 @@ local function tabs(self, s, root, x, y, w, th, state, points)
   end
 end
 
-local function series_card(s, root, x, y, w, h, ser, with_text)
-  card(s, root, x, y, w, h)
-  local size = h < 110 and (w < 100 and 12 or 15) or 20
-  label(s, root, ser.name, x + (w < 100 and 6 or 12), y + 8, w - (w < 100 and 12 or 24), size, PLUM, false, true)
-  local cy = y + 10 + text_h(ser.name, size, w - 24) + 2
-  if w < 100 then cy = 1e9 end
-  local tsize = h < 110 and 11 or 13
-  if with_text and cy + text_h(ser.text, tsize, w - 24) <= y + h - 36 then
-    label(s, root, ser.text, x + 12, cy, w - 24, tsize, INK, false, true)
+local function series_card(s, root, x, y, w, h, ser, with_text, big)
+  F.card(s, root, x, y, w, h, 16)
+  local tiny = w < 100
+  local pad = tiny and 7 or big and 20 or 14
+  local size = big and 22 or h < 110 and (tiny and 12 or 16) or 20
+  label(s, root, ser.name, x + pad, y + (big and 16 or 9), w - 2 * pad, size, PLUM, false, true)
+  local cy = y + (big and 24 or 12) + text_h(ser.name, size, w - 2 * pad)
+  local tsize = big and 16 or h < 110 and 12 or 13
+  if with_text and not tiny and cy + text_h(ser.text, tsize, w - 2 * pad) <= y + h - 30 then
+    label(s, root, ser.text, x + pad, cy, w - 2 * pad, tsize, INK, false, true)
   end
-  stamp_text(s, root, tostring(ser.price), " each", x + (w < 100 and 6 or 12), y + h - (w < 100 and 28 or 34), 26, w < 100 and 11 or 14)
+  local psize = big and 17 or tiny and 11 or 14
+  local sw = F.stamp(s, root, x + pad, y + h - psize - (big and 20 or 13), psize + 3)
+  label(s, root, ser.price .. " each", x + pad + sw + 6, y + h - psize - (big and 20 or 13), w - pad - sw - 6, psize, INK, false)
+end
+
+-- How tall that card is around its words.
+local function series_h(ser, w)
+  return 24 + text_h(ser.name, 22, w - 40) + text_h(ser.text, 16, w - 40) + 48
 end
 
 local function tube_grid(self, s, root, x, y, w, h, ids, cols, size, points, gap)
   gap = gap or 8
   local rows = math.ceil(#ids / cols)
-  local tw = math.min(108, (w - (cols - 1) * gap) / cols)
-  local th = math.min(126, (h - (rows - 1) * gap) / rows)
+  local tw = math.min(112, (w - (cols - 1) * gap) / cols)
+  local th = math.min(#ids > cols and 118 or 126, (h - (rows - 1) * gap) / rows)
   for i, id in ipairs(ids) do
     local col, row = (i - 1) % cols, math.floor((i - 1) / cols)
     tube_tile(self, s, root, x + col * (tw + gap), y + row * (th + gap), tw, th, id, Pigments.PIGMENTS[id + 1].name,
@@ -271,6 +272,7 @@ end
 -- The wheel and its marker; a press or drag on it picks hue (angle from 3 o'clock, clockwise) and saturation (distance).
 local function wheel(self, s, root, cx, cy, d, state, preview, points)
   local r = d / 2
+  UI.circle(s, root, cx - r, cy - r + 5, d, F.LIP)
   sprite(s, root, "wheel", cx - r, cy - r, d, d)
   local dark = state.l < 50
   local alpha = math.abs(state.l - 50) / 30 * 0.75
@@ -281,7 +283,8 @@ local function wheel(self, s, root, cx, cy, d, state, preview, points)
   local use = r * 120 / 128
   local a = math.rad(state.h)
   local mx, my = cx + math.cos(a) * state.s / 100 * use, cy + math.sin(a) * state.s / 100 * use
-  UI.circle(s, root, mx - 13, my - 13, 26, 0xffffff)
+  UI.circle(s, root, mx - 15, my - 15, 30, OUTLINE)
+  UI.circle(s, root, mx - 13, my - 13, 26, WHITE)
   UI.circle(s, root, mx - 10, my - 10, 20, number_of(preview))
   self.zones[#self.zones + 1] = { circle = true, x = cx, y = cy, r = r, fn = function(px, py)
     local dx, dy = px - cx, py - cy
@@ -296,7 +299,6 @@ local function slider(self, s, root, x, y, w, hit, state, points)
   local t = (state.l - 20) / 60
   UI.round(s, root, x, cy - 4, w, 8, 4, TRACK)
   UI.round(s, root, x, cy - 4, math.max(8, w * t), 8, 4, PINK)
-  UI.circle(s, root, x + w * t - 11, cy - 11, 22, 0xffffff)
   UI.circle(s, root, x + w * t - 8, cy - 8, 16, PINK)
   self.zones[#self.zones + 1] = { x = x - 10, y = y, w = w + 20, h = hit, fn = function(px)
     state.l = 20 + 60 * clamp((px - x) / w, 0, 1)
@@ -304,14 +306,14 @@ local function slider(self, s, root, x, y, w, hit, state, points)
   points.slider = { x0 = x, x1 = x + w, y = cy }
 end
 
-local function swatches(self, s, root, x, y, per_row, cell, dot, state, points)
+local function swatches(self, s, root, x, y, per_row, cell, d, state, points)
   points.swatches = {}
   for i = 1, M.QUICK do
     local entry = M.NAMED[i]
     local col, row = (i - 1) % per_row, math.floor((i - 1) / per_row)
-    local cx, cy = x + col * cell + cell / 2, y + row * cell + cell / 2
-    UI.circle(s, root, cx - dot / 2 - 2, cy - dot / 2 - 2, dot + 4, OUTLINE)
-    UI.circle(s, root, cx - dot / 2, cy - dot / 2, dot, M.hex_number(entry[2]))
+    local left = per_row - math.min(per_row, M.QUICK - row * per_row) -- a shorter last row sits in the middle
+    local cx, cy = x + (col + left / 2) * cell + cell / 2, y + row * cell + cell / 2
+    dot(s, root, cx, cy, d, M.hex_number(entry[2]))
     add(self, cx - cell / 2, cy - cell / 2, cell, cell, function()
       local h, sat, l = M.rgb_to_hsl(hex_rgb(entry[2]))
       state.h, state.s, state.l = h, sat, clamp(l, 20, 80)
@@ -325,46 +327,41 @@ local function add_button(self, s, root, x, y, w, h, state, id, points)
   local owned = Store.owns_paint(self.inventory.tubes, id)
   local can = #state.mixes < M.MAX_MIXES and not self.waiting and not owned
   local action = can and function() M.add_mix(self.basket, state.mixes, id, self.owned) end or nil
-  local _, face = Dobo.button(s, root, "pill", can and "pink" or "gray", x, y, w, h)
-  local text = owned and "You have this" or "Add to basket"
-  local size = h < 44 and 13 or 17
-  local d = h * 0.62
-  local tw = UI.text_width(text, size)
-  local start = face.x + (face.w - tw - d - 8) / 2
-  Dobo.disc(s, root, "round", "turquoise", start + d / 2, face.y + face.h / 2, d)
-  local bw, bt = d * 0.45, d * 0.1
-  UI.box(s, root, start + d / 2 - bw / 2, face.y + face.h / 2 - bt / 2, bw, bt, 0xffffff)
-  UI.box(s, root, start + d / 2 - bt / 2, face.y + face.h / 2 - bw / 2, bt, bw, 0xffffff)
-  label(s, root, text, start + d + 8, face.y + (face.h - size) / 2 - 1, tw + 6, size, can and PLUM or INK, false)
-  add(self, x, y, w, h, action)
+  local size = h < 44 and 13 or h > 50 and 19 or 17
+  local d = h * 0.6
+  button(self, s, root, owned and "You have this" or "Add to basket", x, y, w, h, action, "pink", size,
+    { "mystudio", "ms_plus", w = d, h = d * 153 / 146 })
   points.add = { x = x + w / 2, y = y + h / 2, enabled = can }
 end
 
 -- "Your paints:" and one dot per mix; a tap on a dot takes that mix out of the basket.
 local function mix_dots(self, s, root, x, y, cell, label_w, state, points)
-  if label_w > 0 then label(s, root, "Your paints:", x, y + (cell - 13) / 2 - 2, label_w, 13, INK, false) end
+  if label_w > 0 then
+    label(s, root, "Your paints:", x, y + (cell - 14) / 2 - 2, label_w, 14, INK, false)
+    if #state.mixes == 0 then label(s, root, "none yet", x + label_w, y + (cell - 14) / 2 - 2, 80, 14, 0x8a6a55, false) end
+  end
   points.dots = {}
-  local dot = label_w == 0 and 20 or math.min(26, cell - 12)
+  local d = label_w == 0 and 20 or math.min(26, cell - 12)
   for i, id in ipairs(state.mixes) do
     local cx, cy = x + label_w + (i - 1) * cell + cell / 2, y + cell / 2
     local rgb = Designer.hsl_to_rgb8(Designer.designer_hsl(id))
-    UI.circle(s, root, cx - dot / 2 - 2, cy - dot / 2 - 2, dot + 4, OUTLINE)
-    UI.circle(s, root, cx - dot / 2, cy - dot / 2, dot, number_of(rgb))
+    dot(s, root, cx, cy, d, number_of(rgb))
     add(self, cx - cell / 2, y, cell, cell, function() M.remove_mix(self.basket, state.mixes, i) end)
     points.dots[i] = { x = cx, y = cy, id = id }
   end
 end
 
 local function preview_card(self, s, root, x, y, w, h, state, name, rgb, id, slider_hit, points, bare)
-  if not bare then card(s, root, x, y, w, h) end
+  if not bare then F.card(s, root, x, y, w, h, 16) end
   local pad = bare and 0 or 12
   local th = math.min(bare and h or h - 20, 110)
   local tw = tube(s, root, x + pad, y + (bare and 0 or 10), th, id, rgb)
   local tx = x + pad + tw + 10
   local avail = x + w - (bare and 0 or 10) - tx
   local small = h < 90
-  local ls, ns = small and 10 or 12, small and 13 or 18
-  local top = y + (bare and 0 or 8)
+  local big = w >= 300
+  local ls, ns = small and 10 or big and 14 or 12, small and 13 or big and 20 or 18
+  local top = y + (bare and 0 or big and 14 or 8)
   label(s, root, "Your new paint looks like", tx, top, avail, ls, INK, false, true)
   local ny = top + text_h("Your new paint looks like", ls, avail) + 1
   label(s, root, name, tx, ny, avail, ns, PLUM, false, true)
@@ -388,34 +385,29 @@ local function light_row(self, s, root, x, y, w, hit, state, points)
 end
 
 -- The Designer Series page in three shapes.
-local function designer(self, s, root, x, y, w, h, narrow, short, state, points)
+local function designer(self, s, root, x, y, w, h, narrow, short, big, state, points)
   local id, rgb = M.snap(state.h, state.s, state.l)
   local name = M.nearest_name(rgb)
   local ser = M.SERIES[2]
   M.sync_mixes(self.basket, state.mixes)
   if short then
-    -- The right side is 36 px rows; the 13 swatches take its place when "Swatches" is tapped.
-    local d = h
+    -- The right side is three rows; the 13 swatches take its place when "Swatches" is tapped.
+    local d, row = h - 6, math.min(36, h / 3)
     wheel(self, s, root, x + d / 2, y + d / 2, d, state, rgb, points)
     local rx = x + d + 10
     local rw = x + w - rx
     if state.pane == "swatches" then
-      swatches(self, s, root, rx + (rw - 7 * 36) / 2, y, 7, 36, 22, state, points)
-      local bw = 150
-      local _, face = Dobo.button(s, root, "pill", "cream", rx, y + 74, bw, 34)
-      label(s, root, "Back to mixer", face.x, face.y + (face.h - 13) / 2 - 1, face.w, 13, PLUM, true)
-      add(self, rx, y + 74, bw, 34, function() state.pane = nil end)
+      swatches(self, s, root, rx, y + h / 2 - 38, 7, 36, 22, state, points)
+      button(self, s, root, "Mixer", rx + rw - 78, y + h / 2 - 20, 78, 36, function() state.pane = nil end, "cream", 13)
     else
       local add_w = 128
-      preview_card(self, s, root, rx, y, rw - add_w - 8, 36, state, name, rgb, id, nil, points, true)
-      add_button(self, s, root, rx + rw - add_w, y, add_w, 36, state, id, points)
+      preview_card(self, s, root, rx, y, rw - add_w - 8, row, state, name, rgb, id, nil, points, true)
+      add_button(self, s, root, rx + rw - add_w, y, add_w, row + 2, state, id, points)
       local sw_w = 84
-      light_row(self, s, root, rx, y + 37, rw - sw_w - 8, 36, state, points)
-      local _, face = Dobo.button(s, root, "pill", "cream", rx + rw - sw_w, y + 37, sw_w, 34)
-      label(s, root, "Swatches", face.x, face.y + (face.h - 12) / 2 - 1, face.w, 12, PLUM, true)
-      add(self, rx + rw - sw_w, y + 37, sw_w, 34, function() state.pane = "swatches" end)
-      points.swatch_toggle = { x = rx + rw - sw_w / 2, y = y + 54 }
-      mix_dots(self, s, root, rx, y + 73, 36, 0, state, points)
+      light_row(self, s, root, rx, y + row + 1, rw - sw_w - 8, row, state, points)
+      button(self, s, root, "Swatches", rx + rw - sw_w, y + row + 4, sw_w, row + 2, function() state.pane = "swatches" end, "cream", 12)
+      points.swatch_toggle = { x = rx + rw - sw_w / 2, y = y + row * 1.5 + 4 }
+      mix_dots(self, s, root, rx, y + 2 * row + 2, row, 0, state, points)
     end
   elseif narrow then
     local d = 128
@@ -426,7 +418,21 @@ local function designer(self, s, root, x, y, w, h, narrow, short, state, points)
     swatches(self, s, root, x + (w - 7 * 46) / 2, sy, 7, 46, 26, state, points)
     local ay = sy + 2 * 46 + 4
     add_button(self, s, root, x, ay, w, 44, state, id, points)
-    mix_dots(self, s, root, x, ay + 48, 40, 86, state, points)
+    mix_dots(self, s, root, x, ay + 48, math.min(40, h - (ay + 48 - y)), 86, state, points)
+  elseif big then
+    -- The mock's row: the card, the wheel over its swatches, the new paint; each centred top to bottom.
+    local card_w, mid_w, right_w, gap = 230, 256, 304, 22
+    local sx, mid = x + (w - card_w - mid_w - right_w - 2 * gap) / 2, y + h / 2
+    local ch = series_h(ser, card_w)
+    series_card(s, root, sx, mid - ch / 2, card_w, ch, ser, true, true)
+    local d = math.min(218, h - 80)
+    local mx, wy = sx + card_w + gap, mid - (d + 76) / 2
+    wheel(self, s, root, mx + mid_w / 2, wy + d / 2, d, state, rgb, points)
+    swatches(self, s, root, mx, wy + d + 12, 8, 32, 22, state, points)
+    local rx, ry = mx + mid_w + gap, mid - 118
+    preview_card(self, s, root, rx, ry, right_w, 134, state, name, rgb, id, 44, points)
+    add_button(self, s, root, rx, ry + 146, right_w, 54, state, id, points)
+    mix_dots(self, s, root, rx, ry + 208, 36, 90, state, points)
   else
     local right_w = math.min(290, w * 0.27)
     local card_w = math.min(210, w * 0.2)
@@ -448,20 +454,24 @@ local function designer(self, s, root, x, y, w, h, narrow, short, state, points)
 end
 
 -- Body of step 2 (x, y, w, h is the area between the step bar and the basket bar). Returns the tap points.
-function M.draw(self, s, root, x, y, w, h, narrow, compact, short, draw_again)
+function M.draw(self, s, root, x, y, w, h, narrow, compact, short, big, draw_again)
   redraw = draw_again
   self.paints = self.paints or M.new_state()
   local state = self.paints
   M.sync_mixes(self.basket, state.mixes)
   local points = { tubes = {} }
-  local th = short and 36 or 44
+  local th = short and 36 or big and 46 or 44
   local gap = short and 0 or 8
+  local ser = M.SERIES[state.series == "primary" and 1 or state.series == "designer" and 2 or 3]
+  if big and state.series ~= "designer" then -- the tabs and the tubes sit in the middle together
+    y = y + math.max(0, (h - th - gap - (#ser.ids > 5 and 246 or 160)) / 2)
+    h = #ser.ids > 5 and 246 + th + gap or 160 + th + gap
+  end
   tabs(self, s, root, x, y, w, th, state, points)
   local cy, ch = y + th + gap, h - th - gap
   if state.series == "designer" then
-    designer(self, s, root, x, cy + (short and 0 or 4), w, ch - (short and 0 or 4), narrow, short, state, points)
+    designer(self, s, root, x, cy + (short and 0 or 4), w, ch - (short and 0 or 4), narrow, short, big, state, points)
   else
-    local ser = state.series == "primary" and M.SERIES[1] or M.SERIES[3]
     if short then
       local cw = 78
       series_card(s, root, x, cy + 2, cw, ch - 2, ser, false)
@@ -469,9 +479,16 @@ function M.draw(self, s, root, x, y, w, h, narrow, compact, short, draw_again)
     elseif narrow then
       series_card(s, root, x, cy, w, 100, ser, true)
       tube_grid(self, s, root, x, cy + 108, w, ch - 108, ser.ids, 3, 12, points)
+    elseif big then
+      local cw, gw, rows = 230, 5 * 112 + 40, math.ceil(#ser.ids / 5)
+      local sx, sh = x + (w - cw - 20 - gw) / 2, series_h(ser, cw)
+      local gh = rows > 1 and 246 or 126
+      local mid = cy + 4 + math.max(sh, gh) / 2
+      series_card(s, root, sx, mid - sh / 2, cw, sh, ser, true, true)
+      tube_grid(self, s, root, sx + cw + 20, mid - gh / 2, gw, gh, ser.ids, 5, 13, points, 10)
     else
       local cw = math.min(210, w * 0.2)
-      local gw = 5 * 108 + 4 * 8
+      local gw = 5 * 112 + 4 * 8
       local sx = x + math.max(0, (w - cw - 12 - gw) / 2)
       series_card(s, root, sx, cy, cw, 150, ser, true)
       tube_grid(self, s, root, sx + cw + 12, cy, w - (sx - x) - cw - 12, ch, ser.ids, 5, 13, points)

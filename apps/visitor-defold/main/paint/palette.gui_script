@@ -7,13 +7,11 @@ local Mix = require "lua.paint_mix"
 local State = require "lua.paint_state"
 local Screen = require "lua.screen"
 local UI = require "main.paint.ui"
-local Art = require "main.paint.art"
-local Dobo = require "main.ui_kit.dobo"
 local PaintsStore = require "main.paint.paints_store"
 local Session = require "main.session"
 local EASEL = "bootstrap:/easel#easel"
 local PRESS = hash("press")
-local BACKDROP, CREAM, WHITE, PLUM, TITLE, INK = 0x2c0e19, 0xfcf1d1, 0xfefaf1, 0x70243a, 0x7a1f3d, 0x4a2c22
+local CREAM, WHITE, PLUM, TITLE, INK = 0xfcf1d1, 0xfefaf1, 0x70243a, 0x7a1f3d, 0x4a2c22
 local LIP, SOFT, BORDER, PINK, TIP = 0xcfa584, 0x8a6a55, 0xead6b8, 0xe0668c, 0xd3ecf5
 local redraw, draw_mix
 
@@ -97,13 +95,6 @@ local function line(s, root, text, r, size, tone)
   return UI.label(s, root, text, r.x, r.y + (r.h - size) / 2 - size * 0.15, r.w, size, { center = true, color = tone or INK })
 end
 
-local function ellipse(s, root, x, y, w, h, tone, alpha)
-  local n = UI.circle(s, root, x, y, w, tone)
-  UI.place(n, s, x, y, w, h)
-  if alpha then gui.set_color(n, UI.rgb(tone, alpha)) end
-  return n
-end
-
 local function dot(s, root, cx, cy, d, tone, ring)
   UI.circle(s, root, cx - d / 2, cy - d / 2, d, PLUM)
   UI.circle(s, root, cx - d / 2 + ring, cy - d / 2 + ring, d - 2 * ring, tone)
@@ -130,17 +121,20 @@ end
 local function dish(self, l)
   local s, root, d = self.screen, self.content, l.dish
   local k = d.h / 196
-  ellipse(s, root, d.x, d.y + 6 * k, d.w, d.h, LIP)
-  ellipse(s, root, d.x, d.y, d.w, d.h, PLUM)
-  ellipse(s, root, d.x + 4 * k, d.y + 4 * k, d.w - 8 * k, d.h - 8 * k, 0xeadfd3)
-  ellipse(s, root, d.x + 4 * k, d.y + 4 * k, d.w - 8 * k, d.h - 17 * k, 0xf6efe5)
-  ellipse(s, root, d.x + 26 * k, d.y + 18 * k, d.w - 70 * k, d.h - 58 * k, 0xfcf8f2)
+  local function art(name, x, y, w, h)
+    local n = UI.box(s, root, x, y, w, h, 0xffffff)
+    gui.set_texture(n, "artstore")
+    gui.play_flipbook(n, name)
+    return n
+  end
+  art("dish", d.x, d.y, d.w, d.h * 202 / 196)
   if #self.drops == 0 then
     line(s, root, "Your mix goes here", { x = d.x + 20 * k, y = d.y, w = d.w - 40 * k, h = d.h }, 15, SOFT)
     return
   end
-  local rgb = color(self.drops)
-  Art.daub(s, root, d.x + d.w / 2, d.y + d.h / 2, 120 * k, rgb, "mix", { line = true })
+  local bx, by, bw, bh = d.x + d.w / 2 - 70 * k, d.y + d.h / 2 - 59 * k, 140 * k, 118 * k
+  gui.set_color(art("mix_fill", bx, by, bw, bh), UI.rgb(color(self.drops)))
+  art("mix_line", bx, by, bw, bh)
   local w = 48 * k
   sprite(s, root, "sparkles", d.x + d.w - w - 8 * k, d.y + 6 * k, w, w * 120 / 123)
 end
@@ -297,13 +291,15 @@ redraw = function(self)
   local root, safe = self.content, s.safe or {}
   local l = Layout.compute(s.css_w, s.css_h, { safe = { l = safe.left, r = safe.right, t = safe.top, b = safe.bottom } })
   self.layout = l
-  UI.box(s, root, 0, 0, s.css_w, s.css_h, BACKDROP)
+  local bg = UI.box(s, root, 0, 0, s.css_w, s.css_h, 0xffffff)
+  gui.set_texture(bg, "mystudio")
+  gui.play_flipbook(bg, "ms_berry")
   UI.round(s, root, l.panel.x, l.panel.y, l.panel.w, l.panel.h, 26, CREAM, LIP, 4)
 
   local b = l.back
   local d = math.min(b.w, b.h)
-  Dobo.disc(s, root, "round", "cream", b.x + b.w / 2, b.y + b.h / 2, d)
-  sprite(s, root, "back", b.x + b.w / 2 - d * 0.14, b.y + b.h / 2 - d * 0.27, d * 0.27, d * 0.44)
+  fit(s, root, "round-cream", b, 145 / 165)
+  sprite(s, root, "back", b.x + b.w / 2 - d * 0.15, b.y + b.h / 2 - d * 0.32, d * 0.29, d * 0.48)
   UI.hit_area(self, b.x, b.y, b.w, b.h, function() close(self) end)
   local rb = l.ribbon
   sprite(s, root, "ribbon", rb.x, rb.y, rb.w, rb.h)

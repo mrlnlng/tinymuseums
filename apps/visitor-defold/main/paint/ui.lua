@@ -101,13 +101,6 @@ function M.pips(s, root, cx, y, n, filled, size)
   end
 end
 
--- A drawn tick centred on cx, cy.
-function M.tick(s, root, cx, cy, size, color)
-  local t = size * 0.18
-  M.spin(M.box(s, root, cx - size * 0.38, cy + size * 0.02, size * 0.34, t, color), -45)
-  M.spin(M.box(s, root, cx - size * 0.12, cy - size * 0.04, size * 0.66, t, color), 45)
-end
-
 -- Redesign helpers (additive). A rounded rectangle of true corner radius r, drawn from the economy atlas's white
 -- pill (126x120, corners ~56 px, so a node radius of r is node scale r / 56; the owner's gui needs the "economy" texture). With `border` the
 -- rectangle is a border-coloured one with a fill-coloured one inset by bw. Returns the outer node.
@@ -129,6 +122,19 @@ function M.round(s, root, x, y, w, h, r, fill, border, bw)
     return outer
   end
   return one(x, y, w, h, r, fill)
+end
+
+-- The handoff's button: a pill standing on its lip, inside w x h. kind "pink", "faded" (a pink one that
+-- can't be pressed), "cream" (tan edge) or "plum" (cream, plum edge). Returns its node and the height of its face.
+local PILLS = { pink = { 0xf08aab, 0x70243a, 0x70243a }, faded = { 0xf7c9d3, 0xcfa3ac, 0xcfa3ac },
+  cream = { 0xfefaf1, 0xcfa584, 0xcfa584 }, plum = { 0xfefaf1, 0x70243a, 0xcfa584 } }
+function M.pill(s, root, x, y, w, h, kind)
+  local c, face = PILLS[kind], h - (h >= 48 and 5 or 4)
+  local group = gui.new_box_node(vmath.vector3(), vmath.vector3())
+  gui.set_parent(group, root)
+  M.round(s, group, x, y + h - face, w, face, face / 2, c[3])
+  M.round(s, group, x, y, w, face, face / 2, c[1], c[2], 3)
+  return group, face
 end
 
 -- Width in CSS px of a one-line string at font size `size` (labels are scaled from a 32 px font).

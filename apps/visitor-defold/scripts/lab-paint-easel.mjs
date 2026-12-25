@@ -56,7 +56,7 @@ const server = createServer(async (req, res) => {
   if (path === "/api/paint") return json(200, {
     tubes: ownTubes, pots, canvases: { gallery2: 4 },
     slots: { total: 2, used: 1 }, active: [{ id: "canvas", canvasId: sizeId }],
-    portfolio: process.env.ROOMCAP ? Array.from({ length: 24 }, (_, n) => ({
+    portfolio: process.env.ROOMCAP ? Array.from({ length: 23 }, (_, n) => ({
       id: "kept-" + n, canvasId: "postcard", status: "signed",
     })) : [], pigmentsVersion: 1, starterKitClaimed: kit,
   })
@@ -218,11 +218,17 @@ for (const [width, height] of SIZES) {
         const probe = (name) => page.evaluate((name) => {
           const r = document.querySelector("canvas").getBoundingClientRect()
           const p = window[name]
-          const l = window.__tmLayout
+          const l = name === "__tmPaintResume" && window.__tmStudio || window.__tmLayout
           return { x: r.x + p.x * r.width / l.w, y: r.y + p.y * r.height / l.h }
         }, name)
         const tapProbe = async (name) => {
-          const p = await probe(name)
+          let p = await probe(name)
+          for (let i = 0; i < 12 && p.y > height - 30; i++) { // further down My Studio's list
+            await page.mouse.move(width / 2, height / 2)
+            await page.mouse.wheel(0, 120)
+            await page.waitForTimeout(100)
+            p = await probe(name)
+          }
           await tap(p.x, p.y)
         }
         const view = (name) => page.waitForFunction((expected) => window.__tmPaintView === expected, name, { timeout: 8000 })
@@ -271,7 +277,7 @@ for (const [width, height] of SIZES) {
         await tapProbe("__tmPaintConfirm")
         await page.waitForTimeout(500)
         await page.screenshot({ path: join(out, label + "-choose-wall.png") })
-        await tap(easel.x, easel.y - 80)
+        await tap(easel.x - 40, easel.y - Math.min(190, height * 0.24)) // clear of the easel and the painting already up
         await page.waitForFunction(() => window.__tmPaintConfirm?.wall === true, undefined, { timeout: 8000 })
         await tapProbe("__tmPaintConfirm")
         await view("easels")

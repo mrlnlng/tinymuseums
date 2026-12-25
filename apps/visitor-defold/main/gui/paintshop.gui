@@ -12,6 +12,10 @@ fonts {
   font: "/main/gui/sniglet-regular.font"
 }
 textures {
+  name: "mystudio"
+  texture: "/assets/my-studio/my-studio.atlas"
+}
+textures {
   name: "talk"
   texture: "/assets/npc-talk/npc-talk.atlas"
 }

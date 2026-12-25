@@ -353,6 +353,12 @@ local function handoff(s, root, sprite, x, y, w, h)
   return node
 end
 
+-- The mock's dark berry glow, as behind My Studio.
+local function berry(node)
+  gui.set_texture(node, "mystudio")
+  gui.play_flipbook(node, "ms_berry")
+end
+
 local function ribbon(s, root, title, x, y, w, h)
   handoff(s, root, "ribbon", x, y, w, h)
   UI.label(s, root, title, x, y + h * 0.10, w, h * 0.40, { center = true, color = STUDIO_TITLE })
@@ -370,27 +376,15 @@ local function rgb_of(recipe)
   return rgb[1] * 65536 + rgb[2] * 256 + rgb[3]
 end
 
--- A kit pill button (kind = the pack colour: cream | red | green | gray | white | pink) with a `ui` label; taps register
--- when `action` is given. `icon(s, root, cx, cy, size)` is drawn left of the label.
-local function pill(self, root, label, x, y, w, h, action, kind, size, icon, studio_font)
+-- One of the finish page's two buttons, with an optional handoff picture before its words.
+local function pill(self, root, label, x, y, w, h, action, kind, size, icon)
   local s = self.screen
-  local color = kind or "cream"
-  local n, face = Dobo.button(s, root, "pill", color, x, y, w, h)
-  size = size or 16
-  local ink = (color == "red" or color == "green") and 0xffffff or Dobo.INK
-  if label then
-    local lx, lw = face.x, face.w
-    if icon then
-      local tw = UI.text_width(label, size, not studio_font)
-      local ia = 18
-      local x0 = x + (w - tw - ia - 8) / 2
-      icon(s, root, x0 + ia / 2, face.y + face.h / 2, ia)
-      lx, lw = x0 + ia + 8 - (w - tw) / 2, w
-    end
-    UI.label(s, root, label, lx, face.y + (face.h - size) / 2 - 3, lw, size,
-      { center = true, heading = not studio_font, color = ink })
-  end
-  if action then self.buttons[#self.buttons + 1] = { node = n, action = action, label = label, x = x, y = y, w = w, h = h } end
+  local n, face = UI.pill(s, root, x, y, w, h, action and kind or "faded")
+  local tw, iw = UI.text_width(label, size), icon and 38 or 0
+  local tx = x + (w - tw - iw) / 2
+  if icon then handoff(s, root, icon, tx, y + (face - 28) / 2, 30, 28) end
+  UI.label(s, root, label, tx + iw, y + (face - size) / 2 - 2, tw + 6, size, { color = kind == "pink" and 0xfefaf1 or STUDIO_TITLE })
+  if action then self.buttons[#self.buttons + 1] = { action = action, label = label, x = x, y = y, w = w, h = h } end
   return n
 end
 
@@ -412,7 +406,7 @@ local function toast(self, root, r)
   local w, h = math.min(r.w - 16, math.max(300, UI.text_width(text, 13) + 28)), 30
   local x, y = r.x + (r.w - w) / 2, r.y + 8
   local tone = (self.state.notice == "offline" or self.state.notice == "no_paint") and "warning" or "error"
-  Dobo.notice(UI.box(s, root, x, y, w, h), tone, w, h, s.css)
+  Dobo.notice(UI.box(s, root, x, y, w, h, 0xffffff), tone, w, h, s.css)
   if not notice_chips(self, root, x, y + 5, w) then
     UI.label(s, root, text, x, y + 8, w, 13, { center = true })
   end
@@ -599,6 +593,7 @@ local function palette_panel(self, root, p)
     if c then
       local on = c.well == self.well
       if on then disc_at(d + 10, 0xe0668c); disc_at(d + 5, 0xfefaf1) end
+      gui.set_alpha(UI.circle(s, root, cx - d / 2, cy - d / 2 + 3, d, 0x70243a), 0.25)
       disc_at(d, on and 0xe0668c or 0x70243a)
       disc_at(d - 6, rgb_of(c.recipe))
       if shiny(c.recipe) then handoff(s, root, "sparkles", cx + d * 0.06, cy - d * 0.56, 17, 17 * 120 / 123) end
@@ -672,7 +667,7 @@ end
 local function finish_screen(self, width, height)
   local s, root, guest = self.screen, self.controls, self.practice
   self.buttons = {}
-  UI.box(s, root, 0, 0, width, height, STUDIO_WINE)
+  berry(UI.box(s, root, 0, 0, width, height, 0xffffff))
   local w = math.min(380, width - 32)
   local x = (width - w) / 2
   local compact = height < 540
@@ -728,9 +723,8 @@ local function finish_screen(self, width, height)
     finish(self, "sign")
   end
   local h = compact and 44 or 50
-  pill(self, root, self.busy and "Saving…" or label, x, action_y, w, h, not self.busy and submit or nil, "pink", 17,
-    function(screen, parent, cx, cy, d) handoff(screen, parent, "check", cx - d / 2, cy - d / 2, d, d) end, true)
-  pill(self, root, "Keep painting", x, action_y + h + 6, w, 44, keep, "cream", 16, nil, true)
+  pill(self, root, self.busy and "Saving…" or label, x, action_y, w, h, not self.busy and submit or nil, "pink", compact and 17 or 19, "check")
+  pill(self, root, "Keep painting", x, action_y + h + 6, w, 46, keep, "cream", 17)
   local hint = notice_text(self)
   if not hint and not compact then
     hint = guest and "Make an account to share your art." or "It comes in a wooden frame."
@@ -849,9 +843,13 @@ draw = function(self)
   gui.set_parent(root, self.root)
   self.controls, self.buttons = root, {}
   UI.place(self.background, s, 0, 0, width, height)
-  gui.set_color(self.background, UI.rgb(STUDIO_WINE))
+  gui.set_color(self.background, UI.rgb(0xffffff))
+  berry(self.background)
   self.art, self.dabs, self.slider = nil, nil, nil
-  if self.look then gui.set_color(self.background, UI.rgb(0x140408, 0.68)) end
+  if self.look then
+    gui.set_texture(self.background, "")
+    gui.set_color(self.background, UI.rgb(0x140408, 0.68))
+  end
   local studio = in_studio(self)
   local canvas_view = not studio and not self.confirm
   if Session.hooks and html5 then

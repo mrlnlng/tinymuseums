@@ -1,21 +1,12 @@
-local Dobo = require "main.ui_kit.dobo"
 local UI = require "main.paint.ui"
+local F = require "main.paint.store_frame"
+local PaintsStore = require "main.paint.paints_store"
 local Catalog = require "lua.catalog"
 local Originals = require "lua.paint_originals"
 
 local M = {}
-local CREAM, WHITE, PINK, PLUM, REST = 0xfcf1d1, 0xfefaf1, 0xe0668c, 0x7a1f3d, 0xead6b8
-
-local function sprite(s, root, atlas, name, x, y, w, h)
-  local node = UI.box(s, root, x, y, w, h, 0xffffff)
-  gui.set_texture(node, atlas)
-  gui.play_flipbook(node, name)
-  return node
-end
-
-local function add(self, x, y, w, h, action)
-  if action then self.buttons[#self.buttons + 1] = { x = x, y = y, w = w, h = h, action = action } end
-end
+local CREAM, WHITE, PINK, PLUM, REST, INK = F.CREAM, F.WHITE, F.PINK, F.PLUM, F.REST, F.INK
+local sprite, add, label = F.sprite, F.add, F.center
 
 local function framed_id(art, frame)
   return "original-" .. art.id .. "-" .. frame.id
@@ -29,20 +20,10 @@ local function framed(s, root, art, frame, x, y, w, h)
   sprite(s, root, "room", "prop-" .. ref, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
 end
 
-local function label(s, root, text, x, y, w, size, color)
-  UI.label(s, root, text, x, y, w, size, { center = true, color = color or PLUM, wrap = true })
-end
-
 -- One centred line that shrinks (down to 9 px) instead of wrapping under whatever sits below it.
 local function fit(s, root, text, x, y, w, size, color)
   while size > 9 and UI.text_width(text, size) > w do size = size - 1 end
   UI.label(s, root, text, x, y, w, size, { center = true, color = color or PLUM })
-end
-
-local function button(self, s, root, text, x, y, w, h, action, primary)
-  local _, face = Dobo.button(s, root, "pill", action and (primary and "pink" or "cream") or "gray", x, y, w, h)
-  label(s, root, text, face.x, face.y + (face.h - 17) / 2 - 1, face.w, 16)
-  add(self, x, y, w, h, action)
 end
 
 local function owned_frame(self, art)
@@ -51,256 +32,231 @@ local function owned_frame(self, art)
   end
 end
 
-local INK = 0x4a2c22
-
-local function stamp(s, root, x, y, h)
-  sprite(s, root, "handoff", "stamp", x, y, h * 0.875, h)
-  return h * 0.875
-end
-
-local function tube(s, root, x, y, w, h, color)
-  UI.round(s, root, x, y + h * 0.14, w, h * 0.86, 3, color)
-  UI.round(s, root, x + w * 0.2, y, w * 0.6, h * 0.18, 2, UI.shade(color, 0.6))
-  UI.box(s, root, x + 1, y + h * 0.86, w - 2, h * 0.08, 0xfefaf1)
-end
-
-local function chip(s, root, text, x, y, size)
-  local cw = UI.text_width(text, size) + 22
-  UI.round(s, root, x, y, cw, 28, 14, CREAM, REST, 1)
-  UI.label(s, root, text, x + 11, y + (28 - size) / 2 - 1, cw, size, { color = INK })
-  return cw
+-- The two pictures of the start page are drawn in the mock's 448 x 196 box, scaled to fit and centred in w x h.
+local function scene(s, root, x, y, w, h, wall, floor, floor_h, rim)
+  local k = math.min(w / 448, h / 196)
+  local r, b = 18 * k, 3 * math.max(0.6, k)
+  UI.round(s, root, x, y, w, h, r, REST)
+  UI.round(s, root, x + b, y + b, w - 2 * b, h - 2 * b, r - b, floor)
+  local fy = y + h - floor_h * k
+  UI.round(s, root, x + b, y + b, w - 2 * b, fy - y - b, r - b, wall)
+  UI.box(s, root, x + b, fy - r, w - 2 * b, r, wall)
+  UI.box(s, root, x + b, fy, w - 2 * b, 4 * k, rim)
+  return k, x + (w - 448 * k) / 2, y + h
 end
 
 local function paint_scene(s, root, x, y, w, h)
-  local fh = h * 0.17
-  UI.round(s, root, x, y, w, h, 8, INK)
-  UI.round(s, root, x, y, w, h - fh, 8, 0x741633)
-  UI.box(s, root, x, y + h - fh - 10, w, 10, 0x741633)
-  UI.box(s, root, x, y + h - fh, w, 2, 0x6e4636)
-  local eh = h * 0.88
-  local ex = x + w * 0.2
-  sprite(s, root, "handoff", "easel", ex - eh * 0.36, y + h * 0.06, eh * 0.72, eh)
-  framed(s, root, Originals.paintings[1], Originals.frames[1], ex - eh * 0.26, y + h * 0.06 + eh * 0.3, eh * 0.52, eh * 0.38)
-  local ph = h * 0.46
-  local px, py = x + w - ph - 10, y + h - fh * 0.4 - ph
-  sprite(s, root, "handoff", "palette", px, py, ph, ph)
-  local tw, th = ph * 0.3, ph * 0.82
-  for i, color in ipairs({ 0x5b9be0, 0xf08aab, 0xf2d84c }) do
-    tube(s, root, px - (4 - i) * (tw + 5) - 4, py + ph - th, tw, th, color)
+  local k, left, floor = scene(s, root, x, y, w, h, 0x741633, INK, 24, 0x6e4636)
+  local ex, ey = left + 34 * k, floor - 177 * k
+  sprite(s, root, "handoff", "easel", ex, ey, 118 * k, 165 * k)
+  UI.box(s, root, ex + 18 * k, ey + 43 * k, 82 * k, 86 * k, F.OUTLINE)
+  sprite(s, root, "artstore", "start_hills", ex + 21 * k, ey + 46 * k, 76 * k, 80 * k)
+  for i, rgb in ipairs({ { 91, 163, 224 }, { 240, 138, 171 }, { 246, 210, 31 } }) do
+    PaintsStore.tube(s, root, left + (249 + (i - 1) * 37) * k, floor - 86 * k, 62 * k, 0, rgb)
   end
-  local fs = math.max(11, math.min(20, h * 0.1))
-  local bw, bh = UI.text_width("Be the artist!", fs) + 26, fs + 18
-  local bx = math.max(x + w * 0.42 + bw / 2, x + w * 0.64)
-  bx = math.min(bx, x + w - bw / 2 - 6)
-  local box = UI.box(s, root, bx, y + h * 0.27, 0, 0, 0xffffff)
+  UI.spin(sprite(s, root, "handoff", "palette", left + 368 * k, floor - 85 * k, 58 * k, 58 * k), 8)
+  -- The bubble hangs on a turned node, so everything in it is placed from its middle.
+  local fs = 26 * k
+  local bw, bh = UI.text_width("Be the artist!", fs) + 48 * k, 48 * k
+  local box = UI.box(s, root, left + 200 * k + bw / 2, y + 30 * k + bh / 2, 0, 0, 0xffffff)
   gui.set_alpha(box, 0)
   UI.spin(box, 4)
   local rel = setmetatable({ left = 0, top = 0 }, { __index = s })
-  UI.round(rel, box, -bw / 2, -bh / 2, bw, bh, bh / 2, CREAM, 0x70243a, 2)
-  UI.label(rel, box, "Be the artist!", -bw / 2, -fs / 2 - 1, bw, fs, { center = true, color = PINK })
+  gui.set_alpha(UI.round(rel, box, -bw / 2, -bh / 2 + 4 * k, bw, bh, bh / 2, 0x000000), 0.25)
+  UI.round(rel, box, -bw / 2, -bh / 2, bw, bh, bh / 2, WHITE, F.OUTLINE, 4 * k)
+  UI.label(rel, box, "Be the artist!", -bw / 2, -fs / 2 - 2 * k, bw, fs, { center = true, color = PINK })
 end
 
 local function buy_scene(s, root, x, y, w, h)
-  local fh = h * 0.2
-  UI.round(s, root, x, y, w, h, 8, 0xa85d44)
-  UI.round(s, root, x, y, w, h - fh, 8, 0xf7e8cf)
-  UI.box(s, root, x, y + h - fh - 10, w, 10, 0xf7e8cf)
-  local tile = fh - 3
-  local tx = x + 3
-  while tx < x + w - 3 do
-    local tw2 = math.min(tile, x + w - 3 - tx)
-    sprite(s, root, "handoff", "wood-panels", tx, y + h - fh, tw2, tile)
+  local k, left, floor = scene(s, root, x, y, w, h, 0xf7e8cf, 0xa85d44, 36, 0xa9714b)
+  local tile, b = 30 * k, 3 * k
+  local tx, stop = x + 12 * k, x + w - 12 * k
+  while tx < stop do
+    local tw = math.min(tile, stop - tx)
+    sprite(s, root, "handoff", "wood-panels", tx, floor - tile - b, tw, tile)
     tx = tx + tile
   end
-  local wall_h = h - fh
-  local specs = { { 4, 3, 0.2 }, { 1, 1, 0.42 }, { 2, 2, 0.22 } }
-  local slot = (w - 24) / 0.84
-  local cx = x + 12
-  for _, spec in ipairs(specs) do
-    local sw = slot * spec[3]
-    framed(s, root, Originals.paintings[spec[1]], Originals.frames[spec[2]],
-      cx + 2, y + 8, sw - 4, wall_h - 14)
-    cx = cx + sw
+  local top = y + math.max(12 * k, (h - 36 * k - 117 * k) / 2)
+  for _, p in ipairs({ { 4, 3, 51, 80, 108 }, { 1, 1, 153, 150, 117 }, { 2, 2, 325, 72, 94 } }) do
+    framed(s, root, Originals.paintings[p[1]], Originals.frames[p[2]], left + p[3] * k, top, p[4] * k, p[5] * k)
   end
 end
 
-local function start(self, s, root, x, y, w, h, actions)
+local function tag(s, root, text, x, y, size)
+  local w = UI.text_width(text, size) + 24
+  UI.round(s, root, x, y, w, size + 15, (size + 15) / 2, CREAM, REST, 2)
+  UI.label(s, root, text, x + 12, y + 5, w, size, { color = INK })
+  return w
+end
+
+local function start(self, s, root, x, y, w, h, big, actions)
   local line = "Hi, friend! Do you want to make paintings, or buy one?"
-  local lsize = math.min(16, (w - 40) / UI.text_width(line, 16) * 16)
-  local pw = UI.text_width(line, lsize) + 36
-  UI.round(s, root, x + (w - pw) / 2, y, pw, 34, 17, WHITE, REST, 2)
-  UI.label(s, root, line, x + (w - pw) / 2, y + (34 - lsize) / 2 - 1, pw, lsize, { center = true, color = INK })
-  local narrow = w < 470
-  local gap = 12
-  local card_w = narrow and w or (w - gap) / 2
-  local available = h - 50
-  local card_h = math.min(350, narrow and (available - gap) / 2 or available)
+  local lsize = math.min(big and 19 or 16, (w - 40) / UI.text_width(line, 16) * 16)
+  local pw, ph = UI.text_width(line, lsize) + (big and 50 or 36), big and 50 or 34
+  local narrow = w < 470 and h > w * 0.8
+  local gap, under = big and 32 or 14, big and 22 or 10
+  local card_w = narrow and w or math.min(500, (w - gap) / 2)
+  local available = h - ph - under
+  local card_h = math.min(big and 430 or 350, narrow and (available - gap) / 2 or available - 7)
   local tags = card_h >= 200
-  local art_h = math.max(30, card_h - (tags and 130 or card_h >= 140 and 88 or 50))
-  local paint_y = y + 44
-  local art_x, art_y = narrow and x or x + card_w + gap, narrow and paint_y + card_h + gap or paint_y
-  local function card(cx, cy, title, detail, action)
-    UI.round(s, root, cx, cy, card_w, card_h, 13, WHITE, REST, 2)
-    label(s, root, title, cx + 6, cy + art_h + 13, card_w - 12, 20)
+  if not narrow then y = y + math.max(0, (available - card_h - 7) / 2) end
+  UI.round(s, root, x + (w - pw) / 2, y, pw, ph, math.min(18, ph / 2), WHITE, REST, big and 3 or 2)
+  UI.label(s, root, line, x + (w - pw) / 2, y + (ph - lsize) / 2 - 2, pw, lsize, { center = true, color = INK })
+  local pad = big and 22 or 9
+  local art_h = math.max(30, card_h - (big and 234 or tags and 130 or card_h >= 140 and 88 or 50))
+  if tags then art_h = math.min(art_h, (card_w - 2 * pad) * 196 / 448) end
+  local paint_x, paint_y = x + (narrow and 0 or (w - 2 * card_w - gap) / 2), y + ph + under
+  local art_x, art_y = narrow and x or paint_x + card_w + gap, narrow and paint_y + card_h + gap or paint_y
+  local title, detail, chip = big and 28 or 20, big and 17 or 13, big and 15 or 12
+  local function card(cx, cy, name, words, action)
+    local lip = big and 7 or 4
+    UI.round(s, root, cx, cy + lip, card_w, card_h, big and 26 or 18, F.LIP)
+    UI.round(s, root, cx, cy, card_w, card_h, big and 26 or 18, WHITE, F.LIP, big and 4 or 3)
+    local ty = cy + pad + art_h + (big and 14 or 6)
+    fit(s, root, name, cx + 6, ty, card_w - 12, title)
     if card_h >= 140 then
-      label(s, root, detail, cx + 14, cy + art_h + 38, card_w - 28, 13, INK)
+      local tw = math.min(card_w - 28, 420)
+      label(s, root, words, cx + (card_w - tw) / 2, ty + title * 1.3 + (big and 8 or 0), tw, detail, INK)
     end
-    add(self, cx, cy, card_w, card_h, action)
+    add(self, cx, cy, card_w, card_h + lip, action)
   end
-  card(x, paint_y, "Paint your own", "Get canvases and paints. Then make your own paintings!", actions.supplies)
+  card(paint_x, paint_y, "Paint your own", "Get canvases and paints. Then make your own paintings!", actions.supplies)
   card(art_x, art_y, "Buy a painting", "Pick a painting by Marlene. Hang it in your room!", actions.originals)
-  paint_scene(s, root, x + 8, paint_y + 8, card_w - 16, art_h)
-  buy_scene(s, root, art_x + 8, art_y + 8, card_w - 16, art_h)
+  paint_scene(s, root, paint_x + pad, paint_y + pad, card_w - 2 * pad, art_h)
+  buy_scene(s, root, art_x + pad, art_y + pad, card_w - 2 * pad, art_h)
   if tags then
-    local size = 13
-    local avail = card_w - 16
-    local total = UI.text_width("Pick canvases", size) + UI.text_width("Pick your paints", size) + 44 + 20
-    if total > avail then size = math.max(10, size * avail / total) end
-    local c1 = UI.text_width("Pick canvases", size) + 22
-    local c2 = UI.text_width("Pick your paints", size) + 22
-    local tx = x + (card_w - (c1 + c2 + 20)) / 2
-    local ty = paint_y + card_h - 40
-    chip(s, root, "Pick canvases", tx, ty, size)
-    sprite(s, root, "handoff", "chevron", tx + c1 + 6, ty + 7, 8, 14)
-    chip(s, root, "Pick your paints", tx + c1 + 20, ty, size)
-    local ow = UI.text_width("Only one of each", size) + 22
-    chip(s, root, "Only one of each", art_x + (card_w - ow) / 2, art_y + card_h - 40, size)
+    local down = card_h - chip - (big and 38 or 27)
+    local c1, c2 = UI.text_width("Pick canvases", chip) + 24, UI.text_width("Pick your paints", chip) + 24
+    local tx = paint_x + (card_w - c1 - c2 - 26) / 2
+    tag(s, root, "Pick canvases", tx, paint_y + down, chip)
+    sprite(s, root, "handoff", "chevron", tx + c1 + 8, paint_y + down + (chip + 15 - 17) / 2, 10, 17)
+    tag(s, root, "Pick your paints", tx + c1 + 26, paint_y + down, chip)
+    local ow = UI.text_width("Only one of each", chip) + 24
+    tag(s, root, "Only one of each", art_x + (card_w - ow) / 2, art_y + down, chip)
   end
-  return { supplies = { x = x + card_w / 2, y = paint_y + card_h / 2 },
+  return { supplies = { x = paint_x + card_w / 2, y = paint_y + card_h / 2 },
     originals = { x = art_x + card_w / 2, y = art_y + card_h / 2 } }
 end
 
-local function originals(self, s, root, x, y, w, h, actions)
+local function originals(self, s, root, x, y, w, h, big, actions)
   local art = Originals.paintings[self.painting_index]
   local saved = owned_frame(self, art)
   local frame = saved or Originals.frames[self.frame_index]
   local itemId = "prop:" .. framed_id(art, frame)
   local price = Catalog.price_of(itemId)
   local narrow, compact = w < 540 and h >= 340, h < 340
-  local grid_w = narrow and w or w * 0.43
-  local gap = 10
+  local gap = big and 14 or 10
+  local grid_w = big and 434 or narrow and w or w * 0.43
   local cw = (grid_w - gap) / 2
   local ch = narrow and math.min(138, math.max(76, (h - 315) / 2))
-    or math.min(194, (h - gap) / 2)
+    or math.min(big and 226 or 194, (h - gap) / 2)
   local points = { paintings = {}, frames = {} }
   for i, painting in ipairs(Originals.paintings) do
     local cx, cy = x + (i - 1) % 2 * (cw + gap), y + math.floor((i - 1) / 2) * (ch + gap)
     local selected = i == self.painting_index
     local owned = owned_frame(self, painting)
-    UI.round(s, root, cx, cy, cw, ch, 12, selected and 0xfff0f4 or WHITE, selected and PINK or REST, selected and 3 or 2)
-    local rows = compact and 38 or 52
-    framed(s, root, painting, owned or Originals.frames[1], cx + 6, cy + 4, cw - 12, math.max(18, ch - rows - 14))
+    F.card(s, root, cx, cy, cw, ch, big and 18 or 14, selected)
+    local rows = compact and 38 or big and 82 or 52
+    framed(s, root, painting, owned or Originals.frames[1], cx + 8, cy + (big and 14 or 6), cw - 16, math.max(18, ch - rows - (big and 22 or 16)))
     local ty = cy + ch - rows - 6
-    fit(s, root, painting.title, cx + 5, compact and ty + 6 or ty, cw - 10, compact and 12 or 13)
-    if not compact then label(s, root, "by Marlene", cx + 5, ty + 16, cw - 10, 12, INK) end
-    local py = cy + ch - 24
+    fit(s, root, compact and painting.title:match("^[^,]+") or painting.title, cx + 5, compact and ty + 2 or ty, cw - 10, big and 16 or compact and 12 or 13)
+    if not compact then label(s, root, "by Marlene", cx + 5, ty + (big and 24 or 16), cw - 10, big and 14 or 12, INK) end
+    local th, tsize = big and 26 or 19, big and 14 or 12
+    local py = cy + ch - th - (big and 12 or 6)
     if owned then
-      local ow = 56
-      UI.round(s, root, cx + (cw - ow) / 2, py, ow, 19, 9, 0xcfe6d8)
-      label(s, root, "Owned", cx + (cw - ow) / 2, py + 3, ow, 12, 0x2f5d46)
+      local ow = UI.text_width("Owned", tsize) + 24
+      UI.round(s, root, cx + (cw - ow) / 2, py, ow, th, th / 2, 0xcfe6d8)
+      label(s, root, "Owned", cx + (cw - ow) / 2, py + (th - tsize) / 2 - 2, ow, tsize, 0x2f5d46)
     else
-      local num = tostring(Catalog.price_of("prop:" .. framed_id(painting, Originals.frames[1])))
-      local nw = UI.text_width(num, 13)
-      local pw = nw + 16 + 17 + 4
-      local px = cx + (cw - pw) / 2
-      UI.round(s, root, px, py, pw, 19, 9, 0xf2a5bd)
-      stamp(s, root, px + 8, py + 2, 15)
-      UI.label(s, root, num, px + 8 + 13 + 4, py + 2, nw + 4, 13, { color = INK })
+      local price_of = Catalog.price_of("prop:" .. framed_id(painting, Originals.frames[1]))
+      local tag_w = (th - 10) * F.STAMP + 27 + UI.text_width(tostring(price_of), tsize)
+      F.price(s, root, price_of, cx + (cw - tag_w) / 2, py, th, tsize)
     end
     add(self, cx, cy, cw, ch, function() actions.select(i) end)
     points.paintings[i] = { x = cx + cw / 2, y = cy + ch / 2 }
   end
-  local px, py = narrow and x or x + grid_w + gap, narrow and y + 2 * ch + 2 * gap or y
-  local pw, ph = narrow and w or w - grid_w - gap, narrow and h - (py - y) or h
-  UI.round(s, root, px, py, pw, ph, 14, WHITE, REST, 2)
-  local frame_h = compact and 54 or ph < 300 and 58 or 84
-  local controls_h = frame_h + (compact and 96 or 107)
-  local preview_h = math.max(26, ph - controls_h)
-  framed(s, root, art, frame, px + 12, py + 5, pw - 24, preview_h - 6)
-  label(s, root, art.title, px + 6, py + preview_h + 2, pw - 12, compact and 13 or 19)
-  label(s, root, "By Marlene · " .. art.size, px + 6, py + preview_h + (compact and 19 or 26), pw - 12, 12, INK)
-  local frames_y = py + preview_h + (compact and 37 or 46)
-  local fw = (pw - 24 - gap * 2) / 3
+  local px, py = narrow and x or x + grid_w + (big and 22 or gap), narrow and y + 2 * ch + 2 * gap or y
+  local pw, ph = x + w - px, narrow and h - (py - y) or math.min(h, big and 2 * ch + gap or h)
+  F.card(s, root, px, py, pw, ph, big and 22 or 16)
+  local frame_h = big and 84 or compact and 54 or ph < 330 and 66 or 84
+  local by = py + ph - (big and 70 or 53)
+  local short = self.balance ~= nil and math.max(0, price - self.balance)
+  local status = self.status or (saved and "Find it in Wall decor.") or (short and short > 0 and (short .. " more needed"))
+  -- From the button up: the frames, "Pick a frame" (or what went wrong), the words, and the picture in what is left.
+  local pick = (big or ph >= 330) and 24 or 0
+  local frames_y = by - frame_h - (big and 14 or 9)
+  local size = big and 24 or compact and 14 or 19
+  local words_y = frames_y - pick - (big and 58 or compact and 34 or 42)
+  framed(s, root, art, frame, px + 12, py + (big and 16 or 8), pw - 24, math.max(22, words_y - py - (big and 26 or 12)))
+  fit(s, root, art.title, px + 6, words_y, pw - 12, size)
+  label(s, root, "by Marlene · " .. art.size, px + 6, words_y + size * 1.25, pw - 12, big and 16 or 12, INK)
+  if pick > 0 then label(s, root, status or "Pick a frame", px + 6, frames_y - 23, pw - 12, big and 15 or 13, status and PLUM or INK) end
+  local fw = big and 118 or math.min(118, (pw - 24 - gap * 2) / 3)
+  local fx0 = px + (pw - 3 * fw - 2 * gap) / 2
   for i, option in ipairs(Originals.frames) do
-    local fx = px + 12 + (i - 1) * (fw + gap)
+    local fx = fx0 + (i - 1) * (fw + gap)
     local on = option.id == frame.id
-    UI.round(s, root, fx, frames_y, fw, frame_h, 8, on and 0xfff0f4 or CREAM, on and PINK or REST, on and 3 or 1)
-    local ph2 = frame_h - 34
-    sprite(s, root, "handoff", "frame-" .. option.id, fx + fw / 2 - ph2 * 0.39, frames_y + 4, ph2 * 0.78, ph2)
-    fit(s, root, compact and option.label:match("^%S+") or option.label, fx + 3, frames_y + frame_h - 30, fw - 6, compact and 11 or 12)
+    UI.round(s, root, fx, frames_y, fw, frame_h, 12, on and F.SELECTED or CREAM, on and PINK or REST, on and 3 or 2)
+    local ph2 = math.min(42, frame_h - 36)
+    sprite(s, root, "handoff", "frame-" .. option.id, fx + fw / 2 - ph2 * 0.39, frames_y + (compact and 3 or 5), ph2 * 0.78, ph2)
+    fit(s, root, compact and option.label:match("^%S+") or option.label, fx + 3, frames_y + frame_h - 32, fw - 6, compact and 11 or 12)
     if option.price == 0 then
-      label(s, root, "Included", fx + 3, frames_y + frame_h - 15, fw - 6, 11, 0x2f5d46)
+      label(s, root, "Included", fx + 3, frames_y + frame_h - 18, fw - 6, 11, 0x2f5d46)
     else
       local num = "+" .. option.price
       local nw = UI.text_width(num, 11)
-      local gx = fx + (fw - nw - 13) / 2
-      stamp(s, root, gx, frames_y + frame_h - 17, 13)
-      UI.label(s, root, num, gx + 15, frames_y + frame_h - 15, nw + 4, 11, { color = PLUM })
+      local gx = fx + (fw - nw - 15) / 2
+      F.stamp(s, root, gx, frames_y + frame_h - 19, 13)
+      UI.label(s, root, num, gx + 15, frames_y + frame_h - 18, nw + 4, 11, { color = PLUM })
     end
-    if on then sprite(s, root, "handoff", "check", fx + fw - 15, frames_y - 7, 22, 22) end
+    if on then sprite(s, root, "handoff", "check", fx + fw - 17, frames_y - 9, 26, 25) end
     if not saved then add(self, fx, frames_y, fw, frame_h, function() actions.frame(i) end) end
     points.frames[i] = { x = fx + fw / 2, y = frames_y + frame_h / 2 }
   end
-  local short = self.balance ~= nil and math.max(0, price - self.balance)
-  local text = saved and "Owned" or self.waiting and "Buying…" or not self.member and "Sign in to buy" or "Buy painting"
+  local text = saved and "Owned" or self.waiting and "Buying…" or not self.member and "Sign in to buy" or "Take it home"
   local affordable = self.member and short == 0 and not self.waiting and not self.loading and not saved
-  local bx, by, bw = px + pw / 2, py + ph - 51, pw / 2 - 9
-  button(self, s, root, text, bx, by, bw, 44,
-    affordable and function() actions.buy(itemId, price) end or nil, true)
+  local tsize, bh = big and 20 or 16, big and 54 or 44
+  local bw = UI.text_width(text, tsize) + (big and 58 or 40)
+  local vsize = big and 22 or 19
+  local total_w = saved and 0 or (vsize + 5) * F.STAMP + 6 + UI.text_width(tostring(price), vsize) + 16
+  local bx = px + (pw - bw - total_w) / 2 + total_w
+  F.button(self, s, root, text, bx, by, bw, bh, affordable and function() actions.buy(itemId, price) end or nil, "pink", tsize)
   if not saved then
-    local sw = stamp(s, root, px + 12, by + 2, 22)
-    UI.label(s, root, tostring(price), px + 12 + sw + 6, by + 2, pw / 2 - 40, 22, { color = INK })
+    local sw = F.stamp(s, root, bx - total_w, by + (bh - 4 - vsize - 5) / 2, vsize + 5)
+    UI.label(s, root, tostring(price), bx - total_w + sw + 6, by + (bh - 4 - vsize) / 2 - 2, total_w, vsize, { color = INK })
   end
-  local status = self.status or (saved and "Find it in Wall decor.") or (short and short > 0 and (short .. " more needed"))
-  if status then label(s, root, status, px + 8, by + (saved and 8 or 27), pw / 2 - 15, 12) end
-  points.buy = { x = bx + bw / 2, y = by + 22 }
+  -- No room above the frames: the status sits beside the button.
+  if pick == 0 and status then
+    UI.label(s, root, status, px + 10, by + 6, bx - total_w - px - 14, 11, { color = PLUM, wrap = true })
+  end
+  points.buy = { x = bx + bw / 2, y = by + bh / 2 }
   points.item = itemId
   points.owned = saved ~= nil
   return points
 end
 
 function M.draw(self, s, root, actions)
-  local width, height = s.css_w, s.css_h
-  local w, h = math.min(1110, width - 16), math.min(660, height - 16)
-  local x, y = (width - w) / 2, (height - h) / 2
-  local compact = h < 360
-  gui.set_alpha(UI.box(s, root, 0, 0, width, height, 0x251611), 0.58)
-  Dobo.panel(s, root, "box_cream", x, y, w, h)
-  if not compact or self.shop_page == "start" then
-    sprite(s, root, "handoff", "ochre", x + 12, y + 9, 43, 43)
-  end
-  UI.label(s, root, "Ochre’s Art Store", x + 60, y + 18, w - 162, width < 425 and 17 or 23, { color = PLUM })
-  sprite(s, root, "handoff", "close", x + w - 50, y + 8, 40, 42)
-  add(self, x + w - 52, y + 7, 44, 44, actions.close)
-  if self.balance then
-    local tag = math.min(87, w * 0.24)
-    UI.round(s, root, x + w - 55 - tag, y + 13, tag, 30, 9, WHITE, REST, 1)
-    local text = tostring(self.balance)
-    local tx = x + w - 55 - tag + (tag - 17.5 - 6 - UI.text_width(text, 15)) / 2
-    stamp(s, root, tx, y + 18, 20)
-    UI.label(s, root, text, tx + 23.5, y + 19, tag, 15, { color = INK })
-  end
-  if self.shop_page == "start" then
-    return start(self, s, root, x + 12, y + 60, w - 24, h - 72, actions)
-  end
-  local back_x, back_y = x + 12, compact and y + 6 or y + 55
-  Dobo.disc(s, root, "round", "cream", back_x + 22, back_y + 22, 44)
-  sprite(s, root, "handoff", "back", back_x + 16, back_y + 11, 12, 20)
-  add(self, back_x, back_y, 44, 44, actions.back)
-  local top = compact and 56 or 106
-  if not compact then
-    local hint = "Ochre: There is only one of each. Pick a painting, then a frame!"
-    local tw = UI.text_width("Paintings", 21)
-    UI.label(s, root, "Paintings", x + 65, y + 62, tw + 6, 21, { color = PLUM })
-    local hx = x + 65 + tw + 14
-    if UI.text_width(hint, 14) <= x + w - 12 - hx then
-      UI.label(s, root, hint, hx, y + 67, w - (hx - x), 14, { color = INK })
+  local first = self.shop_page == "start"
+  local f = F.draw(self, s, root, actions.close, function(h) return h < 360 and not first end)
+  local x, y, w, h, big = f.x, f.y, f.w, f.h, f.big
+  if first then return start(self, s, root, x + 12, f.top + 4, w - 24, h - (f.top - y) - 12, big, actions) end
+  F.back(self, s, root, x + 12, f.top, big, actions.back)
+  local top = f.top + (big and 74 or f.bare and 50 or 50)
+  if not f.bare then
+    local hint = "There is only one of each. Pick a painting, then a frame!"
+    local size, hsize = big and 26 or 21, big and 18 or 14
+    local tx, tw = x + (big and 86 or 65), UI.text_width("Paintings", size)
+    local mid = f.top + (big and 27 or 21)
+    UI.label(s, root, "Paintings", tx, mid - size / 2 - 3, tw + 6, size, { color = PLUM })
+    local hx = tx + tw + (big and 20 or 14)
+    if UI.text_width("Ochre: " .. hint, hsize) <= x + w - 12 - hx then
+      F.ochre(s, root, hint, hx, mid - hsize / 2 - 2, x + w - hx, hsize)
     else
-      top = 120
-      UI.label(s, root, hint, x + 65, y + 88, w - 77, 11, { color = INK, wrap = true })
+      top = top + 16
+      UI.label(s, root, "Ochre: " .. hint, x + 14, f.top + 48, w - 26, 11, { color = INK, wrap = true })
     end
   end
-  return originals(self, s, root, x + 12, y + top, w - 24, h - top - 12, actions)
+  return originals(self, s, root, x + 12, top, w - 24, y + h - top - 10, big, actions)
 end
 
 return M

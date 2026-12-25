@@ -111,101 +111,48 @@ end
 -- ---------------------------------------------------------------------------------------------------
 -- Drawing
 -- ---------------------------------------------------------------------------------------------------
-local Dobo = require "main.ui_kit.dobo"
 local UI = require "main.paint.ui"
+local F = require "main.paint.store_frame"
 local Paint = require "lua.paint_state"
 
-local CREAM, WHITE, PINK, PLUM, REST, INK = 0xfcf1d1, 0xfefaf1, 0xe0668c, 0x7a1f3d, 0xead6b8, 0x4a2c22
-local OUTLINE, SELECTED, PRIMARY, GREEN, GREEN_TEXT, SHORT = 0x70243a, 0xfff0f4, 0xf08aab, 0xcfe6d8, 0x2f5d46, 0xc2416b
-local TEAL = "turquoise"
-local STAMP = 68 / 78
-
-local function sprite(s, root, atlas, name, x, y, w, h)
-  local node = UI.box(s, root, x, y, w, h, 0xffffff)
-  gui.set_texture(node, atlas)
-  gui.play_flipbook(node, name)
-  return node
-end
-
-local function add(self, x, y, w, h, action)
-  if action then self.buttons[#self.buttons + 1] = { x = x, y = y, w = w, h = h, action = action } end
-end
-
-local function label(s, root, text, x, y, w, size, color, center)
-  return UI.label(s, root, text, x, y, w, size, { center = center ~= false, color = color or PLUM, wrap = center ~= false })
-end
-
-local function left_label(s, root, text, x, y, w, size, color, wrap)
-  return UI.label(s, root, text, x, y, w, size, { color = color or PLUM, wrap = wrap })
-end
-
-local function lines(text, size, w)
-  return math.max(1, math.ceil(UI.text_width(text, size) * 1.08 / math.max(1, w)))
-end
-
-local function text_h(text, size, w) return lines(text, size, w) * size * 1.3 end
+local GREEN, GREEN_TEXT, SHORT = 0xcfe6d8, 0x2f5d46, 0xc2416b
+local BLURB = "Each painting needs a canvas. Get more canvases to start new paintings!"
 
 local function point(x, y, w, h) return { x = x + w / 2, y = y + h / 2 } end
 
-local function button(self, s, root, text, x, y, w, h, action, primary, size)
-  local _, face = Dobo.button(s, root, "pill", action and (primary and "pink" or "cream") or "gray", x, y, w, h)
-  label(s, root, text, face.x, face.y + (face.h - (size or 16)) / 2 - 1, face.w, size or 16)
-  add(self, x, y, w, h, action)
-end
-
 -- A chip: green "You have N".
 local function chip(s, root, text, x, y, size)
-  local w = UI.text_width(text, size) + 22
-  UI.round(s, root, x, y, w, size + 10, (size + 10) / 2, GREEN)
-  left_label(s, root, text, x + 11, y + 4, w, size, GREEN_TEXT)
+  local w = UI.text_width(text, size) + 24
+  UI.round(s, root, x, y, w, size + 12, (size + 12) / 2, GREEN)
+  F.left(s, root, text, x + 12, y + 4, w, size, GREEN_TEXT)
   return w
 end
 
-local function stamp_price(s, root, x, y, h, value, size, color, fill)
-  local text = tostring(value)
-  local w = h * STAMP + 5 + UI.text_width(text, size) + 18
-  if fill then UI.round(s, root, x, y, w, h, h / 2, fill) end
-  local icon = UI.box(s, root, x + 9, y + 3, (h - 6) * STAMP, h - 6, 0xffffff)
-  gui.set_texture(icon, "economy")
-  gui.play_flipbook(icon, "stamp")
-  left_label(s, root, text, x + 9 + (h - 6) * STAMP + 5, y + (h - size) / 2 - 2, w, size, color or INK)
-  return w
-end
-
--- − qty + controls, 116 css px wide, 44 tall. Hit areas are 44 px; the discs are 38.
--- `small` (short sideways phones): 94 wide, 36 tall, hit areas 36 px, discs 32.
-local function controls(self, s, root, x, y, qty, minus, plus, small)
-  local hit, d = small and 36 or 44, small and 32 or 38
-  local function disc(cx, action, glyph)
-    local node = Dobo.disc(s, root, "round", TEAL, cx, y + hit / 2, d)
-    local bw, bt = d * 16 / 38, d * 3.5 / 38
-    local bars = { UI.box(s, root, cx - bw / 2, y + hit / 2 - bt / 2, bw, bt, 0xffffff) }
-    if glyph == "+" then bars[2] = UI.box(s, root, cx - bt / 2, y + hit / 2 - bw / 2, bt, bw, 0xffffff) end
-    if not action then
-      gui.set_alpha(node, 0.4)
-      for _, bar in ipairs(bars) do gui.set_alpha(bar, 0.4) end
-    end
-    add(self, cx - hit / 2, y, hit, hit, action)
+-- − qty + controls, 44 px targets (36 on short sideways phones, 48 on a big screen).
+local function controls(self, s, root, x, y, qty, minus, plus, hit)
+  local d, mid = hit >= 48 and 46 or hit - 4, hit * 0.75
+  local function disc(at, action, name)
+    local node = F.sprite(s, root, "mystudio", name, at + (hit - d) / 2, y + (hit - d) / 2, d, d * 153 / 146)
+    if not action then gui.set_alpha(node, 0.4) end
+    F.add(self, at, y, hit, hit, action)
   end
-  local plus_x = small and 58 or 72
-  disc(x + hit / 2, minus, "-")
-  label(s, root, tostring(qty), x + hit, y + hit / 2 - 9, small and 22 or 28, 18, INK)
-  disc(x + plus_x + hit / 2, plus, "+")
-  return { minus = point(x, y, hit, hit), plus = point(x + plus_x, y, hit, hit) }
-end
-
-local function card_box(s, root, x, y, w, h, selected)
-  UI.round(s, root, x, y, w, h, 14, selected and SELECTED or WHITE, selected and PINK or REST, selected and 3 or 2)
+  disc(x, minus, "ms_minus")
+  local size = hit >= 48 and 22 or 18
+  F.center(s, root, tostring(qty), x + hit, y + (hit - size) / 2 - 2, mid, size, F.INK)
+  disc(x + hit + mid, plus, "ms_plus")
+  return { minus = point(x, y, hit, hit), plus = point(x + hit + mid, y, hit, hit) }
 end
 
 local function step_button(self, s, root, x, y, w, h, number, text, on, done, size, action)
-  UI.round(s, root, x, y, w, h, h / 2, on and SELECTED or WHITE, on and PINK or REST, on and 3 or 2)
-  local d = h - 14
-  UI.round(s, root, x + 8, y + 7, d, d, d / 2, done and 0x4f9a63 or PINK)
-  if done then UI.tick(s, root, x + 8 + d / 2, y + 7 + d / 2, d * 0.62, 0xffffff)
-  else label(s, root, tostring(number), x + 8, y + 7 + (d - 15) / 2 - 1, d, 15, 0xffffff) end
-  left_label(s, root, text, x + 8 + d + 8, y + (h - size) / 2 - 2, w, size, PLUM)
-  add(self, x, y, w, h, action)
+  UI.round(s, root, x, y, w, h, h / 2, on and F.SELECTED or F.WHITE, on and F.PINK or F.REST, 3)
+  local d = h * 0.62
+  if done and not on then F.sprite(s, root, "handoff", "check", x + 8, y + (h - d * 0.94) / 2, d, d * 0.94)
+  else
+    UI.circle(s, root, x + 9, y + (h - d) / 2, d, F.PINK)
+    F.center(s, root, tostring(number), x + 9, y + (h - d * 0.5) / 2 - 2, d, d * 0.5, F.WHITE)
+  end
+  F.left(s, root, text, x + 8 + d + 9, y + (h - size) / 2 - 2, w, size, F.INK)
+  F.add(self, x, y, w, h, action)
 end
 
 local function canvas_total(self)
@@ -214,169 +161,140 @@ local function canvas_total(self)
   return total
 end
 
--- Three blank sheets, one behind the other, in a box `w` wide.
+-- Three blank sheets, one behind the other: 140 x 170 in the mock, here `w` wide.
 local function canvas_stack(s, root, x, y, w)
-  local bw, bh, off = w * 0.8, w, w * 0.1
-  for i = 1, 3 do
-    UI.round(s, root, x + (3 - i) * off, y + (i - 1) * off, bw, bh, 3, i == 3 and WHITE or CREAM, OUTLINE, 2.5)
+  local k = w / 140
+  local function sheet(at, down, fill)
+    UI.round(s, root, x + at * k, y + down * k, 112 * k, 140 * k, 4 * k, fill, F.OUTLINE, math.max(2, 4 * k))
   end
-  return bh + 2 * off
+  sheet(22, 0, 0xf3e6d2)
+  sheet(12, 12, 0xfbf4e8)
+  UI.round(s, root, x, y + 30 * k, 112 * k, 140 * k, 4 * k, 0xc9bfae)
+  sheet(0, 26, F.REST)
+  UI.box(s, root, x + 8 * k, y + 34 * k, 96 * k, 124 * k, 0xffffff)
 end
 
-local function canvas_controls(self, s, root, x, y, small, actions)
+-- Picture on the left; name, words, "You have N", then the price beside its − and +, all centred top to bottom.
+local function canvas_card(self, s, root, x, y, w, h, big, short, actions)
   local q = self.basket.canvases[M.CANVAS_ID] or 0
-  return controls(self, s, root, x, y, q,
-    q > 0 and function() actions.change("canvas", M.CANVAS_ID, -1) end or nil,
-    q < M.MAX_CANVAS and function() actions.change("canvas", M.CANVAS_ID, 1) end or nil, small)
-end
-
-local function canvas_card_short(self, s, root, x, y, w, h, actions)
-  card_box(s, root, x, y, w, h, (self.basket.canvases[M.CANVAS_ID] or 0) > 0)
-  local aw = math.min((h - 24) / 1.2, 74, w * 0.3)
-  canvas_stack(s, root, x + 12, y + (h - aw * 1.2) / 2, aw)
-  local tx = x + 12 + aw + 12
-  left_label(s, root, "Canvas", tx, y + 8, w - (tx - x) - 6, 16)
-  chip(s, root, "You have " .. canvas_total(self), tx, y + 30, 12)
-  local cy = y + h - 44
-  stamp_price(s, root, tx, cy - 32, 28, Paint.CANVASES[M.CANVAS_ID].price, 14, INK, 0xf7ccd0)
-  return canvas_controls(self, s, root, x + w - 6 - 94, cy, true, actions)
-end
-
-local function canvas_card(self, s, root, x, y, w, h, compact, actions)
-  card_box(s, root, x, y, w, h, (self.basket.canvases[M.CANVAS_ID] or 0) > 0)
-  local slot = math.min(h - 24, 150, w * (compact and 0.34 or 0.4) / 0.717) * 337 / 470
-  local aw = math.min(slot * 0.86, (h - 36) / 1.2)
-  canvas_stack(s, root, x + 12 + (slot - aw) / 2, y + (h - aw * 1.2) / 2, aw)
-  local tx = x + 12 + slot + 14
-  local tw = x + w - 12 - tx
-  local size = compact and 12 or 13
+  F.card(s, root, x, y, w, h, big and 24 or 16, q > 0)
+  local pad = big and 24 or 14
+  local aw = math.min(big and 140 or 104, w * 0.3, (h - 20) * 140 / 170)
+  canvas_stack(s, root, x + pad, y + (h - aw * 170 / 140) / 2, aw)
+  local tx = x + pad + aw + (big and 24 or 14)
+  local tw = x + w - pad - tx
+  local title, size = big and 26 or short and 16 or 20, big and 16 or 13
+  local gap, hit = big and 10 or short and 4 or 7, big and 48 or short and 36 or 44
   local price = Paint.CANVASES[M.CANVAS_ID].price
-  left_label(s, root, "Canvas", tx, y + 10, tw, compact and 17 or 20)
-  local body = "Each painting needs a canvas."
-  local by = y + (compact and 32 or 38)
-  left_label(s, root, body, tx, by, tw, size, INK, true)
-  by = by + text_h(body, size, tw) + 4
-  local cw = chip(s, root, "You have " .. canvas_total(self), tx, by, size)
-  if tw - cw - 10 >= UI.text_width(price .. " stamps each", size) then
-    left_label(s, root, price .. " stamps each", tx + cw + 10, by + 4, tw - cw - 10, size, INK)
+  local blurb_h = short and 0 or F.text_h(BLURB, size, tw) + gap
+  local total = title * 1.25 + gap + blurb_h + size + 12 + gap + hit
+  local cy = y + (h - total) / 2
+  F.left(s, root, "Canvas", tx, cy - 2, tw, title)
+  cy = cy + title * 1.25 + gap
+  if not short then
+    F.left(s, root, BLURB, tx, cy - 2, tw, size, F.INK, true)
+    cy = cy + blurb_h
   end
-  local cy = y + h - 54
-  stamp_price(s, root, tx, cy + 7, 30, price, 15, INK, 0xf7ccd0)
-  return canvas_controls(self, s, root, math.max(x + w - 12 - 116, tx + 70), cy, false, actions)
+  local cw = chip(s, root, "You have " .. canvas_total(self), tx, cy, size - 1)
+  if tw - cw - 8 >= UI.text_width(price .. " stamps each", size - 1) then
+    F.left(s, root, price .. " stamps each", tx + cw + 8, cy + 4, tw - cw, size - 1, F.INK)
+  end
+  cy = cy + size + 12 + gap
+  local ph = big and 32 or 28
+  local pw = F.price(s, root, price, tx, cy + (hit - ph) / 2, ph, big and 17 or 14)
+  return controls(self, s, root, tx + pw + (big and 16 or 8), cy, q,
+    q > 0 and function() actions.change("canvas", M.CANVAS_ID, -1) end or nil,
+    q < M.MAX_CANVAS and function() actions.change("canvas", M.CANVAS_ID, 1) end or nil, hit)
 end
 
-local function basket_bar(self, s, root, x, y, w, h, narrow, actions)
+local function basket_bar(self, s, root, x, y, w, h, big, narrow, actions)
   local total = M.total(self.basket, self.prices)
   local empty = M.empty(self.basket)
   local short = M.need(total, self.balance)
-  UI.round(s, root, x, y, w, h, 14, WHITE, REST, 2)
-  local bh = h - 14
-  sprite(s, root, "artstore", "basket", x + 10, y + 7, bh * 259 / 223, bh)
-  local buy_w = narrow and 78 or 100
-  local bx = x + w - buy_w - 8
-  local total_w = empty and 0 or (UI.text_width(tostring(total), 18) + h * 0.5 + 14)
-  local tx = bx - total_w - 8
-  local sx = x + 18 + bh * 259 / 223
-  local size = narrow and 12 or 14
-  left_label(s, root, M.summary(self.basket, total, self.balance), sx, y + (h - size * 1.3 * lines(M.summary(self.basket, total, self.balance), size, tx - sx - 6)) / 2 - 2,
-    tx - sx - 6, size, INK, true)
+  local summary = M.summary(self.basket, total, self.balance)
+  UI.round(s, root, x, y, w, h, big and 20 or 16, F.WHITE, F.REST, 3)
+  local ph = big and 43 or 34
+  F.sprite(s, root, "artstore", "basket", x + (big and 20 or 10), y + (h - ph) / 2, ph * 259 / 223, ph)
+  local buy_w, buy_h = big and 112 or narrow and 78 or 100, big and 54 or h - 8
+  local bx, by = x + w - buy_w - (big and 8 or 6), y + (h - buy_h) / 2 + (big and 1 or 0)
+  local tsize, ih = big and 22 or 18, big and 27 or 21
+  local total_w = empty and 0 or (UI.text_width(tostring(total), tsize) + ih * F.STAMP + 14)
+  local tx = bx - total_w - (big and 14 or 6)
+  local sx = x + (big and 36 or 18) + ph * 259 / 223
+  local size = big and 18 or narrow and 12 or 14
+  F.left(s, root, summary, sx, y + (h - F.text_h(summary, size, tx - sx - 6)) / 2, tx - sx - 6, size, F.INK, true)
   if not empty then
-    local color = short > 0 and SHORT or INK
-    local icon_h = 22
-    local icon = UI.box(s, root, tx + 4, y + (h - icon_h) / 2, icon_h * STAMP, icon_h, 0xffffff)
-    gui.set_texture(icon, "economy")
-    gui.play_flipbook(icon, "stamp")
-    left_label(s, root, tostring(total), tx + 4 + icon_h * STAMP + 5, y + (h - 18) / 2 - 2, total_w, 18, color)
+    F.stamp(s, root, tx, y + (h - ih) / 2, ih)
+    F.left(s, root, tostring(total), tx + ih * F.STAMP + 6, y + (h - tsize) / 2 - 2, total_w, tsize, short > 0 and SHORT or F.INK)
   end
   local can = self.member and not self.waiting and not empty and short == 0
-  button(self, s, root, self.waiting and "Buying…" or "Buy", bx, y + 4, buy_w, h - 8, can and actions.buy or nil, true)
-  return { buy = point(bx, y + 4, buy_w, h - 8), total = total, short = short, summary = M.summary(self.basket, total, self.balance) }
+  F.button(self, s, root, self.waiting and "Buying…" or "Buy", bx, by, buy_w, buy_h, can and actions.buy or nil, "pink",
+    self.waiting and 15 or big and 21 or 17)
+  return { buy = point(bx, by, buy_w, buy_h), total = total, short = short, summary = summary }
 end
 
--- self.shop_page is "paint1" (canvases) or "paint2" (paints, drawn by body(x, y, w, h, narrow, compact, short)).
+-- self.shop_page is "paint1" (canvases) or "paint2" (paints, drawn by body(x, y, w, h, narrow, compact, short, big)).
 function M.draw(self, s, root, actions, body)
-  local width, height = s.css_w, s.css_h
-  local w, h = math.min(1110, width - 16), math.min(660, height - 16)
-  local x, y = (width - w) / 2, (height - h) / 2
-  local compact, narrow, short = h < 420, w < 600, h < 340
+  local f = F.draw(self, s, root, actions.close, function(h) return h < 420 end)
+  local x, y, w, h, big = f.x, f.y, f.w, f.h, f.big
+  local compact, narrow, short = f.bare, w < 600, h < 340
   local step = self.shop_page == "paint2" and 2 or 1
-  gui.set_alpha(UI.box(s, root, 0, 0, width, height, 0x251611), 0.58)
-  Dobo.panel(s, root, "box_cream", x, y, w, h)
-  local points = {}
-  sprite(s, root, "handoff", "close", x + w - 50, y + 8, 40, 42)
-  add(self, x + w - 52, y + 7, 44, 44, actions.close)
-  points.close = point(x + w - 52, y + 7, 44, 44)
-  local tag = 0
-  if self.balance then
-    tag = math.min(87, w * 0.24)
-    UI.round(s, root, x + w - 55 - tag, y + 13, tag, 30, 9, WHITE, REST, 1)
-    local text = tostring(self.balance)
-    local iw = 20 * STAMP
-    local tx = x + w - 55 - tag + (tag - iw - 6 - UI.text_width(text, 15)) / 2
-    local icon = UI.box(s, root, tx, y + 18, iw, 20, 0xffffff)
-    gui.set_texture(icon, "economy")
-    gui.play_flipbook(icon, "stamp")
-    left_label(s, root, text, tx + iw + 6, y + 19, tag, 15, INK)
-  end
-  local row_y
-  if compact then row_y = y + 6 else
-    sprite(s, root, "handoff", "ochre", x + 12, y + 9, 43, 43)
-    UI.label(s, root, "Ochre’s Art Store", x + 60, y + 18, w - 162, narrow and 17 or 23, { color = PLUM })
-    row_y = y + 58
-  end
+  local points = { close = point(x + w - 52, y + 7, 44, 44) }
   -- Back and the step bar.
-  Dobo.disc(s, root, "round", "cream", x + 34, row_y + 22, 44)
-  sprite(s, root, "handoff", "back", x + 28, row_y + 11, 12, 20)
-  add(self, x + 12, row_y, 44, 44, actions.back)
+  local row_y = f.top
+  F.back(self, s, root, x + 12, row_y, big, actions.back)
   points.back = point(x + 12, row_y, 44, 44)
-  local bar_x = x + 66
-  local bar_w = (compact and x + w - 62 - tag - 8 or x + w - 12) - bar_x
-  local size = narrow and 13 or 15
-  local sh = 40
-  local function width_of(text) return UI.text_width(text, size) + sh - 14 + 8 + 8 + 14 end
+  local bar_x = x + (big and 78 or 64)
+  local bar_w = (compact and x + w - f.right - 8 or x + w - (big and 78 or 12)) - bar_x
+  local size, sh = big and 19 or narrow and 13 or 15, big and 52 or 40
+  local function width_of(text) return UI.text_width(text, size) + 8 + sh * 0.62 + 9 + (big and 20 or 14) end
   local w1, w2 = width_of("Canvases"), width_of("Paints")
   while w1 + w2 + 8 > bar_w and size > 11 do
     size = size - 1
     w1, w2 = width_of("Canvases"), width_of("Paints")
   end
-  local gap = narrow and 8 or 28
+  local gap = big and 64 or narrow and 8 or 36
   local start_x = bar_x + math.max(0, (bar_w - (w1 + w2 + gap)) / 2)
+  local sy = row_y + (big and 4 or 2)
   local c, p = M.counts(self.basket)
-  step_button(self, s, root, start_x, row_y + 2, w1, sh, 1, "Canvases", step == 1, c > 0, size, function() actions.step(1) end)
-  if not narrow then UI.box(s, root, start_x + w1 + 4, row_y + 2 + sh / 2 - 1, gap - 8, 2, REST) end
-  step_button(self, s, root, start_x + w1 + gap, row_y + 2, w2, sh, 2, "Paints", step == 2, p > 0, size, function() actions.step(2) end)
-  points.steps = { point(start_x, row_y + 2, w1, sh), point(start_x + w1 + gap, row_y + 2, w2, sh) }
+  step_button(self, s, root, start_x, sy, w1, sh, 1, "Canvases", step == 1, c > 0, size, function() actions.step(1) end)
+  if not narrow then
+    UI.round(s, root, start_x + w1 + 8, sy + sh / 2 - 2, gap - 16, 4, 2, step == 2 and F.PINK or F.REST)
+  end
+  step_button(self, s, root, start_x + w1 + gap, sy, w2, sh, 2, "Paints", step == 2, p > 0, size, function() actions.step(2) end)
+  points.steps = { point(start_x, sy, w1, sh), point(start_x + w1 + gap, sy, w2, sh) }
   -- Ochre's hint and Next (short panels drop both: the step bar already jumps to Paints).
-  local hint_y = row_y + 52
-  local top = hint_y + 50
+  local hint_y = row_y + (big and 70 or 52)
+  local top = hint_y + (big and (step == 1 and 56 or 40) or 50)
   if short then top = row_y + 46 else
-    local next_w = 136
-    local hint = step == 1 and "Ochre: Every new painting needs a canvas. How many would you like?"
-      or "Ochre: Pick your colors. Tap a tube, or mix your own!"
-    local hw = w - 24 - (step == 1 and next_w + 16 or 0)
-    local hsize = narrow and 12 or 14
-    left_label(s, root, hint, x + 14, hint_y + (44 - text_h(hint, hsize, hw)) / 2 - 1, hw, hsize, INK, true)
+    local next_w, next_h = big and 164 or 136, big and 50 or 44
+    local hint = step == 1 and "Every new painting needs a canvas. How many would you like?"
+      or "Pick your colors. Tap a tube, or mix your own!"
+    local hw = w - 28 - (step == 1 and next_w + 16 or 0)
+    local hsize = big and 18 or narrow and 12 or 14
+    F.ochre(s, root, hint, x + (big and 18 or 14),
+      hint_y + ((big and step == 2 and 30 or next_h) - F.text_h("Ochre: " .. hint, hsize, hw)) / 2, hw, hsize)
     if step == 1 then
-      button(self, s, root, "Next: Paints", x + w - 12 - next_w - 8, hint_y, next_w, 44, function() actions.step(2) end, true, 15)
-      sprite(s, root, "handoff", "chevron", x + w - 12 - 24, hint_y + 14, 9, 16)
-      points.next = point(x + w - 12 - next_w - 8, hint_y, next_w, 44)
+      local nx = x + w - 12 - next_w
+      F.button(self, s, root, "Next: Paints", nx, hint_y, next_w, next_h, function() actions.step(2) end, "cream", big and 18 or 15,
+        { "handoff", "chevron", w = big and 13 or 10, h = big and 22 or 17, after = true })
+      points.next = point(nx, hint_y, next_w, next_h)
     end
   end
   -- Basket bar at the bottom, cards between.
-  local bar_h = 54
-  local bar_top = y + h - 12 - bar_h
+  local bar_h = big and 64 or 54
+  local bar_top = y + h - (big and 8 or 10) - bar_h
   local area_h = bar_top - (short and 4 or 8) - top
   local cx, cw = x + 12, w - 24
   if step == 1 then
-    local card_w = math.min(520, cw)
-    local card_x = cx + (cw - card_w) / 2
-    if short then points.canvas = canvas_card_short(self, s, root, card_x, top, card_w, area_h, actions)
-    else points.canvas = canvas_card(self, s, root, card_x, top, card_w, math.min(narrow and 240 or 300, area_h), narrow or compact, actions) end
+    local card_w, card_h = math.min(520, cw), math.min(big and 300 or 240, area_h)
+    points.canvas = canvas_card(self, s, root, cx + (cw - card_w) / 2, top + (narrow and 0 or (area_h - card_h) / 2), card_w, card_h,
+      big, short, actions)
   else
-    points.paints = body(cx, top, cw, area_h, narrow, compact, short)
+    points.paints = body(cx, top, cw, area_h, narrow, compact, short, big)
     points.tubes = points.paints.tubes
   end
-  local bar = basket_bar(self, s, root, x + 12, bar_top, w - 24, bar_h, narrow, actions)
+  local bar = basket_bar(self, s, root, x + 12, bar_top, w - 24, bar_h, big, narrow, actions)
   points.buy, points.total, points.short, points.summary = bar.buy, bar.total, bar.short, bar.summary
   return points
 end

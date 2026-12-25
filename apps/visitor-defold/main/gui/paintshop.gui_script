@@ -25,6 +25,8 @@ end
 local function live_screen()
   local s = Screen.ui_live()
   if s.sideways then return Screen.boosted(s, s.page_dpr / s.dpr) end
+  local grow = math.min(1.6, s.css_w / 1216, s.css_h / 724) -- the store grows with a big window, as My Studio does
+  if grow > 1 then return Screen.boosted(s, grow) end
   return s
 end
 
@@ -584,8 +586,8 @@ draw = function(self)
       step = function(n) set_store_page(self, n == 2 and "paint2" or "paint1") end,
       change = function(kind, id, delta) change_basket(self, kind, id, delta) end,
       buy = function() buy_basket(self) end,
-    }, function(bx, by, bw, bh, narrow, compact, short)
-      return PaintsStore.draw(self, s, root, bx, by, bw, bh, narrow, compact, short, function() draw(self) end)
+    }, function(bx, by, bw, bh, narrow, compact, short, big)
+      return PaintsStore.draw(self, s, root, bx, by, bw, bh, narrow, compact, short, big, function() draw(self) end)
     end)
     if Session.hooks and html5 then
       points.w, points.h, points.page = width, height, self.shop_page

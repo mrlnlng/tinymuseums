@@ -14,6 +14,7 @@ local Overlays = require "lua.overlays"
 local PhotoAlbum = require "lua.photo_album"
 local Site = require "main.site"
 local HallView = require "lua.hall_view"
+local Here = require "main.presence.here"
 
 local HUD, AUDIO = "bootstrap:/hud#hud", "bootstrap:/audio#audio"
 local PRESS = hash("press")
@@ -196,6 +197,7 @@ local function snap(self)
     return
   end
   self.capturing, self.capture_step = true, 0
+  Here.toolbar_photo = true
   self.toast, self.flash_alpha = nil, 0
   self.shot = self.shot + 1
   drop_card(self)
@@ -234,7 +236,20 @@ local function start_net(self)
       local body = decode(r.body)
       self.member = type(body) == "table" and type(body.member) == "table" and body.member.id or nil
       self.member_known = true
-      if self.member then self.net:set_member(self.member, Account.token) end
+      if self.member then
+        self.net:set_member(self.member, Account.token)
+        -- The public account name is available even when the multiplayer service is unavailable.
+        if not Here.own_name then
+          local version, revision = self.account_version, Here.name_revision
+          self.net:request({ method = "PUT", path = "api/me/name", body = '{"device":null}', done = function(reply)
+            local named = reply.outcome == "ok" and decode(reply.body)
+            if version == Account.version and revision == Here.name_revision
+              and type(named) == "table" and type(named.name) == "string" and named.name ~= "" then
+              Here.photo_name = { value = named.name, version = version, revision = revision }
+            end
+          end })
+        end
+      end
       probe("TM_CAMTOOL member " .. tostring(self.member))
       local pending = self.pending_upload
       self.pending_upload = nil
@@ -317,14 +332,15 @@ local function step_capture(self)
   local booth = HallView.photo
   if booth and self.capture_step == 0 and (booth.frames or 0) < 3 and self.clock < self.framed_by then return end
   self.capture_step = self.capture_step + 1
-  if self.capture_step == 1 then
+  if self.capture_step == 2 then
     html5.run(("window.__tmShot.capture(1600,1450000,%s)"):format(booth and booth.crop
       and ("[%.5f,%.5f,%.5f,%.5f]"):format(unpack(booth.crop)) or "null"))
-  elseif self.capture_step >= 2 then
+  elseif self.capture_step >= 3 then
     local got = html5.run("window.__tmShot.shot")
     if got == "" then return end
     self.capturing = false
     HallView.photo = nil
+    Here.toolbar_photo = nil
     set_hidden(self, false)
     local bytes = P.base64_decode(got)
     if not (bytes and P.is_jpeg(bytes)) then
@@ -387,6 +403,8 @@ function update(self, dt)
 end
 
 function final(self)
+  HallView.photo = nil
+  Here.toolbar_photo = nil
   if self.card then gui.delete_texture(self.card.texture) end
 end
 

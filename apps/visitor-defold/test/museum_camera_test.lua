@@ -4,7 +4,7 @@ local SHOT = "data:image/jpeg;base64,/9j/4A=="
 
 local function with_camera(aspect, W, H, fn)
   local names = { "lua.screen", "lua.net", "lua.overlays", "main.session", "main.account", "main.site",
-    "main.pond.pondnet", "main.ui_kit.dobo", "main.paint.ui" }
+    "main.pond.pondnet", "main.ui_kit.dobo", "main.paint.ui", "main.presence.here" }
   local globals = { "gui", "vmath", "msg", "html5", "resource", "image", "hash", "json", "http",
     "init", "update", "final", "on_input", "on_message" }
   local loaded, saved = {}, {}
@@ -47,12 +47,14 @@ local function with_camera(aspect, W, H, fn)
     package.loaded["main.account"] = { version = 1 }
     package.loaded["main.site"] = { base = function() return "http://x" end }
     package.loaded["main.pond.pondnet"] = {}
+    T.presence = {}
+    package.loaded["main.presence.here"] = T.presence
     package.loaded["main.ui_kit.dobo"] = { INK = 0, notice = function() end }
     dofile("main/gui/museum_camera.gui_script")
     local self = {}
     init(self)
     T.step = function(dt) update(self, dt) end
-    T.snap = function() on_message(self, "toolbar_camera"); T.step(0.01); T.step(0.01) end
+    T.snap = function() on_message(self, "toolbar_camera"); T.step(0.01); T.step(0.01); T.step(0.01) end
     T.answer = function(status, body) T.request.done({ outcome = status < 300 and "ok" or "failed", status = status, body = body }) end
     fn(T, self)
   end)
@@ -109,7 +111,9 @@ test("museum camera: a new photo hides the old card first, and an old answer doe
     local first = T.request
     on_message(self, "toolbar_camera")
     eq(self.card, nil); eq(T.textures, 0); eq(self.paper.on, false)
-    T.step(0.01); T.step(0.01); eq(T.textures, 1)
+    eq(T.presence.toolbar_photo, true)
+    T.step(0.01); T.step(0.01); eq(T.presence.toolbar_photo, true)
+    T.step(0.01); eq(T.textures, 1); eq(T.presence.toolbar_photo, nil)
     first.done({ outcome = "ok", status = 201, body = PHOTO }); T.step(0.1)
     eq(self.toast, "Saving…")
     T.overlay = true; T.step(0.1); T.step(0.4)

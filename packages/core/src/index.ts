@@ -433,6 +433,7 @@ export {
   isPondPhotoPlace,
   listPondPhotos,
   resolvePondPhotoPlace,
+  updatePondPhotoCaption,
   type PondPhoto,
   type PondPhotoPlace,
 } from './domain/pond-photos.ts'

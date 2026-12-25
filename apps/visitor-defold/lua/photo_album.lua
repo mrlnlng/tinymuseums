@@ -1,8 +1,10 @@
 -- The photo album panel's pure parts (main/gui/album.gui_script): its layout in CSS px (y down) and its words.
 local P = require "lua.pondphoto"
+local TextInput = require "lua.text_input"
 local M = {}
 
 M.CELL, M.GAP, M.EDGE, M.STRIP = 176, 18, 8, 30 -- least polaroid width, space between, paper edge, caption strip
+M.CAPTION_MAX = 120 -- packages/core/src/domain/pond-photos.ts
 
 local PLACES = { hall = "Main hall", atelier = "Atelier", pond = "Pond", personal = "My room" }
 
@@ -11,16 +13,32 @@ function M.photos(rows)
   local out = {}
   for _, r in ipairs(rows) do
     if type(r) == "table" and type(r.id) == "string" and type(r.url) == "string" then
-      out[#out + 1] = { id = r.id, url = r.url, at = r.at, place = PLACES[r.place] and r.place or nil }
+      out[#out + 1] = {
+        id = r.id, url = r.url, at = r.at, place = PLACES[r.place] and r.place or nil,
+        caption = type(r.caption) == "string" and r.caption or nil,
+      }
     end
   end
   return out
 end
 
 function M.caption(photo)
+  if type(photo.caption) == "string" and photo.caption ~= "" then return photo.caption end
   local date, place = P.date_label(photo.at), PLACES[photo.place]
   if date == "" then return place or "" end
   return place and place .. " · " .. date or date
+end
+
+function M.fit_caption(value, width, measure)
+  if measure(value) <= width then return value end
+  local chars = TextInput.chars(value)
+  local low, high = 0, #chars
+  while low < high do
+    local mid = math.floor((low + high + 1) / 2)
+    if measure(table.concat(chars, "", 1, mid) .. "…") <= width then low = mid
+    else high = mid - 1 end
+  end
+  return table.concat(chars, "", 1, low) .. "…"
 end
 
 -- Heading (or nil) and words for a state with no photos to show.

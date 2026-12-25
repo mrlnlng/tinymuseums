@@ -91,7 +91,12 @@ function M.objects(w, pond)
     if gadget then kept[anim] = out[#out] end
   end
   for _, row in ipairs(Photo.gadget_rows(w)) do
-    add(row.id == "album" and row.id or "keepsake:" .. row.id, row.name, row.icon, nil, row.id)
+    if row.id == "album" then
+      out[#out + 1] = { kind = "object", id = row.id, label = row.name, texture = "foldertabs",
+        anim = "photo-album", aspect = 351 / 385, gadget = row.id }
+    else
+      add("keepsake:" .. row.id, row.name, row.icon, nil, row.id)
+    end
   end
   local bucket = pond and pond.bucket or {}
   for _, row in ipairs(Pond.trade_rows(bucket, nil, pond and pond.fish)) do

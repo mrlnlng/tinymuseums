@@ -70,6 +70,7 @@ create index if not exists pond_photos_member_at on pond_photos (member_id, at d
 alter table pond_photos add column if not exists request_key text;
 -- The room the photo was taken in; old pond-only rows stay null.
 alter table pond_photos add column if not exists place text;
+alter table pond_photos add column if not exists caption text;
 create unique index if not exists pond_photos_member_request on pond_photos (member_id, request_key) where request_key is not null;
 
 -- Today's special fish pays once per member per UTC day.

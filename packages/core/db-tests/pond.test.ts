@@ -630,6 +630,26 @@ test('a photo outside the pond needs no camera; a pond photo still does', async 
   assert.equal(personal.photo.place, 'personal')
 })
 
+test('only the photo owner can save or reset the caption on an existing photo', async () => {
+  const { listPondPhotos, updatePondPhotoCaption } = await import('../src/domain/pond-photos.ts')
+  const owner = await member()
+  const visitor = await member()
+  const old = await queryOne<{ id: string }>(
+    'insert into pond_photos (member_id, key) values ($1, $2) returning id',
+    [owner, 'members/old/caption.jpg'],
+  )
+  assert.ok(old)
+  assert.equal((await listPondPhotos(owner))[0].caption, null)
+  assert.deepEqual(await updatePondPhotoCaption(visitor, old.id, 'Changed'), { ok: false, error: 'not_found' })
+  assert.deepEqual(await updatePondPhotoCaption(owner, old.id, 'x'.repeat(121)), { ok: false, error: 'invalid' })
+  const updated = await updatePondPhotoCaption(owner, old.id, '  Café by the pond  ')
+  assert.ok(updated.ok)
+  assert.equal(updated.photo.caption, 'Café by the pond')
+  assert.deepEqual((await listPondPhotos(owner))[0], updated.photo)
+  assert.ok((await updatePondPhotoCaption(owner, old.id, '')).ok)
+  assert.equal((await listPondPhotos(owner))[0].caption, null)
+})
+
 test('a landed junk treasure is kept in the bucket and appears in pond state', async () => {
   const id = await member()
   let nonce = ''

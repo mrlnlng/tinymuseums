@@ -91,7 +91,33 @@ local function inside(x, width, left, right)
   return math.min(right - margin, math.max(left + margin, x))
 end
 
+-- Keep booth-photo labels in the crop and give overlapping names separate rows.
+local function photo_tag_top(photo, x, width, top)
+  local gap = 3
+  local step = TAG_HEIGHT + gap
+  top = math.min(photo.bottom - TAG_HEIGHT, math.max(photo.top, top))
+  local left, right = x - width / 2, x + width / 2
+  local function clear(y)
+    if y < photo.top or y + TAG_HEIGHT > photo.bottom then return false end
+    for _, tag in ipairs(photo.tags) do
+      if left < tag.right + gap and right > tag.left - gap and math.abs(y - tag.top) < step - 0.01 then return false end
+    end
+    return true
+  end
+  for row = 0, #photo.tags do
+    local below, above = top + row * step, top - row * step
+    local y = clear(below) and below or clear(above) and above
+    if y then
+      photo.tags[#photo.tags + 1] = { left = left, right = right, top = y }
+      return y
+    end
+  end
+  return top
+end
+
 local function show_tag(self, e, name, x, feet, visible, who, verified)
+  local photo = self.photo_crop
+  if photo then visible = visible and x >= photo.left and x <= photo.right and feet >= photo.top and feet <= photo.bottom end
   gui.set_enabled(e.tag, visible)
   if not visible then e.tag_logged = nil; return end
   verified = verified == true
@@ -118,6 +144,11 @@ local function show_tag(self, e, name, x, feet, visible, who, verified)
     e.tag_logged = nil
   end
   local top = feet + TAG_GAP
+  if photo then
+    local width = gui.get_size(e.tag).x / 3
+    x = inside(x, width, photo.left, photo.right)
+    top = photo_tag_top(photo, x, width, top)
+  end
   gui.set_position(e.tag, vmath.vector3(x, self.H - top - TAG_HEIGHT / 2, 0))
   if Session.hooks and not e.tag_logged then
     e.tag_logged = true
@@ -454,10 +485,18 @@ local function update_interface(self, dt)
   -- Input focus after the room's own, so a press reaches the chat first.
   if not self.focused then self.focused = true; msg.post(".", "acquire_input_focus") end
   self.W, self.H = gui.get_width(), gui.get_height()
-  local cam = not HallView.photo and Here.camera or nil -- the booth's photo has no names over its faces
+  local cam = Here.camera
+  local booth_photo = HallView.photo
   local keep, hits, card_at, anchors = {}, {}, nil, {}
   local S = Screen.ui_live()
   self.left, self.right = S.left, S.right
+  self.photo_crop = nil
+  local crop = booth_photo and booth_photo.crop
+  if crop then
+    local w, h = S.right - S.left, S.top - S.bottom
+    local left, top = S.left + crop[1] * w, self.H - S.top + crop[2] * h
+    self.photo_crop = { left = left, right = left + crop[3] * w, top = top + 4, bottom = top + crop[4] * h - 4, tags = {} }
+  end
   if cam then
     -- Map the room camera into the full canvas, including any area outside the GUI design rectangle.
     local per = (S.top - S.bottom) / cam.height
@@ -490,19 +529,25 @@ local function update_interface(self, dt)
       if on_screen and not v.behind then
         anchors[v.pid] = { x = (x - S.left) / S.css, tag_top = (S.top - (self.H - head)) / S.css }
       end
-      if v.said and on_screen and not Chat.muted(self.chat, v.pid) then show_bubble(self, e, v.said, v.said_at, x, head - 34, v.pid)
+      if not booth_photo and v.said and on_screen and not Chat.muted(self.chat, v.pid) then show_bubble(self, e, v.said, v.said_at, x, head - 34, v.pid)
       else gui.set_enabled(e.bubble, false) end
     end
     local b = Here.avatar or Here.figure
     local me = Here.self
     local x = me and b and sx(b.x or me.x)
     local visible = x and not b.hidden and in_view(x, b.height * per * 0.31)
-    if visible and Here.joined and Here.own_name then
-      show_tag(self, self.own, Here.own_name, x, sy_css(b.centerY - b.height / 2), true, "own", Here.own_verified)
+    local taking_photo = Here.toolbar_photo or Here.pond_photo
+    local own_name = Here.own_name
+    local named = Here.photo_name
+    if taking_photo and not own_name and named and named.version == Account.version and named.revision == Here.name_revision then
+      own_name = named.value
+    end
+    if visible and own_name and (Here.joined or taking_photo) then
+      show_tag(self, self.own, own_name, x, sy_css(b.centerY - b.height / 2), true, "own", Here.own_verified)
     else
       gui.set_enabled(self.own.tag, false)
     end
-    if Here.own and visible then
+    if not booth_photo and Here.own and visible then
       local head_top = sy_css(b.centerY + b.height / 2)
       -- remote-visitors.ts placeOwn: the local bubble's bottom is the figure's drawn top plus 8 % of
       -- the drawn height (its rig canvas has ~9 % padding over the head, and is 1.157x tall), so it

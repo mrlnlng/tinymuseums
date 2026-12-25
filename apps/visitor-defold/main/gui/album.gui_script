@@ -1,5 +1,5 @@
 -- The photo album: the pictures a member took with the Digi-Cam, opened from the Backpack's Photo album. Photos
--- are GET /api/pond/photos; a tap opens one large, where it can be deleted (DELETE /api/pond/photos/<id>).
+-- are GET /api/pond/photos; a tap opens one large, where its caption can be edited or the photo deleted.
 -- Layout: lua/photo_album.lua. The page makes the small pictures itself (a photo is up to 1600 px wide), so a full
 -- album does not hold every original in memory; the installed app decodes the original of the photos on screen.
 local Account = require "main.account"
@@ -11,10 +11,14 @@ local Overlays = require "lua.overlays"
 local UI = require "main.paint.ui"
 local P = require "lua.pondphoto"
 local A = require "lua.photo_album"
+local TextInput = require "lua.text_input"
 
 local AUDIO, HUD = "bootstrap:/audio#audio", "bootstrap:/hud#hud"
 local PRESS, BACK = hash("press"), hash("back")
+local TEXT, BACKSPACE, ENTER = hash("text"), hash("backspace"), hash("enter")
 local BROWN, CREAM, PAPER, PINK, SOFT, BLANK = 0x50291d, 0xfffaf0, 0xfffdf7, 0xf6b8d0, 0x8a6249, 0xe9e1d2
+local CAPTION_GROUP = "tm-photo"
+local CAPTION_FIELDS = { { id = "caption", max = A.CAPTION_MAX, placeholder = "Place and date if left blank", label = "Photo caption" } }
 local TILTS = { -2, 1.5, -1, 2 }
 local THUMB_W = 480
 local draw
@@ -67,8 +71,16 @@ local function drop_big(self)
   self.big_id, self.big_failed = nil, nil
 end
 
+local function finish_edit(self)
+  if not self.edit then return end
+  self.edit, self.error, self.dirty = nil, nil, true
+  if html5 then html5.run(TextInput.hide_js(CAPTION_GROUP, CAPTION_FIELDS))
+  else gui.hide_keyboard() end
+end
+
 local function close(self, quiet)
   if not self.open then return end
+  finish_edit(self)
   self.generation = self.generation + 1
   self.open, self.pressed, self.drag_y = false, nil, nil
   if self.content then gui.delete_node(self.content); self.content = nil end
@@ -123,10 +135,40 @@ local function open(self)
 end
 
 local function show(self, i)
+  finish_edit(self)
   drop_big(self)
   self.view, self.confirming, self.error = i, nil, nil
   play(i and "select" or "click")
   self.dirty = true
+end
+
+local function read_caption(edit)
+  if not html5 then return end
+  local ok, value = pcall(json.decode, html5.run(TextInput.read_js(CAPTION_GROUP, CAPTION_FIELDS)) or "")
+  local fields, key = TextInput.parse_read(CAPTION_FIELDS, ok and value or nil)
+  if fields then edit.draft = fields.caption end
+  return key
+end
+
+local function save_caption(self)
+  local edit = self.edit
+  if not edit or edit.saving then return end
+  read_caption(edit)
+  edit.saving, self.error, self.dirty = true, nil, true
+  self.net:request({ method = "PATCH", path = "/api/pond/photos/" .. edit.photo.id,
+    body = json.encode({ caption = edit.draft }), done = function(r)
+      if self.edit ~= edit or self.account ~= Account.version then return end
+      local photo = decode(r).photo
+      if r.outcome == "ok" and type(photo) == "table" and photo.id == edit.photo.id then
+        edit.photo.caption = type(photo.caption) == "string" and photo.caption or nil
+        finish_edit(self)
+        play("confirm")
+      else
+        edit.saving, self.dirty = false, true
+        self.error = r.status == 404 and "This photo is no longer in your album." or "Couldn't save the caption. Try again."
+        play("error")
+      end
+    end })
 end
 
 local function remove(self)
@@ -250,6 +292,14 @@ local function pill(self, root, words, x, y, w, h, face, action)
   UI.hit_area(self, x, y, w, h, action)
 end
 
+local function caption_width(value, size)
+  return resource.get_text_metrics(gui.get_font_resource("body"), value).width * size / 32
+end
+
+local function preview_caption_width(value)
+  return caption_width(value, 15)
+end
+
 local function polaroid(self, body, c)
   local s = self.screen
   local photo, r = self.photos[c.index], c.rect
@@ -267,7 +317,8 @@ local function polaroid(self, body, c)
   elseif pic and pic.failed then
     UI.label(at, holder, "Couldn't load", c.pic.x, c.pic.y + c.pic.h / 2 - 9, c.pic.w, 14, { center = true, color = SOFT })
   end
-  UI.label(at, holder, A.caption(photo), r.x, c.pic.y + c.pic.h + 6, r.w, 15, { center = true, heading = true, color = BROWN })
+  UI.label(at, holder, A.fit_caption(A.caption(photo), r.w - 16, preview_caption_width), r.x, c.pic.y + c.pic.h + 6, r.w, 15,
+    { center = true, color = BROWN })
 end
 
 local function grid(self, root, L)
@@ -286,19 +337,56 @@ local function grid(self, root, L)
   end
 end
 
+local function caption_editor(self, root, b)
+  local s, edit = self.screen, self.edit
+  local y = b.y
+  UI.round(s, root, b.x, y, b.w, 42, 10, PAPER, BROWN, 2)
+  if html5 then
+    local field = CAPTION_FIELDS[1]
+    if edit.start then
+      field = { id = field.id, max = field.max, placeholder = field.placeholder, label = field.label, value = edit.draft }
+    end
+    local box = { x = s.left + (b.x + 12) * s.css, y = 844 - s.top + y * s.css, w = (b.w - 24) * s.css,
+      h = 42 * s.css, px = 16 * s.css, line_height = 42 * s.css, color = "#50291d" }
+    html5.run(TextInput.place_js(CAPTION_GROUP, { field }, { caption = box }, false, edit.start and "caption" or nil)
+      .. ";document.getElementById('tm-photo-caption').readOnly=" .. tostring(edit.saving == true))
+  else
+    local shown = TextInput.native_shown(CAPTION_FIELDS[1], edit.draft, true, b.w - 24, function(line)
+      return caption_width(line, 16)
+    end)
+    UI.label(s, root, shown, b.x + 12, y + 11, b.w - 24, 16, { color = BROWN })
+    UI.hit_area(self, b.x, y, b.w, 42, function() gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false) end)
+    if edit.start then gui.show_keyboard(gui.KEYBOARD_TYPE_DEFAULT, false) end
+  end
+  edit.start = nil
+  pill(self, root, "Cancel", b.x, y + 52, 90, 44, CREAM, not edit.saving and function() finish_edit(self) end)
+  pill(self, root, edit.saving and "Saving…" or "Save", b.x + b.w - 94, y + 52, 94, 44, PINK,
+    not edit.saving and function() save_caption(self) end)
+  if self.error then
+    UI.label(s, root, self.error, b.x, y + 104, b.w, 15, { wrap = true, color = BROWN })
+  end
+end
+
 local function large(self, root, L)
   local s, b = self.screen, L.body
   local photo = self.photos[self.view]
-  local foot = 60
-  local area = { x = b.x, y = b.y, w = b.w, h = b.h - foot }
-  if self.big then
+  local caption = self.error or A.caption(photo)
+  local top = self.edit and (self.error and 150 or 110) or 0
+  local foot = 0
+  if not self.edit then
+    local metrics = resource.get_text_metrics(gui.get_font_resource("body"), caption, { width = (b.w - 8) * 32 / 15, line_break = true })
+    foot = 62 + metrics.height * 15 / 32
+  end
+  local area = { x = b.x, y = b.y + top, w = b.w, h = b.h - foot - top }
+  if self.big and area.h > 16 then
     local r = A.contain(area, self.big.w / self.big.h, 8)
     UI.box(s, root, r.x - 8, r.y - 8, r.w + 16, r.h + 16, PAPER)
     gui.set_texture(UI.box(s, root, r.x, r.y, r.w, r.h, 0xffffff), self.big.name)
-  else
+  elseif area.h > 16 then
     UI.label(s, root, self.big_failed and "This photo didn't load." or "Opening…", area.x, area.y + area.h / 2 - 10, area.w, 17,
       { center = true, color = SOFT })
   end
+  if self.edit then caption_editor(self, root, b); return end
   local y = b.y + b.h - 46
   if self.confirming then
     UI.label(s, root, "Delete this photo?", b.x, y + 12, b.w - 200, 17, { color = BROWN })
@@ -308,11 +396,16 @@ local function large(self, root, L)
   end
   local n = #self.photos
   if n > 1 then
-    round_icon(self, root, b.x, y, 44, "back", function() show(self, (self.view - 2) % n + 1) end)
-    round_icon(self, root, b.x + 54, y, 44, "next", function() show(self, self.view % n + 1) end)
+    round_icon(self, root, b.x + 4, y + 4, 36, "back", function() show(self, (self.view - 2) % n + 1) end)
+    round_icon(self, root, b.x + 48, y + 4, 36, "next", function() show(self, self.view % n + 1) end)
   end
-  UI.label(s, root, self.error or A.caption(photo), b.x + (n > 1 and 110 or 0), y + 12, b.w - (n > 1 and 110 or 0) - 104, 16,
-    { color = BROWN })
+  UI.label(s, root, caption, b.x + 4, b.y + b.h - foot + 7, b.w - 8, 15,
+    { center = true, wrap = true, color = BROWN })
+  local edit_w = math.min(128, b.w - (n > 1 and 88 or 0) - 102)
+  pill(self, root, "Edit caption", b.x + b.w - 102 - edit_w, y, edit_w, 44, PINK, function()
+    self.edit, self.error, self.dirty = { photo = photo, draft = photo.caption or "", start = true }, nil, true
+    draw(self)
+  end)
   pill(self, root, "Delete", b.x + b.w - 94, y, 94, 44, CREAM, function() self.confirming, self.error = true, nil; self.dirty = true end)
 end
 
@@ -336,7 +429,7 @@ draw = function(self)
     round_icon(self, root, L.title.x, L.close.y, L.close.w, "back", function() show(self, nil) end)
     tx = tx + L.close.w + 12
   end
-  UI.label(s, root, "Photo album", tx, L.title.y, 240, 22, { heading = true, color = BROWN })
+  UI.label(s, root, self.edit and "Photo caption" or "Photo album", tx, L.title.y, 240, 22, { heading = true, color = BROWN })
   round_icon(self, root, L.close.x, L.close.y, L.close.w, "x", function() close(self) end)
   if self.state == "ready" and #self.photos > 0 then
     if not self.view then
@@ -391,6 +484,11 @@ function update(self, dt)
   end
   if not self.open then return end
   if self.account ~= Account.version then close(self, true); self.net:set_member(nil, Account.token); return end
+  if html5 and self.edit then
+    local key = read_caption(self.edit)
+    if key == "submit" then save_caption(self)
+    elseif key == "escape" and not self.edit.saving then finish_edit(self) end
+  end
   pictures(self)
   local s = live_screen()
   if self.dirty or s.css_w ~= self.screen.css_w or s.css_h ~= self.screen.css_h then
@@ -402,10 +500,23 @@ end
 function on_input(self, id, action)
   if not self.open then return false end
   if id == BACK and action.pressed then
-    if self.view then show(self, nil) else close(self) end
+    if self.edit then
+      if not self.edit.saving then finish_edit(self) end
+    elseif self.view then show(self, nil) else close(self) end
     return true
   end
-  if self.view and #self.photos > 1 and action.pressed and (id == hash("left") or id == hash("right")) then
+  if self.edit and not html5 and not self.edit.saving then
+    local kind = id == TEXT and ((action.text == "\n" or action.text == "\r") and "enter" or "text")
+      or id == BACKSPACE and (action.pressed or action.repeated) and "backspace"
+      or id == ENTER and action.pressed and "enter"
+    if kind then
+      local submit
+      self.edit.draft, submit = TextInput.edit(self.edit.draft, kind, action.text, A.CAPTION_MAX, false)
+      if submit then save_caption(self) else self.dirty = true end
+      return true
+    end
+  end
+  if self.view and not self.edit and #self.photos > 1 and action.pressed and (id == hash("left") or id == hash("right")) then
     show(self, (self.view - 1 + (id == hash("right") and 1 or -1)) % #self.photos + 1)
     return true
   end

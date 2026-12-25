@@ -14,8 +14,15 @@ test("photo album: a full album fits its card and scrolls to the last photo at e
 end)
 
 test("photo album: captions, messages and the large photo", function()
-  local list = A.photos({ { id = "a", url = "/api/media/a", at = "2026-12-22T10:00:00Z", place = "hall" }, { id = 4 }, { id = "b", url = "x", at = "bad", place = "attic" } })
-  eq(#list, 2); eq(A.caption(list[1]), "Main hall · 22 Dec"); eq(A.caption(list[2]), "")
+  local list = A.photos({
+    { id = "a", url = "/api/media/a", at = "2026-12-22T10:00:00Z", place = "hall" },
+    { id = 4 },
+    { id = "b", url = "x", at = "bad", place = "attic" },
+    { id = "c", url = "x", place = "pond", caption = "Café by the pond" },
+  })
+  eq(#list, 3); eq(A.caption(list[1]), "Main hall · 22 Dec"); eq(A.caption(list[2]), "")
+  eq(A.caption(list[3]), "Café by the pond")
+  eq(A.fit_caption(list[3].caption, 8, function(s) return #s end), "Café…")
   local heading = A.message("ready"); eq(heading, "No photos yet")
   local r = A.contain({ x = 0, y = 0, w = 316, h = 216 }, 0.5, 8)
   ok(math.abs(r.h - 200) < 1e-9 and math.abs(r.w - 100) < 1e-9 and math.abs(r.x - 108) < 1e-9)

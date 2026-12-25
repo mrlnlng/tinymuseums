@@ -5,6 +5,7 @@
 -- The web player grabs and encodes the shot in the page (a canvas has no other way out of the engine);
 -- other platforms show the gadget but say the camera is not ready there. Layout: lua/pondphoto.lua.
 local P = require "lua.pondphoto"
+local PhotoAlbum = require "lua.photo_album"
 local PLACE = (require "lua.pondpanels").POND_NAME -- the pond page's document.title
 local PondNet = require "main.pond.pondnet"
 local Letters = require "lua.letters"
@@ -23,6 +24,7 @@ end
 local PRESS, BACK = hash("press"), hash("back")
 local AUDIO = "bootstrap:/audio#audio"
 local HUD = "bootstrap:/hud#hud"
+local Here = require "main.presence.here"
 local probe = PondNet.probe
 local FONT_PX = { [hash("title")] = 48, [hash("body")] = 32, [hash("ui")] = 32 }
 
@@ -286,7 +288,7 @@ local function release_photo(self)
 end
 
 local function release_album(self)
-  for id in pairs(self.thumbs) do gui.delete_texture("thumb-" .. id) end
+  for id, loaded in pairs(self.thumbs) do if loaded then gui.delete_texture("thumb-" .. id) end end
   self.thumbs, self.photos = {}, nil
 end
 
@@ -309,6 +311,7 @@ local function snap(self)
   if self.capturing then return end
   if not html5 then note(self, "The camera works in the web player for now."); play("error") return end
   self.capturing, self.capture_step = true, 0
+  Here.pond_photo = true
   play("click")
   probe("TM_CAM snap")
 end
@@ -361,11 +364,12 @@ local function open_album(self)
   set_view(self, "album")
   self.scroll = 0
   play("open")
-  if self.photos then return end
+  release_album(self) -- Captions can change in the Backpack's photo album.
   self.album_state = "loading"
-  local gen = self.gen
+  self.album_load = (self.album_load or 0) + 1
+  local gen, load = self.gen, self.album_load
   PondNet.request({ path = "api/pond/photos", done = later(self, function(r)
-    if gen ~= self.gen then return end
+    if gen ~= self.gen or load ~= self.album_load then return end
     local body = PondNet.decode(r.body)
     if r.outcome == "ok" and type(body) == "table" and type(body.photos) == "table" then
       self.photos, self.album_state = body.photos, "ready"
@@ -582,7 +586,15 @@ local function layout(self)
       if tex then gui.set_texture(c.pic, "thumb-" .. photo.id); gui.set_color(c.pic, rgb(0xffffff))
       else gui.set_texture(c.pic, "fish"); gui.play_flipbook(c.pic, "white"); gui.set_color(c.pic, rgb(0xe9e1d2)) end
       at(c.pic, r.pic)
-      put(self, c.caption, date_label(photo.at), r.x + r.w / 2, r.pic.y + r.pic.h + 14, 15, o)
+      local caption = date_label(photo.at)
+      if type(photo.caption) == "string" and photo.caption ~= "" then
+        local font = gui.get_font(c.caption)
+        local resource_font = gui.get_font_resource(font)
+        caption = PhotoAlbum.fit_caption(photo.caption, r.w - 16, function(line)
+          return resource.get_text_metrics(resource_font, line).width * 15 / FONT_PX[font]
+        end)
+      end
+      put(self, c.caption, caption, r.x + r.w / 2, r.pic.y + r.pic.h + 14, 15, o)
       local hit = { id = photo.id }
       if self.confirming == photo.id then
         -- .pond-album-confirm: two pills, centred 34 px above the card's foot.
@@ -645,6 +657,7 @@ local function step_capture(self)
     local got = html5.run("window.__tmCam.shot")
     if got == "" then return end
     self.capturing = false
+    Here.pond_photo = nil
     msg.post(HUD, "cover", { on = true })
     self.flash_at = self.clock
     local photo64, preview64 = got:match("^([^|]+)|(.+)$")
@@ -721,6 +734,7 @@ function init(self)
 end
 
 function final(self)
+  Here.pond_photo = nil
   if self.view then msg.post(HUD, "cover", { on = false }) end
   if self.song_playing then set_song(self, false) end
   release_photo(self)

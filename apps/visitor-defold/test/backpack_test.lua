@@ -48,14 +48,17 @@ test("backpack: objects show current catches and owned gadgets", function()
   for _, item in ipairs(m.objects) do ids[item.id] = item end
   eq(m.counts.objects, 5)
   eq(ids["keepsake:camera"].gadget, "camera")
-  eq(ids.album.gadget, "album"); eq(ids.album.anim, "icon-album")
+  eq(ids.album.gadget, "album"); eq(ids.album.anim, "photo-album"); eq(ids.album.texture, "foldertabs")
   eq(ids["keepsake:camera"].count, 1, "the camera catch and keepsake share one slot")
   eq(ids["keepsake:mp3-player"].gadget, "mp3-player")
   eq(ids["catch:star-snapper:golden"].label, "Clown Fish")
   eq(ids["catch:star-snapper:golden"].count, 2)
   eq(ids["catch:old-tire"].count, 1)
   ok(not ids["prop:cubby"] and not ids["finish:wallpaper-cream"])
-  for _, item in ipairs(m.objects) do eq(item.texture, "fish"); ok(item.aspect > 0) end
+  for _, item in ipairs(m.objects) do
+    if item.id ~= "album" then eq(item.texture, "fish") end
+    ok(item.aspect > 0)
+  end
 end)
 
 test("backpack: outfits are the closet's owned lists, not every catalog costume", function()

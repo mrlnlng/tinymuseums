@@ -16,6 +16,9 @@ images {
 images {
   image: "/assets/decor/editor/tab_furniture.png"
 }
+images {
+  image: "/assets/ui/photo-album.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

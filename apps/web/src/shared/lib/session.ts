@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { artistForSession, env, type AuthedArtist } from '@tiny/core'
+import { artistForSession, destroySession, env, type AuthedArtist } from '@tiny/core'
 
 export const SESSION_COOKIE = 'tm_session'
 
@@ -42,4 +42,12 @@ export async function setSessionCookie(token: string, expiresAt: Date): Promise<
 export async function clearSessionCookie(): Promise<void> {
   const store = await cookies()
   store.delete(SESSION_COOKIE)
+}
+
+/** Signs this browser out of the Studio, if it was signed in. */
+export async function endStudioSession(): Promise<void> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value
+  if (!token) return
+  await destroySession(token)
+  await clearSessionCookie()
 }

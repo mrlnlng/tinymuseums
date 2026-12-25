@@ -10,6 +10,7 @@ local Decorate = require "lua.decorate"
 local Net = require "lua.net"
 local Site = require "main.site"
 local Session = require "main.session"
+local Account = require "main.account"
 local Overlays = require "lua.overlays"
 local Screen = require "lua.screen"
 local Cursor = require "lua.cursor"
@@ -327,7 +328,7 @@ end
 publish = function(self)
   self.notice, self.publishing, self.dirty = nil, true, true
   save_draft(self, function(ok)
-    if not ok then play("error"); self.publishing = false; return end
+    if not ok or not self.room then play("error"); self.publishing = false; return end
     self.net:request({ method = "POST", path = "api/rooms/" .. self.room.slug .. "/publish", done = function(r)
       probe("TM_ARRANGER publish " .. tostring(r.status))
       self.dirty = true
@@ -398,6 +399,27 @@ local function set_screen(self)
   return true
 end
 
+local function load_room(self)
+  -- Museum.tsx: the hall room says whether this visitor may arrange it.
+  local version = Account.version
+  self.account_version = version
+  self.net:request({ path = "api/rooms/hall", done = function(r)
+    if version ~= Account.version then return end
+    local body = r.outcome == "ok" and decode(r.body) or nil
+    probe("TM_ARRANGER hall " .. tostring(r.status) .. " canEdit=" .. tostring(type(body) == "table" and body.canEdit == true))
+    if type(body) ~= "table" or body.canEdit ~= true or type(body.slug) ~= "string" then return end
+    self.room = body
+    local draft = type(body.draft) == "table" and body.draft or {}
+    local published = type(body.published) == "table" and body.published or {}
+    self.order = A.current_order(draft, published, body.draftVersion)
+    self.never_arranged = (tonumber(body.draftVersion) or 0) == 0 and #published == 0
+    msg.post(".", "acquire_input_focus")
+    load_paintings(self)
+    load_framed(self)
+    self.dirty = true
+  end })
+end
+
 function init(self)
   self.nodes, self.hits, self.thumbs, self.scroll, self.lists = {}, {}, {}, { 0, 0 }, {}
   set_screen(self)
@@ -417,21 +439,7 @@ function init(self)
   end
   gui.set_render_order(3)
   if not self.net then return end
-  -- Museum.tsx: the hall room says whether this visitor may arrange it.
-  self.net:request({ path = "api/rooms/hall", done = function(r)
-    local body = r.outcome == "ok" and decode(r.body) or nil
-    probe("TM_ARRANGER hall " .. tostring(r.status) .. " canEdit=" .. tostring(type(body) == "table" and body.canEdit == true))
-    if type(body) ~= "table" or body.canEdit ~= true or type(body.slug) ~= "string" then return end
-    self.room = body
-    local draft = type(body.draft) == "table" and body.draft or {}
-    local published = type(body.published) == "table" and body.published or {}
-    self.order = A.current_order(draft, published, body.draftVersion)
-    self.never_arranged = (tonumber(body.draftVersion) or 0) == 0 and #published == 0
-    msg.post(".", "acquire_input_focus")
-    load_paintings(self)
-    load_framed(self)
-    self.dirty = true
-  end })
+  load_room(self)
 end
 
 function final(self)
@@ -463,6 +471,12 @@ end
 
 function update(self, dt)
   if self.net then self.net:update(dt) end
+  if self.net and self.account_version ~= Account.version then
+    if self.open then self.close(true) end
+    Cursor.release(OWNER)
+    self.room, self.dirty = nil, true
+    load_room(self)
+  end
   if set_screen(self) then self.dirty = true end
   if self.dirty then draw(self) end
   focus_stops(self)

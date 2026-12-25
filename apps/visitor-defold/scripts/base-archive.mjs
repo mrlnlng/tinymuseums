@@ -12,9 +12,10 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 /** Folders whose pictures only a pack may carry. */
-const PACKED_ART = [/^\/main\/(odyssey|landing)\/.*\.texturec$/, /^\/main\/room\/decor\.texturec$/]
+const PACKED_ART = [/^\/main\/(odyssey|landing)\/.*\.texturec$/, /^\/main\/room\/decor\.texturec$/,
+  /^\/main\/characters\/wear\//, /^\/(assets|main)\/characters\/(cat|otter|bruce|cheese)[/._].*(texturec|meshsetc|animationsetc)$/]
 /** The first download's ceiling in bytes. Raise it on purpose, not by accident. */
-export const BUDGET = 52_000_000
+export const BUDGET = 39_000_000
 
 const PLAIN = 0xffffffff // compressed size of an entry stored as it is
 

@@ -1,0 +1,29 @@
+mesh: "/assets/characters/bruce/wear/cardigan-red.glb"
+skeleton: "/assets/characters/bruce/body.glb"
+animations: "/assets/characters/bruce/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "costume_cardigan__sleeve_L_m.001"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/costume_cardigan__sleeve_L_m.001.png"
+  }
+}
+materials {
+  name: "costume_cardigan__sleeve_R_m.001"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/costume_cardigan__sleeve_R_m.001.png"
+  }
+}
+materials {
+  name: "costume_cardigan__body_m.001"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/costume_cardigan__body_m.001.png"
+  }
+}

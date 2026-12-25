@@ -78,12 +78,17 @@ const audio = readFileSync(join(app, 'main/audio/audio.go'), 'utf8')
 if (!bootstrap.includes('/main/audio/audio.go')) throw new Error('bootstrap.collection does not load main/audio/audio.go')
 
 mkdirSync(out, { recursive: true })
+// The characters' costumes and other bodies (tools/split-characters.mjs): in no room, downloaded as they are worn.
+const packGo = readFileSync(join(app, 'main/pack.go'), 'utf8')
+const wardrobe = packGo.replace(dataLine('/main/characters/wardrobe.collection', false), dataLine('/main/characters/wardrobe.collection', true))
+if (wardrobe === packGo || !bootstrap.includes('/main/pack.go')) throw new Error('main/pack.go has no wardrobe proxy')
+writeFileSync(join(out, 'pack_web.go'), wardrobe)
 if (!bootstrap.includes('/main/odyssey/odyssey.go')) throw new Error('bootstrap.collection does not load main/odyssey/odyssey.go')
 writeFileSync(join(out, 'rooms_web.go'), proxiesFile('main/rooms.go'))
 writeFileSync(join(out, 'odyssey_web.go'), proxiesFile('main/odyssey/odyssey.go'))
 writeFileSync(join(out, 'audio_web.go'), audioFile(audio, webTracks))
 writeFileSync(join(out, 'bootstrap.collection'),
-  bootstrap.replace('/main/rooms.go', '/web-input/rooms_web.go').replace('/main/odyssey/odyssey.go', '/web-input/odyssey_web.go').replace('/main/audio/audio.go', '/web-input/audio_web.go'))
+  bootstrap.replace('/main/rooms.go', '/web-input/rooms_web.go').replace('/main/pack.go', '/web-input/pack_web.go').replace('/main/odyssey/odyssey.go', '/web-input/odyssey_web.go').replace('/main/audio/audio.go', '/web-input/audio_web.go'))
 writeFileSync(join(out, 'bootstrap.settings'), '[bootstrap]\nmain_collection = /web-input/bootstrap.collectionc\n')
 
 const names = Object.keys(PACKS)

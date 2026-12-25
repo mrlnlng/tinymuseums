@@ -516,3 +516,5 @@ for (const kind of KINDS) fitMeshes(kind)
 writeFileSync(FITS_FILE, `{\n${Object.entries(FITS).map(([k, set]) => `  ${JSON.stringify(k)}: {\n${Object.entries(set).map(([n, f]) => `    ${JSON.stringify(n)}: ${JSON.stringify(f)}`).join(',\n')}\n  }`).join(',\n')}\n}\n`)
 await wardrobeArt()
 console.log(JSON.stringify(all, null, 1))
+// Last: each body and each costume in files of its own.
+await import('./split-characters.mjs')

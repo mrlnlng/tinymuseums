@@ -1,0 +1,21 @@
+images {
+  image: "/assets/characters/cheese/cheese_backpack.png"
+}
+images {
+  image: "/assets/characters/cheese/cheese_shorts.png"
+}
+images {
+  image: "/assets/characters/cheese/cheese_shirt.png"
+}
+images {
+  image: "/assets/characters/cheese/cheese_sleeve_a.png"
+}
+images {
+  image: "/assets/characters/cheese/cheese_sleeve_b.png"
+}
+images {
+  image: "/assets/characters/cheese/cheese_straps.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

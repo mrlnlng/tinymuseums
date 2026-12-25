@@ -1,0 +1,13 @@
+mesh: "/assets/characters/cheese/wear/hibiscus-yellow.glb"
+skeleton: "/assets/characters/cheese/body.glb"
+animations: "/assets/characters/cheese/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "hibiscus-yellow_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cheese/hibiscus-yellow_bow.png"
+  }
+}

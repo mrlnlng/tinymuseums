@@ -83,20 +83,6 @@ local function claim_rps_win(win, done)
 end
 Here.rps_claim = claim_rps_win
 
-local function factory(kind) return "#" .. kind .. "_rig" end
-
--- The body's rig, loaded once for every visitor wearing it; ready(kind) once it has loaded.
-local function want_rig(self, kind)
-  local state = self.rigs[kind]
-  if state then return state == "ready" end
-  self.rigs[kind] = "loading"
-  collectionfactory.load(factory(kind), function(self, _, ok)
-    self.rigs[kind] = ok and "ready" or "failed"
-    if not ok then probe("TM_PRESENCE rig failed " .. kind) end
-  end)
-  return false
-end
-
 local function forget(self, pid)
   local shown = self.shown[pid]
   if shown and shown.figure then Figure.delete(shown.figure) end
@@ -104,7 +90,7 @@ local function forget(self, pid)
 end
 
 function init(self)
-  self.rigs, self.shown, self.clock, self.t0 = {}, {}, 0, socket.gettime()
+  self.shown, self.clock, self.t0 = {}, 0, socket.gettime()
   self.dressed = {}
   self.arrivals = { last = 0, at = -math.huge }
   -- Here.own.at is on the old room's clock; kept, its negative age pops the bubble's tail up huge.
@@ -115,7 +101,6 @@ end
 function final(self)
   if self.presence then self.presence:dispose() end
   for pid in pairs(self.shown) do forget(self, pid) end
-  for kind, state in pairs(self.rigs) do if state == "ready" then collectionfactory.unload(factory(kind)) end end
   Here.visitors, Here.people, Here.say, Here.status, Here.self, Here.camera, Here.joined, Here.covered = {}, {}, nil, "idle", nil, nil, false, nil
   Here.want, Here.blocked, Here.owns, Here.place, Here.avatar = nil, nil, nil, nil, nil
   Here.ask, Here.answer, Here.rps = nil, nil, nil
@@ -265,20 +250,15 @@ function update(self, dt)
       self.shown[v.pid] = shown
       probe("TM_PRESENCE visitor " .. v.name .. " " .. v.look.kind)
     end
-    -- Another body: the old figure goes, the new one comes once its rig has loaded.
-    if shown.figure and shown.figure.kind ~= v.look.kind then Figure.delete(shown.figure); shown.figure = nil end
-    if not shown.figure and b and want_rig(self, v.look.kind) then
-      shown.figure = Figure.new(v.look.kind, collectionfactory.create(factory(v.look.kind)), v.facing)
-      shown.worn = nil
-    end
+    if not shown.figure and b then shown.figure = Figure.new(v.facing) end
     local f = shown.figure
     if f then
-      local worn = (v.look.costume or "-") .. "/" .. (v.look.bow or "-") .. "/" .. (v.top or "-") .. "/" .. (v.shoes or "-")
+      local worn = v.look.kind .. "/" .. (v.look.costume or "-") .. "/" .. (v.look.bow or "-") .. "/" .. (v.top or "-") .. "/" .. (v.shoes or "-")
         .. (hall and Booth.wears(v.props or 0, "bow") and "/booth" or "")
       if worn ~= shown.worn then
         shown.worn = worn
-        Figure.dress(f, v.look.costume, v.look.bow, v.top, v.shoes, hall and v.props)
-        probe(("TM_PRESENCE dressed %s %s %s"):format(v.name, v.look.kind, worn))
+        Figure.dress(f, { kind = v.look.kind, costume = v.look.costume, bow = v.look.bow, top = v.top, shoes = v.shoes }, hall and v.props or 0)
+        probe(("TM_PRESENCE dressed %s %s"):format(v.name, (worn:gsub("/", " ", 1))))
       end
       local age = v.said and self.clock - v.said.at or math.huge
       local hop = age < HOP and math.sin(math.pi * age / HOP) * b.height * 0.08 or 0
@@ -303,12 +283,14 @@ function update(self, dt)
       if not hall then v.props = nil end
       local up, pose = v.leap:update(self.clock)
       hop = hop + up * vb.height / b.height
-      Figure.pose(f, dt, v, vb, z, hop, pose)
-      local repeat_n = (names[v.name] or 0) + 1
-      names[v.name] = repeat_n
-      visitors[#visitors + 1] = { pid = v.pid, label = repeat_n > 1 and (v.name .. " ·" .. repeat_n) or v.name, kind = v.look.kind, x = v.x,
-        head = vb.centerY + vb.height / 2 + hop, center = vb.centerY + hop, height = vb.height, said = v.said and v.said.text, said_at = v.said and v.said.at, home = v.home, verified = v.verified,
-        behind = me ~= nil and math.abs(v.x - me.x) < 0.3 and z < b.z }
+      local stands = Figure.pose(f, dt, v, vb, z, hop, pose)
+      if stands then
+        local repeat_n = (names[v.name] or 0) + 1
+        names[v.name] = repeat_n
+        visitors[#visitors + 1] = { pid = v.pid, label = repeat_n > 1 and (v.name .. " ·" .. repeat_n) or v.name, kind = v.look.kind, x = v.x,
+          head = vb.centerY + vb.height / 2 + hop, center = vb.centerY + hop, height = vb.height, said = v.said and v.said.text, said_at = v.said and v.said.at, home = v.home, verified = v.verified,
+          behind = me ~= nil and math.abs(v.x - me.x) < 0.3 and z < b.z }
+      end
     end
   end
   Here.visitors, Here.clock = visitors, self.clock

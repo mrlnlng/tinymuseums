@@ -2,12 +2,15 @@
 -- Native builds report no excluded files, so Pack.enabled is false there.
 local Pack = require "lua.pack"
 local Driver = require "main.pack_driver"
+local Characters = require "lua.character_packs"
 local Session = require "main.session"
 local ODYSSEY = "bootstrap:/odyssey#loader"
 
 function init(self)
   Pack.configure(Driver)
   Pack.set_enabled(Driver.excluded())
+  Characters.configure(Driver, Driver.excluded())
+  Pack.others_pending = Characters.busy
   -- A Retry that succeeds re-enters the room the visitor asked for. On the first, successful entry the
   -- rooms controller's own waiter does that, so this fires only for a user retry. e.room carries the
   -- room (the rooms pack serves three), not just the pack name.
@@ -24,6 +27,7 @@ end
 
 function update(self, dt)
   if not html5 or not Pack.enabled then return end
+  Characters.step(socket.gettime())
   -- The DOM buttons only set flags; a 10 Hz poll is enough and keeps html5.run off the render path.
   self.acc = self.acc + dt
   if self.acc >= 0.1 then

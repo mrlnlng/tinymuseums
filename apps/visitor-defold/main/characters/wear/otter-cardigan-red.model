@@ -1,0 +1,29 @@
+mesh: "/assets/characters/otter/wear/cardigan-red.glb"
+skeleton: "/assets/characters/otter/body.glb"
+animations: "/assets/characters/otter/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "costume_cardigan__sleeve_L_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/costume_cardigan__sleeve_L_m.png"
+  }
+}
+materials {
+  name: "costume_cardigan__sleeve_R_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/costume_cardigan__sleeve_R_m.png"
+  }
+}
+materials {
+  name: "costume_cardigan__body_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/costume_cardigan__body_m.png"
+  }
+}

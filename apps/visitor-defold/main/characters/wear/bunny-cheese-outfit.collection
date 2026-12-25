@@ -1,0 +1,26 @@
+name: "bunny-cheese-outfit"
+embedded_instances {
+  id: "cheese_backpack"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"cheese_backpack\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/wear/bunny-cheese-outfit.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "cheese_shorts"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"cheese_shorts\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/wear/bunny-cheese-outfit.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "cheese_shirt"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"cheese_shirt\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/wear/bunny-cheese-outfit.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "cheese_sleeve_a"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"cheese_sleeve_a\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/wear/bunny-cheese-outfit.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "cheese_sleeve_b"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"cheese_sleeve_b\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/wear/bunny-cheese-outfit.atlas\\\"\\n}\\n\"\n}\n"
+}
+embedded_instances {
+  id: "cheese_straps"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"cheese_straps\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/wear/bunny-cheese-outfit.atlas\\\"\\n}\\n\"\n}\n"
+}
+scale_along_z: 0

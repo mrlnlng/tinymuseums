@@ -13,9 +13,9 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 const packed = new Map()
 const brotli = (key, data) => packed.get(key) ?? packed.set(key, brotliCompressSync(data, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } })).get(key)
 
-/** Serves `live`. rule(path) may answer { status } or { wait: ms } for a file. */
+/** Serves `live`. rule(path) may answer { status } or { wait: ms } for a file; api(path, request) [status, body] for a call. */
 export async function serve(live) {
-  const state = { rule: null, requests: [] }
+  const state = { rule: null, api: null, requests: [] }
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x'), path = decodeURIComponent(url.pathname)
     const send = (data, headers) => {
@@ -30,6 +30,8 @@ export async function serve(live) {
     }
     const api = path.match(/^(?:\/__defold)?(\/api\/.*)/)
     if (api) {
+      const own = await state.api?.(api[1], req)
+      if (own) return res.writeHead(own[0], { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(own[1]))
       if (req.method !== 'GET') return res.writeHead(204).end()
       const answer = await fetch(API + api[1] + url.search).catch(() => null)
       if (!answer) return res.writeHead(502).end()

@@ -1,0 +1,6 @@
+name: "wardrobe"
+instances {
+  id: "wardrobe"
+  prototype: "/main/characters/wardrobe.go"
+}
+scale_along_z: 0

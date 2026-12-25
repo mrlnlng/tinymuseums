@@ -5,14 +5,18 @@
 // belongs to that pack. The zip entries are copied verbatim (compressed bytes and local headers are not
 // decoded), and a new central directory is written for each pack, so the result is a normal zip.
 //
-// Usage: node scripts/split-liveupdate-pack.mjs <bob.zip> <game.graph.json> <out-dir>
+// The characters are packs too, one for each body but the default bunny's and one for each costume on each body, in
+// <out-dir>/characters, with a list for each character beside it (characters-<kind>.json, lua/character_packs.lua).
+//
+// Usage: node scripts/split-liveupdate-pack.mjs <bob.zip> <game.graph.json> <out-dir> <engine-version>
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { digestOf } from './pack-hash.mjs'
 import { join } from 'node:path'
 import { PACK_ORDER, PACK_ROOTS } from './pack-shape.mjs'
 
-const [zipPath, graphPath, outDir] = process.argv.slice(2)
-if (!zipPath || !graphPath || !outDir) {
-  console.error('usage: split-liveupdate-pack.mjs <bob.zip> <game.graph.json> <out-dir>')
+const [zipPath, graphPath, outDir, engine] = process.argv.slice(2)
+if (!zipPath || !graphPath || !outDir || !engine) {
+  console.error('usage: split-liveupdate-pack.mjs <bob.zip> <game.graph.json> <out-dir> <engine-version>')
   process.exit(2)
 }
 
@@ -125,8 +129,38 @@ for (const pack of PACK_ORDER) {
   for (const root of PACK_ROOTS[pack] ?? []) claim(root, pack)
 }
 
+// The deferred resources under `path`, itself included.
+function under(path) {
+  const found = new Set(), stack = [path]
+  while (stack.length) {
+    const n = byPath.get(stack.pop())
+    if (!n || n.isInMainBundle !== false || found.has(n.path)) continue
+    found.add(n.path)
+    stack.push(...(n.children ?? []))
+  }
+  return found
+}
+const characters = new Map() // pack -> its resources
+for (const root of under('/main/characters/wardrobe.collectionc')) {
+  const name = root.match(/^\/main\/characters\/(?:wear\/([\w-]+)|(\w+)_rig|(otter)_(angler))\.collectionc$/)
+  if (name) characters.set(name[1] ?? name[2] ?? `${name[3]}-${name[4]}`, under(root))
+}
+if (characters.size < 100) throw new Error(`only ${characters.size} character packs`)
+const worn = new Set()
+for (const [name, found] of characters) {
+  const body = name.includes('-') && characters.get(name.split('-')[0])
+  for (const path of found) {
+    if (body && body.has(path)) { found.delete(path); continue } // a costume is only ever put on its own body
+    if (owner.has(path)) throw new Error(`${path} is in the ${owner.get(path)} pack and in the character ${name}`)
+    worn.add(path)
+  }
+}
+// What only lists them (the proxy's collection and its factories): nothing loads that.
+const listing = new Set([...under('/main/characters/wardrobe.collectionc')].filter((path) => !worn.has(path)))
+for (const path of listing) if (!/\.(collectionc|goc|collectionfactoryc)$/.test(path)) throw new Error(`${path} is in no character pack`)
+
 for (const n of graph) {
-  if (n.isInMainBundle === false && !owner.has(n.path)) {
+  if (n.isInMainBundle === false && !owner.has(n.path) && !worn.has(n.path) && !listing.has(n.path)) {
     throw new Error(`deferred resource ${n.path} belongs to no pack root; add it to a base logic collection or a PACK_ROOTS entry`)
   }
 }
@@ -149,6 +183,15 @@ for (const [path, pack] of owner) {
   used.add(digest)
   buckets[pack].push(e)
 }
+const wornEntries = new Map([...characters].map(([name, paths]) => {
+  const digests = [...new Set([...paths].map((path) => byPath.get(path).hexDigest))].sort()
+  return [name, digests.map((digest) => {
+    if (!byHash.has(digest)) throw new Error(`zip has no entry ${digest} for the character ${name}`)
+    used.add(digest)
+    return byHash.get(digest)
+  })]
+}))
+for (const path of listing) used.add(byPath.get(path).hexDigest)
 // Bob writes its own copy of the liveupdate manifest; the client reads packs/manifest.json instead.
 for (const e of zip.entries) {
   if (used.has(e.name)) continue
@@ -167,3 +210,17 @@ for (const pack of PACK_ORDER) {
   const bytes = entries.reduce((n, e) => n + e.compSize, 0)
   console.log(`${pack}.zip: ${entries.length} entries, ${bytes} compressed resource bytes`)
 }
+
+mkdirSync(join(outDir, 'characters'), { recursive: true })
+const lists = {}
+let largest = 0
+for (const [name, entries] of [...wornEntries].sort(([a], [b]) => (a < b ? -1 : 1))) {
+  // Bob's list first: it is the same in every one of these, so it is one download for all of them.
+  const zipped = writeZip([archiveManifest, ...entries], zip.comment)
+  writeFileSync(join(outDir, 'characters', `${name}.zip`), zipped)
+  const list = (lists[name.split('-')[0]] ??= { format: 1, engine, packs: {} })
+  list.packs[name] = { file: `packs/characters/${name}.zip`, bytes: zipped.length, digest: digestOf(zipped) }
+  largest = Math.max(largest, zipped.length)
+}
+for (const [kind, list] of Object.entries(lists)) writeFileSync(join(outDir, `characters-${kind}.json`), JSON.stringify(list) + '\n')
+console.log(`characters: ${wornEntries.size} packs, the largest ${largest} bytes`)

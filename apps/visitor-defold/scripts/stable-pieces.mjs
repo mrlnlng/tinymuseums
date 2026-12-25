@@ -35,21 +35,47 @@ export function archivePieces(index, data) {
   return slices(data, cuts(items, data.length))
 }
 
+/** The entries of a plain zip in file order, { start, digest }, and where its directory begins. */
+function zipEntries(zip) {
+  const end = zip.length - 22
+  if (zip.readUInt32LE(end) !== 0x06054b50) throw new Error('a pack zip with a comment, or not a zip')
+  const items = [], directory = zip.readUInt32LE(end + 16)
+  let at = directory
+  for (let i = 0; i < zip.readUInt16LE(end + 10); i++) {
+    const name = zip.readUInt16LE(at + 28)
+    items.push({ start: zip.readUInt32LE(at + 42), digest: zip.toString('utf8', at + 46, at + 46 + name) })
+    at += 46 + name + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32)
+  }
+  return { items, directory }
+}
+
+const SHARED = 4 * 1024 // a resource this size that several characters' packs carry is a piece of its own
+
+/**
+ * The characters' packs, { name: zip }, cut so that what several of them carry (Bob's list, a cape or a dress that is
+ * the same picture on every body) is one piece with one URL, downloaded once.
+ */
+export function characterPieces(zips) {
+  const packs = Object.entries(zips).map(([name, zip]) => ({ name, zip, ...zipEntries(zip) }))
+  const carried = new Map()
+  for (const { items } of packs) for (const { digest } of items) carried.set(digest, (carried.get(digest) ?? 0) + 1)
+  return Object.fromEntries(packs.map(({ name, zip, items, directory }) => {
+    const at = new Set([0])
+    items.forEach((item, i) => {
+      const next = items[i + 1]?.start ?? directory
+      if (carried.get(item.digest) > 1 && next - item.start >= SHARED) at.add(item.start).add(next)
+    })
+    return [name, slices(zip, [...at].sort((a, b) => a - b))]
+  }))
+}
+
 /**
  * A pack (scripts/split-liveupdate-pack.mjs writes a plain zip, its entries named by digest), cut between entries.
  * Bob's list of every deferred resource changes with any of them and is in every pack, so it, and the zip's own
  * directory after it, are a small last piece: the pictures before them keep their URLs.
  */
 export function packPieces(zip) {
-  const end = zip.length - 22
-  if (zip.readUInt32LE(end) !== 0x06054b50) throw new Error('a pack zip with a comment, or not a zip')
-  const items = []
-  let at = zip.readUInt32LE(end + 16)
-  for (let i = 0; i < zip.readUInt16LE(end + 10); i++) {
-    const name = zip.readUInt16LE(at + 28)
-    items.push({ start: zip.readUInt32LE(at + 42), digest: zip.toString('utf8', at + 46, at + 46 + name) })
-    at += 46 + name + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32)
-  }
+  const { items } = zipEntries(zip)
   const list = items.pop()
   if (list?.digest !== 'liveupdate.game.dmanifest') throw new Error('the resource list is not the last entry of the pack')
   const head = zip.subarray(0, list.start)

@@ -1,0 +1,29 @@
+mesh: "/assets/characters/cat/wear/kiki.glb"
+skeleton: "/assets/characters/cat/body.glb"
+animations: "/assets/characters/cat/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "costume_kiki__bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/costume_kiki__bow.png"
+  }
+}
+materials {
+  name: "costume_kiki__broom"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/costume_kiki__broom.png"
+  }
+}
+materials {
+  name: "kiki_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/kiki_body.png"
+  }
+}

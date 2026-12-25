@@ -1,0 +1,21 @@
+mesh: "/assets/characters/cheese/wear/kiki.glb"
+skeleton: "/assets/characters/cheese/body.glb"
+animations: "/assets/characters/cheese/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "costume_kiki__bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cheese/costume_kiki__bow.png"
+  }
+}
+materials {
+  name: "kiki_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cheese/kiki_body.png"
+  }
+}

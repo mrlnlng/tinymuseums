@@ -1,0 +1,21 @@
+mesh: "/assets/characters/otter/wear/tutu.glb"
+skeleton: "/assets/characters/otter/body.glb"
+animations: "/assets/characters/otter/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "costume_tutu__skirt_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/costume_tutu__skirt_m.png"
+  }
+}
+materials {
+  name: "costume_tutu__top_m"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/costume_tutu__top_m.png"
+  }
+}

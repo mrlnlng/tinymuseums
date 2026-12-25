@@ -14,6 +14,9 @@ local fixture = require "main.fixture"
 local Panels = require "lua.pondpanels"
 local PondArt = require "lua.pondart"
 local Figure = require "main.figure"
+local Doll = require "main.doll"
+local Packs = require "lua.character_packs"
+local LastLook = require "main.last_look"
 local Wardrobe = require "lua.wardrobe"
 local Traversal = require "lua.traversal"
 local Here = require "main.presence.here"
@@ -22,6 +25,7 @@ local Announce = require "lua.announce"
 local Audio = require "lua.audio"
 local Input = require "lua.hall_input"
 local Owned = require "lua.owned"
+local Outfit = require "lua.outfit"
 local Amb = require "lua.pondambience"
 local Screen = require "lua.screen"
 local Cursor = require "lua.cursor"
@@ -31,9 +35,12 @@ local Layers = require "lua.layers"
 local Joystick = require "lua.joystick"
 
 -- room.ts followOutfit + subscribeWallet: the outfit as saved now, with only what the wallet keeps worn.
-local function current_look()
+-- The first page a new device opens may be the pond: nil until the server has said whose outfit this is.
+local ASK_FOR = 8 -- seconds before the plain bunny comes without an answer
+local function current_look(self)
   local mine = Session.outfit
-  return Owned.owned_look(mine and Wardrobe.look_of(mine.doc) or { kind = "bunny" }, Session.wallet)
+  if not mine and not LastLook.get() and self.asking and self.clock < ASK_FOR then return nil end
+  return Owned.owned_look(mine and Wardrobe.look_of(mine.doc) or LastLook.get() or { kind = "bunny" }, Session.wallet)
 end
 
 local PRESS, LEFT, RIGHT, UP, DOWN, ENTER = hash("press"), hash("left"), hash("right"), hash("up"), hash("down"), hash("enter")
@@ -48,10 +55,9 @@ local JUMP = hash("jump")
 local AUDIO = "bootstrap:/audio#audio"
 local FISHING, PANELS, CAMERA, HUD = "gui#fishing", "gui#panels", "gui#camera", "gui#hud"
 -- The fishing GUI draws a baked standing angler from assets/pond/pond_angler.atlas. An otter also wears
--- costume/bow/top layers (P2-9); they are in the otter's atlas, so the GUI's "angler" texture is swapped
+-- costume/bow/top layers; they are in the otter_angler atlas, so the GUI's "angler" texture is swapped
 -- to it while an otter fishes and back afterwards.
 go.property("pond_angler_atlas", resource.atlas("/assets/pond/pond_angler.atlas"))
-go.property("otter_angler_atlas", resource.atlas("/main/characters/otter.atlas"))
 local TAP_PX = 12
 local CAMERA_Z = 24
 local probe = PondNet.probe
@@ -338,14 +344,34 @@ local function place_doors(self, doors)
   self.doors_ready = true
 end
 
+-- An otter fishes in its clothes, drawn from pictures of their own (main/characters/otter_angler.atlas) that only an otter
+-- downloads. Fetched as soon as an otter is here; true once there is nothing to wait for.
+local ANGLER_WAIT = 6
+local function angler_ready(self)
+  if not (self.worn and self.worn.kind == "otter") or self.otter_angler_atlas then return true end
+  local state = Packs.want("otter-angler")
+  if state == "ready" and not self.angler_loading then
+    self.angler_loading = Doll.spawn(msg.url("#doll"), "/main/characters/otter_angler.collectionc", function(ids)
+      self.angler_loading = false
+      if not ids then return end
+      local url = msg.url(nil, ids[hash("/angler")], "sprite")
+      go.set(url, "tint", vmath.vector4(0, 0, 0, 0)) -- it stays, unseen, to hold the pictures
+      self.otter_angler_atlas = go.get(url, "image")
+    end)
+  end
+  return state == "failed"
+end
+
 local function open_fishing(self, index)
   probe("TM_POND fish " .. index)
-  self.active_spot = index
-  -- The otter's costume layers live in its own atlas; other bodies keep the pond's baked angler atlas.
-  local kind = (self.worn and self.worn.kind) or "bunny"
-  go.set(FISHING, "textures", kind == "otter" and self.otter_angler_atlas or self.pond_angler_atlas, { key = "angler" })
+  self.active_spot, self.cast_wait = index, nil
+  -- The otter's costume layers live in an atlas of their own; other bodies keep the pond's baked angler atlas. An
+  -- otter whose clothes could not be fetched fishes without them.
+  local dressed = self.worn and self.worn.kind == "otter" and self.otter_angler_atlas
+  go.set(FISHING, "textures", dressed or self.pond_angler_atlas, { key = "angler" })
   msg.post(HUD, "covered", { on = true })
-  msg.post(FISHING, "open", { spot = index, look = self.worn })
+  local undressed = self.worn and self.worn.kind == "otter" and not dressed
+  msg.post(FISHING, "open", { spot = index, look = undressed and { kind = "otter" } or self.worn })
   msg.post(CAMERA, "room_busy", { busy = true })
 end
 
@@ -394,6 +420,8 @@ local function settle_claims(self)
       probe("TM_POND claim_lost " .. i)
       drop_intent(self)
     elseif not Here.owns or Here.owns(item(i)) then
+      self.cast_wait = self.cast_wait or self.clock
+      if not angler_ready(self) and self.clock - self.cast_wait < ANGLER_WAIT then return end
       self.claiming, self.intent = nil, nil
       open_fishing(self, i)
     end
@@ -455,10 +483,25 @@ function init(self)
   msg.post("presence#presence", "join", { room = "pond" }) -- rooms/pond/room.ts presence.key
   msg.post("npcs#npcs", "npc_room", { room = "pond" }) -- pondRoomInfo
   Here.place = function(d) return W.lift_at(d), W.scale_at(d) end
-  -- The visitor is their own character in their outfit (Session.outfit), the bunny sprite until it stands.
-  self.worn = current_look()
+  -- The visitor is their own character in their outfit (Session.outfit), nobody until it stands.
+  self.asking = not Session.outfit
+  PondNet.start(function(id)
+    if not id or Session.outfit then self.asking = false return end
+    PondNet.request({ path = "api/me/slots", done = function(r)
+      local ok, doc = pcall(function()
+        local stored = json.decode(r.body, { decode_null_as_userdata = true }).slots.outfit
+        for _, field in pairs(stored.doc) do if field.v == json.null then field.v = Outfit.NULL end end
+        return Outfit.upgrade(stored.version, stored.doc)
+      end)
+      self.asking = false
+      if not (ok and doc) or Session.outfit then return end
+      Session.outfit = { member = id, doc = doc }
+      LastLook.set(current_look(self))
+    end })
+  end)
+  self.worn = current_look(self)
+  msg.post("bunny#sprite", "disable")
   self.figure = Figure.new(self.worn, function(f)
-    msg.post("bunny#sprite", "disable")
     probe("TM_RIG ready pond " .. f.kind)
   end)
   -- Marlow at the bait shop (P2-6), the web's shopkeeper: the otter rig left of the counter.
@@ -467,7 +510,7 @@ function init(self)
     if Session.hooks then
       probe("TM_POND marlow ready")
       local on = {}
-      for _, pin in ipairs(f.pins or {}) do on[pin.name] = not pin.hidden end
+      for _, pin in ipairs(f.doll.stand.pins) do on[pin.name] = not pin.hidden end
       probe(("TM_POND marlow outfit apron=%s rod=%s hat=%s"):format(tostring(on.marlow_apron == true),
         tostring(on.marlow_rod == true), tostring(on.marlow_hat == true)))
     end
@@ -476,7 +519,6 @@ function init(self)
   self.marlow_line = "Evening! Worms are on the house."
   self.from = Session.from
   Session.from = nil
-  PondNet.start()
   W.set_doors({})
   PondNet.request({ path = "api/bootstrap?pond=1", keep = true, done = function(r)
     local body = r.outcome == "ok" and PondNet.decode(r.body) or nil
@@ -578,16 +620,17 @@ local function portrait(self)
   for _, id in ipairs({ "scene", "left", "bunny", "gui", "npctalk", "presence" }) do pcall(go.delete, id) end
   pcall(msg.post, "npcs#npcs", "clear_parts")
   if self.figure then self.figure:show(false) end
-  if self.marlow then
+  if self.marlow and self.marlow.doll.stand then
+    local marlow = self.marlow.doll.stand
     -- Freeze the idle clip's first frame so repeated captures hold the same pose.
-    pcall(model.play_anim, self.marlow.model, "idle", go.PLAYBACK_LOOP_FORWARD, { offset = 0, playback_rate = 0 })
-    pcall(msg.post, self.marlow.shadow_url, "disable")
+    pcall(model.play_anim, marlow.model, "idle", go.PLAYBACK_LOOP_FORWARD, { offset = 0, playback_rate = 0 })
+    pcall(msg.post, marlow.shadow_url, "disable")
     -- Keep the painted head, ears, eyes, muzzle and the hat pin; drop the torso and arms so the crop is
     -- a head-and-hat portrait, not a bust.
     for _, mesh in ipairs({ "otter_torso", "otter_arm_L", "otter_arm_R" }) do
-      pcall(model.set_mesh_enabled, self.marlow.model, mesh, false)
+      pcall(model.set_mesh_enabled, marlow.model, mesh, false)
     end
-    for _, pin in ipairs(self.marlow.pins) do
+    for _, pin in ipairs(marlow.pins) do
       if pin.name ~= "marlow_hat" then pcall(msg.post, pin.url, "disable") end
     end
   end
@@ -614,13 +657,14 @@ function update(self, dt)
   self.outfit_check = (self.outfit_check or 0) - dt
   if self.outfit_check <= 0 then
     self.outfit_check = 0.25
-    local look = current_look()
-    if Owned.changed(look, self.worn) then
+    local look = current_look(self)
+    if look and (not self.worn or Owned.changed(look, self.worn)) then
       self.worn = look
       self.figure:wear(look)
       probe("TM_POND outfit " .. look.kind .. " " .. tostring(look.costume))
     end
   end
+  angler_ready(self)
   -- room.ts isCovered: the fishing view hides presence (chat button, labels, bubbles) while a spot is held.
   Here.covered = self.active_spot ~= nil or nil
   local count, step = Traversal.steps(dt)
@@ -721,22 +765,17 @@ function update(self, dt)
   if math.abs(w.stride) > 0.05 then self.facing = w.stride > 0 and 1 or -1 end
   local walking = Audio.walking(w.stride, t.height > 0)
   if walking ~= self.walking then self.walking = walking; msg.post(AUDIO, "walking", { on = walking }) end
-  if self.facing ~= self.sprite_facing then
-    self.sprite_facing = self.facing
-    sprite.play_flipbook("bunny#sprite", self.facing < 0 and b.left or b.anim)
-  end
   local bob = math.abs(w.stride) > 0.05 and math.abs(math.sin(self.clock * 9)) * 0.04 * s or 0
   local foot, rise = W.GROUND_Y + W.lift_at(w:depth()), t.height * s
   self.body = { x = w:x(), foot = foot + rise, w = b.width * s, h = b.height * s }
   go.set_position(vmath.vector3(w:x(), foot + rise + b.height * s / 2 + bob, b.z), "bunny")
-  go.set("bunny#sprite", "size", vmath.vector3(b.width * s, b.height * s, 0))
   self.figure:pose({ dt = dt, x = w:x(), base = foot, rise = rise, height = b.height * s, z = b.z,
     moving = math.abs(w.stride) > 0.05, facing = self.facing < 0 and "left" or "right",
     speed = math.abs(w.stride) / C.move.maxSpeed, jump = t:jump_pose() })
   -- What others see (room.ts presence.pose): where the visitor stands, at their depth, walking as they do.
   local look = self.figure.look or {}
   Here.self = { x = w:x(), vx = w.stride, facing = self.facing, d = w:depth(), top = look.top, shoes = look.shoes,
-    look = { kind = self.figure.kind or "bunny", costume = look.costume, bow = look.bow }, jump = t.jumps }
+    look = { kind = look.kind or "bunny", costume = look.costume, bow = look.bow }, jump = t.jumps }
   Here.figure = b
   Here.avatar = { x = self.body.x, centerY = self.body.foot + self.body.h / 2, height = self.body.h }
 

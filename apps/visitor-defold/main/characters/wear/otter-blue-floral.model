@@ -1,0 +1,13 @@
+mesh: "/assets/characters/otter/wear/blue-floral.glb"
+skeleton: "/assets/characters/otter/body.glb"
+animations: "/assets/characters/otter/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "blue-floral_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/blue-floral_body.png"
+  }
+}

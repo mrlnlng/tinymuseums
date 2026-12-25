@@ -1,0 +1,13 @@
+mesh: "/assets/characters/bruce/wear/hibiscus-blue.glb"
+skeleton: "/assets/characters/bruce/body.glb"
+animations: "/assets/characters/bruce/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "hibiscus-blue_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bruce/hibiscus-blue_bow.png"
+  }
+}

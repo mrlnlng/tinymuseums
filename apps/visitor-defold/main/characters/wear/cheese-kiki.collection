@@ -1,0 +1,6 @@
+name: "cheese-kiki"
+embedded_instances {
+  id: "rig"
+  data: "components {\n  id: \"model\"\n  component: \"/main/characters/wear/cheese-kiki.model\"\n}\n"
+}
+scale_along_z: 0

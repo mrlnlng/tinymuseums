@@ -1,0 +1,6 @@
+name: "cat-fish-cap"
+embedded_instances {
+  id: "fish_cap"
+  data: "embedded_components {\n  id: \"sprite\"\n  type: \"sprite\"\n  data: \"default_animation: \\\"fish_cap\\\"\\nmaterial: \\\"/main/materials/clip_sprite.material\\\"\\nsize_mode: SIZE_MODE_MANUAL\\ntextures {\\n  sampler: \\\"texture_sampler\\\"\\n  texture: \\\"/main/characters/wear/cat-fish-cap.atlas\\\"\\n}\\n\"\n}\n"
+}
+scale_along_z: 0

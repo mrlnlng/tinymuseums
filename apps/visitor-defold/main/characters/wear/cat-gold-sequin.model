@@ -1,0 +1,13 @@
+mesh: "/assets/characters/cat/wear/gold-sequin.glb"
+skeleton: "/assets/characters/cat/body.glb"
+animations: "/assets/characters/cat/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "gold-sequin_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/gold-sequin_body.png"
+  }
+}

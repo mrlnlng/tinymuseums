@@ -1,0 +1,21 @@
+mesh: "/assets/characters/cheese/wear/gold-cape.glb"
+skeleton: "/assets/characters/cheese/body.glb"
+animations: "/assets/characters/cheese/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "gold-cape_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cheese/gold-cape_body.png"
+  }
+}
+materials {
+  name: "gold-cape_cape"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cheese/gold-cape_cape.png"
+  }
+}

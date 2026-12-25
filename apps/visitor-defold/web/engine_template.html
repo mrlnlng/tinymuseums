@@ -73,6 +73,42 @@
 			if (list) fetch(list).then(function (r) { return r.json(); }).then(function (doc) {
 				doc.packs.landing.parts.forEach(function (part) { fetch(part.file); });
 			}).catch(function () {});
+			// The character this device's visitor wore last (main/last_look.lua): its files come beside the game, so it
+			// stands as it was from its first frame. The server is asked at once too, for a device that has no such record
+			// or an old one: a member's saved outfit becomes the record before the game reads it, and a guest's bunny needs
+			// no more waiting for (main/hall.script first_look).
+			var KEY = 'tm.look', FIELDS = ['kind', 'costume', 'bow', 'top', 'shoes'], had = {};
+			var record = null, look = null;
+			try { record = localStorage.getItem(KEY); look = JSON.parse(record || 'null'); } catch (e) {}
+			function bring(look) {
+				var want = [look.costume, look.top, look.bow, look.shoes].filter(Boolean).map(function (id) { return look.kind + '-' + id; });
+				if (look.kind !== 'bunny') want.unshift(look.kind);
+				var mine = want.length && named['packs/characters-' + look.kind + '.json'];
+				if (mine) fetch(mine).then(function (r) { return r.json(); }).then(function (doc) {
+					want.forEach(function (name) {
+						((doc.packs[name] || {}).parts || []).forEach(function (at) {
+							var file = doc.pieces[at];
+							if (!had[file]) { had[file] = true; fetch(file, { priority: 'high' }); }
+						});
+					});
+				}).catch(function () {});
+			}
+			function ask(url) { return fetch(url, { headers: { accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }); }
+			if (look && look.kind) bring(look);
+			if (/^http/.test(window.location.protocol)) ask('/api/me').then(function (me) {
+				if (!me) return;
+				if (me.member === null) { if (!record) window.__tmGuest = true; return; }
+				return ask('/api/me/slots').then(function (body) {
+					var saved = body && body.slots && body.slots.outfit;
+					if (!saved || saved.version !== 4 || !saved.doc) return; // an older save is the game's to read (lua/outfit.lua)
+					var now = {};
+					FIELDS.forEach(function (f) { var v = (saved.doc[f === 'kind' ? 'character' : f] || {}).v; if (typeof v === 'string') now[f] = v; });
+					if (!now.kind || (look && FIELDS.every(function (f) { return now[f] === look[f]; }))) return;
+					bring(now);
+					// Not over a change of clothes made since.
+					if (localStorage.getItem(KEY) === record) localStorage.setItem(KEY, JSON.stringify(now));
+				});
+			}).catch(function () {});
 		})();
 	</script>
 	<script id='tm-sound-unlock' type='text/javascript'>

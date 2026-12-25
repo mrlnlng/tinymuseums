@@ -1,0 +1,13 @@
+mesh: "/assets/characters/cat/wear/blue-floral.glb"
+skeleton: "/assets/characters/cat/body.glb"
+animations: "/assets/characters/cat/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "blue-floral_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/cat/blue-floral_body.png"
+  }
+}

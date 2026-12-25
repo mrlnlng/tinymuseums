@@ -264,6 +264,7 @@ end
 -- Whether a pack is using the network now: a room's real download or a background fetch (verify and
 -- mount are local). Delay a door's early fetch while another room pack is already in flight.
 function M.any_pending()
+  if M.others_pending and M.others_pending() then return true end -- the characters' (lua/character_packs.lua)
   for _, pack in ipairs(M.PACK_ORDER) do
     local s = entry(pack).status
     if s == "fetch" or s == "download" or s == "verify" or s == "mount" then return true end

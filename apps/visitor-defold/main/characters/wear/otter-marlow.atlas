@@ -1,0 +1,12 @@
+images {
+  image: "/assets/characters/otter/marlow_apron.png"
+}
+images {
+  image: "/assets/characters/otter/marlow_rod.png"
+}
+images {
+  image: "/assets/characters/otter/marlow_hat.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

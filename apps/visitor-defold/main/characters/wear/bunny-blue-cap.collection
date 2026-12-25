@@ -1,0 +1,6 @@
+name: "bunny-blue-cap"
+embedded_instances {
+  id: "rig"
+  data: "components {\n  id: \"model\"\n  component: \"/main/characters/wear/bunny-blue-cap.model\"\n}\n"
+}
+scale_along_z: 0

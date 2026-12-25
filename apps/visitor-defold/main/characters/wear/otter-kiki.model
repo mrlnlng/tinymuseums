@@ -1,0 +1,37 @@
+mesh: "/assets/characters/otter/wear/kiki.glb"
+skeleton: "/assets/characters/otter/body.glb"
+animations: "/assets/characters/otter/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "costume_kiki__bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/costume_kiki__bow.png"
+  }
+}
+materials {
+  name: "kiki_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/kiki_body.png"
+  }
+}
+materials {
+  name: "otter_arm_R"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/otter_arm_R.png"
+  }
+}
+materials {
+  name: "otter_arm_L"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/otter_arm_L.png"
+  }
+}

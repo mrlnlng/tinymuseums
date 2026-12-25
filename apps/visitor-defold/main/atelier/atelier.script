@@ -21,6 +21,7 @@ local Here = require "main.presence.here"
 local Site = require "main.site"
 local Account = require "main.account"
 local Figure = require "main.figure"
+local LastLook = require "main.last_look"
 local Rig = require "lua.rig"
 local OutfitStore = require "main.outfit_store"
 local Motion = require "lua.motion"
@@ -168,6 +169,7 @@ local function saved_look(self) return Wardrobe.look_of(self.outfit_doc or Outfi
 
 local function show_look(self, look)
   self.look = look
+  self.unknown = nil
   self.visitor:wear(self.look)
   self.reflection:wear(self.look)
   paint_room_gems(self)
@@ -178,11 +180,12 @@ end
 local function adopt(self, member, doc)
   local mine = Session.outfit
   if mine and mine.member == member then doc = Outfit.merge(doc, mine.doc) end
-  local before = saved_look(self)
+  local before = self.outfit_doc and saved_look(self) or LastLook.get() or saved_look(self)
   Session.outfit = { member = member, doc = doc }
   self.outfit_doc = doc
+  LastLook.set(Wardrobe.look_of(doc))
   local look = Owned.follow(self.look, before, Owned.owned_look(Wardrobe.look_of(doc), Session.wallet))
-  if not Owned.changed(look, self.look) then return end
+  if not self.unknown and not Owned.changed(look, self.look) then return end
   show_look(self, look)
   for _, p in ipairs(self.pieces) do p.shown = worn_on_stand(self, p.id) and 0 or 1 end
 end
@@ -201,7 +204,11 @@ end
 local function load_member(self)
   msg.post(ECONOMY, "subscribe") -- the wallet is Session.wallet, kept by the economy service
   local api = Site.base("tiny.api_base")
-  if not api then return probe("TM_MEMBER none") end -- no network in this build
+  local function nobody() -- a guest, or no answer: whoever we have stands
+    if self.unknown then show_look(self, self.look) end
+    probe("TM_MEMBER none")
+  end
+  if not api then return nobody() end -- no network in this build
   local room_gen = Session.gen
   self.net = Net.new(function(method, url, headers, body, done)
     http.request(url, method, function(_, _, r)
@@ -212,7 +219,7 @@ local function load_member(self)
   self.net:request({ path = "api/me", done = function(me)
     local body = me.outcome == "ok" and decode(me.body) or nil
     local id = type(body) == "table" and type(body.member) == "table" and body.member.id or nil
-    if type(id) ~= "string" then return probe("TM_MEMBER none") end
+    if type(id) ~= "string" then return nobody() end
     self.member = id
     self.net:set_member(id, Account.token)
     self.net:request({ path = "api/me/slots", done = function(r)
@@ -228,6 +235,7 @@ end
 local function save(self, doc)
   Session.outfit = { member = self.member, doc = doc }
   self.outfit_doc = doc
+  LastLook.set(Wardrobe.look_of(doc))
   if not (self.member and self.net) then OutfitStore.save(doc); return probe("TM_ATELIER kept guest") end
   self.net:request({ method = "PUT", path = "api/me/slots/outfit", body = Wardrobe.body(doc), done = function(r)
     local answer = r.outcome == "ok" and decode(r.body) or nil
@@ -391,7 +399,7 @@ local function pose_reflection(self, dt, t, velocity, jump)
   local scale = Screen.display_scale()
   local function fx(x) return (v.W / 2 + (x - v.cx) / v.k) * scale end
   local function fy(y) return (v.H / 2 + (y - v.cy) / v.k) * scale end
-  if on then
+  if not on then self.reflection:update() else
     -- Pose before showing: the figure used to be enabled on the frame before its first transform, so
     -- the glass flashed a full-size rig at the world origin.
     self.reflection:pose({ dt = dt, x = t.x, base = math.max(0, -(b.centerY - b.height / 2)), rise = t.height * DEPTH_SCALE,
@@ -399,7 +407,7 @@ local function pose_reflection(self, dt, t, velocity, jump)
       speed = math.abs(velocity) / C.move.maxSpeed, jump = jump, shadow = false, alpha = REFLECTION_ALPHA,
       clip = { fx(g.x - g.w / 2), fy(g.y - g.h / 2), fx(g.x + g.w / 2), fy(g.y + g.h / 2) }, oval = true })
   end
-  if on ~= self.reflection.visible then
+  if on ~= self.reflection.doll.visible then
     self.reflection:show(on)
     -- .mirror-reflection::after: the glass's sheen shows with the reflection, faint over its colours.
     go.set(self.sheen.url, "tint.w", on and SHEEN_ALPHA or 0)
@@ -427,17 +435,18 @@ function init(self)
   msg.post(AUDIO, "announce", { text = Announce.loading_text("atelier") }) -- AtelierLoading role=status
   local mine = Session.outfit
   self.outfit_doc = mine and mine.doc or nil
-  self.look = Owned.owned_look(saved_look(self), Session.wallet)
+  self.look = Owned.owned_look(not mine and LastLook.get() or saved_look(self), Session.wallet)
   local function presentable(status)
     msg.post(LOADING, status)
     msg.post("bootstrap:/rooms#rooms", "room_presentable", { room = "atelier" })
   end
-  self.visitor = Figure.new(self.look, function()
+  self.unknown = not mine and not LastLook.get() or nil -- a new device opening here: the curtain waits for the answer
+  self.visitor = Figure.new(not self.unknown and self.look or nil, function()
     self.rig_ready = true
     presentable("ready")
     probe("TM_RIG ready atelier")
-  end, function() presentable("failed") end)
-  self.reflection = Figure.new(self.look)
+  end)
+  self.reflection = Figure.new(not self.unknown and self.look or nil)
   self.reflection:show(false)
   msg.post(BAG, "look", self.look)
 
@@ -584,6 +593,10 @@ function update(self, dt)
     if cmd:match("^warp ") then
       t:reset(tonumber(cmd:match("^warp%s+([%d%.%-]+)")) or t.x)
       probe(("TM_ATELIER warp %.2f"):format(t.x))
+    elseif cmd:match("^wear ") then
+      local w = {}
+      for word in cmd:sub(6):gmatch("%S+") do w[#w + 1] = word ~= "-" and word or false end
+      show_look(self, { kind = w[1], costume = w[2] or nil, bow = w[3] or nil, top = w[4] or nil, shoes = w[5] or nil })
     elseif cmd == "closet" or cmd == "mirror" then
       if cmd == "mirror" then self.mirror_seen = true; OutfitStore.set_flag(MIRROR_SEEN)
       else self.closet_seen = true; OutfitStore.set_flag(CLOSET_SEEN) end

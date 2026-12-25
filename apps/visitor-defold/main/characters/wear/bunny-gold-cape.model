@@ -1,0 +1,21 @@
+mesh: "/assets/characters/bunny/wear/gold-cape.glb"
+skeleton: "/assets/characters/bunny/body.glb"
+animations: "/assets/characters/bunny/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "gold-cape_body"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bunny/gold-cape_body.png"
+  }
+}
+materials {
+  name: "gold-cape_cape"
+  material: "/main/materials/painted_model_skinned.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bunny/gold-cape_cape.png"
+  }
+}

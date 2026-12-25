@@ -27,6 +27,7 @@ local Site = require "main.site"
 local Account = require "main.account"
 local fixture = require "main.fixture"
 local Walker = require "main.room.walker"
+local LastLook = require "main.last_look"
 local Decor = require "main.room.decor"
 local Decorate = require "lua.decorate"
 local Broom = require "main.room.broom"
@@ -725,8 +726,8 @@ local function wear_doc(self, doc)
   local look = Owned.owned_look(Wardrobe.look_of(doc), Session.wallet)
   self.worn = look
   self.outfit = { dress = look.costume, bow = look.bow, top = look.top, shoes = look.shoes }
-  Walker.load(self, Walker.RIGS[look.kind] and look.kind or "bunny")
-  Walker.apply_outfit(self)
+  if not Session.in_demo then LastLook.set(look) end
+  Walker.wear(self, look)
   if Session.hooks then probe(("TM_ROOM outfit %s %s %s %s"):format(look.kind, look.costume or "-", look.bow or "-", look.top or "-")) end
 end
 
@@ -850,7 +851,9 @@ function init(self)
   msg.post(".", "acquire_input_focus")
   self.bunny = fixture.bunny
   self.rig = Rig.state("right")
-  Walker.load(self, "bunny")
+  msg.post("bunny#sprite", "disable") -- nobody stands until the character is here (main/doll.lua)
+  if Session.outfit then wear_doc(self, Session.outfit.doc)
+  else self.worn = LastLook.get() or { kind = "bunny" }; Walker.wear(self, self.worn) end
   self.t = Traversal.new()
   -- room.ts onShown: a visitor comes in just clear of the door.
   self.t:reset(Room.DOOR_X + Room.DOOR_CLEAR)
@@ -1064,15 +1067,7 @@ function update(self, dt)
   local body = { z = math.max(b.z, Room.CHARACTER_Z) }
   body.centerY, body.height = b.centerY, b.height
   go.set_position(vmath.vector3(t.x, b.centerY + t.height, body.z), "bunny")
-  if self.rig_go then
-    Walker.pose(self, dt, t, body)
-  else
-    if self.facing ~= self.sprite_facing then
-      self.sprite_facing = self.facing
-      sprite.play_flipbook("bunny#sprite", self.facing < 0 and b.left or b.anim)
-    end
-    go.set("bunny#sprite", "size", vmath.vector3(b.width * (1 - pose.squash), b.height * (1 + pose.squash), 0))
-  end
+  Walker.pose(self, dt, t, body)
   go.set_rotation(vmath.quat_rotation_z(math.rad(-pose.flip)), "bunny")
   -- NEW a: the visitor was the brightest thing in a dirty room. personal/room.ts dims it with
   -- character.setShade at the feet; apply its brightness without the sepia (lua/room.lua character_shade).
@@ -1082,18 +1077,15 @@ function update(self, dt)
   -- through each other. The floor shadow goes with it (walker.lua reads self.dimmed).
   local mr, mg, mb, ma = bright, bright, bright, 1
   if self.dimmed then mr, mg, mb, ma = 0, 0, 0, 0 end -- premultiplied blending: clear needs every channel at 0
-  if self.rig_model then pcall(go.set, self.rig_model, "tint", vmath.vector4(mr, mg, mb, ma)) end
-  local part_tint = vmath.vector4(mr, mg, mb, ma)
-  for _, pin in ipairs(self.pins or {}) do pcall(go.set, pin.url, "tint", part_tint) end
-  pcall(go.set, "bunny#sprite", "tint", part_tint)
+  Walker.tint(self, vmath.vector4(mr, mg, mb, ma))
   if Session.hooks then
     local sig = ("%.3f %.3f %.3f %.3f"):format(mr, mg, mb, ma)
     if sig ~= self.shade_sig then self.shade_sig = sig; probe(("TM_ROOM shade %s dark=%.3f x=%.3f"):format(sig, dark, t.x)) end
   end
   local o = self.outfit or {}
   Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top, shoes = o.shoes, hidden = self.dimmed ~= nil,
-    look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow }, jump = t.jumps, flip = t.last_flip }
-  Here.avatar = { x = t.x, centerY = body.centerY + t.height, height = body.height, hidden = self.dimmed ~= nil }
+    look = { kind = self.worn and self.worn.kind or "bunny", costume = o.dress, bow = o.bow }, jump = t.jumps, flip = t.last_flip }
+  Here.avatar = { x = t.x, centerY = body.centerY + t.height, height = body.height, hidden = self.dimmed ~= nil or self.doll.stand == nil }
   Here.camera, Here.figure = { x = cx, y = self.camera_y, height = fh }, body
 end
 

@@ -15,6 +15,7 @@ local Broom = require "main.room.broom"
 local BuildSite = require "main.room.build_site"
 local PaintRoom = require "main.room.paint"
 local Room = require "lua.room"
+local Walker = require "main.room.walker"
 local Layout = require "lua.room_layout"
 local RoomPacks = require "lua.room_packs"
 local RoomUI = require "lua.room_ui"
@@ -820,9 +821,7 @@ local function dim(self, a)
   -- hides the floor shadow with it.
   -- (The sprites blend premultiplied, so "gone" is all four channels zero, not just alpha.)
   local tint = a < 1 and vmath.vector4(0, 0, 0, 0) or vmath.vector4(1, 1, 1, 1)
-  if self.rig_model then pcall(go.set, self.rig_model, "tint", tint) end
-  for _, pin in ipairs(self.pins or {}) do pcall(go.set, pin.url, "tint", tint) end
-  pcall(go.set, "bunny#sprite", "tint", tint)
+  Walker.tint(self, tint)
   self.dimmed = a < 1 and 0 or nil
 end
 M.dim = dim

@@ -60,11 +60,13 @@ function M.refresh(bait, chain)
   end })
 end
 
-function M.start()
+-- on_member(id): told once who is signed in, or nil (nobody, or no answer).
+function M.start(on_member)
+  on_member = on_member or function() end
   local base = Site.base("tiny.api_base")
   M.member, M.state, M.wallet, M.ready = nil, nil, nil, false
   M.version = M.version + 1
-  if not base then M.net = nil; M.ready = true; return end
+  if not base then M.net = nil; M.ready = true; return on_member(nil) end
   local room_gen = Session.gen
   M.net = Net.new(function(method, url, headers, body, done)
     http.request(url, method, function(_, _, r)
@@ -79,11 +81,13 @@ function M.start()
     if type(id) ~= "string" then
       M.ready = true
       M.version = M.version + 1
+      on_member(nil)
       return probe("TM_POND member none")
     end
     M.member = id
     M.net:set_member(id, Account.token)
     probe("TM_POND member " .. id)
+    on_member(id)
     -- The wallet says which keepsakes (the camera) the member has found.
     M.request({ path = "api/wallet", done = function(r)
       if r.outcome == "ok" then M.wallet = M.decode(r.body); M.version = M.version + 1 end

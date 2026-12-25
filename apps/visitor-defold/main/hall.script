@@ -25,7 +25,8 @@ local Outfit = require "lua.outfit"
 local Owned = require "lua.owned"
 local Wardrobe = require "lua.wardrobe"
 local OutfitStore = require "main.outfit_store"
-local Figure = require "main.figure"
+local Doll = require "main.doll"
+local LastLook = require "main.last_look"
 local C = require "lua.config"
 local Audio = require "lua.audio"
 local A11y = require "lua.a11y"
@@ -61,13 +62,7 @@ local Worn = require "main.booth_worn"
 -- and fails to build when the file is missing), so these are required outright.
 local fixture = require "main.fixture"
 local hit = require "main.hit"
-local RIGS = {
-  bunny = require "main.characters.bunny_rig",
-  cat = require "main.characters.cat_rig",
-  otter = require "main.characters.otter_rig",
-  bruce = require "main.characters.bruce_rig",
-  cheese = require "main.characters.cheese_rig",
-}
+local RIGS = Doll.RIGS
 
 -- A press that moves less than this (in display-scaled pixels) before release is a tap.
 local TAP_PX = 12
@@ -749,74 +744,21 @@ local function sync_garland(self, cx, vw, fh)
   end
 end
 
--- What the rig wears: the member's outfit slot when one has arrived, else nothing.
-local function apply_outfit(self)
-  if not self.rig_model then return end
-  local o = self.outfit or {}
-  local enabled = Rig.costumes(RIGS[self.rig_kind].parts, o.dress, o.bow, o.top, o.shoes)
-  if self.helm_hides then enabled[self.helm_hides] = false end -- the otter's star, under the helmet
-  Booth.hide_own_bow(enabled, self.booth and self.booth.props)
-  for node, on in pairs(enabled) do
-    if not pcall(model.set_mesh_enabled, self.rig_model, node, on) and node ~= "bowtie" then probe("TM_RIG no mesh " .. node) end
-  end
-  for _, p in ipairs(self.pins or {}) do
-    p.hidden = enabled[p.name] == false
-    p.shown = not p.hidden and not self.perched
-    msg.post(p.url, p.shown and "enable" or "disable")
-  end
-  probe(("TM_RIG outfit %s %s %s"):format(o.dress or "-", o.bow or "-", o.top or "-"))
-end
-
--- The idle clip loops twitches and blinks at fixed times; starting it anywhere makes them random.
-local function play_idle(self, blend)
-  model.play_anim(self.rig_model, "idle", go.PLAYBACK_LOOP_FORWARD, { offset = math.random(), blend_duration = blend })
-end
-
--- The rig: walk clip driven by cursor (rig.ts sets the clip time itself), dressed by apply_outfit.
-local function rig_loaded(self, kind, ids)
-  local rig = ids[hash("/rig")]
-  self.rig_ids = ids
-  self.rig_go = rig
-  self.rig_model = msg.url(nil, rig, "model")
-  self.shadow_go, self.shadow_url = ids[hash("/shadow")], msg.url(nil, ids[hash("/shadow")], "sprite")
-  go.set_parent(rig, "bunny", false)
-  play_idle(self, 0)
-  self.rig_anim = "idle"
-  -- Painted pieces pinned to a bone (rig.ts wear / chestBow), placed by the exporter in bone space.
-  self.pins = {}
-  self.bow = Rig.bow_state()
-  for _, pin in ipairs(RIGS[kind].pins) do
-    local id = ids[hash("/" .. pin.name)]
-    local url = msg.url(nil, id, "sprite")
-    go.set(url, "size", vmath.vector3(pin.w, pin.h, 0))
-    local chain = {}
-    for i, name in ipairs(pin.chain) do chain[i] = model.get_go(self.rig_model, name) end
-    self.pins[#self.pins + 1] = { name = pin.name, id = id, url = url, bone = model.get_go(self.rig_model, pin.bone), chain = chain,
-      q = vmath.quat(pin.q[1], pin.q[2], pin.q[3], pin.q[4]), at = vmath.vector3(pin.x, pin.y, pin.z),
-      knot = vmath.vector3(pin.knot[1], pin.knot[2], pin.knot[3]), order = pin.order, rigid = pin.rigid }
-  end
+-- The character: its body and clothes (main/doll.lua). None stands, the flat bunny included, until what this visitor
+-- wears is known and here.
+local function make_doll(self)
+  self.doll = Doll.new(msg.url("#doll"), { parent = msg.url("bunny"),
+    hide = function(enabled)
+      if self.helm_hides then enabled[self.helm_hides] = false end -- the otter's star, under the helmet
+      Booth.hide_own_bow(enabled, self.booth and self.booth.props)
+    end })
   msg.post("bunny#sprite", "disable")
-  apply_outfit(self)
-  probe("TM_RIG ready " .. kind)
 end
 
--- One dynamic collection factory per body; only the one worn is loaded. The flat sprite stands in
--- until it is ready, and a rig still loading for a body no longer worn is unloaded when it arrives.
-local function load_rig(self, kind)
-  if self.rig_kind == kind then return end
-  if self.rig_ids then
-    go.delete(self.rig_ids)
-    collectionfactory.unload("#" .. self.rig_kind .. "_rig")
-    self.rig_ids, self.rig_go, self.rig_model, self.pins = nil, nil, nil, nil
-    self.sprite_facing = nil
-    msg.post("bunny#sprite", "enable")
-  end
-  self.rig_kind = kind
-  self.rig_spec = Rig.SPECS[kind]
-  collectionfactory.load("#" .. kind .. "_rig", function(self, url, ok)
-    if self.rig_kind ~= kind then return collectionfactory.unload(url) end
-    if ok then rig_loaded(self, kind, collectionfactory.create(url)) else probe("TM_RIG load failed " .. kind) end
-  end)
+local function wear(self, look)
+  self.worn = look
+  self.outfit = { dress = look.costume, bow = look.bow, top = look.top, shoes = look.shoes }
+  Doll.wear(self.doll, look)
 end
 
 -- The saved outfit with only what the wallet keeps worn, as main/pond/pond.script dresses. `any`: a test's own
@@ -824,11 +766,18 @@ end
 local function wear_doc(self, doc, any)
   self.outfit_doc, self.outfit_any = doc, any
   local look = Wardrobe.look_of(doc)
-  if not any then look = Owned.owned_look(look, Session.wallet) end
-  self.worn = look
-  self.outfit = { dress = look.costume, bow = look.bow, top = look.top, shoes = look.shoes }
-  load_rig(self, RIGS[look.kind] and look.kind or "bunny")
-  apply_outfit(self)
+  if not any then
+    look = Owned.owned_look(look, Session.wallet)
+    LastLook.set(look)
+  end
+  wear(self, look)
+end
+
+-- Nothing is saved for this visitor.
+local function wear_nothing(self)
+  self.outfit_doc = nil
+  LastLook.set({ kind = "bunny" })
+  if not self.worn or Owned.changed(self.worn, { kind = "bunny" }) then wear(self, { kind = "bunny" }) end
 end
 
 -- The wallet arrived or changed since the outfit was put on.
@@ -851,6 +800,21 @@ end
 local function decode(body)
   local ok, value = pcall(json.decode, body or "", { decode_null_as_userdata = true })
   return ok and denull(value) or nil
+end
+
+-- Before the server has answered: what this device's visitor wore last. A device with no such record has to wait
+-- for the answer, unless the page has already heard that nobody is signed in (web/engine_template.html).
+local WAIT_FOR_LOOK = 8
+local function first_look(self, dt)
+  if self.worn then return end
+  self.look_wait = (self.look_wait or 0) + dt
+  local last = LastLook.get()
+  if last then return wear(self, last) end
+  local guest = html5 and html5.run("window.__tmGuest?1:0") == "1"
+  if guest or self.look_wait > WAIT_FOR_LOOK then
+    local kept = OutfitStore.load(decode)
+    if kept then wear_doc(self, kept) else wear(self, { kind = "bunny" }) end
+  end
 end
 
 -- Who is signed in, and what they wear (plan 4.2-4.4). On the web the page's own cookie identifies the
@@ -922,7 +886,7 @@ local function load_member(self)
       local kept = OutfitStore.load(decode)
       Session.outfit = kept and { doc = kept } or nil
       if kept then wear_doc(self, kept)
-      elseif self.outfit then self.outfit, self.outfit_doc = nil, nil; load_rig(self, "bunny"); apply_outfit(self) end
+      elseif me.outcome == "ok" or not self.worn then wear_nothing(self) end
       self.member_id = nil
       -- The member door stays locked (lua/hall.lua MEMBER_DOOR), or locks again after signing out.
       local cleared = self.hall:set_room_name(nil)
@@ -944,59 +908,28 @@ local function load_member(self)
       local mine = Session.outfit
       if mine and mine.member == id then doc = doc and Outfit.merge(doc, mine.doc) or mine.doc end
       doc = OutfitStore.claim(self.net, doc, decode)
-      if not doc then return probe("TM_RIG outfit none") end
+      if not doc then
+        if r.outcome == "ok" or not self.worn then wear_nothing(self) end
+        return probe("TM_RIG outfit none")
+      end
       Session.outfit = { member = id, doc = doc }
       wear_doc(self, doc)
     end })
   end)
 end
 
--- rig.ts render(): walk at phase, eased back to the clip's first frame (its rest pose) as the walk
--- weight falls; the model squeezed through turns and squashed in jumps, its body kept at the middle.
+-- The character's pose and place this frame, and the booth's props on it.
 local function pose_rig(self, dt, t, b)
-  local r, spec, m = self.rig, self.rig_spec, self.rig_model
-  local w = Rig.walk_weight(r)
+  local r = self.rig
+  first_look(self, dt)
+  Doll.update(self.doll)
   -- At rest the baked idle clip breathes, sways, twitches and blinks (tools/export-characters.mjs).
-  -- Walking it blinks and jumping it poses, in clips of their own (Figure.play, Rig.clip).
-  self.rig_anim = Figure.play(self.rig_anim, m, r, dt, RIGS[self.rig_kind].clips)
-  local sx, sy, lift = Rig.pose(r, spec)
-  local k, feet, center = Rig.place(spec, b.height)
-  self.rig_k = k
-  go.set_position(vmath.vector3(-k * sx * center, -b.height / 2 - k * feet + k * lift, 0), self.rig_go)
-  -- Defold refuses a negative scale; rig.ts's mirroring (scale.x < 0) is done in the painted shader.
-  go.set_scale(vmath.vector3(k * math.abs(sx), k * sy, k), self.rig_go)
-  local ox = t.x - k * sx * center
-  self.mirror_ox, self.mirror_sx = ox, sx
-  go.set(m, "mirror", vmath.vector4(sx < 0 and -1 or 1, ox, 0, 0))
-  -- The floor shadow stays on the floor through a jump and fades out in the air.
-  local sdx, sdy, sw, shh, sa = Rig.shadow(r, spec, k, Figure.foot_lift(m, self.rig_go, RIGS[self.rig_kind].feet))
-  go.set_position(vmath.vector3(t.x + sdx, b.centerY - b.height / 2 + sdy, b.z - 0.02), self.shadow_go)
-  go.set(self.shadow_url, "size", vmath.vector3(sw, shh, 0))
-  go.set(self.shadow_url, "tint.w", sa)
-  -- Pinned pieces follow their bone in world space, mirrored about the same x as the model, turned
-  -- about their knot by the bow's spring.
-  -- Bone transforms are last frame's: carry each piece by what the figure has moved since, or it slips off
-  -- the body in a walk (boots showed the foot behind them).
-  local stood, own, body = go.get_world_position(self.rig_go), go.get_position(self.rig_go), go.get_position("bunny")
-  local move_x, move_y = ox - stood.x, body.y + own.y - stood.y
-  for _, p in ipairs(self.pins) do
-    local chain = {}
-    for i, bone in ipairs(p.chain) do chain[i] = go.get_rotation(bone) end
-    local turn = p.rigid and 0 or Rig.bow(self.bow, dt, Rig.plane_angle(chain), r.speed, sx < 0 and -1 or 1, 1 - w, not p.hidden)
-    local c, s = math.cos(turn), math.sin(turn)
-    local dx, dy = p.at.x - p.knot.x, p.at.y - p.knot.y
-    local at = go.get_world_transform(p.bone) * vmath.vector4(p.knot.x + c * dx - s * dy, p.knot.y + s * dx + c * dy, p.at.z, 1)
-    local q = go.get_world_rotation(p.bone) * vmath.quat_rotation_z(turn) * p.q
-    local s = go.get_world_scale(p.bone)
-    at.x, at.y = at.x + move_x, at.y + move_y
-    if sx < 0 then at.x = 2 * ox - at.x; q = vmath.quat(q.x, -q.y, -q.z, q.w) end
-    -- The web's draw order (rig.ts), as figure.lua and walker.lua already do: k design units per order.
-    go.set_position(vmath.vector3(at.x, at.y, b.z + k * Rig.depth(p.order or 0)), p.id)
-    go.set_rotation(q, p.id)
-    go.set_scale(vmath.vector3(math.abs(s.x), math.abs(s.y), 1), p.id)
-    sprite.set_hflip(p.url, sx < 0)
-  end
-  Worn.draw(self.booth.worn, self.booth.props, { kind = self.rig_kind, model = m, mirrored = sx < 0, ox = ox, move_x = move_x, move_y = move_y, z = b.z, k = k })
+  -- Walking it blinks and jumping it poses, in clips of their own (Rig.clip).
+  Doll.play(self.doll, dt, Rig.clip(r, dt, RIGS.bunny.clips))
+  local s = Doll.pose(self.doll, dt, r, { x = t.x, y = go.get_position("bunny").y, height = b.height, z = b.z, floor = b.centerY - b.height / 2, feet = true })
+  if not s then return end
+  self.rig_k, self.mirror_ox, self.mirror_sx = s.k, s.ox, s.sx
+  Worn.draw(self.booth.worn, self.booth.props, s)
 end
 
 -- room.ts enterDoor: through a door to another room (GET /api/bootstrap doors[].to), when this build has it.
@@ -1099,7 +1032,7 @@ function booth_wear(self, name)
   local s = self.booth
   s.props = Booth.toggle(s.props, name)
   if Booth.HATS[name] and Booth.wears(s.props, name) and Helm.worn(self.helm) then Carried.toggle(self.helm.carried) end
-  apply_outfit(self)
+  Doll.redress(self.doll)
   play("click")
   probe(("TM_BOOTH props %d"):format(s.props))
 end
@@ -1137,7 +1070,7 @@ function booth_step(self, dt, velocity)
   Booth.step(s, dt, want, t.x)
   self.body = Booth.body(self.bunny, s.d)
   local inside = Booth.inside(t.x)
-  if not inside and s.props ~= 0 then s.props = 0; apply_outfit(self); probe("TM_BOOTH props 0") end
+  if not inside and s.props ~= 0 then s.props = 0; Doll.redress(self.doll); probe("TM_BOOTH props 0") end
   View.props, View.in_booth = s.props, inside
   Here.place = Booth.peer_place
   local climb = dt > 0 and (Booth.place(s.d) - from) / dt or 0
@@ -1318,9 +1251,9 @@ end
 local function carry_cup(self, dt, fh)
   local cup = self.cup
   local paw
-  local socket = self.rig_model and Sockets[self.rig_kind] and Sockets[self.rig_kind].matcha
+  local socket = self.doll.stand and Sockets[self.doll.stand.kind] and Sockets[self.doll.stand.kind].matcha
   if socket and self.mirror_ox then
-    local w = go.get_world_transform(model.get_go(self.rig_model, socket.bone))
+    local w = go.get_world_transform(model.get_go(self.doll.stand.model, socket.bone))
     local a = w * vmath.vector4(socket.at[1], socket.at[2], socket.at[3], 1)
     local r = w * vmath.vector4(socket.right[1], socket.right[2], socket.right[3], 1)
     local facing = self.mirror_sx < 0 and -1 or 1
@@ -1342,7 +1275,7 @@ end
 -- character.ts canSit: the sitting art is of the plain bunny.
 local function can_sit(self)
   local o = self.outfit or {}
-  return (self.rig_kind or "bunny") == "bunny" and not o.dress and not o.bow and not o.top and not o.shoes
+  return self.worn ~= nil and self.worn.kind == "bunny" and not o.dress and not o.bow and not o.top and not o.shoes
 end
 
 -- sitting.ts perch: the rig steps aside for the idle frame on the way up, then the sitting art
@@ -1351,17 +1284,8 @@ local function show_perch(self, perch)
   local on = perch ~= nil
   if on ~= (self.perched or false) then
     self.perched = on
-    if self.rig_model then
-      msg.post(self.rig_model, on and "disable" or "enable")
-      msg.post(self.shadow_url, on and "disable" or "enable")
-      -- A pin the outfit hides (Marlow's apron, hat and rod on any other otter) stays hidden on standing up.
-      for _, p in ipairs(self.pins or {}) do
-        p.shown = not on and not p.hidden
-        msg.post(p.url, p.shown and "enable" or "disable")
-      end
-    end
-    if not self.rig_model or on then msg.post("bunny#sprite", "enable") end
-    if self.rig_model and not on then msg.post("bunny#sprite", "disable") end
+    Doll.show(self.doll, not on)
+    msg.post("bunny#sprite", on and "enable" or "disable")
     self.sprite_facing = nil
     probe("TM_SIT " .. (on and "perched" or "standing"))
   end
@@ -1386,11 +1310,11 @@ end
 local function wear_helm(self, dt, fh)
   local h = self.helm
   local paw
-  local socket = self.rig_model and Sockets[self.rig_kind] and Sockets[self.rig_kind].helm
+  local socket = self.doll.stand and Sockets[self.doll.stand.kind] and Sockets[self.doll.stand.kind].helm
   if self.sit and self.sit:seated() then
     paw = Helm.on_seat(self.sit.perch, Sitting.ART)
   elseif socket and self.mirror_ox then
-    local w = go.get_world_transform(model.get_go(self.rig_model, socket.bone))
+    local w = go.get_world_transform(model.get_go(self.doll.stand.model, socket.bone))
     local a = w * vmath.vector4(socket.at[1], socket.at[2], socket.at[3], 1)
     local r = w * vmath.vector4(socket.right[1], socket.right[2], socket.right[3], 1)
     local facing = self.mirror_sx < 0 and -1 or 1
@@ -1406,7 +1330,7 @@ local function wear_helm(self, dt, fh)
   View.helm = pose
   View.sit_helm = worn
   local hides = worn and socket and socket.hides or nil
-  if hides ~= self.helm_hides then self.helm_hides = hides; apply_outfit(self) end
+  if hides ~= self.helm_hides then self.helm_hides = hides; Doll.redress(self.doll) end
   local mine = Helm.bare(h)
   local bare = {}
   for _, slot in pairs(self.spawned) do
@@ -1476,15 +1400,13 @@ local function start(self)
   self.bunny = fixture.bunny
   self.booth, self.body = Booth.new(), self.bunny
   self.booth.worn = {}
-  -- The rig loads after the first frame (a dynamic collection factory: 27 materials and every costume),
-  -- so the hall shows as early as with the flat sprite, which stands in until then.
   self.rig = Rig.state("right")
   self.cup = Carried.new()
   self.helm = Helm.new({
     taken = function(stand) return Here.blocked ~= nil and Here.blocked("helm-" .. stand) == true end,
     claim = function(stand, on) if Here.want then Here.want("helm-" .. stand, on) end end })
   math.randomseed(math.floor(socket.gettime() * 1000) % 2147483647)
-  load_rig(self, "bunny")
+  make_doll(self)
   -- hall/room.ts presence.key. Test builds get a room of their own: the browser labs run several pages
   -- at once (the parity lanes, and one lab's own viewports in a row), and a page parked by the guest
   -- board auto-sits and holds the room's one seat for as long as it stays. A tap in another lab then
@@ -2187,27 +2109,18 @@ function update(self, dt)
   local b = self.body
   Rig.step(self.rig, dt, pace > 0.05, self.facing < 0 and "left" or "right", pace / C.move.maxSpeed, 1, pose)
   go.set_position(vmath.vector3(t.x, b.centerY + t.height, b.z), "bunny")
-  if self.rig_go then
-    pose_rig(self, dt, t, b)
-  else
-    -- The flat idle sprite until the rig has loaded.
-    if self.facing ~= self.sprite_facing then
-      self.sprite_facing = self.facing
-      sprite.play_flipbook("bunny#sprite", self.facing < 0 and b.left or b.anim)
-    end
-    go.set("bunny#sprite", "size", vmath.vector3(b.width * (1 - pose.squash), b.height * (1 + pose.squash), 0))
-  end
+  pose_rig(self, dt, t, b)
   go.set_rotation(vmath.quat_rotation_z(math.rad(-pose.flip)), "bunny")
   show_perch(self, self.sit and self.sit.perch)
   local o = self.outfit or {}
-  Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top, shoes = o.shoes,
-    look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow }, sit = self.sit ~= nil and self.sit:seated(),
+  Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top, shoes = o.shoes, hidden = self.worn == nil,
+    look = { kind = self.worn and self.worn.kind or "bunny", costume = o.dress, bow = o.bow }, sit = self.sit ~= nil and self.sit:seated(),
     jump = t.jumps, flip = t.last_flip, d = View.in_booth and Booth.wire(self.booth.d) or nil, props = self.booth.props }
   Here.camera = { x = cx, y = self.camera_y, height = fh }
   local perch = self.sit and self.sit.perch
   Here.figure = self.bunny
   Here.avatar = perch and { x = perch.x, centerY = perch.y, height = perch.height }
-    or { x = t.x, centerY = b.centerY + t.height, height = b.height }
+    or { x = t.x, centerY = b.centerY + t.height, height = b.height, hidden = self.doll.stand == nil }
   hall_atmosphere(self, dt, t, cx, vw, fh)
   record_progress(self, dt, cx)
   carry_cup(self, dt, fh)
@@ -2292,19 +2205,26 @@ function update(self, dt)
       probe(("TM_WORLD character %.4f"):format(t.x))
       probe(("TM_WORLD depth player %.4f guide %.4f npc %.4f ambience %.4f"):format(Layers.PLAYER, Layers.GUIDE.body, Layers.NPC.body, Layers.AMBIENCE))
       probe(("TM_WORLD origin %s"):format(tostring(self.origin or "-")))
-      for _, p in ipairs(self.pins or {}) do
+      for _, p in ipairs(self.doll.stand and self.doll.stand.pins or {}) do
         probe(("TM_WORLD pin %s %d %.5f %.5f %.5f"):format(p.name, p.order or 0, go.get_position(p.id).z, b.z, self.rig_k or 1))
       end
     elseif hook:sub(1, 5) == "wear:" then
-      -- Test builds only: the outfit doc arriving for another body (a member's otter, say) while the
-      -- visitor sits; lua/outfit.lua's doc shape, nothing else worn.
-      local kind = hook:sub(6)
-      if RIGS[kind] then wear_doc(self, { character = { v = kind }, costume = { v = nil }, bow = { v = nil }, top = { v = nil }, shoes = { v = nil } }, true) end
+      -- Test builds only: an outfit doc arriving, "wear:kind,costume,bow,top,shoes" ("-" for none).
+      local w = {}
+      for word in hook:sub(6):gmatch("[^,]+") do w[#w + 1] = word end
+      local function v(i) return { v = w[i] ~= "-" and w[i] or nil } end
+      if RIGS[w[1]] then wear_doc(self, { character = v(1), costume = v(2), bow = v(3), top = v(4), shoes = v(5) }, true) end
+    elseif hook == "step" then
+      -- Test builds only: how far any piece's clip has drifted from the body's, and where the body is in its clip.
+      local s = self.doll.stand
+      local at, off = go.get(s.model, "cursor"), 0
+      for _, m in ipairs(s.models) do off = math.max(off, math.abs(go.get(m, "cursor") - at)) end
+      probe(("TM_STEP %s %s models=%d cursor=%.6f drift=%.6f"):format(s.kind, s.anim, #s.models, at, off))
     elseif hook == "pins" then
       -- Test builds only: which of the rig's painted pins are showing (hidden by the outfit or the perch).
       local shown = {}
-      for _, p in ipairs(self.pins or {}) do if p.shown then shown[#shown + 1] = p.name end end
-      probe(("TM_PINS %s %s perched=%s shown=%s"):format(self.rig_kind or "-", self.rig_model and "rig" or "sprite",
+      for _, p in ipairs(self.doll.stand and self.doll.stand.pins or {}) do if p.shown then shown[#shown + 1] = p.name end end
+      probe(("TM_PINS %s %s perched=%s shown=%s"):format(self.doll.stand and self.doll.stand.kind or "-", self.doll.stand and "rig" or "none",
         tostring(self.perched or false), #shown > 0 and table.concat(shown, ",") or "none"))
     elseif hook == "blur:on" then
       -- Test builds only: switch the render script's backdrop blur from a lab.

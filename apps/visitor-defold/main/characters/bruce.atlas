@@ -1,69 +1,6 @@
 images {
   image: "/assets/characters/bruce/shadow.png"
 }
-images {
-  image: "/assets/characters/bruce/shirt_yellow_body.png"
-}
-images {
-  image: "/assets/characters/bruce/shirt_yellow_sleeve_a.png"
-}
-images {
-  image: "/assets/characters/bruce/shirt_yellow_sleeve_b.png"
-}
-images {
-  image: "/assets/characters/bruce/scarf_purple.png"
-}
-images {
-  image: "/assets/characters/bruce/bow_purple.png"
-}
-images {
-  image: "/assets/characters/bruce/sweater_carrot_body.png"
-}
-images {
-  image: "/assets/characters/bruce/sweater_carrot_sleeve_L.png"
-}
-images {
-  image: "/assets/characters/bruce/sweater_carrot_sleeve_R.png"
-}
-images {
-  image: "/assets/characters/bruce/sweater_bear_body.png"
-}
-images {
-  image: "/assets/characters/bruce/sweater_bear_sleeve_L.png"
-}
-images {
-  image: "/assets/characters/bruce/sweater_bear_sleeve_R.png"
-}
-images {
-  image: "/assets/characters/bruce/cheese_backpack.png"
-}
-images {
-  image: "/assets/characters/bruce/cheese_shorts.png"
-}
-images {
-  image: "/assets/characters/bruce/cheese_shirt.png"
-}
-images {
-  image: "/assets/characters/bruce/cheese_sleeve_a.png"
-}
-images {
-  image: "/assets/characters/bruce/cheese_sleeve_b.png"
-}
-images {
-  image: "/assets/characters/bruce/cheese_straps.png"
-}
-images {
-  image: "/assets/characters/bruce/fish_cap.png"
-}
-images {
-  image: "/assets/characters/bruce/cowboy_boot_L.png"
-}
-images {
-  image: "/assets/characters/bruce/cowboy_boot_R.png"
-}
-images {
-  image: "/assets/characters/bruce/lure_hat.png"
-}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

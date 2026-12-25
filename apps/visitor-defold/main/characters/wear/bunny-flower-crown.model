@@ -1,0 +1,13 @@
+mesh: "/assets/characters/bunny/wear/flower-crown.glb"
+skeleton: "/assets/characters/bunny/body.glb"
+animations: "/assets/characters/bunny/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "flower-crown_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/bunny/flower-crown_bow.png"
+  }
+}

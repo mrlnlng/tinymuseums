@@ -1,0 +1,13 @@
+mesh: "/assets/characters/otter/wear/daisy-clip.glb"
+skeleton: "/assets/characters/otter/body.glb"
+animations: "/assets/characters/otter/body.glb"
+default_animation: "walk"
+name: "{{NAME}}"
+materials {
+  name: "daisy-clip_bow"
+  material: "/main/materials/painted_model.material"
+  textures {
+    sampler: "tex0"
+    texture: "/assets/characters/otter/daisy-clip_bow.png"
+  }
+}

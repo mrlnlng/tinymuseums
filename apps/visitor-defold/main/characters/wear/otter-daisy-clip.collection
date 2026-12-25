@@ -1,0 +1,6 @@
+name: "otter-daisy-clip"
+embedded_instances {
+  id: "rig"
+  data: "components {\n  id: \"model\"\n  component: \"/main/characters/wear/otter-daisy-clip.model\"\n}\n"
+}
+scale_along_z: 0

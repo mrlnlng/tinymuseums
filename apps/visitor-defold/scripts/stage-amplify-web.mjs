@@ -8,7 +8,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import sharp from 'sharp'
 import { readArchive } from './base-archive.mjs'
-import { archivePieces, packPieces } from './stable-pieces.mjs'
+import { archivePieces, characterPieces, packPieces } from './stable-pieces.mjs'
 
 const [sourcePath, targetPath] = process.argv.slice(2)
 if (!sourcePath || !targetPath) throw new Error('Usage: stage-amplify-web.mjs <Bob bundle> <Amplify public bundle>')
@@ -68,6 +68,21 @@ write('packs/manifest.json', packList)
 // web/engine_template.html), and where this build has it. The plain names stay for a page that has no such table.
 // The pack list is here too: a tab left open over a release goes on opening its own build's rooms.
 const named = { 'packs/manifest.json': stage('packs.json', packList) }
+
+// The characters: a list for each, its packs as pieces numbered in one table (lua/character_packs.lua).
+const lists = readdirSync(join(source, 'packs')).filter((name) => /^characters-\w+\.json$/.test(name))
+const outfits = Object.fromEntries(lists.map((name) => [name, JSON.parse(readFileSync(join(source, 'packs', name), 'utf8'))]))
+const cut = characterPieces(Object.fromEntries(Object.values(outfits).flatMap((list) => Object.entries(list.packs)
+  .map(([name, pack]) => [name, readFileSync(join(source, pack.file))]))))
+for (const [file, list] of Object.entries(outfits)) {
+  const pieces = []
+  const numbered = (path) => (pieces.includes(path) ? pieces.indexOf(path) : pieces.push(path) - 1)
+  const packed = Object.fromEntries(Object.entries(list.packs).map(([name, { bytes, digest }]) =>
+    [name, { bytes, digest, parts: cut[name].map((piece) => numbered(stage('pack.bin', piece.data))) }]))
+  const text = JSON.stringify({ format: list.format, engine: list.engine, pieces, packs: packed }) + '\n'
+  write(`packs/${file}`, text)
+  named[`packs/${file}`] = stage(file, text)
+}
 for (const folder of ['audio', 'fishing-ui', 'pieces', 'toolbar']) {
   for (const entry of readdirSync(join(source, folder), { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue

@@ -1,0 +1,6 @@
+name: "cat-hibiscus-yellow"
+embedded_instances {
+  id: "rig"
+  data: "components {\n  id: \"model\"\n  component: \"/main/characters/wear/cat-hibiscus-yellow.model\"\n}\n"
+}
+scale_along_z: 0

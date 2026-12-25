@@ -1,0 +1,6 @@
+name: "bunny-gold-cape"
+embedded_instances {
+  id: "rig"
+  data: "components {\n  id: \"model\"\n  component: \"/main/characters/wear/bunny-gold-cape.model\"\n}\n"
+}
+scale_along_z: 0

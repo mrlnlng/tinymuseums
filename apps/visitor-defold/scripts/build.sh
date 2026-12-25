@@ -93,7 +93,7 @@ if [ "$1" != android ]; then
     [ -n "$pack" ] || { echo "bob published no liveupdate pack" >&2; exit 2; }
     # Line A: Bob publishes one zip for the whole split. game.graph.json says which deferred resource
     # belongs to which pack (scripts/pack-shape.mjs documents them).
-    node scripts/split-liveupdate-pack.mjs "$pack" "build/$platform/game.graph.json" "$packs"
+    node scripts/split-liveupdate-pack.mjs "$pack" "build/$platform/game.graph.json" "$packs" "$DEFOLD_VERSION"
     rm -f build/liveupdate-previous.zip
     for pack in "$packs"/*.zip; do
       node scripts/liveupdate-manifest.mjs "$pack" "$(basename "$pack" .zip)" "$DEFOLD_VERSION" "$packs/manifest.json"

@@ -850,7 +850,8 @@ local function page_picture(image)
   return Site.base("tiny.api_base") .. "pieces/scenery-atelier-" .. image
 end
 local BOOTH_WORKS = {
-  { id = "atelier:bruce.left", image = "bruce-painting-garden-framed.png", aspect = 1480 / 2091 },
+  { id = "atelier:bruce.left", image = "bruce-painting-garden-framed.png", aspect = 1480 / 2091,
+    description = "Meet Jazlynn’s art. She is most known for her silly illustrations of her cat, Bruce. Jazlynn’s artworks blend dream-like landscapes with playful cameos from Bruce. Try it on yourself!" },
   { id = "atelier:bruce.right", image = "bruce-painting-pond-framed.png", aspect = 1480 / 2091 },
 }
 local BOOTH_ARTIST = {
@@ -864,7 +865,7 @@ local function booth_works()
     works[i] = {
       id = w.id,
       title = "Bruce's Chronicles",
-      description = "From Bruce's Chronicles, painted by Jazlynn.",
+      description = w.description or "From Bruce's Chronicles, painted by Jazlynn.",
       resource = not html5 and "/assets/atelier/" .. w.image or nil, url = html5 and page_picture(w.image) or nil,
       aspect = w.aspect,
       artistLinks = BOOTH_ARTIST,
@@ -898,7 +899,7 @@ local CORNER_ARTIST = {
 }
 local CORNER_WORKS = {
   { id = "atelier:cheese.shark", image = "cheese-shark-viewer.png", aspect = 709 / 946, title = "Cheese's Corner",
-    description = "By @vensroom.", artistLinks = CORNER_ARTIST },
+    description = "hello, i'm ven! I create whimsical pieces and illustrate cosy animal art. i love learning about new things each month and yapping about my hobbies and experiences that inspire my pieces!", artistLinks = CORNER_ARTIST },
   { id = "atelier:cheese.pigeons", image = "cheese-pigeons-viewer.png", aspect = 744 / 557, title = "Pigeon sketchbook spread",
     description = "From Cheese's Corner, by @vensroom.", artistLinks = CORNER_ARTIST },
 }

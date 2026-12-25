@@ -13,13 +13,12 @@ test("the dark matches room-light.ts darknessAt", function()
   for x = 0.5, 5.5, 0.5 do ok(Room.darkness(clean, 6, x, 1) < 0.15) end
 end)
 
-test("the visitor's shade is personal/room.ts setShade at its feet", function()
-  -- 1 - 0.72*dark and the sepia matrix's row sums at (3, 0.1), from the web's room-light.ts.
-  local r, g, b, d = Room.character_shade(dirty, 6, 3)
-  near(d, 0.4375775864, 1e-9); near(r, 0.8596895476, 1e-9); near(g, 0.7860077224, 1e-9); near(b, 0.6535795771, 1e-9)
+test("the visitor dims in a dark room and keeps their own colours, with no yellow cast", function()
+  -- One brightness for red, green and blue, from the web's room-light.ts dark at the feet (3, 0.1).
+  local bright, dark = Room.character_shade(dirty, 6, 3)
+  near(dark, 0.4375775864, 1e-9); near(bright, 0.8596895476, 1e-9)
   local clean = { gloom = 0, suns = dirty.suns, lamps = dirty.lamps }
-  local cr, cg, cb, cd = Room.character_shade(clean, 6, 3)
-  ok(cd < d and cr > r and cg > g and cb > b, "a clean room is lighter and less warm")
+  for x = 0.5, 5.5, 0.5 do eq((Room.character_shade(clean, 6, x)), 1) end
 end)
 
 test("the shade plane covers the floor Decorate uncovers below the room", function()

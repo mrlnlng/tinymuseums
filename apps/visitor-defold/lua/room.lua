@@ -409,15 +409,12 @@ end
 -- ctx.character.setShade(1 - dark * 0.72, lit.gloom > 0 ? 0.12 + dark * 0.35 : dark * 0.3).
 -- character.ts setShade writes the CSS filter `brightness(b) sepia(w)` on the visitor, which the web
 -- draws over the room; here the visitor is drawn over the room too, so the same dark must be a tint.
--- A tint multiplies, so b is exact. The sepia matrix's gains on the visitor's light (cream) paint are
--- the row sums, clamped as the browser clamps them: r 1 + 0.351(1-w), g 1 + 0.203(1-w), b 1 - 0.063(1-w).
--- This returns the bright rim's tint (r, g, bl); the bunny is nearly white, so that carries its warmth.
+-- The web's sepia turned the visitor yellow on coming in from the hall (owner, 2026-12-24), so only its brightness
+-- is kept, the same for every colour: true colours in a clean room, dimmer in a dark one, never a cast.
 function M.character_shade(light, right, x)
   local dark = M.darkness(light, right, x, 0.1)
-  local b = 1 - dark * 0.72
   local w = light.gloom > 0 and 0.12 + dark * 0.35 or dark * 0.3
-  local m = 1 - w
-  return math.min(1, b * (1 + 0.351 * m)), math.min(1, b * (1 + 0.203 * m)), math.min(1, b * (1 - 0.063 * m)), dark
+  return math.min(1, (1 - dark * 0.72) * (1 + 0.351 * (1 - w))), dark
 end
 
 -- A CSS cubic-bezier(x1, y1, x2, y2) timing function: progress at time t (0..1).

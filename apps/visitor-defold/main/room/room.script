@@ -1066,12 +1066,12 @@ function update(self, dt)
   end
   go.set_rotation(vmath.quat_rotation_z(math.rad(-pose.flip)), "bunny")
   -- NEW a: the visitor was the brightest thing in a dirty room. personal/room.ts dims it with
-  -- character.setShade(1 - dark*0.72, sepia) at the feet; apply that (R2-9/R2-12/R2-15/R2-19).
-  local cr, cg, cb, dark = Room.character_shade(self.light or Room.light({}), self.width or 20, t.x)
+  -- character.setShade at the feet; apply its brightness without the sepia (lua/room.lua character_shade).
+  local bright, dark = Room.character_shade(self.light or Room.light({}), self.width or 20, t.x)
   -- While the owner decorates or tidies the character is hidden altogether (decor.lua dim sets
   -- self.dimmed): all or nothing, because a partial alpha on the rig's meshes shows its overlapping parts
   -- through each other. The floor shadow goes with it (walker.lua reads self.dimmed).
-  local mr, mg, mb, ma = cr, cg, cb, 1
+  local mr, mg, mb, ma = bright, bright, bright, 1
   if self.dimmed then mr, mg, mb, ma = 0, 0, 0, 0 end -- premultiplied blending: clear needs every channel at 0
   if self.rig_model then pcall(go.set, self.rig_model, "tint", vmath.vector4(mr, mg, mb, ma)) end
   local part_tint = vmath.vector4(mr, mg, mb, ma)

@@ -86,7 +86,8 @@ local function ease(t) t = math.max(0, math.min(1, t)); return t * t * (3 - 2 * 
 -- down; GUI y is up, so y is negated) with its pivot at its top-left. Deleting a layer deletes what hangs from it.
 
 local WAVES = { { "wave_back", "04_wave_back", "wb" }, { "wave_mid", "05_wave_mid", "wm" }, { "wave_front", "10_wave_front", "wf" } }
-local TEXTURE = { ["01_bg_sky"] = "sky", ["04_wave_back"] = "wb", ["05_wave_mid"] = "wm", ["10_wave_front"] = "wf" }
+local TEXTURE = { ["01_bg_sky"] = "sky", ["04_wave_back"] = "wb", ["05_wave_mid"] = "wm", ["10_wave_front"] = "wf",
+  landing_hermit_crab = "spr" } -- the one landing_ picture that is not in the landing atlas
 local function texture_of(file)
   if file:find("^angler%-") then return "crew" end -- the fishing angler's standing frames (lua/odyssey_crew.lua)
   if file:find("^tut%-scene_") then return "tutorial_sea" end

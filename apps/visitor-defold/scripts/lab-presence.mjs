@@ -8,6 +8,8 @@
 //     both pages and screenshots A with the speech bubble;
 //   - opens A's chat panel (the line, 3 here, both others listed) and screenshots it.
 // Usage: node scripts/lab-presence.mjs [bundle-dir] [out-dir]
+//   BADGE=844x390,375x667 only checks the owner's verified badge at those sizes: over both heads, in the
+//   Online list, on a chat line and on the player card.
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -38,8 +40,8 @@ const ROOMS = new Set([ROOM, 'atelier', OPEN_HOME])
 const ticketFor = async (seed, native = false, home = SHUT_HOME, room = ROOM) => {
   const exp = Date.now() + (native ? 60_000 : 600_000)
   const name = nameFromSeed(seed)
-  const ticket = await signTicket({ pid: randomPid(), name, room, exp, home, ...(native ? { kind: 'native' } : {}) }, SECRET)
-  return { ticket, exp, url: `http://127.0.0.1:${ROOM_PORT}`, name }
+  const ticket = await signTicket({ pid: randomPid(), name, room, exp, home, ...(process.env.BADGE ? { verified: true, member: true } : {}), ...(native ? { kind: 'native' } : {}) }, SECRET)
+  return { ticket, exp, url: `http://127.0.0.1:${ROOM_PORT}`, name, ...(process.env.BADGE ? { verified: true } : {}) }
 }
 
 const server = createServer(async (req, res) => {
@@ -48,7 +50,7 @@ const server = createServer(async (req, res) => {
     let body = ''
     for await (const chunk of req) body += chunk
     const { room, seed } = JSON.parse(body || '{}')
-    if (!ROOMS.has(room) || !Number.isInteger(seed)) return res.writeHead(400).end('{"error":"invalid"}')
+    if (!(ROOMS.has(room) || (process.env.BADGE && /^hall-e\d+$/.test(room))) || !Number.isInteger(seed)) return res.writeHead(400).end('{"error":"invalid"}')
     res.writeHead(200, { 'content-type': 'application/json' })
     return res.end(JSON.stringify(await ticketFor(seed, false, SHUT_HOME, room)))
   }
@@ -93,6 +95,54 @@ async function press(page, x, y) {
 }
 
 const failures = []
+
+/** One verified page per size, with a verified native visitor beside it who says a line. */
+async function badges(visitor, waitFor) {
+  for (const size of process.env.BADGE.split(',')) {
+    const [w, h] = size.split('x').map(Number)
+    const phone = Math.min(w, h) < 500
+    const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: phone ? 3 : 1, hasTouch: phone, isMobile: phone })
+    await context.addInitScript(() => { for (const k of ['peanut-welcome', 'swipe-hint', 'keep-sideways']) sessionStorage.setItem('tiny-museum:' + k, '1') })
+    const v = await visitor(size, context)
+    await waitFor(v, /^TM_PRESENCE open /)
+    const room = v.lines.findLast((l) => l.startsWith('TM_PRESENCE join ')).split(' ')[2]
+    const grant = await ticketFor(424242, true, OPEN_HOME, room)
+    const ws = new WebSocket(`ws://127.0.0.1:${ROOM_PORT}/room/${room}-s0`)
+    const welcome = await new Promise((resolve, reject) => {
+      ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', v: 1, ticket: grant.ticket }))
+      ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'welcome') resolve(m) }
+      setTimeout(() => reject(new Error('no welcome')), 10_000)
+    })
+    if (welcome.peers[0]?.verified !== true) failures.push(`${size}: the room did not pass the badge on`)
+    const beat = () => ws.send(JSON.stringify({ t: 'state', x: (welcome.peers[0]?.x ?? 0) + 1, vx: 0, facing: -1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false, seq: Date.now() }))
+    beat()
+    const timer = setInterval(beat, 3000)
+    await waitFor(v, /^TM_PRESENCE tag peer .+ verified$/)
+    await waitFor(v, /^TM_PRESENCE tag own .+ verified$/)
+    ws.send(JSON.stringify({ t: 'say', text: 'Hello from the bench!', seq: Date.now() + 1 }))
+    await waitFor(v, /^TM_PRESENCE said /)
+    const tab = async (name) => {
+      await v.page.evaluate((name) => {
+        const el = document.getElementById('tm-chat')
+        if (!el?.classList.contains('tm-on')) document.getElementById('tm-chat-open')?.click()
+        document.getElementById('tm-chat-tab-' + name)?.click()
+      }, name)
+      await v.page.waitForTimeout(700)
+      const marks = await v.page.evaluate((name) => document.querySelectorAll((name === 'online' ? '#tm-chat-people' : '#tm-toolbar-log-list') + ' .tm-verified').length, name)
+      if (marks < (name === 'online' ? 2 : 1)) failures.push(`${size}: ${marks} badges on the ${name} tab`)
+      await v.page.screenshot({ path: join(out, `badge-${name}-${size}.png`) })
+    }
+    await tab('online')
+    await tab('chat')
+    await v.page.evaluate(() => { document.getElementById('tm-chat-tab-online')?.click(); document.querySelector('.tm-chat-house')?.click() })
+    await waitFor(v, /^TM_CARD open /, 8_000)
+    await v.page.waitForTimeout(700)
+    await v.page.screenshot({ path: join(out, `badge-card-${size}.png`) })
+    clearInterval(timer); ws.close()
+    await context.close()
+    await new Promise((r) => setTimeout(r, 500))
+  }
+}
 const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 let bot, botBeat, botState
 try {
@@ -119,6 +169,8 @@ try {
     failures.push(`${v.label}: no line matching ${pattern}`)
     return null
   }
+  if (process.env.BADGE) await badges(visitor, waitFor)
+  else {
   const a = await visitor('A')
   const b = await visitor('B')
   await waitFor(a, /^TM_PRESENCE open /)
@@ -370,6 +422,7 @@ try {
     await v.context.close()
   }
   console.log(`room server: ${welcome.peers.length} peers before the bot joined`)
+  }
 } catch (e) {
   failures.push(String(e?.stack ?? e))
 } finally {

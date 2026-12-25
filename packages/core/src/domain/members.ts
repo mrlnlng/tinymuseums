@@ -809,6 +809,7 @@ export async function exportMember(memberId: string): Promise<{
     emailVerified: boolean
     news: boolean
     emailStatus: string | null
+    verified: boolean
     adultConfirmedAt: string | null
     lastSeenAt: string
   }
@@ -837,12 +838,13 @@ export async function exportMember(memberId: string): Promise<{
     news: boolean
     email_status: string | null
     adult_confirmed_at: Date | null
+    verified: boolean
   }>(
     `select id, email, created_at, last_seen_at, display_name, name_seed,
             email_verified_at is not null as "emailVerified",
             news_opt_in as news,
             email_status,
-            adult_confirmed_at
+            adult_confirmed_at, verified_badge_at is not null as verified
        from members where id = $1`,
     [memberId],
   )
@@ -916,6 +918,7 @@ export async function exportMember(memberId: string): Promise<{
       emailVerified: member.emailVerified,
       news: member.news,
       emailStatus: member.email_status,
+      verified: member.verified,
       adultConfirmedAt: member.adult_confirmed_at?.toISOString() ?? null,
       lastSeenAt: member.last_seen_at.toISOString(),
     },

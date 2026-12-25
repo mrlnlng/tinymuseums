@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { rpsOutcome, signTicket, signWin, verifyTicket, verifyWin, type ClientMessage, type Ticket } from '@tiny/core/presence/wire'
+import { parseClientMessage, rpsOutcome, signTicket, signWin, verifyTicket, verifyWin, type ClientMessage, type Ticket } from '@tiny/core/presence/wire'
 import { ASK_GAP_MS, ASK_WAIT_MS, GHOST_MS, RPS_QUIET_MS, rpsRoundKey, HELLO_TIMEOUT_MS, MAX_WAITING_PER_IP, admitted, farewell, holdsOf, newAttachment, onMessage, peerOf, roomFull, stale, tooManyWaiting, type Attachment } from './room-logic.ts'
 
 const ticket: Ticket = { pid: 'pid-12345678', name: 'Velvet Easel', room: 'hall-e3', exp: Date.now() + 60_000, own: ['bow:kiki'], member: true }
@@ -36,6 +36,14 @@ test('states are stamped with the ticket identity, whatever the client sent', ()
     message: { t: 'state', pid: ticket.pid, name: ticket.name, x: 42, vx: 0, facing: 1, look, sit: false, helm: false, cup: false, seq: 1 },
   })
   assert.equal(peerOf(outcome.attachment)?.x, 42)
+})
+
+test('a verified visitor is marked to the others, and nobody can mark themselves', () => {
+  const marked = onMessage(joined(0, { ...ticket, verified: true }), state(1), 0, [])
+  assert.equal(marked.send?.message.t === 'state' && marked.send.message.verified, true)
+  assert.equal(peerOf(marked.attachment)?.verified, true)
+  const plain = onMessage(joined(), parseClientMessage(JSON.stringify({ ...state(1), verified: true })), 0, [])
+  assert.equal(peerOf(plain.attachment)?.verified, undefined)
 })
 
 test('others see only the pieces and characters in the signed own list', () => {

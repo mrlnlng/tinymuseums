@@ -201,3 +201,19 @@ test("chatstrip: a room's covered flag is published to the page", function()
   ok(calls[2]:find("__tmChatStripCovered=false", 1, true), "cover off")
   ok(calls[3]:find("__tmChatStripCovered=false", 1, true), "cover cleared")
 end)
+
+test("chatstrip and toolbar: a verified visitor's badge reaches the Online list and the chat lines", function()
+  local Toolbar = require "lua.toolbar"
+  local o = { web = true, joined = true, status = "open", me_verified = true,
+    people = { { pid = "pid-alpha", name = "Fox", verified = true }, { pid = "pid-beta", name = "Owl" } },
+    history = { { pid = "pid-alpha", name = "Fox", text = "hi", at = 1000, verified = true }, line("pid-beta", "Owl", "yo") } }
+  local st = Toolbar.build(o)
+  eq(st.me_verified, true); eq(st.chat.people[1].verified, true); eq(st.chat.people[2].verified, nil)
+  local lines = Toolbar.chat_lines(st.chat, 4)
+  eq(lines[1].verified, true); eq(lines[2].verified, nil)
+  local js = Toolbar.json(st)
+  ok(js:find('"me":{"kind":"","verified":true}', 1, true)); ok(js:find('"home":false,"verified":true}', 1, true))
+  ok(js:find('"at":1000,"verified":true}', 1, true))
+  o.people[1].verified = nil
+  ok(Toolbar.build(o).sig ~= st.sig, "taking the badge off repaints")
+end)

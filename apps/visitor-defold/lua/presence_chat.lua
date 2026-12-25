@@ -30,7 +30,7 @@ function M.parse(list, now)
   if type(list) ~= "table" then return {} end
   local oldest, kept = now - M.WINDOW_MS, {}
   for _, m in ipairs(list) do
-    if is_message(m) and m.at >= oldest then kept[#kept + 1] = { pid = m.pid, name = m.name, text = m.text, at = m.at } end
+    if is_message(m) and m.at >= oldest then kept[#kept + 1] = { pid = m.pid, name = m.name, text = m.text, at = m.at, verified = m.verified == true or nil } end
   end
   local out = {}
   for i = math.max(1, #kept - M.LIMIT + 1), #kept do out[#out + 1] = kept[i] end
@@ -41,7 +41,8 @@ end
 function M.encode(list)
   local parts = {}
   for i, m in ipairs(list) do
-    parts[i] = ('{"pid":%s,"name":%s,"text":%s,"at":%.0f}'):format(Wire.quote(m.pid), Wire.quote(m.name), Wire.quote(m.text), m.at)
+    parts[i] = ('{"pid":%s,"name":%s,"text":%s,"at":%.0f%s}'):format(Wire.quote(m.pid), Wire.quote(m.name), Wire.quote(m.text), m.at,
+      m.verified and ',"verified":true' or "")
   end
   return "[" .. table.concat(parts, ",") .. "]"
 end

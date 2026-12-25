@@ -62,6 +62,8 @@ export interface Peer extends Motion {
   name: string
   /** Their own room's slug, so others can tap them and visit; absent for guests without one. */
   home?: string
+  /** Marked by the owner; drawn as a badge beside the name. */
+  verified?: true
 }
 
 const HOME = /^r-[a-z0-9]{8}$/
@@ -236,7 +238,7 @@ function parsePeer(value: unknown): Peer | null {
   if (!m || !isPid(m.pid) || !isName(m.name)) return null
   const motion = parseMotion(m)
   if (!motion) return null
-  return isHome(m.home) ? { pid: m.pid, name: m.name, home: m.home, ...motion } : { pid: m.pid, name: m.name, ...motion }
+  return { pid: m.pid, name: m.name, ...(isHome(m.home) ? { home: m.home } : {}), ...(m.verified === true ? { verified: true as const } : {}), ...motion }
 }
 
 /** The client checks the room's messages too, so a bad deploy cannot break the scene. */

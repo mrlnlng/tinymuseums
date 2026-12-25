@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
-import type { MuseumDoor } from '@tiny/core'
+import { setMemberVerified, type MuseumDoor } from '@tiny/core'
 import { clientIp } from '@/shared/lib/client-ip'
 import {
   clearSessionCookie,
@@ -107,6 +107,15 @@ export async function setBugReportResolvedAction(formData: FormData): Promise<vo
   await studioService.setBugReportResolved(String(formData.get('id') ?? ''), resolved)
   revalidatePath('/studio/bugs')
   back('/studio/bugs', resolved ? 'Marked fixed' : 'Reopened')
+}
+
+export async function setMemberVerifiedAction(formData: FormData): Promise<void> {
+  await requireHallOwner()
+  const id = String(formData.get('id') ?? '')
+  const on = formData.get('verified') === 'true'
+  if (!(await setMemberVerified(id, on))) back('/studio/metrics/people', 'That member no longer exists', 'bad')
+  revalidatePath('/studio/metrics/people')
+  back(`/studio/metrics/people/${id}`, on ? 'Verified. The badge shows the next time they enter a room.' : 'Badge removed. It goes the next time they enter a room.')
 }
 
 function returnTo(formData: FormData, fallback: string): string {

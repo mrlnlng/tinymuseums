@@ -64,19 +64,19 @@ async function table(title: string, columns: string[], sql: string, params: unkn
 }
 
 /** One count per UTC day, quiet days included; at most the last 90. */
-async function byDay(title: string, unit: string, days: number | null, from: string, at: string, what = 'count(*)'): Promise<MetricDays> {
+export async function byDay(title: string, unit: string, days: number | null, from: string, at: string, what = 'count(*)', extra: unknown[] = []): Promise<MetricDays> {
   const rows = await query<{ day: string; value: number }>(
     `select d.day::date::text as day, coalesce(c.n, 0)::int as value
        from generate_series((now() at time zone 'utc')::date - ($1::int - 1), (now() at time zone 'utc')::date, interval '1 day') as d(day)
        left join (select (${at} at time zone 'utc')::date as day, ${what} as n from ${from}
                    where ${at} > now() - make_interval(days => $1::int + 1) group by 1) c on c.day = d.day::date
       order by d.day`,
-    [Math.min(90, Math.max(7, days ?? 90))],
+    [Math.min(90, Math.max(7, days ?? 90)), ...extra],
   )
   return { title, unit, days: rows }
 }
 
-const words = (id: string) => {
+export const words = (id: string) => {
   const text = id.replace(/[-_]+/g, ' ').trim()
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
@@ -89,7 +89,7 @@ export function itemName(id: string): string {
   return `${words(id.slice(id.indexOf(':') + 1))} (${kind})`
 }
 
-const EARNED: Record<string, string> = {
+export const EARNED: Record<string, string> = {
   welcome: 'Welcome gift', coin: 'Hidden coins', secret: 'Hall secrets found', art: 'Looking at paintings', game: 'Games',
   note: 'Guest board notes', sweep: 'Sweeping their room', pondCatch: 'Pond catches', pondTreasure: 'Pond treasure',
   pondBounty: 'Pond bounties', pondSpecial: 'Fish of the day', pondJunk: 'Trades with Wade', auction: 'Paintings sold',
@@ -97,7 +97,7 @@ const EARNED: Record<string, string> = {
 }
 
 /** Every dated thing a member does that is kept, for who was active when. */
-const ACTIVITY = `(
+export const ACTIVITY = `(
   select member_id, at from coin_claims
   union all select member_id, at from wallet_items where price > 0
   union all select member_id, at from pond_catches

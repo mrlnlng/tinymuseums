@@ -53,6 +53,23 @@ test('a ticket says whether its visitor is a signed-in member, and only true cou
   }
 })
 
+test('the verified badge reaches the room, and a room from before it still admits the visitor', async () => {
+  const token = await signTicket({ ...ticket, own: ['bow:kiki'], verified: true }, SECRET)
+  assert.deepEqual(await verifyTicket(token, SECRET), { ...ticket, own: ['bow:kiki'], verified: true })
+  // The signed body has no new field: only an id an older room drops as unknown.
+  const body = JSON.parse(atob(token.split('.')[0].replace(/-/g, '+').replace(/_/g, '/')))
+  assert.equal('verified' in body, false)
+  assert.deepEqual(body.own, ['bow:kiki', 'badge:verified'])
+  assert.equal((await verifyTicket(await signTicket(ticket, SECRET), SECRET))?.verified, undefined)
+
+  const look = { kind: 'bunny', costume: null, bow: null }
+  const state = { t: 'state', pid: 'pid-12345678', name: 'Velvet Easel', x: 1, vx: 0, facing: 1, look, sit: false, helm: false, cup: false, seq: 1 }
+  const heard = parseServerMessage(JSON.stringify({ ...state, verified: true }))
+  assert.equal(heard?.t === 'state' && heard.verified, true)
+  const fake = parseServerMessage(JSON.stringify({ ...state, verified: 'yes' }))
+  assert.ok(fake?.t === 'state' && !('verified' in fake))
+})
+
 test('an expired ticket does not verify', async () => {
   const token = await signTicket({ ...ticket, exp: 1000 }, SECRET)
   assert.ok(await verifyTicket(token, SECRET, 999))

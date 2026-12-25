@@ -38,6 +38,14 @@ export {
   type MetricStat,
   type MetricTable,
 } from './domain/museum-metrics.ts'
+export {
+  listMembers,
+  memberReport,
+  memberVerified,
+  setMemberVerified,
+  type MemberListRow,
+  type MemberReport,
+} from './domain/member-directory.ts'
 export { parseVitalsReport, recordVitals, summarizeVitals, type VitalSummary } from './domain/vitals.ts'
 export {
   parseVisitReport,

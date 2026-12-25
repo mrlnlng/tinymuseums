@@ -50,7 +50,7 @@ function M.lines(history, chat_muted, muted)
   for i, m in ipairs(ChatRules.shown(history or {}, chat_muted == true, muted or {})) do
     local me = m.pid == "self"
     out[i] = { pid = m.pid, name = me and "You" or m.name, text = m.text,
-      colour = M.colour(m.pid), me = me, at = m.at }
+      colour = M.colour(m.pid), me = me, at = m.at, verified = m.verified == true or nil }
   end
   return out
 end
@@ -83,7 +83,7 @@ function M.signature(st)
   h = mix(h, #(st.people or {}))
   for _, p in ipairs(st.people or {}) do
     h = mix(h, p.pid); h = mix(h, p.name or ""); h = mix(h, p.muted and "1" or "0")
-    h = mix(h, p.kind or ""); h = mix(h, p.home or "")
+    h = mix(h, p.kind or ""); h = mix(h, p.home or ""); h = mix(h, p.verified and "1" or "0")
   end
   h = mix(h, st.ack or 0)
   h = mix(h, st.refused or 0)
@@ -91,7 +91,7 @@ function M.signature(st)
   h = mix(h, #(st.lines or {}))
   for _, l in ipairs(st.lines or {}) do
     h = mix(h, l.pid); h = mix(h, l.at or 0)
-    h = mix(h, l.name); h = mix(h, l.text)
+    h = mix(h, l.name); h = mix(h, l.text); h = mix(h, l.verified and "1" or "0")
   end
   return ("%08x"):format(h)
 end
@@ -104,7 +104,7 @@ function M.build(o)
   for i, p in ipairs(o.people or {}) do
     if type(p) == "table" and p.pid ~= nil then
       people[i] = { pid = tostring(p.pid), name = tostring(p.name or ""), muted = muted[p.pid] == true,
-        kind = p.kind and tostring(p.kind) or nil, home = p.home and tostring(p.home) or nil }
+        kind = p.kind and tostring(p.kind) or nil, home = p.home and tostring(p.home) or nil, verified = p.verified == true or nil }
     end
   end
   local st = {

@@ -9,7 +9,7 @@
 --   self() -- { x, vx, facing, look = { kind, costume, bow }, top, sit, helm, cup, d, jump, flip } or nil
 --   away() -- true while walking alone (or otherwise not to be seen)
 --   visible() -- the page is shown; active() -- this tab has the device's turn (tab-turn.ts); both optional
---   on_said(pid, name, text), on_refused(reason)
+--   on_said(pid, name, text, verified), on_refused(reason)
 --   on_asked(pid, kind) -- another visitor asks (visit their place); on_answered(m) -- { from, kind, yes, home, pass }
 --   on_left(pid) -- a visitor left the room; on_rps(m) -- the room's rock, paper, scissors game (start | result | end)
 -- No Defold calls.
@@ -118,7 +118,7 @@ function M:receive(m)
   elseif m.t == "state" then
     self.peers:heard(m, at)
   elseif m.t == "said" then
-    if self.peers:said(m.pid, m.text, at) then self.o.on_said(m.pid, self.peers:name_of(m.pid) or "", m.text) end
+    if self.peers:said(m.pid, m.text, at) then self.o.on_said(m.pid, self.peers:name_of(m.pid) or "", m.text, self.peers:verified(m.pid)) end
   elseif m.t == "refused" then
     self.o.on_refused(m.reason)
   elseif m.t == "leave" then

@@ -38,6 +38,8 @@ export interface Attachment {
   home?: string
   /** A signed-in member, from the ticket: guests may listen but not speak. */
   member?: true
+  /** Marked by the museum's owner, from the ticket. */
+  verified?: true
   /** Connected with no browser Origin (an installed app): admitted only with a native ticket. */
   native?: true
   tokens: number
@@ -65,7 +67,7 @@ export function newAttachment(room: string, now: number, ip = '', native = false
   }
 }
 
-const homeOf = (attachment: Attachment) => (attachment.home ? { home: attachment.home } : {})
+const aboutOf = ({ home, verified }: Attachment) => ({ ...(home ? { home } : {}), ...(verified ? { verified } : {}) })
 
 /** Room places go to admitted visitors only, so unticketed sockets can't fill a room. */
 export function roomFull(attachments: Attachment[], capacity: number): boolean {
@@ -88,6 +90,7 @@ export function admitted(attachment: Attachment, ticket: Ticket | null, spent = 
   return {
     ...attachment, pid: ticket.pid, name: ticket.name, own: ticket.own ?? [],
     ...(ticket.home ? { home: ticket.home } : {}), ...(ticket.member ? { member: true as const } : {}),
+    ...(ticket.verified ? { verified: true as const } : {}),
   }
 }
 
@@ -110,7 +113,7 @@ export function ownedTop(top: string | null, own: readonly string[]): string | n
 
 export function peerOf(attachment: Attachment): Peer | null {
   return present(attachment) && attachment.name && attachment.last
-    ? { pid: attachment.pid!, name: attachment.name, ...homeOf(attachment), ...attachment.last }
+    ? { pid: attachment.pid!, name: attachment.name, ...aboutOf(attachment), ...attachment.last }
     : null
 }
 
@@ -188,7 +191,7 @@ export function onMessage(attachment: Attachment, message: ClientMessage | null,
       if (heard.last && message.seq <= heard.last.seq) return { attachment: heard }
       const { t: _t, ...motion } = message
       const safe = { ...motion, look: ownedLook(motion.look, paid.own), ...(motion.top === undefined ? {} : { top: ownedTop(motion.top, paid.own) }), ...(motion.shoes === undefined ? {} : { shoes: ownedTop(motion.shoes, paid.own) }) }
-      return { attachment: { ...paid, last: safe }, send: { to: 'others', message: { t: 'state', pid, name, ...homeOf(paid), ...safe } } }
+      return { attachment: { ...paid, last: safe }, send: { to: 'others', message: { t: 'state', pid, name, ...aboutOf(paid), ...safe } } }
     }
     case 'claim': {
       const paid = spend(heard, now)

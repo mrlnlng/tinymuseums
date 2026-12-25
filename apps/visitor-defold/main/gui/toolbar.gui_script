@@ -422,7 +422,7 @@ local function layout_panel(self, S, st, U, sc, safe, bar_x, bar_bottom, bar_w, 
   local rx, rw = px + pad, pw - 2 * pad
   if PANEL.tab == "online" then
     local rh, gapr = 44 * sc, 5 * sc
-    local rows = { { me = true, name = "You", kind = st.me_kind } }
+    local rows = { { me = true, name = "You", kind = st.me_kind, verified = st.me_verified } }
     for _, p in ipairs(people) do rows[#rows + 1] = p end
     local y = list_top
     for _, p in ipairs(rows) do
@@ -434,8 +434,11 @@ local function layout_panel(self, S, st, U, sc, safe, bar_x, bar_bottom, bar_w, 
       local n = label(self, "", p.me and WHITE or GREEN, gui.PIVOT_W)
       text_scale(S, n, 16 * sc)
       local house = p.home and not p.me
-      gui.set_text(n, fit_text(n, p.name ~= "" and p.name or "Visitor", rw - ad - 24 * sc - (house and 44 * sc or 0), 16 * sc))
+      gui.set_text(n, fit_text(n, p.name ~= "" and p.name or "Visitor", rw - ad - 24 * sc - (house and 44 * sc or 0) - (p.verified and 23 * sc or 0), 16 * sc))
       at(S, n, rx + 6 * sc + ad + 10 * sc, y + rh / 2)
+      if p.verified then
+        glyph(self, S, "verified", rx + 6 * sc + ad + 24 * sc + text_width(n, gui.get_text(n), 16 * sc), y + rh / 2, 18 * sc, 18 * sc)
+      end
       if house then
         local hd = 36 * sc
         local hx = rx + rw - 4 * sc - hd / 2
@@ -458,6 +461,8 @@ local function layout_panel(self, S, st, U, sc, safe, bar_x, bar_bottom, bar_w, 
       local nn = label(self, name, l.me and WHITE or GREEN, gui.PIVOT_W)
       text_scale(S, nn, 14 * sc)
       local nw = name ~= "" and text_width(nn, name, 14 * sc) + 6 * sc or 0
+      local mark = l.verified and rx + 12 * sc + nw + 5 * sc
+      if mark then nw = nw + 20 * sc end
       local tn = label(self, "", WHITE, gui.PIVOT_W)
       text_scale(S, tn, 14 * sc)
       gui.set_text(tn, fit_text(tn, body, rw - 24 * sc - nw, 14 * sc))
@@ -467,6 +472,7 @@ local function layout_panel(self, S, st, U, sc, safe, bar_x, bar_bottom, bar_w, 
       gui.move_below(pill, nn)
       at(S, nn, rx + 12 * sc, y + lh / 2)
       at(S, tn, rx + 12 * sc + nw, y + lh / 2)
+      if mark then glyph(self, S, "verified", mark, y + lh / 2, 15 * sc, 15 * sc) end
       y = y + lh + gapl
     end
   end

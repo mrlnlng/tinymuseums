@@ -759,6 +759,7 @@
 		background: #f6d9cf center / cover no-repeat;
 	}
 	.tm-chat-name { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.tm-verified { width: 1.15em; height: 1.15em; margin: 0 .3em; vertical-align: -.22em; pointer-events: none; }
 	.tm-chat-house {
 		position: relative;
 		flex: none;
@@ -806,6 +807,7 @@
 		word-break: break-word;
 	}
 	.tm-tb-line b { margin-right: 5px; font-weight: 400; color: #9fe3a0; }
+	.tm-tb-line .tm-verified { margin: 0 6px 0 -1px; }
 	.tm-tb-line.tm-tb-me { background: #b03d6d; }
 	.tm-tb-line.tm-tb-me b { color: #fff; }
 	.tm-tb-line.tm-tb-notice { background: transparent; padding: 2px 6px; font-style: italic; color: rgba(255, 244, 230, 0.8); }
@@ -2570,6 +2572,7 @@
 					var name = document.createElement('b');
 					name.textContent = l.me === true ? 'You' : (l.name || 'Visitor');
 					chip.appendChild(name);
+					if (l.verified === true) chip.appendChild(verified());
 					chip.appendChild(document.createTextNode(l.text || ''));
 					logList.appendChild(chip);
 				}
@@ -2593,12 +2596,21 @@
 				el.style.backgroundImage = 'url("toolbar/avatar-' + k + '.png")';
 				return el;
 			}
+			// The owner's mark for someone they know, beside the name.
+			function verified() {
+				var img = document.createElement('img');
+				img.className = 'tm-verified';
+				img.src = 'toolbar/verified.png';
+				img.alt = 'verified';
+				return img;
+			}
 			function renderPeople(st) {
 				var chat = (st && st.chat) || {};
 				var demo = window.__tmChatDemo;
 				var people = (demo && demo.people) || chat.people || [];
 				var meKind = (st && st.me && st.me.kind) || '';
-				var sig = meKind + '|' + people.map(function (p) { return [p.pid, p.name, p.kind, p.home].join(','); }).join('|');
+				var meVerified = !!(st && st.me && st.me.verified);
+				var sig = meKind + '|' + meVerified + '|' + people.map(function (p) { return [p.pid, p.name, p.kind, p.home, p.verified].join(','); }).join('|');
 				onlineCount.textContent = String(people.length + 1);
 				if (sig === lastPeopleSig) return;
 				lastPeopleSig = sig;
@@ -2610,6 +2622,7 @@
 				var meName = document.createElement('span');
 				meName.className = 'tm-chat-name';
 				meName.textContent = 'You';
+				if (meVerified) meName.appendChild(verified());
 				me.appendChild(meName);
 				peopleEl.appendChild(me);
 				people.forEach(function (p) {
@@ -2620,6 +2633,7 @@
 					var name = document.createElement('span');
 					name.className = 'tm-chat-name';
 					name.textContent = p.name || 'Visitor';
+					if (p.verified === true) name.appendChild(verified());
 					row.appendChild(name);
 					// Only a visitor with a room has a house (the same rule as tapping them in the room).
 					if (p.home) {

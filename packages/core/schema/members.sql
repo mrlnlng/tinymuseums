@@ -59,6 +59,8 @@ alter table members add column if not exists email_status text;              -- 
 alter table members add column if not exists news_opt_in boolean not null default false;
 alter table members add column if not exists unsubscribe_token text;
 alter table members add column if not exists adult_confirmed_at timestamptz;
+-- The owner's own mark for people they know, shown beside the name in the game. Not the email check.
+alter table members add column if not exists verified_badge_at timestamptz;
 
 update members
    set unsubscribe_token = replace(gen_random_uuid()::text, '-', '')

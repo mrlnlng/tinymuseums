@@ -783,7 +783,7 @@ local function strip_state(c)
     hidden = toolbar_hidden(),
     expanded = c.chat_expanded == true, focused = c.chat_focused == true,
     unread = unread, draft = c.value or "",
-    quiet = chat_quiet(), dim = Overlays.toolbar_dim, me_kind = Here.self and Here.self.look and Here.self.look.kind,
+    quiet = chat_quiet(), dim = Overlays.toolbar_dim, me_kind = Here.self and Here.self.look and Here.self.look.kind, me_verified = Here.own_verified,
   })
   return st, last_at
 end

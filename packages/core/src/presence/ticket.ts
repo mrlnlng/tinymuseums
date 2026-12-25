@@ -17,6 +17,8 @@ export interface Ticket {
   home?: string
   /** A signed-in member: guests may read the room's chat but not send to it. */
   member?: true
+  /** The owner marked this member as verified; others see a badge beside the name. */
+  verified?: true
   /**
    * An installed app's ticket (plan 4.2): it connects with no browser Origin, so the room admits it only
    * with this, once, and it lives NATIVE_TICKET_TTL_MS.
@@ -29,6 +31,9 @@ export const TICKET_TTL_MS = 10 * 60 * 1000
 export const NATIVE_TICKET_TTL_MS = 60 * 1000
 // Fixed, not the catalog size, so a ticket from a newer site still fits an older room server.
 const MAX_OWN = 256
+// On the wire the badge rides in `own`: a room server from before it drops ids it does not know, while
+// a new field would make it refuse the ticket and turn the visitor away.
+const VERIFIED = 'badge:verified'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -62,8 +67,9 @@ function keyFor(secret: string): HmacKey {
   return key
 }
 
-export async function signTicket(ticket: Ticket, secret: string): Promise<string> {
-  const body = toBase64Url(encoder.encode(JSON.stringify(ticket)))
+export async function signTicket({ verified, ...ticket }: Ticket, secret: string): Promise<string> {
+  const wire = verified ? { ...ticket, own: [...(ticket.own ?? []), VERIFIED] } : ticket
+  const body = toBase64Url(encoder.encode(JSON.stringify(wire)))
   const signature = await crypto.subtle.sign('HMAC', await keyFor(secret), encoder.encode(body))
   return `${body}.${toBase64Url(new Uint8Array(signature))}`
 }
@@ -112,7 +118,8 @@ export async function verifyTicket(token: string, secret: string, now = Date.now
   if (!isTicket(ticket) || ticket.exp <= now) return null
   // Ids this server's catalog does not know yet are dropped, not refused: the site that signed the
   // ticket may be newer, and its visitor should still join, just without the new piece showing.
-  return { ...ticket, own: (ticket.own ?? []).filter(isCatalogItem) }
+  const own = ticket.own ?? []
+  return { ...ticket, own: own.filter(isCatalogItem), ...(own.includes(VERIFIED) ? { verified: true as const } : {}) }
 }
 
 /**

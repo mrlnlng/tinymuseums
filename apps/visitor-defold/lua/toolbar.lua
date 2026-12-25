@@ -131,7 +131,7 @@ function M.chat_lines(chat, max)
   local first = math.max(1, #list - (max or 4) + 1)
   for i = first, #list do
     local l = list[i] or {}
-    out[#out + 1] = { text = line_text(l), me = l.me == true, pid = l.pid, name = l.name, body = tostring(l.text or "") }
+    out[#out + 1] = { text = line_text(l), me = l.me == true, pid = l.pid, name = l.name, body = tostring(l.text or ""), verified = l.verified }
   end
   return out
 end
@@ -156,6 +156,7 @@ function M.build(o)
     dim = tonumber(o.dim) or 0,
     -- The visitor's own character, for the "You" row's avatar.
     me_kind = o.me_kind and tostring(o.me_kind) or "",
+    me_verified = o.me_verified == true,
   }
   st.sig = M.signature(st)
   return st
@@ -172,7 +173,7 @@ function M.signature(st)
   h = mix(h, st.on and "1" or "0")
   h = mix(h, st.stamps); h = mix(h, st.room); h = mix(h, st.scene)
   h = mix(h, st.narrow and "1" or "0")
-  h = mix(h, st.quiet and "1" or "0"); h = mix(h, st.dim or 0); h = mix(h, st.me_kind or "")
+  h = mix(h, st.quiet and "1" or "0"); h = mix(h, st.dim or 0); h = mix(h, st.me_kind or ""); h = mix(h, st.me_verified and "1" or "0")
   h = mix(h, st.mail and st.mail.count or 0)
   local c = st.chat or {}
   h = mix(h, c.sig); h = mix(h, c.unread or 0); h = mix(h, c.expanded and "1" or "0")
@@ -187,6 +188,7 @@ local function jstr(v)
   return '"' .. v .. '"'
 end
 M.jstr = jstr
+local VERIFIED = ',"verified":true'
 
 function M.json(st)
   local c = st.chat or {}
@@ -200,14 +202,14 @@ function M.json(st)
   }
   local lines = {}
   for i, l in ipairs(chat.lines) do
-    lines[i] = ('{"pid":%s,"name":%s,"text":%s,"colour":%d,"me":%s,"at":%d}'):format(
+    lines[i] = ('{"pid":%s,"name":%s,"text":%s,"colour":%d,"me":%s,"at":%d%s}'):format(
       jstr(l.pid), jstr(l.name), jstr(l.text), tonumber(l.colour) or 0,
-      l.me and "true" or "false", math.floor(tonumber(l.at) or 0))
+      l.me and "true" or "false", math.floor(tonumber(l.at) or 0), l.verified and VERIFIED or "")
   end
   local people = {}
   for i, p in ipairs(chat.people) do
-    people[i] = ('{"pid":%s,"name":%s,"muted":%s,"kind":%s,"home":%s}'):format(
-      jstr(p.pid), jstr(p.name), p.muted and "true" or "false", jstr(p.kind), p.home and "true" or "false")
+    people[i] = ('{"pid":%s,"name":%s,"muted":%s,"kind":%s,"home":%s%s}'):format(
+      jstr(p.pid), jstr(p.name), p.muted and "true" or "false", jstr(p.kind), p.home and "true" or "false", p.verified and VERIFIED or "")
   end
   local chat_json = ('{"on":%s,"ready":%s,"guest":%s,"state":%s,"notice":%s,"here":%d,"unread":%d,'
     .. '"chat_muted":%s,"alone":%s,"sig":%s,"ack":%d,"refused":%d,"note":%s,'
@@ -218,10 +220,10 @@ function M.json(st)
     chat.expanded and "true" or "false", chat.focused and "true" or "false", jstr(chat.draft),
     table.concat(people, ","), table.concat(lines, ","))
   return ('{"on":%s,"stamps":%s,"mail":{"count":%d,"show":%s},"sig":%s,'
-    .. '"room":%s,"scene":%s,"narrow":%s,"quiet":%s,"dim":%d,"me":{"kind":%s},"chat":%s}'):format(
+    .. '"room":%s,"scene":%s,"narrow":%s,"quiet":%s,"dim":%d,"me":{"kind":%s%s},"chat":%s}'):format(
     st.on and "true" or "false", jstr(st.stamps), (st.mail and st.mail.count) or 0,
     st.mail and st.mail.show and "true" or "false", jstr(st.sig), jstr(st.room), jstr(st.scene),
-    st.narrow and "true" or "false", st.quiet and "true" or "false", st.dim or 0, jstr(st.me_kind), chat_json)
+    st.narrow and "true" or "false", st.quiet and "true" or "false", st.dim or 0, jstr(st.me_kind), st.me_verified and VERIFIED or "", chat_json)
 end
 
 function M.unescape(s)

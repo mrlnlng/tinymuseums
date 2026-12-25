@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, test } from 'node:test'
 import { METRIC_SECTIONS, memberContacts, museumMetrics, type MetricSectionId } from '../src/domain/museum-metrics.ts'
-import { signUp } from '../src/domain/members.ts'
+import { listMembers, memberReport, memberVerified, setMemberVerified } from '../src/domain/member-directory.ts'
+import { exportMember, signUp } from '../src/domain/members.ts'
 import { personalRoomFor } from '../src/domain/rooms.ts'
 import { buyCopy, claim, grantWelcome } from '../src/domain/wallet.ts'
 import { VISIT_FEATURES } from '../src/visit-features.ts'
@@ -50,4 +51,39 @@ test('a member, a purchase and a visit move their numbers, and old ones stay out
   const contact = (await memberContacts()).find((m) => m.email === email)
   assert.equal(contact?.news, false)
   assert.equal(contact?.confirmed, false)
+})
+
+test('every member is listed with their own numbers, and the owner can verify one', async () => {
+  const result = await signUp(`directory-${randomUUID()}@example.test`, 'correct horse')
+  const other = await signUp(`directory-${randomUUID()}@example.test`, 'correct horse')
+  assert.ok('member' in result && 'member' in other)
+  const { id, email } = result.member
+  await grantWelcome(id)
+  await buyCopy(id, 'prop:mug', 0)
+  await personalRoomFor(id)
+
+  const row = (await listMembers()).find((m) => m.id === id)
+  assert.equal(row?.email, email)
+  assert.equal(row?.things, 1)
+  assert.equal(row?.verified, false)
+
+  const report = await memberReport(id)
+  assert.ok(report)
+  assert.equal(report.activity.days.length, 90)
+  assert.ok(report.activity.days.at(-1)!.value > 0)
+  for (const group of report.groups) for (const t of group.tables) for (const r of t.rows) assert.equal(r.length, t.columns.length, t.title)
+  const things = (r: typeof report | null) => r!.groups.flatMap((g) => g.stats).find((s) => s.label === 'Things bought')!.value
+  assert.equal(things(report), 1)
+  assert.equal(things(await memberReport(other.member.id)), 0, 'nobody else\'s numbers')
+
+  assert.equal(await setMemberVerified(id, true), true)
+  assert.equal(await memberVerified(id), true)
+  assert.equal(await memberVerified(other.member.id), false)
+  assert.ok((await memberReport(id))!.verifiedAt)
+  assert.equal((await exportMember(id)).profile.verified, true)
+  assert.equal(await setMemberVerified(id, false), true)
+  assert.equal(await memberVerified(id), false)
+  assert.equal(await setMemberVerified(randomUUID(), true), false)
+  assert.equal(await setMemberVerified('not-an-id', true), false)
+  assert.equal(await memberReport('not-an-id'), null)
 })

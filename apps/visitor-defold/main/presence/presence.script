@@ -132,8 +132,8 @@ local function join(self, room)
     away = function() return Here.alone == true end,
     visible = Page.visible,
     active = Page.active,
-    on_said = function(pid, name, text)
-      History.append(room, { pid = pid, name = name, text = text, at = History.now() }, History.now())
+    on_said = function(pid, name, text, verified)
+      History.append(room, { pid = pid, name = name, text = text, at = History.now(), verified = verified or nil }, History.now())
       if Here.heard then Here.heard(pid, name, text) end
       probe("TM_PRESENCE said " .. name .. ": " .. text)
     end,
@@ -173,7 +173,7 @@ local function join(self, room)
     if said then
       Here.own = { text = said, at = self.clock }
       Here.bounced = self.clock
-      History.append(room, { pid = "self", name = "You", text = said, at = History.now() }, History.now())
+      History.append(room, { pid = "self", name = "You", text = said, at = History.now(), verified = Here.own_verified }, History.now())
       probe("TM_PRESENCE sent " .. said)
     else
       probe("TM_PRESENCE refused " .. why)
@@ -208,7 +208,7 @@ function update(self, dt)
     probe("TM_PRESENCE reconnect account")
   end
   if Here.name_account ~= Account.version then
-    Here.own_name, Here.name_account = nil, Account.version
+    Here.own_name, Here.own_verified, Here.name_account = nil, nil, Account.version
   end
   Page.poll()
   p:tick()
@@ -218,14 +218,14 @@ function update(self, dt)
   end
   Here.status = p.status
   local name = p.grant and p.grant.name
-  if type(name) == "string" and name ~= "" then Here.own_name = name end
+  if type(name) == "string" and name ~= "" then Here.own_name, Here.own_verified = name, p.grant.verified == true or nil end
   -- A visitor who starts in solo mode can still read their public name. This never opens a room socket.
   if Here.alone and not Here.own_name and self.solo_name_account ~= Account.version then
     local version = Account.version
     self.solo_name_account = version
     fetch_ticket(Here.room, p.o.seed, function(grant)
       if Account.version == version and not Here.own_name and grant and type(grant.name) == "string" and grant.name ~= "" then
-        Here.own_name = grant.name
+        Here.own_name, Here.own_verified = grant.name, grant.verified == true or nil
       end
     end)
   end
@@ -234,7 +234,7 @@ function update(self, dt)
   Here.here = #all + 1
   local people = {}
   -- kind and home feed the chat panel's Online tab (its avatar and the house that asks to visit).
-  for i, v in ipairs(all) do people[i] = { pid = v.pid, name = v.name, kind = v.look and v.look.kind, home = v.home } end
+  for i, v in ipairs(all) do people[i] = { pid = v.pid, name = v.name, kind = v.look and v.look.kind, home = v.home, verified = v.verified } end
   Here.people = people
   local self_x = me and me.x or 0
   table.sort(all, function(a, c)
@@ -294,7 +294,7 @@ function update(self, dt)
       local repeat_n = (names[v.name] or 0) + 1
       names[v.name] = repeat_n
       visitors[#visitors + 1] = { pid = v.pid, label = repeat_n > 1 and (v.name .. " ·" .. repeat_n) or v.name, kind = v.look.kind, x = v.x,
-        head = vb.centerY + vb.height / 2 + hop, center = vb.centerY + hop, height = vb.height, said = v.said and v.said.text, said_at = v.said and v.said.at, home = v.home,
+        head = vb.centerY + vb.height / 2 + hop, center = vb.centerY + hop, height = vb.height, said = v.said and v.said.text, said_at = v.said and v.said.at, home = v.home, verified = v.verified,
         behind = me ~= nil and math.abs(v.x - me.x) < 0.3 }
     end
   end

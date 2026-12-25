@@ -227,3 +227,17 @@
 .st-day:nth-child(-n + 3) .st-tip { left: 0; translate: none; }
 .st-day:nth-last-child(-n + 3) .st-tip { left: auto; right: 0; translate: none; }
 .st-days-ends { display: flex; justify-content: space-between; margin: 6px 0 10px; }
+
+/* Every member, and one member's page. */
+.st-verified { width: 1.05em; height: 1.05em; margin-left: .35em; vertical-align: -.17em; flex: none; }
+.st-find { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; margin-bottom: 12px; }
+.st-find input[type="search"] { flex: 1 1 220px; min-width: 0; }
+.st-find input[type="search"], .st-find select { min-height: 44px; padding: 8px 14px; border: 2px solid #d8b98c; border-radius: 14px; background: #fffaf0; color: var(--ink); font-size: 16px; }
+.st-find label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.st-people { overflow-x: auto; }
+.st-people td:first-child { overflow-wrap: anywhere; min-width: 170px; }
+.st-people td.num { white-space: nowrap; }
+.st-people a { display: inline-block; padding: 4px 0; }
+.st-people + .st-btn { margin-top: 14px; }
+.st-group { display: grid; gap: 14px; }
+.st-group > h2 { margin: 12px 0 0; }

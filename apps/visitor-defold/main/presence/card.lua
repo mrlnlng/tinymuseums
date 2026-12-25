@@ -68,10 +68,11 @@ local function build(k, waiting, pointer)
   if pointer then k.tail = Notice.pic(body, "presence", "ask-tail", pointer - 11, H - 4.5, 22, 14) else k.tail = nil end
   Notice.portrait(body, k.kind, 56, 56, 76)
   -- A long name shrinks to fit beside the portrait.
-  local px, room = 22, W - 109 - 30
+  local px, room = 22, W - 109 - 30 - (k.verified and 26 or 0)
   local tw = Notice.text_width("body", px, k.label)
   if tw > room then px = math.max(13, px * room / tw) end
   Notice.text(body, "body", px, Notice.PLUM, k.label, 109, 44)
+  if k.verified then Notice.pic(body, "presence", "verified", 109 + Notice.text_width("body", px, k.label) + 5, 33, 21, 21) end
   Notice.text(body, "body", 15, Notice.PLUM, "Visit or play a game!", 109, 71)
   Notice.dashes(body, 17, 108, W - 34)
   draw_ask(k, body, waiting == "visit")
@@ -80,18 +81,20 @@ local function build(k, waiting, pointer)
   k.drawn = { waiting = waiting, pointer = pointer and math.floor(pointer + 0.5) }
 end
 
--- toggle(pid, name, home, clock, kind): shows the card over this visitor, or hides it when it is theirs.
-function M.toggle(k, pid, name, home, clock, kind)
+-- toggle(pid, name, home, clock, kind, verified): shows the card over this visitor, or hides it when it is theirs.
+function M.toggle(k, pid, name, home, clock, kind, verified)
   if k.pid == pid and not k.centred then return M.hide(k) end
   M.hide(k)
+  k.verified = verified == true
   k.pid, k.home, k.label, k.kind, k.shown_at, k.centred = pid, home, name, kind, clock, false
   probe("TM_CARD open " .. name .. " " .. tostring(home))
 end
 
--- visit(pid, name, home, clock, kind): the Online tab's house for a visitor out of view: the same card,
+-- visit(pid, name, home, clock, kind, verified): the Online tab's house for a visitor out of view: the same card,
 -- centred near the top.
-function M.visit(k, pid, name, home, clock, kind)
+function M.visit(k, pid, name, home, clock, kind, verified)
   M.hide(k)
+  k.verified = verified == true
   k.pid, k.home, k.label, k.kind, k.shown_at, k.centred = pid, home, name, kind, clock, true
   probe("TM_CARD open " .. name .. " " .. tostring(home) .. " centred")
 end

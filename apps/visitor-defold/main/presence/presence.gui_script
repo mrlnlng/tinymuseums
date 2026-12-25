@@ -18,6 +18,7 @@ local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)
 local FONT_PX = 32 -- ui.font and body.font sizes; text nodes scale down from them
 local TAG_PX, BUBBLE_PX = 11, 13
 local TAG_HEIGHT, TAG_GAP = 19.3, 6
+local BADGE = 13 -- the verified badge beside a name
 local TAG_CREAM = vmath.vector4(1, 0.923, 0.793, 1)
 local BUBBLE_MAX = 200
 
@@ -88,22 +89,37 @@ local function inside(x, width, left, right)
   return math.min(right - margin, math.max(left + margin, x))
 end
 
-local function show_tag(self, e, name, x, feet, visible, who)
+local function show_tag(self, e, name, x, feet, visible, who, verified)
   gui.set_enabled(e.tag, visible)
   if not visible then e.tag_logged = nil; return end
-  if e.label ~= name then
-    e.label = name
+  verified = verified == true
+  if e.label ~= name or e.verified ~= verified then
+    e.label, e.verified = name, verified
     gui.set_text(e.name, name)
     local width = text_width(gui.get_font(e.name), name) * TAG_PX / FONT_PX + 16 + 3
+    local text_w = width
+    if verified then width = width + BADGE + 3 end
     gui.set_size(e.tag, vmath.vector3(width * 3, TAG_HEIGHT * 3, 0))
-    gui.set_position(e.name, vmath.vector3(0, -0.5 * 3, 0))
+    gui.set_position(e.name, vmath.vector3((text_w - width) * 1.5, -0.5 * 3, 0))
+    if verified and not e.badge then
+      e.badge = gui.new_box_node(vmath.vector3(), vmath.vector3(BADGE * 3, BADGE * 3, 0))
+      gui.set_texture(e.badge, "presence")
+      gui.play_flipbook(e.badge, "verified")
+      gui.set_size_mode(e.badge, gui.SIZE_MODE_MANUAL)
+      gui.set_size(e.badge, vmath.vector3(BADGE * 3, BADGE * 3, 0))
+      gui.set_parent(e.badge, e.tag)
+    end
+    if e.badge then
+      gui.set_enabled(e.badge, verified)
+      gui.set_position(e.badge, vmath.vector3((width / 2 - 7 - BADGE / 2) * 3, 0, 0))
+    end
     e.tag_logged = nil
   end
   local top = feet + TAG_GAP
   gui.set_position(e.tag, vmath.vector3(x, self.H - top - TAG_HEIGHT / 2, 0))
   if Session.hooks and not e.tag_logged then
     e.tag_logged = true
-    probe(("TM_PRESENCE tag %s feet=%.1f top=%.1f %s"):format(who, feet, top, name))
+    probe(("TM_PRESENCE tag %s feet=%.1f top=%.1f %s%s"):format(who, feet, top, name, verified and " verified" or ""))
   end
 end
 
@@ -418,7 +434,7 @@ local function install_test_say(self)
     probe("TM_PRESENCE sent " .. text)
     if Here.room then
       local now = History.now()
-      History.append(Here.room, { pid = "self", name = "You", text = text, at = now }, now)
+      History.append(Here.room, { pid = "self", name = "You", text = text, at = now, verified = Here.own_verified }, now)
     end
     html5.run("window.__tmChat=''")
     return text
@@ -462,10 +478,10 @@ local function update_interface(self, dt)
       local x, head = sx(v.x), sy_css(v.head)
       local stand = v.height * per
       local on_screen = in_view(x, stand * 0.31)
-      show_tag(self, e, v.label, x, sy_css(v.center - v.height / 2), on_screen and not v.behind, "peer")
+      show_tag(self, e, v.label, x, sy_css(v.center - v.height / 2), on_screen and not v.behind, "peer", v.verified)
       -- .visitor-hit: 62 % of their height wide, over a visitor whose tag shows.
       if on_screen and not v.behind then
-        hits[#hits + 1] = { pid = v.pid, label = v.label, home = v.home, kind = v.kind, x = x, y = sy_css(v.center), w = stand * 0.62, h = stand }
+        hits[#hits + 1] = { pid = v.pid, label = v.label, home = v.home, kind = v.kind, verified = v.verified, x = x, y = sy_css(v.center), w = stand * 0.62, h = stand }
       end
       -- The card points at the top of their head, in CSS px.
       -- (Kept for each visitor: the Online tab's house below can open a card later this frame.)
@@ -480,7 +496,7 @@ local function update_interface(self, dt)
     local x = me and b and sx(b.x or me.x)
     local visible = x and not b.hidden and in_view(x, b.height * per * 0.31)
     if visible and Here.joined and Here.own_name then
-      show_tag(self, self.own, Here.own_name, x, sy_css(b.centerY - b.height / 2), true, "own")
+      show_tag(self, self.own, Here.own_name, x, sy_css(b.centerY - b.height / 2), true, "own", Here.own_verified)
     else
       gui.set_enabled(self.own.tag, false)
     end
@@ -573,10 +589,10 @@ local function update_interface(self, dt)
     local hit
     for _, h in ipairs(hits) do if h.pid == ask then hit = h end end
     if hit then
-      if Card.shown_for(self.card) ~= ask then Card.toggle(self.card, hit.pid, hit.label, hit.home, self.clock, hit.kind) end
+      if Card.shown_for(self.card) ~= ask then Card.toggle(self.card, hit.pid, hit.label, hit.home, self.clock, hit.kind, hit.verified) end
     else
       local p = person(ask)
-      if p then Card.visit(self.card, p.pid, p.name, p.home, self.clock, p.kind) end
+      if p then Card.visit(self.card, p.pid, p.name, p.home, self.clock, p.kind, p.verified) end
     end
   end
   card_at = anchors[Card.shown_for(self.card) or ""]
@@ -721,7 +737,7 @@ function on_input(self, action_id, action)
   if Card.press(self.card, gx, gy) then self.card_press = true return true end
   local v = hit_visitor(self, gx, gy)
   if v then
-    Card.toggle(self.card, v.pid, v.label, v.home, self.clock, v.kind)
+    Card.toggle(self.card, v.pid, v.label, v.home, self.clock, v.kind, v.verified)
     self.card_press = true
     return true
   end

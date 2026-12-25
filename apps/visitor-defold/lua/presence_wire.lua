@@ -125,6 +125,7 @@ local function parse_peer(m)
   local peer = parse_motion(m)
   if not peer then return nil end
   peer.pid, peer.name = m.pid, m.name
+  peer.verified = m.verified == true or nil
   if type(m.home) == "string" and m.home:match("^r%-[a-z0-9]+$") and #m.home == 10 then peer.home = m.home end
   return peer
 end

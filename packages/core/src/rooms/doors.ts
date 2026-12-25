@@ -45,7 +45,7 @@ export interface DoorRoomSpec {
 
 export const DOOR_ROOMS: readonly DoorRoomSpec[] = [
   // The hall runs on as far as its paintings go; its paintings make room for the doors.
-  { id: 'hall', label: 'The hall', minX: -3.6, maxX: 2000 },
+  { id: 'hall', label: 'The hall', minX: -9.1, maxX: 2000 },
   { id: 'atelier', label: 'The fashion area', minX: -3.1, maxX: 10.6 },
   { id: 'pond', label: 'The pond', minX: -5.6, maxX: 12.6 },
 ]
@@ -58,7 +58,7 @@ export const DOOR_STYLES: readonly { id: DoorStyle; label: string }[] = [
 
 /** The doors as the museum was built, before anything was moved in the studio. */
 export const DEFAULT_DOORS: readonly MuseumDoor[] = [
-  { id: 'atelier', room: 'hall', x: -3.6, label: 'Costume Atelier', style: 'gallery', scale: 1, to: 'atelier', toDoor: 'gallery', under: false, guide: null },
+  { id: 'atelier', room: 'hall', x: -9.1, label: 'Costume Atelier', style: 'gallery', scale: 1, to: 'atelier', toDoor: 'gallery', under: false, guide: null },
   { id: 'gallery', room: 'atelier', x: -3.1, label: 'To the hall', style: 'gallery', scale: 1, to: 'hall', toDoor: 'atelier', under: false, guide: null },
   { id: 'hall', room: 'pond', x: -5.6, label: 'To the museum', style: 'forest', scale: 1, to: 'hall', toDoor: null, under: false, guide: null },
 ]

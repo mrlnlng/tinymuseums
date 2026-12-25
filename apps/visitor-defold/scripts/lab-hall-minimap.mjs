@@ -426,7 +426,7 @@ for (const size of SIZES.filter((s) => !only || only.has(s.id))) {
     await web.page.waitForTimeout(3500)
     const wAtelier = await web.measure(); await web.snap('atelier')
     st = await canvasRect(d.page)
-    s = toScreen({ x: -3.6, y: 1.0 }, await d.camera(), st, size.w, size.h)
+    s = toScreen({ x: -9.1, y: 1.0 }, await d.camera(), st, size.w, size.h)
     await tap(d.page, size.touch, s.x, s.y)
     const entered = await (async () => { const end = Date.now() + 30000; while (Date.now() < end) { const l = d.lines.find((x) => x === 'TM_MAP place atelier'); if (l) return l; await d.page.waitForTimeout(200) } })()
     check(!!entered, `${size.id}: atelier minimap opened (defold ${entered ? 'yes' : 'no'} | web ${wAtelier.atelier})`)

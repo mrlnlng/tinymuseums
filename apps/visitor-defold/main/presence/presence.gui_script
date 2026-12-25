@@ -1,6 +1,7 @@
 -- Player names below their feet, speech bubbles overhead, and the chat button. Reads what
 -- presence.script and the room keep in main/presence/here.lua.
 local Here = require "main.presence.here"
+local HallView = require "lua.hall_view"
 local Chat = require "main.presence.chat"
 local Card = require "main.presence.card"
 local Notice = require "main.presence.notice"
@@ -452,7 +453,7 @@ local function update_interface(self, dt)
   -- Input focus after the room's own, so a press reaches the chat first.
   if not self.focused then self.focused = true; msg.post(".", "acquire_input_focus") end
   self.W, self.H = gui.get_width(), gui.get_height()
-  local cam = Here.camera
+  local cam = not HallView.photo and Here.camera or nil -- the booth's photo has no names over its faces
   local keep, hits, card_at, anchors = {}, {}, nil, {}
   local S = Screen.ui_live()
   self.left, self.right = S.left, S.right

@@ -29,6 +29,42 @@ const SOCKETS = {
     bruce: { bone: 'head', x: 811, y: 626, width: 1464, rotation: -12.6 },
     cheese: { bone: 'head', x: 663, y: 589, width: 1701, rotation: -9.2, tall: 0.9128 },
   },
+  // The booth's props (tools/export-booth.mjs), drawn over the bunny by the owner and fitted to the others by eye.
+  santa: {
+    bunny: { bone: 'head', x: 650, y: 560, width: 900, rotation: 0 },
+    cat: { bone: 'head', x: 600, y: 540, width: 1000, rotation: 4 },
+    otter: { bone: 'head', x: 590, y: 560, width: 960, rotation: 4 },
+    bruce: { bone: 'head', x: 800, y: 600, width: 1040, rotation: 22 },
+    cheese: { bone: 'head', x: 760, y: 580, width: 1060, rotation: 14 },
+  },
+  party: {
+    bunny: { bone: 'head', x: 573, y: 490, width: 502, rotation: 0 },
+    cat: { bone: 'head', x: 640, y: 420, width: 520, rotation: 6 },
+    otter: { bone: 'head', x: 600, y: 440, width: 510, rotation: 4 },
+    bruce: { bone: 'head', x: 850, y: 440, width: 530, rotation: 27 },
+    cheese: { bone: 'head', x: 770, y: 430, width: 540, rotation: 20 },
+  },
+  glasses: {
+    bunny: { bone: 'head', x: 831, y: 996, width: 872, rotation: 0 },
+    cat: { bone: 'head', x: 835, y: 1020, width: 1010, rotation: -2 },
+    otter: { bone: 'head', x: 800, y: 1005, width: 960, rotation: -3 },
+    bruce: { bone: 'head', x: 1030, y: 1035, width: 850, rotation: 22 },
+    cheese: { bone: 'head', x: 835, y: 1105, width: 1080, rotation: 15 },
+  },
+  bow: {
+    bunny: { bone: 'chest', x: 973, y: 1456, width: 614, rotation: 0 },
+    cat: { bone: 'chest', x: 950, y: 1500, width: 614, rotation: 2 },
+    otter: { bone: 'chest', x: 905, y: 1500, width: 600, rotation: 3 },
+    bruce: { bone: 'chest', x: 890, y: 1480, width: 600, rotation: 22 },
+    cheese: { bone: 'chest', x: 880, y: 1570, width: 614, rotation: 14 },
+  },
+  moustache: {
+    bunny: { bone: 'head', x: 913, y: 1176, width: 575, rotation: 0 },
+    cat: { bone: 'head', x: 885, y: 1205, width: 540, rotation: 2 },
+    otter: { bone: 'head', x: 885, y: 1175, width: 520, rotation: 2 },
+    bruce: { bone: 'head', x: 1040, y: 1180, width: 520, rotation: 27 },
+    cheese: { bone: 'head', x: 870, y: 1300, width: 560, rotation: 18 },
+  },
 }
 
 function trs([tx, ty, tz], [x, y, z, w], [sx, sy, sz]) {

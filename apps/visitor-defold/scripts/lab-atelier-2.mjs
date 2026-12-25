@@ -196,7 +196,7 @@ async function defoldTapWorld(P, r, x, y) {
 async function enterAtelier(P) {
   await waitLine(P, /^TM_RIG ready/, 30000)
   await P.page.waitForTimeout(800)
-  await P.page.evaluate(() => { window.__tmHook = 'goto:-3.6' })
+  await P.page.evaluate(() => { window.__tmHook = 'goto:-9.1' })
   // The hall camera eases to its left bound after the jump; hold Left until it settles, then read it
   // from a calibration tap's world point (the same number the atelier's camera code uses).
   await P.page.keyboard.down('ArrowLeft')
@@ -208,7 +208,7 @@ async function enterAtelier(P) {
   await P.page.waitForTimeout(400)
   cam = await defoldCam(P) ?? cam
   check(cam !== null, 'the hall camera reads before the door tap')
-  const s = worldScreen(P, r, -3.6, 1.2, cam ?? -2.94)
+  const s = worldScreen(P, r, -9.1, 1.2, cam ?? -8.44)
   const mark = P.lines.length
   await tap(P, s.x, s.y)
   check(await waitSince(P, mark, /^TM_ATELIER loading/, 12000), 'the atelier loading curtain shows after the hall door')

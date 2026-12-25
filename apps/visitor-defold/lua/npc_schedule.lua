@@ -447,6 +447,7 @@ local function choose_meeting(context, states, slot_start, slot_end)
   local a, b = pair[1], pair[2]
   local info = context.info
   local center = clamp((a.x + b.x) / 2, info.minX + 0.6, math.max(info.minX + 0.6, info.maxX - 0.6))
+  if info.pass_by and center > info.pass_by[1] and center < info.pass_by[2] then return nil end
   local left, right = center - 0.3, center + 0.3
   local lo = info.minX + 0.3
   local hi = math.max(lo, info.maxX - 0.3)

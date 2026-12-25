@@ -26,8 +26,8 @@ end)
 
 test("npc places: the hall lists every painting, its desks, boards, seat and both doors once", function()
   local layout = { centerX = { 6, 9, 14 }, pedestalX = { 7.5 }, totalLength = 20, giftShopX = 20, cafeX = 14.5, guestBoardX = 16 }
-  local info = Places.hall_info(layout, -3.6)
-  eq(info.minX, -3.6); eq(info.maxX, 20)
+  local info = Places.hall_info(layout, -9.1)
+  eq(info.minX, -9.1); eq(info.maxX, 20)
   eq(xs(info, "painting"), "6,9,14"); eq(xs(info, "plinth"), "7.5")
   ok(xs(info, "desk"):find("14.5") and xs(info, "desk"):find("20"))
   ok(xs(info, "board"):find("16")); eq(xs(info, "seat"), tostring(16 - 1.119))

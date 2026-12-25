@@ -77,7 +77,7 @@ M.BOOK = { scale = 0.8, aspect = 502 / 394, lift = 0.08, z = 0.32 }
 -- HALL_DOOR_FOOT). A guest finds it locked: the padlock (assets/hall/member-padlock.png, trimmed 143x196)
 -- hangs on its handles, at the seam, and a tap offers an account. Once the hall knows the visitor is a
 -- member the padlock goes and a tap opens their room (main/hall.script home_door).
-M.MEMBER_DOOR = { x = -6.05, height = 3.1, aspect = 515 / 813, lift = 0.05, z = 0.2, label = "Your room",
+M.MEMBER_DOOR = { x = -11.55, height = 3.1, aspect = 515 / 813, lift = 0.05, z = 0.2, label = "Your room",
   padlock = { w = 0.36, aspect = 143 / 196, dx = -0.04, foot = 0.21, z = 0.21 } }
 
 -- Whether the hall knows the visitor is a member (GET /api/me named one). Returns true when that changed,
@@ -241,7 +241,7 @@ end
 -- room.ts cameraBounds.minX for the hall: the entrance door (GALLERY_DOOR.lobbyX) or the lobby sign,
 -- whichever is wider, half of it plus 0.15 to the left. The floor still ends at lobby.minX; only the
 -- camera window reaches past it, as cameras.ts boundedCameraX allows.
-M.GALLERY_DOOR = { x = -3.6, height = 2.8, aspect = 1112 / 1590 }
+M.GALLERY_DOOR = { x = -9.1, height = 2.8, aspect = 1112 / 1590 }
 M.LOBBY_SIGN_WIDTH = 1.977
 -- The member door now stands left of that arch, so the window reaches past its left edge instead.
 function M.camera_min_x()

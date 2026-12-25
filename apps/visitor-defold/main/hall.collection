@@ -42,6 +42,10 @@ instances {
   prototype: "/main/hall_fx.go"
 }
 instances {
+  id: "booth"
+  prototype: "/main/booth.go"
+}
+instances {
   id: "hall_placards"
   prototype: "/main/hall_placards.go"
 }

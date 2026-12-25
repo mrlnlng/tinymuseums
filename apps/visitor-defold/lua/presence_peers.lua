@@ -13,7 +13,8 @@ local SAMPLES = 4
 local QUIET_GAP = 0.6
 local RESUME = 0.2
 
-function M.new() return setmetatable({ entries = {}, size = 0, arrivals = 0 }, { __index = M }) end
+-- rest: the depth of a visitor who sends none (0, or the hall's walking line).
+function M.new(rest) return setmetatable({ entries = {}, size = 0, arrivals = 0, rest = rest or 0 }, { __index = M }) end
 
 function M:clear() self.entries = {}; self.size = 0 end
 
@@ -21,7 +22,7 @@ function M:clear() self.entries = {}; self.size = 0 end
 function M:heard(peer, now)
   local e = self.entries[peer.pid]
   if e and peer.seq <= e.seq then return end
-  local sample = { at = now, x = peer.x, vx = peer.vx, d = peer.d or 0 }
+  local sample = { at = now, x = peer.x, vx = peer.vx, d = peer.d or self.rest }
   if not e then
     self.arrivals = self.arrivals + 1
     e = { pid = peer.pid, samples = { sample }, n = self.arrivals, leap = Leap.new(), jump = peer.jump or 0 }
@@ -40,7 +41,7 @@ function M:heard(peer, now)
   if jump > e.jump then e.leap:add(now + M.INTERPOLATION_DELAY, peer.flip, peer.facing) end
   e.jump = jump
   e.name, e.home, e.look, e.top, e.shoes, e.facing = peer.name, peer.home, peer.look, peer.top, peer.shoes, peer.facing
-  e.hidden, e.verified = peer.hidden, peer.verified
+  e.hidden, e.verified, e.props = peer.hidden, peer.verified, peer.props
   e.sit, e.helm, e.cup, e.seq, e.heard_at = peer.sit, peer.helm, peer.cup, peer.seq, now
 end
 
@@ -87,7 +88,7 @@ function M:visitors(now)
   for _, e in pairs(self.entries) do
     local x, vx, d = position_at(e.samples, now - M.INTERPOLATION_DELAY)
     list[#list + 1] = { pid = e.pid, name = e.name, home = e.home, look = e.look, top = e.top, shoes = e.shoes, facing = e.facing,
-      sit = e.sit, helm = e.helm, cup = e.cup, hidden = e.hidden, x = x, vx = vx, d = d, said = e.said, n = e.n, leap = e.leap, verified = e.verified }
+      sit = e.sit, helm = e.helm, cup = e.cup, hidden = e.hidden, x = x, vx = vx, d = d, said = e.said, n = e.n, leap = e.leap, verified = e.verified, props = e.props or 0 }
   end
   table.sort(list, function(a, b) return a.n < b.n end)
   return list

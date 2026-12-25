@@ -1,0 +1,24 @@
+-- The meet and greet booth's scenery (lua/booth.lua, tools/export-booth.mjs): the stage behind everyone, the table
+-- and its props in front. A prop the visitor has on is left as a faint shape where it goes back,
+-- except in the photo.
+local Booth = require "lua.booth"
+local Art = require "lua.booth_art"
+local View = require "lua.hall_view"
+
+function init(self)
+  self.props, self.worn = {}, 0
+  for name, p in pairs(Art.pieces) do
+    local id = factory.create("#sprite", vmath.vector3(Booth.X + p.x, Booth.FOOT + p.y, Booth.Z[name] or Booth.Z.prop))
+    local url = msg.url(nil, id, "sprite")
+    sprite.play_flipbook(url, name)
+    go.set(url, "size", vmath.vector3(p.w, p.h, 0))
+    self.props[name] = url
+  end
+end
+
+function update(self, dt)
+  local worn, away = View.props or 0, View.photo and 0 or 0.3
+  if worn == self.worn and away == self.away then return end
+  self.worn, self.away = worn, away
+  for _, name in ipairs(Booth.PROPS) do go.set(self.props[name], "tint.w", Booth.wears(worn, name) and away or 1) end
+end

@@ -59,7 +59,7 @@ test('a door can be made bigger or smaller, and a bigger door needs more room', 
   assert.ok(two.ok)
   const pond = two.doors.find((d) => d.room === 'hall' && d.to === 'pond')!
   // Side by side at size 1, they no longer fit once the first is made much bigger.
-  const near = editDoor(two.doors, pond.id, { x: -3.6 + 2.2 })
+  const near = editDoor(two.doors, pond.id, { x: -9.1 + 2.2 })
   assert.ok(near.ok)
   assert.equal(editDoor(near.doors, 'atelier', { scale: 1.6 }).ok, false)
   // Doors saved before sizes existed read as size 1.

@@ -9,7 +9,7 @@ local function measure(_font, s, px) return #tostring(s or "") * px * 0.55, px *
 
 local function door(over)
   local d = {
-    id = "atelier", room = "hall", x = -3.6, label = "Costume Atelier", style = "gallery", scale = 1,
+    id = "atelier", room = "hall", x = -9.1, label = "Costume Atelier", style = "gallery", scale = 1,
     to = "atelier", toDoor = "gallery", under = false, guide = nil,
   }
   for k, v in pairs(over or {}) do d[k] = v end
@@ -114,13 +114,13 @@ test("doors: arrow keys step the chosen door by 0.2 and leave the fixed gate alo
   local s = state()
   local req = D.nudge(s, "atelier", "right")
   ok(req)
-  near(D.find(s, "atelier").x, -3.4, 1e-9)
+  near(D.find(s, "atelier").x, -8.9, 1e-9)
   req = D.nudge(s, "atelier", "left")
-  near(D.find(s, "atelier").x, -3.6, 1e-9)
+  near(D.find(s, "atelier").x, -9.1, 1e-9)
   eq(D.nudge(s, "hall", "right"), nil, "the pond's gate never moves")
   eq(D.nudge(s, "nope", "right"), nil)
   -- The wall's left end is the floor the door may not leave.
-  near(D.clamp_x(s, "hall", -100), -3.6, 1e-9)
+  near(D.clamp_x(s, "hall", -100), -9.1, 1e-9)
   near(D.clamp_x(s, "atelier", -100), -3.1, 1e-9)
 end)
 

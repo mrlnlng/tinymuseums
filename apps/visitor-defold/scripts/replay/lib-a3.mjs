@@ -116,7 +116,7 @@ export async function enterAtelier(P, reload = false) {
   if (P.side === 'web') { await load(P, '/museum/atelier', '', 6000); await P.page.waitForFunction(() => !document.querySelector('.atelier-loading'), null, { timeout: 30000 }).catch(() => {}); await sleep(800); return }
   await waitLine(P, /^TM_RIG ready/, 30000)
   await P.page.keyboard.down('ArrowLeft'); await sleep(7000); await P.page.keyboard.up('ArrowLeft'); await sleep(900)
-  await tapW(P, -3.6, 1.2, 150)
+  await tapW(P, -9.1, 1.2, 150)
   await waitLine(P, /^TM_ATELIER loaded/, 20000); await sleep(1200)
 }
 

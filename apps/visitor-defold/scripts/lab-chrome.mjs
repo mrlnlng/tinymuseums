@@ -614,7 +614,7 @@ async function defoldDip(b, vp) {
   const P = await open(b, 'defold', vp, { bundle, settle: 12000, ctx: { recordVideo: { dir, size: VP[vp].viewport } } })
   const stage = P.rect
   await P.goto(-2.6)
-  await P.tapWorld(-3.6, 1.4)
+  await P.tapWorld(-9.1, 1.4)
   await P.page.waitForTimeout(9000)
   await P.ctx.close()
   return { video: await P.page.video().path(), stage }

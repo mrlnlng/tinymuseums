@@ -20,7 +20,7 @@ process.env.OUT = out
 const { launch, open, VP } = await import('./verify-lib.mjs')
 
 const CAM_Y = (fh) => fh * (0.7766 - 0.5)
-const DOOR = { x: -3.6, base: -0.26, w: 2.8 * 1112 / 1590, h: 2.8 }
+const DOOR = { x: -9.1, base: -0.26, w: 2.8 * 1112 / 1590, h: 2.8 }
 const GUIDE = { x: 17.3, floor: -0.26 }
 const computer = { x: 57.685, y: 0.936 }
 let passed = true

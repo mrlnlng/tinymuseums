@@ -171,12 +171,12 @@ async function walkTo(x, slack) {
 }
 const shot = (name) => page.screenshot({ path: `${out}/${name}.png` })
 
-// In through the hall's gallery door (doors.json: x -3.6), as far left as the camera goes.
+// In through the hall's gallery door (doors.json: x -9.1), as far left as the camera goes.
 async function enter() {
   await waitFor(() => seen(/^TM_RIG ready/), 20000)
   await page.waitForTimeout(1500)
-  const at = await walkTo(-3.6, 0.2)
-  const door = toScreen({ x: -3.6, y: 1.2 }, at)
+  const at = await walkTo(-9.1, 0.2)
+  const door = toScreen({ x: -9.1, y: 1.2 }, at)
   await press(door.x, door.y)
   if (!check(await waitFor(() => seen(/^TM_ROOM enter atelier/), 10000), `the gallery door opens the atelier: ${lines.filter((l) => /TM_DOOR|TM_ROOM/.test(l)).join(' | ')}`)) {
     console.error(errors.join('\n'))
@@ -201,7 +201,7 @@ async function enter() {
     await waitFor(() => seen(/^TM_NPC shown /), 8000)
     await page.keyboard.up('ArrowRight')
     await page.waitForTimeout(500)
-    await walkTo(-3.6, 0.3)
+    await walkTo(-9.1, 0.3)
   }
   check(await waitFor(() => seen(/^TM_NPC shown /), 8000), 'an NPC stands in the atelier')
   check(await page.evaluate(() => document.getElementById('tm-status')?.textContent) === 'The Costume Atelier Threading the needle',

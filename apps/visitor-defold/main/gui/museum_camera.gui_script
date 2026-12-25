@@ -13,6 +13,7 @@ local UI = require "main.paint.ui"
 local Overlays = require "lua.overlays"
 local PhotoAlbum = require "lua.photo_album"
 local Site = require "main.site"
+local HallView = require "lua.hall_view"
 
 local HUD, AUDIO = "bootstrap:/hud#hud", "bootstrap:/audio#audio"
 local PRESS = hash("press")
@@ -43,18 +44,20 @@ end
 -- The page grabs the canvas after the next draw. One JPEG serves the upload and the preview card.
 local JS = [[
 window.__tmShot = window.__tmShot || { shot: '',
-  capture: function (maxW, maxBytes) {
+  capture: function (maxW, maxBytes, crop) {
     var self = this; self.shot = ''
     Promise.resolve().then(function () {
       try {
         var cv = document.getElementById('canvas')
         if (!cv) { self.shot = 'error'; return }
-        var k = Math.min(1, maxW / cv.width)
+        // crop: the part of the canvas to keep, as shares of it (left, top, width, height).
+        var r = crop || [0, 0, 1, 1], sw = cv.width * r[2], sh = cv.height * r[3]
+        var k = Math.min(1, maxW / sw)
         var c = document.createElement('canvas')
-        c.width = Math.max(1, Math.round(cv.width * k))
-        c.height = Math.max(1, Math.round(cv.height * k))
+        c.width = Math.max(1, Math.round(sw * k))
+        c.height = Math.max(1, Math.round(sh * k))
         var g = c.getContext('2d')
-        g.drawImage(cv, 0, 0, c.width, c.height)
+        g.drawImage(cv, cv.width * r[0], cv.height * r[1], sw, sh, 0, 0, c.width, c.height)
         for (var q = 0.9; q > 0.3; q -= 0.1) {
           var u = c.toDataURL('image/jpeg', q)
           if (u.length * 0.75 < maxBytes) { self.shot = u; return }
@@ -199,6 +202,9 @@ local function snap(self)
   -- The map card is a modal of its own; a camera press from under it must not photograph the map.
   msg.post("bootstrap:/museum_map#museum_map", "toolbar_camera")
   set_hidden(self, true)
+  -- In the meet and greet booth the hall frames the whole booth for the shot (main/hall.script booth_photo).
+  if Session.room == "hall" and HallView.in_booth then HallView.photo = {} end
+  self.framed_by = self.clock + 1
   msg.post(AUDIO, "play", { name = "click" })
   require("lua.visit").track("photo")
   probe("TM_CAMTOOL snap")
@@ -307,13 +313,18 @@ function init(self)
 end
 
 local function step_capture(self)
+  -- Everything in the scene follows the new view within two frames.
+  local booth = HallView.photo
+  if booth and self.capture_step == 0 and (booth.frames or 0) < 3 and self.clock < self.framed_by then return end
   self.capture_step = self.capture_step + 1
   if self.capture_step == 1 then
-    html5.run("window.__tmShot.capture(1600,1450000)")
+    html5.run(("window.__tmShot.capture(1600,1450000,%s)"):format(booth and booth.crop
+      and ("[%.5f,%.5f,%.5f,%.5f]"):format(unpack(booth.crop)) or "null"))
   elseif self.capture_step >= 2 then
     local got = html5.run("window.__tmShot.shot")
     if got == "" then return end
     self.capturing = false
+    HallView.photo = nil
     set_hidden(self, false)
     local bytes = P.base64_decode(got)
     if not (bytes and P.is_jpeg(bytes)) then

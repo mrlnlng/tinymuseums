@@ -9,7 +9,7 @@ type Core = Deps['core']
 const DOOR: MuseumDoor = {
   id: 'atelier',
   room: 'hall',
-  x: -3.6,
+  x: -9.1,
   label: 'Costume Atelier',
   style: 'gallery',
   scale: 1,

@@ -79,7 +79,7 @@ async function record(b, side, vp) {
   await P.goto(-2.6)
   await P.page.waitForTimeout(1500)
   const tapAt = Date.now()
-  await P.tapWorld(-3.6, 1.4)
+  await P.tapWorld(-9.1, 1.4)
   await P.page.waitForTimeout(11000)
   const lines = P.lines.filter(([t]) => t >= tapAt).map(([, t]) => t).filter((t) => /TM_(PASSAGE|ROOM|ATELIER|DOOR)/.test(t))
   await P.ctx.close()

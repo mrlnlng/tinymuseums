@@ -24,7 +24,7 @@ local function personal_staff()
 end
 
 local function hall_info()
-  return Places.hall_info({ centerX = { 8, 11, 14, 17, 20, 23 }, pedestalX = { 9.5, 15.5 }, totalLength = 26, cafeX = 25 }, -3.6)
+  return Places.hall_info({ centerX = { 8, 11, 14, 17, 20, 23 }, pedestalX = { 9.5, 15.5 }, totalLength = 26, cafeX = 25 }, -9.1)
 end
 
 test("npc layer: the hall draws at most four NPCs, the residents nearest the entrance first", function()
@@ -177,7 +177,7 @@ end)
 
 test("npc layer: Ochre keeps the Gift shop desk in the hall and never wanders, even past the four-face limit", function()
   local layout = { centerX = { 8, 11, 14, 17, 20, 23 }, pedestalX = { 9.5, 15.5 }, totalLength = 26, cafeX = 25, giftShopX = 27 }
-  local info = Places.hall_info(layout, -3.6)
+  local info = Places.hall_info(layout, -9.1)
   local keepers = Places.hall_keepers(layout)
   local ids = {}
   for _, k in ipairs(keepers) do ids[k.id] = k end

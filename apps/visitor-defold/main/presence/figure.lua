@@ -3,6 +3,7 @@
 -- Call from the script that owns the collection factories.
 local Rig = require "lua.rig"
 local C = require "lua.config"
+local Worn = require "main.booth_worn"
 
 local M = {}
 
@@ -18,7 +19,7 @@ local RIGS = {
 function M.new(kind, ids, facing)
   local rig = ids[hash("/rig")]
   local f = { kind = kind, ids = ids, go = rig, model = msg.url(nil, rig, "model"), shadow_go = ids[hash("/shadow")],
-    state = Rig.state(facing > 0 and "right" or "left"), bow = Rig.bow_state(), pins = {}, anim = "idle" }
+    state = Rig.state(facing > 0 and "right" or "left"), bow = Rig.bow_state(), pins = {}, worn = {}, anim = "idle" }
   f.shadow_url = msg.url(nil, f.shadow_go, "sprite")
   model.play_anim(f.model, "idle", go.PLAYBACK_LOOP_FORWARD, { offset = math.random() })
   for _, pin in ipairs(RIGS[kind].pins) do
@@ -43,7 +44,10 @@ function M.dress(f, dress, bow, top, shoes)
   end
 end
 
-function M.delete(f) go.delete(f.ids) end
+function M.delete(f)
+  go.delete(f.ids)
+  for _, s in pairs(f.worn) do go.delete(s.id) end
+end
 
 -- v: the visitor (lua/presence_peers.lua visitors()); b: { height, centerY, z } of a character here.
 -- hop: world units to lift them by (a jump, a speech bubble's hop); jump: traversal's jump_pose.
@@ -97,6 +101,7 @@ function M.pose(f, dt, v, b, z, hop, jump)
     go.set_scale(vmath.vector3(math.abs(ws.x), math.abs(ws.y), 1), p.id)
     sprite.set_hflip(p.url, sx < 0)
   end
+  if v.props then Worn.draw(f.worn, v.props, { kind = f.kind, model = m, mirrored = sx < 0, ox = ox, move_x = move_x, move_y = move_y, z = z, k = k }) end
 end
 
 return M

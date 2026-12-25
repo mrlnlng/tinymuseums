@@ -205,9 +205,9 @@ end)
 test("hall: the camera reaches past the floor at the entrance, and the door signs are named", function()
   -- room.ts cameraBounds.minX was lobbyX - max(door width, lobby sign width) / 2 - 0.15; the member door
   -- left of that arch moves it to its own left edge, 0.15 past.
-  near(Hall.camera_min_x(), -6.05 - 3.1 * 515 / 813 / 2 - 0.15, 1e-9)
-  ok(Hall.camera_min_x() < -3.6 - 1.977 / 2 - 0.15)
-  local h = Hall.new({ { id = "atelier", to = "atelier", x = -3.6, width = 1.958, height = 2.8, under = false } })
+  near(Hall.camera_min_x(), -11.55 - 3.1 * 515 / 813 / 2 - 0.15, 1e-9)
+  ok(Hall.camera_min_x() < -9.1 - 1.977 / 2 - 0.15)
+  local h = Hall.new({ { id = "atelier", to = "atelier", x = -9.1, width = 1.958, height = 2.8, under = false } })
   eq(h.door_defs[1].label, "Costume Atelier")
   local pond = Hall.new({ { id = "hall-pond-1", to = "pond", x = 17.3, width = 0.564, height = 0.84, under = true } })
   eq(pond.door_defs[1].label, nil) -- doorName only names a door the museum as built labelled
@@ -351,9 +351,9 @@ test("hall: the member door stands left of the atelier, locked with a padlock un
   for _, it in ipairs(items) do by[it.key] = it end
   local d = by.md
   eq(d.name, "member-door"); eq(d.to, "home"); ok(d.member_door and d.interactive and d.locked)
-  near(d.x, -6.05, 1e-9); near(d.h, 3.1, 1e-9); near(d.w, 3.1 * 515 / 813, 1e-9)
-  -- Clear of the atelier arch (x -3.6, 1.958 wide) and the floor reaches its foot.
-  ok(d.x + d.w / 2 < -3.6 - 1.958 / 2)
+  near(d.x, -11.55, 1e-9); near(d.h, 3.1, 1e-9); near(d.w, 3.1 * 515 / 813, 1e-9)
+  -- Clear of the atelier arch (x -9.1, 1.958 wide) and the floor reaches its foot.
+  ok(d.x + d.w / 2 < -9.1 - 1.958 / 2)
   near(C.lobby.minX, d.x, 1e-9)
   ok(Hall.camera_min_x() <= d.x - d.w / 2)
   -- Its painted foot sits on the arch's: 25 of 1024 px clear under the arch, 4 of 813 under this door.

@@ -122,6 +122,12 @@ test('a top travels beside the look, and a look with a fourth field is still tur
   assert.equal(parseClientMessage(JSON.stringify({ ...state, look: { ...state.look, top: 'cardigan-red' } })), null)
 })
 
+test('booth props travel with the motion, with room for ones not known yet', () => {
+  const state = { t: 'state', x: 1, vx: 0, facing: 1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false, seq: 2 }
+  for (const props of [0, 5, 0xffff]) assert.deepEqual(parseClientMessage(JSON.stringify({ ...state, d: 0.5, props })), { ...state, d: 0.5, props })
+  for (const props of [-1, 1.5, '5', null, 0x10000]) assert.equal(parseClientMessage(JSON.stringify({ ...state, props })), null)
+})
+
 test('a jump count and its flip travel with the motion', () => {
   const state = { t: 'state', x: 1, vx: 0, facing: 1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false, seq: 2 }
   assert.deepEqual(parseClientMessage(JSON.stringify({ ...state, jump: 4, flip: true })), { ...state, jump: 4, flip: true })

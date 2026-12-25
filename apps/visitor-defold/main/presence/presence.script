@@ -10,6 +10,7 @@ local Here = require "main.presence.here"
 local Chat = require "main.presence.chat"
 local Session = require "main.session"
 local Sitting = require "lua.hall_sitting"
+local Booth = require "lua.booth"
 local Site = require "main.site"
 local Account = require "main.account"
 local History = require "main.presence.history"
@@ -123,7 +124,7 @@ end
 local function join(self, room)
   if self.presence or not Wire.valid_base(room) then return end
   self.presence = Presence.new({
-    room = room, seed = seed(),
+    room = room, seed = seed(), rest_depth = room:match("^hall") and Booth.LINE or 0,
     fetch_ticket = fetch_ticket,
     connect = Socket.connect,
     now = function() return self.clock end,
@@ -252,6 +253,9 @@ function update(self, dt)
   for pid in pairs(self.shown) do if not keep[pid] then forget(self, pid) end end
   table.sort(nearest, function(a, c) return a.pid < c.pid end)
 
+  local hall = Session.room == "hall"
+  local own_depth = hall and me and Booth.peer_depth(me.d or Booth.LINE, me.x) or 0
+  local layers = hall and b and Booth.peer_layers(nearest, own_depth, b.z, Z_STEP)
   local names, visitors = {}, {}
   if Here.own_name then names[Here.own_name] = 1 end
   for i, v in ipairs(nearest) do
@@ -280,14 +284,22 @@ function update(self, dt)
       -- A room with depth (the pond) stands each visitor at theirs: raised and shrunk (Here.place).
       -- Sit just behind the room's own figure: in the hall that is 0.7, in a personal room above the
       -- shade plane, so another visitor is as bright there as the web's separate visitor layer.
-      local vb, z = b, b.z - 0.02 - Z_STEP * (i - 1)
-      if Here.place then
-        local lift, scale = Here.place(v.d or 0)
-        vb = { height = b.height * scale, centerY = b.centerY - b.height / 2 + lift + b.height * scale / 2 }
-        z = z - (v.d or 0) * 0.1
-      elseif Session.room == "hall" and v.sit then
+      local vb, z = b, layers and layers[v.pid] or b.z - 0.02 - Z_STEP * (i - 1)
+      if hall and v.sit then
         vb = { height = Sitting.SEAT.height, centerY = Sitting.SEAT.centerY }
+      elseif Here.place then
+        local lift, scale = Here.place(v.d or 0, v.x)
+        vb = { height = b.height * scale, centerY = b.centerY - b.height / 2 + lift + b.height * scale / 2 }
+        if hall then
+          -- A walk up or down the booth's carpet steps the feet too.
+          local climb = dt > 0 and shown.lift and (lift - shown.lift) / dt or 0
+          shown.lift = lift
+          v.vx = v.facing * math.sqrt(v.vx * v.vx + climb * climb)
+        else
+          z = z - (v.d or 0) * 0.1
+        end
       end
+      if not hall then v.props = nil end
       local up, pose = v.leap:update(self.clock)
       hop = hop + up * vb.height / b.height
       Figure.pose(f, dt, v, vb, z, hop, pose)
@@ -295,7 +307,7 @@ function update(self, dt)
       names[v.name] = repeat_n
       visitors[#visitors + 1] = { pid = v.pid, label = repeat_n > 1 and (v.name .. " ·" .. repeat_n) or v.name, kind = v.look.kind, x = v.x,
         head = vb.centerY + vb.height / 2 + hop, center = vb.centerY + hop, height = vb.height, said = v.said and v.said.text, said_at = v.said and v.said.at, home = v.home, verified = v.verified,
-        behind = me ~= nil and math.abs(v.x - me.x) < 0.3 }
+        behind = me ~= nil and math.abs(v.x - me.x) < 0.3 and z < b.z }
     end
   end
   Here.visitors, Here.clock = visitors, self.clock

@@ -28,6 +28,7 @@ const PAINTING_FOOT = 0.7
 
 /** Things already standing in the entrance, drawn faintly so a door is not put in front of them. */
 const ENTRANCE: { x: number; label: string; height: number }[] = [
+  { x: -5.15, label: 'photo booth', height: 4.84 },
   { x: -1.84, label: 'pillar', height: 2.4 },
   { x: -0.09, label: 'front door', height: 2.81 },
   { x: 2.02, label: 'tree', height: 2.7 },

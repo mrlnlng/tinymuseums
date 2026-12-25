@@ -38,6 +38,8 @@ export interface Motion {
   cup: boolean
   /** How far into a room with depth, from its front (0) to its back (1); absent means the front. */
   d?: number
+  /** Props worn in the hall's photo booth, one bit each (the game's lua/booth.lua PROPS); absent means none. */
+  props?: number
   /** Jumps made so far in this room: a higher count than the last means they just left the floor. */
   jump?: number
   /** The latest jump is the running somersault. */
@@ -158,6 +160,9 @@ function parseLook(value: unknown): Look | null {
   return { kind: look.kind as CharacterChoice, costume: look.costume as string | null, bow: look.bow as string | null }
 }
 
+/** Room for props this version does not know yet: a client draws only the bits it knows. */
+const MAX_PROPS = 0xffff
+
 function parseMotion(m: Record<string, unknown>): Motion | null {
   const { x, vx, facing, seq } = m
   if (typeof x !== 'number' || !Number.isFinite(x) || Math.abs(x) > MAX_X) return null
@@ -176,10 +181,11 @@ function parseMotion(m: Record<string, unknown>): Motion | null {
   if (top !== undefined && top !== null && !(typeof top === 'string' && CLOTHING_ID.test(top))) return null
   if (shoes !== undefined && shoes !== null && !(typeof shoes === 'string' && CLOTHING_ID.test(shoes))) return null
   const worn = { ...(top === undefined ? {} : { top: top as string | null }), ...(shoes === undefined ? {} : { shoes: shoes as string | null }), ...(hidden ? { hidden } : {}) }
-  const { d, jump } = m
+  const { d, jump, props } = m
+  if (props !== undefined && !(isSeq(props) && props <= MAX_PROPS)) return null
   const flip = flag(m.flip)
   if (flip === null || (jump !== undefined && !isSeq(jump))) return null
-  const leap = { ...(jump === undefined ? {} : { jump }), ...(flip ? { flip } : {}) }
+  const leap = { ...(jump === undefined ? {} : { jump }), ...(flip ? { flip } : {}), ...(props === undefined ? {} : { props }) }
   if (d === undefined) return { x, vx, facing, look, ...worn, sit, helm, cup, ...leap, seq }
   if (typeof d !== 'number' || !(d >= 0 && d <= 1)) return null
   return { x, vx, facing, look, ...worn, sit, helm, cup, d, ...leap, seq }

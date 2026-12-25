@@ -24,7 +24,7 @@ const VIEWPORTS = {
 
 // The published doors the web page carries (the bootstrap answer omits their labels and guides).
 const WEB_DOORS = [
-  { id: 'atelier', room: 'hall', x: -3.6, to: 'atelier', label: 'Costume Atelier', style: 'gallery', scale: 1, under: false, toDoor: 'gallery', guide: null },
+  { id: 'atelier', room: 'hall', x: -9.1, to: 'atelier', label: 'Costume Atelier', style: 'gallery', scale: 1, under: false, toDoor: 'gallery', guide: null },
   { id: 'hall-pond-1', room: 'hall', x: 17.3, to: 'pond', label: '', style: 'forest', scale: 0.3, under: true, toDoor: 'pond-hall-1', guide: { npc: 'moss', lines: ['Hello there! This door leads to the pond.', 'Would you like me to show you the way?'] } },
 ]
 const LIVE_EPOCH = 99
@@ -74,7 +74,7 @@ const server = createServer(async (req, res) => {
     const headers = { 'content-type': 'text/x-component', 'access-control-allow-origin': '*' }
     if (rscMode === 'truncated') {
       rscMode = null
-      return res.writeHead(200, headers).end('1:{"doors":[{"id":"atelier","room":"hall","x":-3.6,"to":"atelier","label":"Costume Atelier"')
+      return res.writeHead(200, headers).end('1:{"doors":[{"id":"atelier","room":"hall","x":-9.1,"to":"atelier","label":"Costume Atelier"')
     }
     const doors = rscMode === 'refs' ? REFS_DOORS : WEB_DOORS
     rscMode = null
@@ -169,13 +169,13 @@ const worldValues = (lines) => {
   return { camera: get(/^TM_WORLD camera (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)$/), item: (key) => get(new RegExp(`^TM_WORLD item ${key} [^ ]+ (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+) (-?[\\d.]+)$`)), garland: get(/^TM_WORLD garland (\d+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+)$/), sign: lines.filter((t) => t.startsWith('TM_WORLD sign ')), signlabel: lines.filter((t) => t.startsWith('TM_WORLD signlabel ')), cat: (key) => get(new RegExp(`^TM_WORLD item ${key} `)), pin: lines.find((t) => t.startsWith('TM_WORLD pin bowtie ')) }
 }
 const near = (a, b, tol = 0.01) => Math.abs(a - b) <= tol
-const cameraMin = (vp) => { const fh = Math.max(6.4, 3.6 / (vp.width / vp.height)); const vw = fh * vp.width / vp.height; return -7.1819 + vw / 2 } // the member door's left edge, 0.15 past (lua/hall.lua camera_min_x)
+const cameraMin = (vp) => { const fh = Math.max(6.4, 3.6 / (vp.width / vp.height)); const vw = fh * vp.width / vp.height; return -12.6819 + vw / 2 } // the member door's left edge, 0.15 past (lua/hall.lua camera_min_x)
 
 // Static scene checks at all three viewports.
 for (const [name, vp] of Object.entries(VIEWPORTS)) {
   const p = await open(vp)
   await waitFor(p, /^TM_RIG ready bunny/, 0, 20000)
-  await goto(p, -2.94)
+  await goto(p, -11.55)
   const w = await world(p)
   const v = worldValues(w.lines)
   const pin = v.pin && /^TM_WORLD pin (\S+) (\d+) ([\d.]+) ([\d.]+) ([\d.]+)/.exec(v.pin)
@@ -184,8 +184,8 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
   check(!!v.camera, `${name}: the world answers with the camera bounds`)
   if (v.camera) {
     const [minX, floorMin, maxX, viewTop, visitor] = v.camera.slice(1).map(Number)
-    check(near(minX, -7.1819, 1e-3), `${name}: cameraBounds.minX reaches past the member door, -7.1819 (got ${minX})`)
-    check(near(floorMin, -6.05, 1e-3), `${name}: the visitor walks on the floor from the member door, -6.05 (got ${floorMin})`)
+    check(near(minX, -12.6819, 1e-3), `${name}: cameraBounds.minX reaches past the member door, -12.6819 (got ${minX})`)
+    check(near(floorMin, -11.55, 1e-3), `${name}: the visitor walks on the floor from the member door, -11.55 (got ${floorMin})`)
     check(maxX > 20, `${name}: the camera's right end is the hall's laid-out length (got ${maxX})`)
     const stats = [...p.lines].reverse().find((l) => /TM_STATS .* camera=/.test(l.t))
     const cam = stats ? Number(/camera=(-?[\d.]+)/.exec(stats.t)[1]) : NaN
@@ -226,7 +226,7 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
   check(!!sign, `${name}: the sign text reads COSTUME ATELIER`)
   if (sign) {
     const [x, y, em] = sign.replace('TM_WORLD signlabel COSTUME ATELIER ', '').split(' ').map(Number)
-    check(near(x, -3.6, 1e-3) && near(y, 3.007, 1e-3), `${name}: sign over the atelier door at the lobby sign's height (got ${x}, ${y})`)
+    check(near(x, -9.1, 1e-3) && near(y, 3.007, 1e-3), `${name}: sign over the atelier door at the lobby sign's height (got ${x}, ${y})`)
     check(near(em, 1.977 * 0.76 * 0.12, 1e-3), `${name}: sign font sized as placeLabel's (got ${em})`)
   }
   check(!!has(p, /^TM_GUIDE talk moss pond/) || !!has(p, /^TM_DOORS web labels=\d+ guides=1/), `${name}: the pond door's guide came from the published door`)
@@ -331,7 +331,7 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
   const W = 390, H = 844
   const fh = Math.max(6.4, 3.6 / (W / H)), camY = fh * (0.7766 - 0.5)
   let tapAt
-  const sx = W / 2 + ((door?.x ?? -3.6) - visitor) * H / fh
+  const sx = W / 2 + ((door?.x ?? -9.1) - visitor) * H / fh
   const sy = H / 2 - ((door?.y ?? 1.0) - camY) * H / fh
   for (let i = 0; i < 3 && !has(p, /^TM_PASSAGE approach atelier /, before); i++) {
     tapAt = Date.now()
@@ -347,7 +347,7 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
   check(!!approach && !!reach && !!fade && !!cover && !!room, `the door walks, fades, then changes room (${[approach, reach, fade, cover, room].map((l) => l?.t ?? '-').join(' | ')})`)
   if (approach) {
     const fromX = Number(approach.t.split(' ').pop())
-    check(Math.abs(fromX - -3.6) > 0.5, `the visitor walks from where they stood (${fromX}) to the door (-3.60)`)
+    check(Math.abs(fromX - -9.1) > 0.5, `the visitor walks from where they stood (${fromX}) to the door (-9.10)`)
     check(reach.at - tapAt > 150, `the approach takes time, not a teleport (${reach.at - tapAt} ms)`)
     check(reach.at - tapAt < 4000, `the approach reaches the door promptly (${reach.at - tapAt} ms)`)
   }

@@ -46,7 +46,7 @@ export const AT = {
   cat: { x: 52.1112, y: 1.25 },
   matcha: { x: 52.211, y: 0.868 },
   frontDoor: { x: -0.09, y: 1.0 },
-  atelierDoor: { x: -3.6, y: 1.0 },
+  atelierDoor: { x: -9.1, y: 1.0 },
   pondDoor: { x: 17.3, y: 1.0 }, // from the web's "To the pond" sign at camera 11.25 (d1080)
   pillar: { x: -1.84, y: 0.31 },
 }

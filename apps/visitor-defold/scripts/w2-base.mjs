@@ -24,7 +24,7 @@ const VIEWPORTS = {
 
 // The published doors the web page carries (the bootstrap answer omits their labels and guides).
 const WEB_DOORS = [
-  { id: 'atelier', room: 'hall', x: -3.6, to: 'atelier', label: 'Costume Atelier', style: 'gallery', scale: 1, under: false, toDoor: 'gallery', guide: null },
+  { id: 'atelier', room: 'hall', x: -9.1, to: 'atelier', label: 'Costume Atelier', style: 'gallery', scale: 1, under: false, toDoor: 'gallery', guide: null },
   { id: 'hall-pond-1', room: 'hall', x: 17.3, to: 'pond', label: '', style: 'forest', scale: 0.3, under: true, toDoor: 'pond-hall-1', guide: { npc: 'moss', lines: ['Hello there! This door leads to the pond.', 'Would you like me to show you the way?'] } },
 ]
 const LIVE_EPOCH = 99
@@ -75,7 +75,7 @@ const server = createServer(async (req, res) => {
     const headers = { 'content-type': 'text/x-component', 'access-control-allow-origin': '*' }
     if (rscMode === 'truncated') {
       rscMode = null
-      return res.writeHead(200, headers).end('1:{"doors":[{"id":"atelier","room":"hall","x":-3.6,"to":"atelier","label":"Costume Atelier"')
+      return res.writeHead(200, headers).end('1:{"doors":[{"id":"atelier","room":"hall","x":-9.1,"to":"atelier","label":"Costume Atelier"')
     }
     const doors = rscMode === 'refs' ? REFS_DOORS : WEB_DOORS
     rscMode = null

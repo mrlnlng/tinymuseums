@@ -101,6 +101,12 @@ local function blocked_at(x, w, ctx)
   return false
 end
 
+-- A stretch of floor (info.pass_by) that is walked across but never stood on.
+function M.pass_by(info, x)
+  local span = info.pass_by
+  return span ~= nil and x > span[1] and x < span[2]
+end
+
 local function stand_still(w)
   w.targetX, w.targetD = w.x, w.d
   w.walk, w.walkRoute, w.walkTime = nil, {}, 0
@@ -121,7 +127,7 @@ local function stroll_target(w, ctx)
   for _, dir in ipairs(dirs) do
     local x = clamp(w.x + dir * between(ctx.rand, STROLL_MIN, STROLL_MAX), lo, hi)
     -- Against a wall the clamped target can collapse onto the current spot; try the other way.
-    if math.abs(x - w.x) >= 0.05 and not blocked_at(x, w, ctx) then return { x = x, d = w.d } end
+    if math.abs(x - w.x) >= 0.05 and not blocked_at(x, w, ctx) and not M.pass_by(ctx.info, x) then return { x = x, d = w.d } end
   end
   return nil
 end

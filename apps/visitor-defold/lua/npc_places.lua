@@ -2,13 +2,14 @@
 -- (apps/web/src/features/npcs/room-places.ts: roomPlaces, hallRoomInfo). No Defold calls.
 local Floor = require "lua.floor"
 local Cast = require "lua.npc_cast"
+local Booth = require "lua.booth"
 local M = {}
 
 -- How far inside the floor each end place stands; an end this close to a door would leave the NPC
 -- in the doorway.
 local END_INSET, DOOR_CLEARANCE = 0.6, 1.5
 -- config.ts lobby (startX, booth.x, sign.x, post.x) and guestBoard.seat.dx.
-local LOBBY = { startX = 0, booth = 4.39, sign = 0.165, post = 6.1, minX = -3.6 }
+local LOBBY = { startX = 0, booth = 4.39, sign = 0.165, post = 6.1, minX = -9.1 }
 local SEAT_DX = -1.119
 
 -- Sorted, clipped places plus the two floor ends, skipping an end beside a door.
@@ -53,7 +54,9 @@ function M.hall_info(layout, atelier_x)
     places[#places + 1] = { x = layout.guestBoardX, kind = "board" }
     places[#places + 1] = { x = layout.guestBoardX + SEAT_DX, kind = "seat" }
   end
-  return M.room_places(LOBBY.minX, layout.totalLength, places)
+  local info = M.room_places(LOBBY.minX, layout.totalLength, places)
+  info.pass_by = { Booth.X - 2.9, Booth.X + 2.9 } -- they cross the photo booth to the atelier door but never stop in it
+  return info
 end
 
 -- The atelier's places come from lua/atelier.lua: the wardrobe's rail where it stands in the owner's mock, and

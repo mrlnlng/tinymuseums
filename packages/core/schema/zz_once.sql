@@ -43,3 +43,20 @@ begin
   end if;
 end
 $$;
+
+-- The meet and greet booth stands where the atelier door stood, so the hall's doors left of the pillar moved 5.5 units
+-- further left with DEFAULT_DOORS (rooms/doors.ts).
+do $$
+begin
+  if not exists (select 1 from schema_once where name = 'hall-doors-clear-of-booth-2026-12-24') then
+    update museum_doors set
+      draft = (select jsonb_agg(case when door->>'room' = 'hall' and (door->>'x')::numeric < -2
+                 then jsonb_set(door, '{x}', to_jsonb((door->>'x')::numeric - 5.5)) else door end order by n)
+               from jsonb_array_elements(case when jsonb_typeof(draft) = 'array' then draft end) with ordinality as t(door, n)),
+      published = (select jsonb_agg(case when door->>'room' = 'hall' and (door->>'x')::numeric < -2
+                 then jsonb_set(door, '{x}', to_jsonb((door->>'x')::numeric - 5.5)) else door end order by n)
+               from jsonb_array_elements(case when jsonb_typeof(published) = 'array' then published end) with ordinality as t(door, n));
+    insert into schema_once (name) values ('hall-doors-clear-of-booth-2026-12-24');
+  end if;
+end
+$$;

@@ -283,7 +283,7 @@ end
 M.MIN_TAP = 44 -- CSS px
 M.SPOTS = {
   hall = {
-    { day = 1, x = -4.92, y = 0.1, s = 0.6, z = 0.19 }, -- behind the member door's right post
+    { day = 1, x = -10.42, y = 0.1, s = 0.6, z = 0.19 }, -- behind the member door's right post
     { day = 11, x = -2.42, y = 0.3, s = 0.6, z = 0.29 }, -- behind the rule book's column
     { day = 19, x = 0.3, y = 2.6, s = 0.42, z = 0.21 }, -- over the front door's arch
     { day = 7, x = 3.2, y = 0.02, s = 0.5, z = 0.29 }, -- behind the Christmas tree's presents

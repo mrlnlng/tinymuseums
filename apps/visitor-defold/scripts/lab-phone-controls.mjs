@@ -245,7 +245,7 @@ async function atelierViaDoor(P, cdp) {
   await enterHall(P)
   const rect = (await pageState(P)).canvas
   const c = await walkTo(P, -3.2, 0.4)
-  const at = worldToScreen(rect, -3.6, 1.2, c)
+  const at = worldToScreen(rect, -9.1, 1.2, c)
   const from = P.lines.length
   await tapTouch(P, cdp, at.x, at.y)
   const entered = !!(await waitWalk(P, from, /TM_ROOM enter atelier/, 15000))

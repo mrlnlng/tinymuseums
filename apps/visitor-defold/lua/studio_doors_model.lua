@@ -10,7 +10,7 @@ local Layout = require "lua.layout"
 local M = {}
 
 M.DOOR_ROOMS = {
-  { id = "hall", label = "The hall", minX = -3.6, maxX = 2000 },
+  { id = "hall", label = "The hall", minX = -9.1, maxX = 2000 },
   { id = "atelier", label = "The fashion area", minX = -3.1, maxX = 10.6 },
   { id = "pond", label = "The pond", minX = -5.6, maxX = 12.6 },
 }
@@ -58,6 +58,7 @@ M.DISPLAY_BOTTOM_Y = 0.47
 
 -- What already stands in the entrance, drawn faintly so a door is not put in front of it.
 M.ENTRANCE = {
+  { x = -5.15, label = "photo booth", height = 4.84 },
   { x = -1.84, label = "pillar", height = 2.4 },
   { x = -0.09, label = "front door", height = 2.81 },
   { x = 2.02, label = "tree", height = 2.7 },

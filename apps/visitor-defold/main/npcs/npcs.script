@@ -34,7 +34,7 @@ local CEL_W, CEL_H = Cast.FRAME.width * WPP, Cast.FRAME.height * WPP
 local FLOOR_Y = 0.12 - 1.36 / 2 -- config.ts character.centerY - height / 2: where the visitor's feet stand
 local Z = Layers.NPC -- the visitor stands at Layers.PLAYER
 local BADGE_PAD = 10 -- emotes.lua: the badge image's shadow margin, CSS px
-local GALLERY_DOOR_X = -3.6 -- gallery-door.ts lobbyX, when the doors name no atelier door
+local GALLERY_DOOR_X = -9.1 -- gallery-door.ts lobbyX, when the doors name no atelier door
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end

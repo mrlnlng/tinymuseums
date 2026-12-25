@@ -6,7 +6,7 @@ local M = require "lua.studio_doors_model"
 
 local function door(over)
   local d = {
-    id = "atelier", room = "hall", x = -3.6, label = "Costume Atelier", style = "gallery", scale = 1,
+    id = "atelier", room = "hall", x = -9.1, label = "Costume Atelier", style = "gallery", scale = 1,
     to = "atelier", toDoor = "gallery", under = false, guide = nil,
   }
   for k, v in pairs(over or {}) do d[k] = v end
@@ -46,7 +46,7 @@ end
 
 test("doors model: the web's constants and the door's width", function()
   eq(M.DOOR_ROOMS[1].id, "hall")
-  eq(M.DOOR_ROOMS[1].minX, -3.6)
+  eq(M.DOOR_ROOMS[1].minX, -9.1)
   eq(M.DOOR_ROOMS[1].maxX, 2000)
   eq(M.DOOR_ROOMS[2].maxX, 10.6)
   eq(M.DOOR_ROOMS[3].minX, -5.6)
@@ -112,7 +112,7 @@ test("doors model: freeSpot keeps a door clear of the others, nearest the wanted
   -- 0 itself is taken, so the nearest free spot is past the door's half-width plus the gap.
   ok(math.abs(spot) >= M.door_width(doors[1]) / 2 + M.DOOR_GAP - 1e-6)
   eq(M.free_spot(s, {}, "hall", 0.123), 0.12)
-  eq(M.free_spot(s, {}, "hall", -100), -3.6)
+  eq(M.free_spot(s, {}, "hall", -100), -9.1)
 end)
 
 test("doors model: addPassage makes both doors, labels them for the other room and picks the style", function()
@@ -221,7 +221,7 @@ end)
 test("doors model: the wall range runs past the gift shop, and past a door dragged beyond it", function()
   local s = state({ doors = {}, paintings = {} })
   local range = M.range(s, "hall")
-  near(range.min, -3.6, 1e-9)
+  near(range.min, -9.1, 1e-9)
   near(range.max, 20.375 + 2, 1e-9)
 
   s.doors = { loose({ id = "far", room = "hall", x = 40 }) }
@@ -230,6 +230,6 @@ test("doors model: the wall range runs past the gift shop, and past a door dragg
   eq(M.range(s, "atelier").max, 10.6)
   eq(M.range(s, "pond").min, -5.6)
 
-  eq(M.clamp_x(s, "hall", -100), -3.6)
+  eq(M.clamp_x(s, "hall", -100), -9.1)
   eq(M.clamp_x(s, "atelier", 100), 10.6)
 end)

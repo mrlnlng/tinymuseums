@@ -1,0 +1,39 @@
+images {
+  image: "/assets/booth/stage.png"
+}
+images {
+  image: "/assets/booth/table.png"
+}
+images {
+  image: "/assets/booth/santa.png"
+}
+images {
+  image: "/assets/booth/party.png"
+}
+images {
+  image: "/assets/booth/glasses.png"
+}
+images {
+  image: "/assets/booth/bow.png"
+}
+images {
+  image: "/assets/booth/moustache.png"
+}
+images {
+  image: "/assets/booth/worn-santa.png"
+}
+images {
+  image: "/assets/booth/worn-party.png"
+}
+images {
+  image: "/assets/booth/worn-glasses.png"
+}
+images {
+  image: "/assets/booth/worn-bow.png"
+}
+images {
+  image: "/assets/booth/worn-moustache.png"
+}
+margin: 2
+extrude_borders: 2
+inner_padding: 0

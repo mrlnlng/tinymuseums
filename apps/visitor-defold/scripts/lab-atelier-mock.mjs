@@ -98,8 +98,8 @@ async function session(W, H, dpr, work) {
   try {
     if (!(await waitFor(() => seen(/^TM_RIG ready/), 30000))) throw new Error('hall never ready')
     await page.waitForTimeout(1500)
-    const at = await walkTo(-3.6, 0.2)
-    const door = toScreen({ x: -3.6, y: 1.2 }, at)
+    const at = await walkTo(-9.1, 0.2)
+    const door = toScreen({ x: -9.1, y: 1.2 }, at)
     await press(door.x, door.y)
     if (!(await waitFor(() => seen(/^TM_ROOM enter atelier/), 10000))) throw new Error('the gallery door did not open the atelier')
     await waitFor(() => seen(/^TM_RIG ready atelier/), 15000)

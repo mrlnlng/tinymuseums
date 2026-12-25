@@ -171,14 +171,14 @@ async function defoldTapWorld(P, r, x, y) {
 async function enterAtelier(P) {
   await waitLine(P, /^TM_RIG ready/, 30000)
   await P.page.waitForTimeout(800)
-  await P.page.evaluate(() => { window.__tmHook = 'goto:-3.6' })
+  await P.page.evaluate(() => { window.__tmHook = 'goto:-9.1' })
   await P.page.keyboard.down('ArrowLeft'); await P.page.waitForTimeout(1500); await P.page.keyboard.up('ArrowLeft')
   await P.page.waitForTimeout(700)
   const r = await rectOf(P)
   let cam = await defoldCam(P)
   await P.page.waitForTimeout(400)
   cam = (await defoldCam(P)) ?? cam
-  const s = worldScreen(r, -3.6, 1.2, cam ?? -2.94)
+  const s = worldScreen(r, -9.1, 1.2, cam ?? -8.44)
   await tap(P, s.x, s.y)
   const loading = await waitLine(P, /^TM_ATELIER loading/, 12000)
   const loaded = await waitLine(P, /^TM_ATELIER loaded/, 12000)

@@ -29,11 +29,11 @@ local DENIED_PATIENCE, DENIED_WAIT = 3, 120
 
 local function same_look(a, b) return a.kind == b.kind and a.costume == b.costume and a.bow == b.bow end
 local function same_pose(a, b) return a.sit == b.sit and a.helm == b.helm and a.cup == b.cup and a.top == b.top and a.hidden == b.hidden
-  and (a.jump or 0) == (b.jump or 0) end
+  and (a.jump or 0) == (b.jump or 0) and (a.props or 0) == (b.props or 0) end
 local function noop() end
 
 function M.new(o)
-  local p = setmetatable({ o = o, status = "idle", peers = Peers.new(), instance = 0, attempts = 0, seq = 0,
+  local p = setmetatable({ o = o, status = "idle", peers = Peers.new(o.rest_depth), instance = 0, attempts = 0, seq = 0,
     said_at = -math.huge, holds = {}, wants = {}, socket = nil, grant = nil, pid = nil }, { __index = M })
   local yes, no = function() return true end, function() return false end
   o.on_said, o.on_refused, o.away = o.on_said or noop, o.on_refused or noop, o.away or no
@@ -137,7 +137,7 @@ function M:send_state(s, at)
   self.seq = math.max(self.seq + 1, math.floor(self.o.wall()))
   self:send(Wire.state(s, self.seq))
   self.last_sent = { x = s.x, vx = s.vx, facing = s.facing, d = s.d, look = { kind = s.look.kind, costume = s.look.costume, bow = s.look.bow },
-    top = s.top, sit = s.sit, helm = s.helm, cup = s.cup, hidden = s.hidden, jump = s.jump, at = at }
+    top = s.top, sit = s.sit, helm = s.helm, cup = s.cup, hidden = s.hidden, jump = s.jump, props = s.props, at = at }
 end
 
 function M:maybe_send(at)

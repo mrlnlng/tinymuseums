@@ -54,6 +54,8 @@ local Cursor = require "lua.cursor"
 local NpcHit = require "lua.npc_hit"
 local Screen = require "lua.screen"
 local Layers = require "lua.layers"
+local Booth = require "lua.booth"
+local Worn = require "main.booth_worn"
 
 -- Bob bundles only modules named in a plain `require "x"` (a pcall(require, name) is invisible to it
 -- and fails to build when the file is missing), so these are required outright.
@@ -87,6 +89,7 @@ local BUNDLED = "/assets/hall-pages/epoch-33/"
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
 local WHEEL_UP, WHEEL_DOWN = hash("wheel_up"), hash("wheel_down")
 local TAB, ENTER = hash("tab"), hash("enter")
+local UP, DOWN = hash("up"), hash("down")
 local AUDIO, A11Y_URL, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/a11y#a11y", "bootstrap:/economy#economy"
 local INTRO_WALK = 1.9 -- config.ts CONFIG.lobby.introWalk
 -- config.ts garland, backdrop.ts PATTERN_ORIGIN_X / SPAN_SCREENS: one baked loop, repeated across the
@@ -992,6 +995,7 @@ local function pose_rig(self, dt, t, b)
     go.set_scale(vmath.vector3(math.abs(s.x), math.abs(s.y), 1), p.id)
     sprite.set_hflip(p.url, sx < 0)
   end
+  Worn.draw(self.booth.worn, self.booth.props, { kind = self.rig_kind, model = m, mirrored = sx < 0, ox = ox, move_x = move_x, move_y = move_y, z = b.z, k = k })
 end
 
 -- room.ts enterDoor: through a door to another room (GET /api/bootstrap doors[].to), when this build has it.
@@ -1089,6 +1093,58 @@ local function map_walk(self, spot, x)
   return true
 end
 
+-- The meet and greet booth (lua/booth.lua). These are globals because update is at LuaJIT's 60-upvalue limit.
+function booth_wear(self, name)
+  local s = self.booth
+  s.props = Booth.toggle(s.props, name)
+  if Booth.HATS[name] and Booth.wears(s.props, name) and Helm.worn(self.helm) then Carried.toggle(self.helm.carried) end
+  play("click")
+  probe(("TM_BOOTH props %d"):format(s.props))
+end
+
+-- A tap on a prop: on or off in the booth; from outside, the visitor walks in to the table first.
+function booth_tap(self, wx, wy)
+  local name = Booth.prop_at(wx, wy)
+  if not name or self.passage then return false end
+  if Booth.inside(self.t.x) then booth_wear(self, name)
+  else map_walk(self, "booth", Booth.STAND); self.passage.prop = name end
+  return true
+end
+
+-- One frame of depth: where the figure stands (self.body) and its speed over the carpet, both ways together.
+function booth_step(self, dt, velocity)
+  local s, t = self.booth, self.t
+  if t.suspended then s.up, s.down = false, false end
+  -- Up and W are jump keys too; in the booth they walk back, and only Space jumps.
+  if s.jump and not s.up_pressed then t:jump() end
+  s.jump, s.up_pressed = false, false
+  local want = (s.up and 1 or 0) - (s.down and 1 or 0)
+  if want == 0 then want = -(t.analog_y or 0) end
+  if t:locked() or t.held_at then want = 0 end
+  local from = Booth.place(s.d)
+  Booth.step(s, dt, want, t.x)
+  self.body = Booth.body(self.bunny, s.d)
+  local inside = Booth.inside(t.x)
+  if not inside and s.props ~= 0 then s.props = 0; probe("TM_BOOTH props 0") end
+  View.props, View.in_booth = s.props, inside
+  Here.place = Booth.peer_place
+  local climb = dt > 0 and (Booth.place(s.d) - from) / dt or 0
+  return math.sqrt(velocity * velocity + climb * climb)
+end
+
+-- While the toolbar camera takes its picture (main/gui/museum_camera.gui_script), the view is the whole booth.
+function booth_photo(self)
+  local shot = View.photo
+  if not shot then return end
+  local ww, wh = window.get_size()
+  local p = Booth.photo(ww, wh)
+  go.set_position(vmath.vector3(p.x, p.y, fixture.world.camera_z), "camera")
+  go.set("camera#camera", "orthographic_zoom", Camera.zoom(self.css_h, p.h))
+  Here.camera = { x = p.x, y = p.y, height = p.h }
+  View.camera = p
+  shot.crop, shot.frames = p.crop, (shot.frames or 0) + 1
+end
+
 local function map_trip_step(self, dt)
   local trip = self.trip
   if not trip then
@@ -1145,6 +1201,7 @@ local function passage_step(self, dt)
       self.passage = nil
       t:stand()
       invalidate(self, "overlay")
+      if p.prop then booth_wear(self, p.prop) end
       if p.spot == "ochre" and require("lua.paint_state").shop_ready then
         msg.post("bootstrap:/paintshop#paintshop", "open", {})
       end
@@ -1191,7 +1248,7 @@ local function hall_atmosphere(self, dt, t, cx, vw, fh)
   View.items = self.items
   local airborne = t:is_airborne()
   if self.was_airborne and not airborne then
-    msg.post("hall_fx", "puff", { x = t.x, y = self.bunny.centerY - self.bunny.height / 2 + 0.06 })
+    msg.post("hall_fx", "puff", { x = t.x, y = self.body.centerY - self.body.height / 2 + 0.06 })
   end
   self.was_airborne = airborne
   self.cat_age = (self.cat_age or 0) + dt
@@ -1354,7 +1411,7 @@ local function wear_helm(self, dt, fh)
 end
 
 local function figure_now(self)
-  local b = self.bunny
+  local b = self.body
   return { x = self.t.x, y = b.centerY + self.t.height, height = b.height }
 end
 
@@ -1405,6 +1462,8 @@ local function start(self)
   self.first_page, self.first_retry_at = nil, nil
   self.garland = {}
   self.bunny = fixture.bunny
+  self.booth, self.body = Booth.new(), self.bunny
+  self.booth.worn = {}
   -- The rig loads after the first frame (a dynamic collection factory: 27 materials and every costume),
   -- so the hall shows as early as with the flat sprite, which stands in until then.
   self.rig = Rig.state("right")
@@ -1544,6 +1603,7 @@ local function start(self)
   window.set_listener(function(_, event, data)
     if event == window.WINDOW_EVENT_FOCUS_LOST or event == window.WINDOW_EVENT_ICONFIED then
       self.t:release_keys()
+      self.booth.up, self.booth.down = false, false
       if Pointer.interrupt(self.pointer) then self.t:cancel_drag() end
     elseif event == window.WINDOW_EVENT_RESIZED and self.size[1] > 0 and self.size[2] > 0 then
       local fx, fy = data.width / self.size[1], data.height / self.size[2]
@@ -1848,6 +1908,7 @@ end
 
 function final(self)
   Overlays.set("map_trip", false) -- a map trip's dark never outlives the hall
+  View.photo, View.in_booth, View.props, Here.place = nil, false, 0, nil
   Wheel.live("hall", false)
   Cursor.release("hall")
   Cursor.stops("hall", nil, nil)
@@ -2108,10 +2169,11 @@ function update(self, dt)
   if self.hooks and self.facing ~= self.face_probe then self.face_probe = self.facing; probe("TM_FACE " .. (self.facing < 0 and "left" or "right")) end
   self.last_x = t.x
   local pose = t:jump_pose()
-  local walking = Audio.walking(velocity, pose.airborne)
+  local pace = booth_step(self, dt, velocity)
+  local walking = Audio.walking(pace, pose.airborne)
   if walking ~= self.walking then self.walking = walking; msg.post(AUDIO, "walking", { on = walking }) end
-  local b = self.bunny
-  Rig.step(self.rig, dt, math.abs(velocity) > 0.05, self.facing < 0 and "left" or "right", math.abs(velocity) / C.move.maxSpeed, 1, pose)
+  local b = self.body
+  Rig.step(self.rig, dt, pace > 0.05, self.facing < 0 and "left" or "right", pace / C.move.maxSpeed, 1, pose)
   go.set_position(vmath.vector3(t.x, b.centerY + t.height, b.z), "bunny")
   if self.rig_go then
     pose_rig(self, dt, t, b)
@@ -2128,16 +2190,17 @@ function update(self, dt)
   local o = self.outfit or {}
   Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top, shoes = o.shoes,
     look = { kind = self.rig_kind or "bunny", costume = o.dress, bow = o.bow }, sit = self.sit ~= nil and self.sit:seated(),
-    jump = t.jumps, flip = t.last_flip }
+    jump = t.jumps, flip = t.last_flip, d = View.in_booth and Booth.wire(self.booth.d) or nil, props = self.booth.props }
   Here.camera = { x = cx, y = self.camera_y, height = fh }
   local perch = self.sit and self.sit.perch
-  Here.figure = b
+  Here.figure = self.bunny
   Here.avatar = perch and { x = perch.x, centerY = perch.y, height = perch.height }
     or { x = t.x, centerY = b.centerY + t.height, height = b.height }
   hall_atmosphere(self, dt, t, cx, vw, fh)
   record_progress(self, dt, cx)
   carry_cup(self, dt, fh)
   wear_helm(self, dt, fh)
+  booth_photo(self)
 
   if self.hooks then
     if now - (self.stats_at or 0) >= 1 then
@@ -2316,8 +2379,12 @@ function on_input(self, action_id, action)
   if action_id == LEFT or action_id == RIGHT then
     local name = action_id == LEFT and "left" or "right"
     if action.pressed then t:key(name, true) elseif action.released then t:key(name, false) end
+  elseif action_id == UP or action_id == DOWN then
+    local name = action_id == UP and "up" or "down"
+    if action.pressed then self.booth[name] = true elseif action.released then self.booth[name] = false end
+    if action_id == UP and action.pressed then self.booth.up_pressed = true end
   elseif action_id == JUMP then
-    if action.pressed then t:jump() end
+    if action.pressed and Booth.inside(t.x) then self.booth.jump = true elseif action.pressed then t:jump() end
   elseif action_id == PRESS then
     local slop = TAP_PX * Screen.display_scale()
     if action.pressed then
@@ -2331,6 +2398,7 @@ function on_input(self, action_id, action)
       if what == "tap" then
         local ww, wh = window.get_size()
         local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, t.camera_x, self.camera_y)
+        if booth_tap(self, wx, wy) then return probe("TM_PICK booth prop") end
         -- A face first: clicking an NPC talks, even when its sprite covers a door or a painting behind it.
         local npc = NpcHit.pick_screen(action, ww, wh, Screen.live())
         if npc then

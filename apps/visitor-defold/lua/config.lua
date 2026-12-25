@@ -12,7 +12,7 @@ return {
     squash = 0.14, stretch = 0.1, landSquash = 0.16,
     combo = { count = 4, heightMultiplier = 1.35, speedMultiplier = 1.15, windowSeconds = 1.1 },
   },
-  lobby = { length = 6.75, minX = -6.05, startX = 0 }, -- minX: the member door (lua/hall.lua MEMBER_DOOR); the web had -3.6
+  lobby = { length = 6.75, minX = -11.55, startX = 0 }, -- minX: the member door (lua/hall.lua MEMBER_DOOR); the web had -3.6
   piece = { gap = 1.2, scale = 1.28 },
   displayBottomY = 0.47,
   pedestal = { frequency = 0.55 },

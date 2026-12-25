@@ -4,9 +4,9 @@ local Peers = require "lua.presence_peers"
 local Wire = require "lua.presence_wire"
 local b = { height = 1.36, width = 0.94, centerY = 0.12, z = 0.7 }
 
-test("booth: it stands clear of the pillar and the atelier door", function()
-  ok(Booth.X + 2.5 < Hall.PILLAR.x - Hall.PILLAR.h * Hall.PILLAR.aspect / 2)
-  ok(Booth.X - 2.75 > Hall.GALLERY_DOOR.x + Hall.GALLERY_DOOR.height * Hall.GALLERY_DOOR.aspect / 2)
+test("booth: its posts stand clear of the pillar, and its rug of the atelier door", function()
+  ok(Booth.X + 2.15 < Hall.PILLAR.x)
+  ok(Booth.X - 2.95 > Hall.GALLERY_DOOR.x + Hall.GALLERY_DOOR.height * Hall.GALLERY_DOOR.aspect / 2)
 end)
 
 test("booth: depth opens inside and every way out lands on the hall's line", function()
@@ -106,8 +106,8 @@ test("booth: a photo holds the whole booth on every window", function()
   for _, s in ipairs({ { 1366, 768 }, { 390, 844 }, { 844, 390 } }) do
     local p = Booth.photo(s[1], s[2])
     near(p.w / p.h, s[1] / s[2], 1e-9)
-    ok(p.x - p.w / 2 <= Booth.X - 2.7 and p.x + p.w / 2 >= Booth.X + 2.5)
-    ok(p.y - p.h / 2 <= Booth.FOOT and p.y + p.h / 2 >= Booth.FOOT + 4.84)
+    ok(p.x - p.w / 2 <= Booth.X - 2.9 and p.x + p.w / 2 >= Booth.X + 2.9)
+    ok(p.y - p.h / 2 <= Booth.FOOT - 1.02 and p.y + p.h / 2 >= Booth.FOOT + 4.22)
     for _, v in ipairs(p.crop) do ok(v >= -1e-9 and v <= 1 + 1e-9) end
   end
 end)

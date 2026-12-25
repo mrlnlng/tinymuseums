@@ -2,10 +2,13 @@ images {
   image: "/assets/booth/stage.png"
 }
 images {
-  image: "/assets/booth/table.png"
+  image: "/assets/booth/santa.png"
 }
 images {
-  image: "/assets/booth/santa.png"
+  image: "/assets/booth/rug.png"
+}
+images {
+  image: "/assets/booth/table.png"
 }
 images {
   image: "/assets/booth/party.png"
@@ -18,6 +21,12 @@ images {
 }
 images {
   image: "/assets/booth/moustache.png"
+}
+images {
+  image: "/assets/booth/balloon_yellow.png"
+}
+images {
+  image: "/assets/booth/balloon_pink.png"
 }
 images {
   image: "/assets/booth/worn-santa.png"

@@ -21,8 +21,8 @@ await mkdir(out, { recursive: true })
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg' }
 const MEMBER = '11111111-1111-4111-8111-111111111111'
 const SECRET = 'lab-booth-secret', PORT = Number(process.env.ROOM_PORT ?? 8791)
-const BOOTH = { x: -5.15, foot: -1.28 }
-const PROP = { santa: [-0.44, 3.58, 1], party: [-1.96, 1.35, 2], glasses: [-1.7, 1.02, 4], bow: [-2.4, 0.8, 8], moustache: [-1.4, 0.85, 16] }
+const BOOTH = { x: -4.4, foot: -0.26 }
+const PROP = { santa: [-0.23, 3.06, 1], party: [-1.9, 0.34, 2], glasses: [-1.68, 0.06, 4], bow: [-2.25, -0.12, 8], moustache: [-1.42, -0.1, 16] }
 
 const photos = {}
 const ticketFor = async (room, name, kind) => {
@@ -135,8 +135,8 @@ async function run([w, h]) {
   await sleep(600); await shot('1-entrance')
 
   // In, back, forward, a jump.
-  if (w > 1000) { // the table is in view from beside the pillar
-    await walkTo(-2.45)
+  if (w > 1000) { // the table is in view from beyond the pillar
+    await walkTo(-1.3)
     await tapProp('santa')
     check(await until(() => cat.heard?.props === 1), `${id} a prop tapped from outside: walks in and puts it on (${cat.heard?.props}, x ${cat.heard?.x})`)
     await sleep(800); await tapProp('santa')
@@ -210,7 +210,7 @@ async function run([w, h]) {
     const at = photo.indexOf(Buffer.from([0xff, 0xd8, 0xff]))
     await writeFile(join(out, `photo-${id}.jpg`), photo.subarray(at))
     const m = await sharp(photo.subarray(at)).metadata()
-    check(Math.abs(m.width / m.height - 5.5 / 5.17) < 0.02, `${id} the photo is the booth's shape (${m.width}x${m.height})`)
+    check(Math.abs(m.width / m.height - 6.15 / 5.55) < 0.02, `${id} the photo is the booth's shape (${m.width}x${m.height})`)
   }
   await sleep(500); await shot('8-after-photo')
 

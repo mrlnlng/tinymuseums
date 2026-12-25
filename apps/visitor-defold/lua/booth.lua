@@ -1,16 +1,17 @@
 -- The hall's meet and greet booth, between the atelier door and the entrance: the one stretch of the hall with
 -- depth. Depth runs from -1 (nearest the viewer) through 0 (the hall's own walking line) to 1 (the back of the
--- carpet), and there is none at the booth's two edges, so walking out always lands on the line. No Defold calls.
+-- rug), and there is none at the rug's two ends, so walking out always lands on the line. No Defold calls.
 local Art = require "lua.booth_art"
 
 local M = {}
 
-M.X, M.FOOT = -5.15, -1.28 -- the booth's middle and its posts' feet
+M.X, M.FOOT = -4.4, -0.26 -- the booth's middle and its posts' feet
 M.STAND = M.X - 0.9 -- beside the table, clear of its props
-M.Z = { stage = 0.15, table = 1.2, prop = 1.21 } -- the table stands in front of everyone
-local HALF = Art.width / 2
-local BACK, FRONT = { lift = 0.46, scale = 0.88 }, { lift = -0.56, scale = 1.12 }
-local TAPER, SPEED, EASE = 0.8, 1.7, 10
+-- The table stands in front of everyone; its balloon behind, or it would hide the face of whoever tries a prop on.
+M.Z = { rug = 0.14, stage = 0.15, balloon_pink = 0.16, balloon_yellow = 0.17, table = 1.2, prop = 1.21 }
+local HALF = 2.6 -- how far along the rug from its middle there is depth
+local BACK, FRONT = { lift = 0.24, scale = 0.94 }, { lift = -0.56, scale = 1.12 }
+local TAPER, SPEED, EASE = 1.2, 1.7, 10
 local PEER_FRONT_Z, PEER_STEP = 0.74, 0.035
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
@@ -23,7 +24,7 @@ function M.new() return { d = 0, v = 0, props = 0 } end
 
 -- A tap on the carpet: the depth that puts the feet there (line: the feet's height on the hall's line).
 function M.carpet_at(wx, wy, line)
-  if not M.inside(wx) or wy < M.FOOT or wy > line + BACK.lift + 0.2 then return nil end
+  if not M.inside(wx) or wy < M.FOOT + Art.pieces.rug.y - Art.pieces.rug.h / 2 or wy > line + BACK.lift + 0.2 then return nil end
   local up, room = wy - line, M.room(wx)
   return clamp(up > 0 and up / BACK.lift or -up / FRONT.lift, -room, room)
 end
@@ -124,9 +125,9 @@ function M.prop_at(wx, wy)
   return best
 end
 
--- The camera for a photo of the whole booth on a w x h window: its middle and height in world units, and the
+-- The camera for a photo of the whole booth, its rug and the rule-book pillar on a w x h window: its middle and height in world units, and the
 -- booth's own rectangle in that view (left, top, width, height as shares of it).
-local SHOT = { left = -2.85, right = 2.65, bottom = -0.22, top = 4.95 }
+local SHOT = { left = -3, right = 3.15, bottom = -1.15, top = 4.4 }
 function M.photo(w, h)
   local sw, sh = SHOT.right - SHOT.left, SHOT.top - SHOT.bottom
   local vh = math.max(sh, sw * h / w)

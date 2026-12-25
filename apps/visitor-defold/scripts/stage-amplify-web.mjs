@@ -45,6 +45,7 @@ const loader = stage('dmloader.js', readFileSync(join(source, 'dmloader.js')))
 // The loader puts a file together from pieces at any offsets, so the list names our cuts by their own paths.
 const archive = readArchive(source)
 const archiveFiles = stage('archive_files.json', JSON.stringify({
+  total_size: Object.values(archive).reduce((n, data) => n + data.length, 0), // dmloader.js works out the progress card's percentage from it
   content: Object.entries(archive).map(([name, data]) => ({
     name,
     size: data.length,

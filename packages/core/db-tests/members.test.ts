@@ -229,6 +229,23 @@ test('existing device-seeded names stay the same and new accounts get stable, av
   assert.deepEqual(await memberName(member.id), rerolled)
 })
 
+test('only the hall owner, with a confirmed email, may use a name kept for the museum', async () => {
+  const { member: owner } = await started()
+  const { member: other } = await started()
+  const previous = process.env.HALL_OWNER_EMAIL
+  process.env.HALL_OWNER_EMAIL = owner.email.toUpperCase()
+  try {
+    const refused = { ok: false, reason: 'reserved' }
+    assert.deepEqual(await chooseName(owner.id, 'inspiratiq'), refused)
+    await query('update members set email_verified_at = now() where id = any($1)', [[owner.id, other.id]])
+    assert.deepEqual(await chooseName(owner.id, 'inspiratiq'), { name: 'inspiratiq', chosen: true })
+    assert.deepEqual(await chooseName(other.id, 'inspiratiq'), refused)
+  } finally {
+    if (previous === undefined) delete process.env.HALL_OWNER_EMAIL
+    else process.env.HALL_OWNER_EMAIL = previous
+  }
+})
+
 test('delete refuses a wrong password, then removes the member with its sessions and slots', async () => {
   const { member, token } = await started()
   await mergeSlot(member.id, 'test-fixture', 2, { best: 1, scores: {}, items: {} }, registry)

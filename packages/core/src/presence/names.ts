@@ -52,7 +52,7 @@ export function normalizeDisplayName(raw: string): string {
   return raw.normalize('NFKC').trim().replace(/\s+/gu, ' ')
 }
 
-export function checkDisplayName(raw: string): NameCheck {
+export function checkDisplayName(raw: string, isMuseum = false): NameCheck {
   const name = normalizeDisplayName(raw)
   const length = [...name].length
   if (length < NAME_LIMITS.min || length > NAME_LIMITS.max) return { ok: false, reason: 'length' }
@@ -62,7 +62,7 @@ export function checkDisplayName(raw: string): NameCheck {
     return { ok: false, reason: 'contact' }
   }
   const squashed = name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
-  if (RESERVED.some((word) => squashed.includes(word))) return { ok: false, reason: 'reserved' }
+  if (!isMuseum && RESERVED.some((word) => squashed.includes(word))) return { ok: false, reason: 'reserved' }
   if (hasProfanity(name)) return { ok: false, reason: 'blocked' }
   return { ok: true, name }
 }

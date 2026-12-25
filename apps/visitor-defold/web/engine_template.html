@@ -1854,6 +1854,8 @@
 			// visible but is not a link (no href, nothing to tap); with a URL the badge opens in a new
 			// tab.
 			const TM_APP_LINKS = { ios: '', android: '' };
+			// Off until the apps are in the stores; true brings the left-bar ad back.
+			const SHOW_APP_AD = false;
 			// ---------------------------------------------------------------------------------------
 
 			var card = document.getElementById('tm-app-card');
@@ -2346,7 +2348,7 @@
 					// chose that over hiding it, though the badges then drop under Apple's 40 px minimum.
 					var adW = Math.min(vp.h * 131 / 280, leftBar - 5);
 					var adH = adW * 280 / 131;
-					if (adW >= 90) {
+					if (SHOW_APP_AD && adW >= 90) {
 						// The box is the frame's height; the picture keeps its 131:280 size and centres in it.
 						var boxH = r.height, boxTop = r.top;
 						// The picture is pinned to the top. The two fixed bands need 1020 of the art's 1049 rows, so a

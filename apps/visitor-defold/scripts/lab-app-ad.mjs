@@ -73,11 +73,12 @@ const server = createServer(async (req, res) => {
   let path = normalize(decodeURIComponent(url.pathname)).replace(/^(\.\.[/\\])+/, '')
   if (path.endsWith('/')) path += 'index.html'
   const query = url.searchParams
-  // Lab-only: the response (never the file) gets the fake links. This exercises the real applyLink.
-  if (path === '/index.html' && query.get('fakeLinks') === '1') {
+  // Lab-only: the response (never the file) has the ad switched on, and the fake links when asked.
+  if (path === '/index.html') {
     try {
       let html = await readFile(join(root, path), 'utf8')
-      html = html.replace(/const TM_APP_LINKS = \{[^}]*\};/, `const TM_APP_LINKS = { ios: '${FAKE.ios}', android: '${FAKE.android}' };`)
+      html = html.replace('const SHOW_APP_AD = false;', 'const SHOW_APP_AD = true;')
+      if (query.get('fakeLinks') === '1') html = html.replace(/const TM_APP_LINKS = \{[^}]*\};/, `const TM_APP_LINKS = { ios: '${FAKE.ios}', android: '${FAKE.android}' };`)
       return res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' }).end(html)
     } catch { return res.writeHead(404).end() }
   }

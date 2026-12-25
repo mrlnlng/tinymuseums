@@ -57,6 +57,8 @@ test('chosen names cannot pose as the museum', () => {
   for (const name of ['Curator', 'museum admin', 'Tiny Museum', 'tiny-museum', 'Inspiratiq', 'Staff Pick']) {
     assert.deepEqual(checkDisplayName(name), { ok: false, reason: 'reserved' }, name)
   }
+  assert.deepEqual(checkDisplayName('inspiratiq', true), { ok: true, name: 'inspiratiq' })
+  assert.deepEqual(checkDisplayName('fuck off', true), { ok: false, reason: 'blocked' })
 })
 
 test('chosen names are checked against the profanity list, including look-alikes', () => {

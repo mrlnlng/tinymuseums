@@ -742,7 +742,11 @@ export async function chooseName(
   memberId: string,
   raw: string,
 ): Promise<MemberName | Extract<NameCheck, { ok: false }> | null> {
-  const check = checkDisplayName(raw)
+  const owner = await queryOne(
+    `select 1 from members where id = $1 and email = $2 and email_verified_at is not null`,
+    [memberId, env.hallOwnerEmail.trim().toLowerCase()],
+  )
+  const check = checkDisplayName(raw, owner !== null)
   if (!check.ok) return check
   return transaction(async (client) => {
     await client.query(LOCK_NAMES)

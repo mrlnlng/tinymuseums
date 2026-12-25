@@ -681,8 +681,7 @@ for (const r of report) {
     if (r.screen === 'personal-room' && expectJoy && !r.joyOn) failures.push(`${r.engine} ${r.size} ${r.screen}: joystick missing`)
   }
   if (r.screen === 'fishing' && r.joyOn) failures.push(`${r.engine} ${r.size} fishing: joystick visible`)
-  if (r.size === '844x280' && r.screen === 'hall' && r.engine === 'chromium' && !r.cardOn) failures.push('844x280 hall: app card missing')
-  if (r.size === '844x390' && r.cardOn) failures.push('844x390: app card visible on a narrow bar')
+  if (r.cardOn) failures.push(`${r.size}: app card visible while SHOW_APP_AD is off`)
   if ((r.size.startsWith('tablet') || r.size.startsWith('desktop')) && (r.cardOn || r.joyOn)) failures.push(`${r.size}: a control is visible`)
 }
 for (const r of walkRows) if (!r.pass) failures.push(`walk ${r.where} ${r.check}: ${JSON.stringify(r)}`)

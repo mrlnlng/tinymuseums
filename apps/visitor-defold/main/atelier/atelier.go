@@ -15,6 +15,18 @@ embedded_components {
   ""
 }
 embedded_components {
+  id: "tags"
+  type: "factory"
+  data: "prototype: \"/main/atelier/tag.go\"\n"
+  ""
+}
+embedded_components {
+  id: "tag_texts"
+  type: "factory"
+  data: "prototype: \"/main/atelier/tag_text.go\"\n"
+  ""
+}
+embedded_components {
   id: "glows"
   type: "factory"
   data: "prototype: \"/main/atelier/glow.go\"\n"

@@ -10,6 +10,7 @@ local Traversal = require "lua.traversal"
 local Joystick = require "lua.joystick"
 local Pointer = require "lua.pointer"
 local Atelier = require "lua.atelier"
+local Bag = require "lua.bag"
 local Wardrobe = require "lua.wardrobe"
 local Outfit = require "lua.outfit"
 local Owned = require "lua.owned"
@@ -415,6 +416,48 @@ local function pose_reflection(self, dt, t, velocity, jump)
   end
 end
 
+-- The price tags hang on the stands, so whoever walks by passes in front of them. Laid out in CSS px: the art's scale,
+-- held to a readable size on a small screen and a modest one on a large.
+local TAG_Z = 0.525
+local WHITE, PLUM, TITLE = { 0xfe / 255, 0xfa / 255, 0xf1 / 255 }, { 0x70 / 255, 0x24 / 255, 0x3a / 255 }, { 0x7a / 255, 0x1f / 255, 0x3d / 255 }
+local MINT, GREEN, LEAF = { 0xcf / 255, 0xe6 / 255, 0xd8 / 255 }, { 0x2f / 255, 0x5d / 255, 0x46 / 255 }, { 0x23 / 255, 0x4a / 255, 0x37 / 255 }
+
+local function tag_pill(id, name, w, h, k, color)
+  local url = msg.url(nil, id, name)
+  local r = h / 2 / 56 -- 56: the corner in the pill's art
+  go.set(url, "size", vmath.vector3(w / r, h / r, 0))
+  go.set(url, "scale", vmath.vector3(r * k, r * k, 1))
+  go.set(url, "tint", vmath.vector4(color[1], color[2], color[3], 1))
+end
+
+local function hang_tags(self, view_h)
+  local U = Screen.ui_live()
+  local px = U.css * U.k * view_h / U.h -- world units in a CSS px
+  local k = math.max(0.72 * px, math.min(1.3 * px, Atelier.PS))
+  if self.tag_wallet == Session.wallet and self.tag_k and math.abs(self.tag_k - k) < 1e-6 then return end
+  self.tag_wallet, self.tag_k = Session.wallet, k
+  for _, id in ipairs(self.tags or {}) do go.delete(id) end
+  self.tags = {}
+  for _, t in ipairs(Atelier.TAGS) do
+    local words, own = Bag.tag(t.ids, Session.wallet)
+    if words then
+      local text = factory.create("#tag_texts", vmath.vector3(t.x + (own and 0 or 11 * k), t.y, TAG_Z + 0.002), nil, nil, 17 / 32 * k)
+      local label_url = msg.url(nil, text, "label")
+      local ink = own and LEAF or TITLE
+      label.set_text(label_url, words)
+      go.set(label_url, "color", vmath.vector4(ink[1], ink[2], ink[3], 1))
+      local w = 32 + resource.get_text_metrics(go.get(label_url, "font"), words).width * 17 / 32 + (own and 0 or 22)
+      local pill = factory.create("#tags", vmath.vector3(t.x, t.y, TAG_Z))
+      tag_pill(pill, "edge", w, 34, k, own and GREEN or PLUM)
+      tag_pill(pill, "fill", w - 6, 28, k, own and MINT or WHITE)
+      self.tags[#self.tags + 1], self.tags[#self.tags + 2] = text, pill
+      if not own then
+        self.tags[#self.tags + 1] = spawn({ name = "stamp", x = t.x + (16 + 7.875 - w / 2) * k, y = t.y, w = 15.75 * k, h = 18 * k, z = TAG_Z + 0.002 }).id
+      end
+    end
+  end
+end
+
 function init(self)
   self.treats = Treats.new("atelier", "#treats")
   msg.post(".", "acquire_input_focus")
@@ -629,6 +672,7 @@ function update(self, dt)
     look = { kind = l.kind or "bunny", costume = l.costume, bow = l.bow }, jump = t.jumps }
   Here.avatar = { x = t.x, centerY = b.centerY + t.height, height = b.height }
   Here.camera, Here.figure, Here.covered = { x = cx, y = cy, height = fh }, b, self.stage ~= nil or self.bag ~= nil
+  hang_tags(self, fh)
   -- The chat button is part of the room's chrome: hidden while a close-up covers it (the web dims it).
   Here.joined = self.stage == nil and Here.room ~= nil
 

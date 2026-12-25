@@ -1,4 +1,4 @@
--- The Costume Atelier's shopping bag (owner mock, 2026-12-24): a price tag on every costume, the bag under Percy's
+-- The Costume Atelier's shopping bag (owner mock, 2026-12-24): the bag under Percy's
 -- envelope, and the checkout ("Buy this outfit?", "All yours!"). Rules and layout: lua/bag.lua. The room posts "look",
 -- "wallet", "visitor" { x, y, w, h } (the visitor's drawn box), "cover" { on } (a close-up is up), "sparkle" and "fly".
 -- The checkout's figure is a live rig standing in the room, seen through a hole in this page: "stand" { x, y, w, h, look }
@@ -75,36 +75,6 @@ local function read_spot(self, s)
   local old = self.spot
   if old and math.abs(old.x - spot.x) + math.abs(old.y - spot.y) + math.abs(old.w - spot.w) + math.abs(old.bar - spot.bar) < 1 then return end
   self.spot, self.dirty = spot, true
-end
-
--- The tags are drawn once round the world's origin and carried along by their parent as the camera moves.
-local function draw_tags(self)
-  self.tags = nil
-  local cam = Here.camera
-  if not cam or not cam.height then return end
-  local U = self.U
-  local unit = U.h / cam.height / U.k -- design units in a world unit
-  local css = math.max(0.72 * U.css, math.min(1.3 * U.css, Atelier.PS * unit))
-  local root = empty(self.root)
-  local s = setmetatable({ left = 0, top = 0, css = css }, { __index = U })
-  for _, t in ipairs(Atelier.TAGS) do
-    local text, own = Bag.tag(t.ids, Session.wallet)
-    if text then
-      local w = 32 + UI.text_width(text, 17) + (own and 0 or 22)
-      local x, y = t.x * unit / css - w / 2, -t.y * unit / css - 17
-      UI.round(s, root, x, y, w, 34, 17, own and 0xcfe6d8 or WHITE, own and GREEN or PLUM, 3)
-      if not own then Kit.icon(s, root, "stamp", x + 16, y + 17, 18) end
-      Kit.label(s, root, text, x + 16 + (own and 0 or 22), y + 6.5, w, 17, own and 0x234a37 or TITLE)
-    end
-  end
-  self.tags, self.tag_unit = root, unit
-end
-
-local function follow_camera(self)
-  local cam = Here.camera
-  if not (cam and self.tags) then return end
-  if math.abs(self.U.h / cam.height / self.U.k - self.tag_unit) > 1e-4 then self.dirty = true end
-  gui.set_position(self.tags, vmath.vector3(Screen.DESIGN_W / 2 - cam.x * self.tag_unit, Screen.DESIGN_H / 2 - cam.y * self.tag_unit, 0))
 end
 
 local function draw_bag(self)
@@ -279,7 +249,7 @@ local function draw(self)
   if self.hole_node or self.root then gui.delete_node(self.hole_node or self.root) end
   if self.front then gui.delete_node(self.front) end
   self.root, self.front, self.hole_node = nil, nil, nil
-  self.buttons, self.tags, self.bag_node, self.bag_rect = {}, nil, nil, nil
+  self.buttons, self.bag_node, self.bag_rect = {}, nil, nil
   self.U = Screen.ui_live()
   local U = self.U
   self.sig = ("%d %d %.3f"):format(U.w, U.h, U.dpr)
@@ -308,9 +278,7 @@ local function draw(self)
   else
     self.root = empty()
   end
-  draw_tags(self)
   draw_bag(self)
-  follow_camera(self)
   if view then
     local at, p = self.at, self.at.panel
     local dim = UI.box(s, self.root, -4, -4, s.css_w + 8, s.css_h + 8, 0xffffff)
@@ -563,8 +531,9 @@ end
 local function tell_tags(self)
   if not (Session.hooks and html5) or not Here.camera or html5.run("window.__tmBagTagsAsk?'1':''") ~= "1" then return end
   local out, cam, U = {}, Here.camera, self.U
+  local unit = U.h / cam.height / U.k -- design units in a world unit
   for i, t in ipairs(Atelier.TAGS) do
-    local px, py = Screen.DESIGN_W / 2 + (t.x - cam.x) * self.tag_unit, Screen.DESIGN_H / 2 + (t.y - cam.y) * self.tag_unit
+    local px, py = Screen.DESIGN_W / 2 + (t.x - cam.x) * unit, Screen.DESIGN_H / 2 + (t.y - cam.y) * unit
     out[i] = { x = (px - U.left) / U.css, y = (U.top - py) / U.css, id = t.tap }
   end
   html5.run("window.__tmBagTagsAsk=0;window.__tmBagTags=" .. json.encode({ w = U.css_w, h = U.css_h, tags = out }))
@@ -603,10 +572,8 @@ function update(self, dt)
     if self.view then Overlays.toolbar_dim = S.css_h >= 620 and (self.view == "done" and 2 or 1) or nil end
     self.dirty = true
   end
-  if not self.tags and Here.camera and not self.covered then self.dirty = true end
   if self.dirty then draw(self); stops(self) end
-  follow_camera(self)
-  if self.tags then tell_tags(self) end
+  if not self.covered then tell_tags(self) end
   step_hop(self, dt)
   step_flights(self, dt)
   step_sparkles(self, dt)

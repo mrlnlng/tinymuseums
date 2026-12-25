@@ -107,16 +107,22 @@ async function run([w, h]) {
   const walkTo = async (to) => { const from = await x(); let at = from; const key = to < from ? 'ArrowLeft' : 'ArrowRight'; await page.keyboard.down(key)
     for (const end = Date.now() + 9000; Date.now() < end && (to < from ? at > to : at < to); await sleep(15)) at = await x()
     await page.keyboard.up(key); await sleep(500) }
-  const tapWorld = async (wx, wy) => {
+  const tapWorld = async (wx, wy, again = 2) => {
     await sleep(1200)
     const cam = Number(lines.findLast((l) => /^TM_STATS .*camera=/.test(l)).match(/camera=([-\d.]+)/)[1])
     const r = await page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return [r.x, r.y, r.width, r.height] })
     const fh = Math.max(6.4, 3.6 * r[3] / r[2])
     const px = [r[0] + r[2] / 2 + (wx - cam) * r[3] / fh, r[1] + r[3] / 2 - (wy - fh * 0.2766) * r[3] / fh]
     if (px[0] < 0 || px[0] > w) return check(false, `${id} ${wx} is off the page (camera ${cam})`)
-    const n = lines.length, x0 = await x()
+    const x0 = await x(), n = lines.length
     if (touch) await page.touchscreen.tap(...px); else { await page.mouse.move(...px); await page.mouse.down(); await sleep(80); await page.mouse.up() }
     await sleep(350)
+    const talk = lines.slice(n).find((l) => /^TM_TALK npc/.test(l))
+    if (talk && again) { // a museum character was walking through just there
+      console.log(`note ${id} ${talk}`)
+      await page.keyboard.press('Escape'); await sleep(2500)
+      return tapWorld(wx, wy, again - 1)
+    }
     if (process.env.LAB_DEBUG) console.log(`tap ${wx.toFixed(2)},${wy.toFixed(2)} at ${px.map(Math.round)} camera ${cam} from x ${x0}: ${lines.slice(n).filter((l) => /TM_(PICK|TAP|MAPTRIP|PASSAGE|TALK|PRESENCE card|DOOR)/.test(l)).join(' | ')}`)
   }
   const tapProp = (name) => tapWorld(BOOTH.x + PROP[name][0], BOOTH.foot + PROP[name][1])

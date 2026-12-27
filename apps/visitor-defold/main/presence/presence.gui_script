@@ -402,6 +402,8 @@ local function rps_press(self, id)
     rps_over(self)
   elseif id == "again" then
     if Rps.again(g, self.clock) and Here.rps then Here.rps("again"); probe("TM_RPS again") end
+  elseif id == "top10" then
+    msg.post("bootstrap:/minigames#minigames", "open_top10") -- over the panel, which stays as it is
   elseif Rps.LABELS[id] then
     if Rps.pick(g, id, self.clock) and Here.rps then Here.rps("pick", g.round, id); probe("TM_RPS pick " .. id) end
   end

@@ -218,6 +218,7 @@ function Game:choose(piece_id)
   if self.phase ~= "guessing" or not self.loaded then return {} end
   local correct = piece_id == self.loaded.answer.pieceId
   self.streak = correct and self.streak + 1 or 0
+  if self.streak > (self.run or 0) then self.run = self.streak end
   local milestone = correct and self.streak % M.STREAK_FOR_BONUS == 0
   self.picked = piece_id
   self.scores[#self.scores + 1] = correct and M.STARS_BY_STEP[self.step] or 0
@@ -244,6 +245,13 @@ function Game:next()
   local ev = { { quest = "finish-minigame" }, { track = "sketch_finish" }, { earn = { game = "sketch", score = total } } }
   if total > self.best_of(key) then ev[#ev + 1] = { save = key, value = total } end
   return ev
+end
+
+-- The longest streak not yet sent to the top 10, once; nil when there is none.
+function Game:take_run()
+  local run = self.run
+  self.run = nil
+  return run
 end
 
 function Game:play_again()

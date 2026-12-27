@@ -2,9 +2,9 @@
 -- main/presence/notice.lua's pieces over a dimmed scene. What it shows comes from lua/rps.lua's game:
 --   pick:    title, red X, the score strip (You a - b <Name>), "Pick one!", the three tiles, the rules line
 --   waiting: the same, our tile highlighted, "Waiting for <Name>..."
---   result:  our tile (pink) VS theirs, captions, headline, reason, the winner's stamp chip, Play again / All done
+--   result:  our tile (pink) VS theirs, captions, headline, reason, the winner's stamp chip, Play again / All done / Top 10
 -- Children are in CSS px at full size; the root scales like the notice card. Press returns "close",
--- "again", "done" or a choice ("rock" | "paper" | "scissors").
+-- "again", "done", "top10" or a choice ("rock" | "paper" | "scissors").
 local Ask = require "lua.ask"
 local Rps = require "lua.rps"
 local Notice = require "main.presence.notice"
@@ -48,9 +48,12 @@ local function centred(body, px, color, s, cx, y)
   return Notice.text(body, "body", px, color, s, cx, y, gui.PIVOT_CENTER)
 end
 
+local D = 48 -- a round button
+local function button_w(label) return D + 16 + Notice.text_width("body", 19, label) end
+
 -- A round button and its label, returning its hit box.
 local function button(body, color, icon, label, cx, cy)
-  local d = 48
+  local d = D
   if icon == "again" then
     Notice.kit(body, "btn_round_pink", cx, cy + d * 0.06, d * 1.12)
     Notice.pic(body, "presence", "rps-again", cx - d * 0.25, cy - d * 0.04 - d * 0.25, d * 0.5, d * 0.5)
@@ -112,14 +115,18 @@ local function build(p, g, me_kind, name, kind)
     Notice.pic(body, "presence", "rps-stamp", W / 2 - cw / 2 + 16, 476, 24, 24, 66 / 24)
     Notice.text(body, "body", 20, PLUM, label, W / 2 - cw / 2 + 48, 488)
   end
-  if g.again then
-    centred(body, 18, PLUM, "Waiting for " .. name .. "...", W / 2, 528)
-  else
-    p.hits[#p.hits + 1] = button(body, "pink", "again", "Play again", 196, 555)
-    p.hits[#p.hits].id = "again"
+  local row = { { "red", "x", "All done", "done" }, { "yellow", "i_trophy", "Top 10", "top10" } }
+  if g.again then centred(body, 18, PLUM, "Waiting for " .. name .. "...", W / 2, 528)
+  else table.insert(row, 1, { "pink", "again", "Play again", "again" }) end
+  local gap, total = 22, -22
+  for _, b in ipairs(row) do total = total + button_w(b[3]) + gap end
+  local x = (W - total) / 2
+  for _, b in ipairs(row) do
+    local r = button(body, b[1], b[2], b[3], x + 4 + D / 2, g.again and 570 or 555)
+    r.id = b[4]
+    p.hits[#p.hits + 1] = r
+    x = x + r.w + gap
   end
-  p.hits[#p.hits + 1] = button(body, "red", "x", "All done", g.again and W / 2 - 50 or 366, g.again and 570 or 555)
-  p.hits[#p.hits].id = "done"
 end
 
 -- Every frame while a game is on. top: the CSS y under the top-right pill.

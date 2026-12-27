@@ -104,6 +104,8 @@ export async function memberReport(id: string): Promise<MemberReport | null> {
       `select species, count(*)::int as n, round(max(size_cm)::numeric, 1)::float as biggest, max(at) as last from pond_catches where member_id = $1 group by 1 order by 2 desc, 1`, p),
     one(`select (select points from odyssey_scores where member_id = $1)::int as best,
                 (select seconds * 1000 from odyssey_scores where member_id = $1)::float as longest,
+                (select points from minigame_scores where member_id = $1 and game = 'colorrecall')::int as colour,
+                (select points from minigame_scores where member_id = $1 and game = 'sketch')::int as sketch,
                 count(*) filter (where source = 'game')::int as rounds, count(*) filter (where source = 'rps')::int as rps
            from coin_claims where member_id = $1`),
     one(`select count(*)::int as open, count(*) filter (where kind = 'native')::int as app from member_sessions where member_id = $1 and expires_at > now()`),
@@ -170,6 +172,7 @@ export async function memberReport(id: string): Promise<MemberReport | null> {
         title: 'Games',
         stats: [
           { label: 'Best Odyssey Dash score', value: games.best }, { label: 'That run lasted', value: games.longest, as: 'duration' },
+          { label: 'Best Color Recall streak', value: games.colour }, { label: 'Best Sketch Guess streak', value: games.sketch },
           { label: 'Game rounds that paid stamps', value: games.rounds }, { label: 'Rock paper scissors wins', value: games.rps },
         ],
         tables: [],

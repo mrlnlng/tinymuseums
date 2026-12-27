@@ -350,6 +350,9 @@ export {
   type PondFeedItem,
   type PondLeaderboard,
 } from './domain/pond-boards.ts'
+export {
+  getMinigameBoard, isBoardGame, isScoredGame, minigameRunOf, saveMinigameRun, type MinigameBoard, type MinigameBoardRow,
+} from './domain/minigame-boards.ts'
 export { getOdysseyBoard, odysseyRunOf, saveOdysseyRun, type OdysseyBoard, type OdysseyBoardRow } from './domain/odyssey-board.ts'
 export * from './rooms/themes.ts'
 export * from './rooms/placements.ts'

@@ -78,15 +78,17 @@ local function place_actions(L, widths, x, avail, y)
   end
 end
 
--- GameDesktop. blurb_lines: each app's blurb, in lines of 16.25 px.
-function M.desktop(W, H, blurb_lines)
+-- GameDesktop. blurb_lines: each app's blurb, in lines of 16.25 px. top10_w: the Top 10 button's width; without it
+-- the web's hint line closes the card.
+function M.desktop(W, H, blurb_lines, top10_w)
   local apps = {}
   for i, n in ipairs(blurb_lines) do
     -- 12 px padding and a 2 px border round the taller of the 56 px icon and the name over the blurb.
     apps[i] = { key = "app" .. i, h = max(56, 14 + 16.25 * n) + 28 }
   end
   local grid = column(apps, 10, 0, 0)
-  local L = card(W, H, 360, 26, { { key = "greeting", h = 17 }, { key = "apps", h = grid }, { key = "hint", h = 10 } })
+  local L = card(W, H, 360, 26, { { key = "greeting", h = 17 }, { key = "apps", h = grid },
+    top10_w and { key = "top10", h = M.BUTTON_H, w = top10_w } or { key = "hint", h = 10 } })
   column(apps, 10, L.content.x, L.content.w, L.apps.y, L)
   L.apps_list = {}
   for i, n in ipairs(blurb_lines) do
@@ -103,6 +105,36 @@ function M.desktop(W, H, blurb_lines)
   end
   L.title = { x = L.header.x, y = L.header.y + 6.5, w = L.header.w - 32, h = 13 }
   return L
+end
+
+-- The top 10s: a tab a game, its ten rows (five beside five on a short window) and a line under them.
+-- tab_w: each tab's label width.
+function M.board(W, H, tab_w)
+  local short = H < 500
+  local each, row_h = short and 5 or 10, 27
+  local L = card(W, H, short and 600 or 380, 40, { { key = "tabs", h = 30 }, { key = "about", h = 16 },
+    { key = "list", h = each * row_h }, { key = "note", h = 18 } })
+  local gap, total = 4, 0
+  for _, w in ipairs(tab_w) do total = total + w end
+  local pad = (L.tabs.w - gap * (#tab_w - 1) - total) / #tab_w
+  local x = L.tabs.x
+  L.tabs_list = {}
+  for i, w in ipairs(tab_w) do
+    L.tabs_list[i] = { x = x, y = L.tabs.y, w = w + pad, h = 30 }
+    x = x + w + pad + gap
+  end
+  local cw = short and (L.list.w - 16) / 2 or L.list.w
+  L.rows_list = {}
+  for i = 1, 10 do
+    L.rows_list[i] = { x = L.list.x + (i > each and cw + 16 or 0), y = L.list.y + ((i - 1) % each) * row_h, w = cw, h = row_h - 2 }
+  end
+  L.title_text = { x = L.header.x, y = L.header.y, w = 200, h = 40 }
+  return L
+end
+
+-- The small Top 10 pill left of a card's close button, in a header line `h` tall.
+function M.top10_pill(L, w)
+  return { x = L.close.x - 14 - w, y = L.header.y + (L.header.h - 26) / 2, w = w, h = 26 }
 end
 
 -- ColorRecall. phase: intro, show, mask, pick, over. t: { note_lines, streak_w (the pill's width),

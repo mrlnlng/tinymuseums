@@ -6,6 +6,10 @@
 local Book = require "lua.sketchbook"
 local Color = require "lua.colorgame"
 local SG = require "lua.sketchguess"
+local Top = require "lua.minigame_board"
+local ellipsis = require("lua.guestboard").ellipsis
+local Net = require "lua.net"
+local Account = require "main.account"
 local Visit = require "lua.visit"
 local Site = require "main.site"
 local Session = require "main.session"
@@ -193,6 +197,8 @@ local function close_box(self, r, fn)
   hit(self, { x = r.x - 10, y = r.y - 10, w = r.w + 20, h = r.h + 20 }, fn, "close")
 end
 
+local open_view
+
 local function clear(self)
   for _, n in ipairs(self.nodes) do gui.delete_node(n) end
   self.nodes, self.hits, self.parent = {}, {}, nil
@@ -251,9 +257,109 @@ local function stars(self, x, y, count, of, size, pitch)
   end
 end
 
----------------------------------------------------------------- the desktop
+---------------------------------------------------------------- the top 10s
 
-local open_view
+-- Who is playing, asked when the computer opens (or a top 10 does): a score needs a member.
+local function know_member(self)
+  if not self.net then return end
+  local version = Account.version
+  if self.member_version == version then return end
+  self.member, self.member_version = nil, version
+  Session.me(version, function(reply) self.net:request({ path = "/api/me", done = reply }) end, function(r)
+    if version ~= Account.version then return end
+    local good, data = pcall(json.decode, r.body or "")
+    if r.status ~= 200 or not good or type(data) ~= "table" then self.member_version = nil; return end
+    self.member = type(data.member) == "table" and data.member.id ~= nil
+    self.net:set_member(self.member and data.member.id or nil, Account.token)
+    self.dirty = true
+  end)
+end
+
+-- A finished streak goes on the game's top 10 (members only); one below the player's best leaves it as it is.
+local function send_run(self, game, points, since)
+  if not self.member or self.member_version ~= Account.version or not points or points <= 0 then return end
+  local seconds = math.max(0, math.floor(socket.gettime() - (since or socket.gettime())))
+  local run_at = self.run_at
+  self.net:request({ method = "POST", path = "/api/minigames/" .. game .. "/score",
+    body = json.encode({ points = points, seconds = seconds }),
+    done = function(r)
+      local good, data = pcall(json.decode, r.body or "")
+      if r.outcome ~= "ok" or not good or type(data) ~= "table" then return end
+      probe(("TM_TOP10 %s placed rank=%s best=%s"):format(game, tostring(data.rank), tostring(data.best)))
+      if run_at ~= self.run_at then return end
+      self.place = Top.place_line(tonumber(data.rank), data.best == points)
+      self.dirty = true
+    end })
+end
+
+local function send_sketch(self)
+  local run = self.sketch and self.sketch:take_run()
+  if run then send_run(self, "sketch", run, self.run_at) end
+end
+
+local function show_top(self, game)
+  know_member(self)
+  local top = { game = game, state = self.net and "loading" or "failed" }
+  self.top, self.dirty = top, true
+  if not self.net then return end
+  self.net:request({ path = "/api/minigames/" .. game .. "/leaderboard", done = function(r)
+    local good, data = pcall(json.decode, r.body or "")
+    top.board = r.outcome == "ok" and good and Top.parse(data) or nil
+    top.state = top.board and "ready" or "failed"
+    probe(("TM_TOP10 %s %s rows=%d"):format(game, top.state, top.board and #top.board.rows or 0))
+    if self.top == top then self.dirty = true end
+  end })
+end
+
+-- The board's close: back to the card it was opened from, or shut when it was opened by itself.
+local function hide_top(self)
+  if self.view == "top" then play("close"); return open_view(self, nil) end
+  play("click")
+  self.top, self.dirty = nil, true
+end
+
+local LIT = hex("f7b92b", 0.4)
+local function draw_top(self)
+  local top = self.top
+  local widths = {}
+  for i, id in ipairs(Top.ORDER) do local _, w = measure(self, "ui", 11, Top.GAMES[id].tab); widths[i] = w end
+  local L = Book.board(self.W, self.H, widths)
+  frame(self, L, function() hide_top(self) end)
+  text(self, "Top 10", L.title_text, { font = "title", px = 18, color = SCRIPT })
+  for i, id in ipairs(Top.ORDER) do
+    local r = L.tabs_list[i]
+    pill(self, r, id == top.game and "yellow" or "cream", Top.GAMES[id].tab, 11, false)
+    hit(self, { x = r.x, y = r.y - 6, w = r.w, h = r.h + 10 }, function()
+      if id ~= top.game then play("select"); show_top(self, id) end
+    end, "top-" .. id)
+  end
+  text(self, Top.GAMES[top.game].about, L.about, { px = 14, color = SOFT, align = "center" })
+  local rows = top.board and top.board.rows or {}
+  local function width(s) local _, w = measure(self, "ui", 15, s); return w end
+  for i, row in ipairs(rows) do
+    local r = L.rows_list[i]
+    if row.mine then rect(self, r, LIT, 8) end
+    local points = tostring(row.points)
+    local pw = width(points)
+    text(self, tostring(row.rank), { x = r.x, y = r.y, w = 26, h = r.h }, { px = 15, color = SOFT, align = "right" })
+    text(self, ellipsis(row.name, r.w - 36 - pw - 20, width), { x = r.x + 36, y = r.y, w = r.w - 36, h = r.h }, { px = 15 })
+    text(self, points, { x = r.x, y = r.y, w = r.w - 10, h = r.h }, { px = 15, align = "right" })
+  end
+  local note = Top.footer(top.state, top.board, self.member)
+  if note then
+    text(self, note, #rows == 0 and L.list or L.note, { px = 14, color = SOFT, align = "center" })
+  end
+end
+
+-- The Top 10 pill in a card's header, before a game starts.
+local function top_pill(self, L, game)
+  local _, w = measure(self, "ui", 12, "Top 10")
+  local r = Book.top10_pill(L, w + 28)
+  pill(self, r, "yellow", "Top 10", 12, false)
+  hit(self, { x = r.x - 6, y = r.y - 9, w = r.w + 12, h = r.h + 18 }, function() play("select"); show_top(self, game) end, "top10")
+end
+
+---------------------------------------------------------------- the desktop
 
 -- The last mouse point in the canvas's CSS space (the space Book.desktop and the hit rects use).
 local function read_pointer(self)
@@ -286,7 +392,7 @@ local function draw_desktop(self)
   read_pointer(self)
   local lines = {}
   for i, g in ipairs(MINIGAMES) do lines[i] = measure(self, "ui", 12.5, g.blurb, 236, BLURB_TRACK) end
-  local L = Book.desktop(self.W, self.H, lines)
+  local L = Book.desktop(self.W, self.H, lines, button_w(self, "Top 10s"))
   self.apps_list = L.apps_list
   local hover = pointer_row(self)
   self.hover_id = hover
@@ -307,7 +413,7 @@ local function draw_desktop(self)
       open_view(self, g.id)
     end, g.id)
   end
-  text(self, "More apps coming soon.", L.hint, { px = 11.5, color = SOFT, align = "center" })
+  button(self, L.top10, "Top 10s", "yellow", function() play("select"); show_top(self, Top.ORDER[1]) end, "top10")
 end
 
 ---------------------------------------------------------------- rewards
@@ -331,6 +437,7 @@ local function events(self, list)
       local detail = e.detail
       if detail == nil and e.quest == "color-recall" then detail = e.score end
       msg.post(QUESTS, "quest", { kind = e.quest, detail = detail })
+      if e.quest == "color-recall" then send_run(self, "colorrecall", e.score, self.run_at) end
     end
     if e.track then Visit.track(e.track) end
   end
@@ -355,7 +462,7 @@ local function draw_color(self)
   local _, sw = measure(self, "ui", 12, streak)
   t.streak_w = sw + 20
   if phase == "intro" then t.buttons = { button_w(self, "Start") }
-  elseif phase == "over" then t.buttons = { button_w(self, "Play again"), button_w(self, "Back") } end
+  elseif phase == "over" then t.buttons = { button_w(self, "Play again"), button_w(self, "Back"), button_w(self, "Top 10") } end
   if Session.hooks and g.round and (phase == "show" or phase == "pick" or phase == "over") then
     probe(("TM_COLOR %s answer %d target %s options %s"):format(phase, g.round.answer, g.round.target,
       table.concat(g.round.options, ",")))
@@ -364,6 +471,7 @@ local function draw_color(self)
   local back = function() open_view(self, "desktop") end
   frame(self, L, back)
   text(self, "Color Recall", L.title_text, { font = "title", px = 18, color = SCRIPT })
+  if phase == "intro" then top_pill(self, L, "colorrecall") end
   if L.streak then
     pill(self, L.streak, "pink", streak, 12, false)
   end
@@ -397,7 +505,7 @@ local function draw_color(self)
     text(self, "Color Recall", L.title, { font = "title", px = 30, color = SCRIPT, align = "center" })
     text(self, "A color flashes. Pick it out of four close matches.", L.note, { px = 16, color = SOFT, align = "center", wrap = true, lh = 15 })
     text(self, "Best streak: " .. g.best, L.best, { px = 13, color = SOFT, align = "center" })
-    button(self, L.start, "Start", "green", function() events(self, g:start()); self.dirty = true end, "start")
+    button(self, L.start, "Start", "green", function() self.run_at, self.place = socket.gettime(), nil; events(self, g:start()); self.dirty = true end, "start")
   elseif phase == "show" or phase == "mask" then
     rect(self, L.panel, hex(g:panel()), 12)
     text(self, phase == "show" and "Remember this color…" or "Hold it in your mind…", L.prompt, { px = 15, align = "center" })
@@ -408,9 +516,10 @@ local function draw_color(self)
     swatches(false)
     text(self, ("The correct match was option %d."):format(g.round.answer), L.verdict, { px = 13, color = SOFT, align = "center" })
     text(self, "Streak " .. g.streak, L.title, { font = "title", px = 30, color = SCRIPT, align = "center" })
-    text(self, "Best streak: " .. g.best, L.note, { px = 16, color = SOFT, align = "center" })
-    button(self, L.buttons[1], "Play again", "red", function() events(self, g:start()); self.dirty = true end, "again")
+    text(self, self.place or "Best streak: " .. g.best, L.note, { px = 16, color = SOFT, align = "center" })
+    button(self, L.buttons[1], "Play again", "red", function() self.run_at, self.place = socket.gettime(), nil; events(self, g:start()); self.dirty = true end, "again")
     button(self, L.buttons[2], "Back", "cream", function() play("click"); back() end, "back")
+    button(self, L.buttons[3], "Top 10", "yellow", function() play("select"); show_top(self, "colorrecall") end, "top10")
   end
 end
 
@@ -778,7 +887,8 @@ draw_sketch = function(self)
   local share_label = self.share_notice == "copied" and "Copied!" or (self.share_notice == "failed" and "Could not share" or "Share my stars")
   if phase == "done" then
     t.notes = game.bonus > 0 and 2 or 1
-    t.buttons = { button_w(self, share_label), button_w(self, "Play again"), button_w(self, "Back to the hall") }
+    t.buttons = { button_w(self, share_label), button_w(self, "Play again"), button_w(self, "Back to the hall"),
+      button_w(self, "Top 10") }
   end
   t.next_w = button_w(self, game.round_index >= SG.ROUNDS and "See my stars" or "Next sketch")
   local _, more_w = measure(self, "ui", 13, spec.more:upper(), nil, 0.04)
@@ -800,6 +910,7 @@ draw_sketch = function(self)
 
   if phase == "choosing" then
     img(self, "computer", L.computer)
+    top_pill(self, L, "sketch")
     text(self, "How will you play?", L.title, { font = "title", px = 30, color = SCRIPT, align = "center" })
     for i, m in ipairs(SG.MODE_ORDER) do
       local r = L.modes_list[i]
@@ -841,6 +952,7 @@ draw_sketch = function(self)
     local notes = {}
     if game.bonus > 0 then notes[#notes + 1] = ("+%d streak %s, %d in total"):format(game.bonus, game.bonus == 1 and "bonus" or "bonuses", total) end
     notes[#notes + 1] = ("Best on %s, %s: %d · Best streak: %d"):format(spec.label:lower(), game.difficulty, game.best, game.best_streak)
+    if self.place then notes[#notes] = self.place end
     for i, s in ipairs(notes) do text(self, s, L["note" .. i], { px = 16, color = SOFT, align = "center" }) end
     button(self, L.buttons[1], share_label, "red", function()
       local s = SG.share_text(BRAND, game.mode, game.difficulty, game.scores, game.bonus, (self.base or "") .. "museum")
@@ -854,11 +966,13 @@ draw_sketch = function(self)
       end
     end, "share")
     button(self, L.buttons[2], "Play again", "cream", function()
+      self.place = nil
       sketch_events(self, game:play_again())
       self.reveal, self.focus = nil, nil
       want_round(self, game:round(), false)
     end, "again")
     button(self, L.buttons[3], "Back to the hall", "cream", function() play("close"); release_textures(self); open_view(self, nil) end, "back")
+    button(self, L.buttons[4], "Top 10", "yellow", function() play("select"); show_top(self, "sketch") end, "top10")
   else
     -- The page: lined paper (repeating 24 px rules) under the clue.
     local pg = L.page
@@ -908,7 +1022,9 @@ draw_sketch = function(self)
         if phase == "guessing" then
           hit(self, r, function()
             if self.reveal then reveal_finish(self.reveal) end
+            if game.streak == 0 then self.run_at = socket.gettime() end
             sketch_events(self, game:choose(c.pieceId))
+            if game.streak == 0 then send_sketch(self) end
             if game.earned_bonus then
               self.burst = { x = L.page.x + L.page.w / 2, y = L.page.y + L.page.h / 2, at = socket.gettime() }
               probe("TM_BURST")
@@ -921,6 +1037,7 @@ draw_sketch = function(self)
       button(self, L.next, game.round_index >= SG.ROUNDS and "See my stars" or "Next sketch", "red", function()
         self.reveal, self.focus = nil, nil
         sketch_events(self, game:next())
+        if game.phase == "done" then send_sketch(self) end
       end, "next")
     end
   end
@@ -1014,7 +1131,7 @@ local function update_anim(self, dt)
     if Session.hooks then probe(("TM_MINIGAME anim close done %.3f"):format(socket.gettime() - (self.anim_at or socket.gettime()))) end
     self.anim_alpha = 0
     apply_sheet(self)
-    self.closing, self.view = false, nil
+    self.closing, self.view, self.top = false, nil, nil
     clear(self)
     gui.set_enabled(self.sheet, false)
     release_textures(self)
@@ -1072,7 +1189,7 @@ local function hover(self, action)
     end
   end
   -- The desktop rows' :hover is a pink border and a white fill (museum.css .gamedesktop-app:hover).
-  if self.view == "desktop" then
+  if self.view == "desktop" and not self.top then
     local id = pointer_row(self)
     if id ~= self.hover_id then self.hover_id = id; self.dirty = true end
   end
@@ -1085,7 +1202,8 @@ local function rebuild(self)
   clear(self)
   self.parent, self.origin = self.card, nil
   self.ink_node = nil
-  if self.view == "desktop" then draw_desktop(self)
+  if self.top then draw_top(self)
+  elseif self.view == "desktop" then draw_desktop(self)
   elseif self.view == "color" then draw_color(self)
   elseif self.view == "sketch" then draw_sketch(self) end
   if self.burst then star_burst(self) end
@@ -1097,11 +1215,12 @@ local function rebuild(self)
     if h.label then parts[#parts + 1] = ("%s:%.1f,%.1f,%.1f,%.1f"):format(h.label, h.r.x, h.r.y, h.r.w, h.r.h) end
   end
   local game = self.view == "color" and self.color or (self.view == "sketch" and self.sketch or nil)
-  probe(("TM_MG %s %s %s"):format(tostring(self.view), game and game.phase or "-", table.concat(parts, " ")))
+  probe(("TM_MG %s %s %s"):format(self.top and "top10" or tostring(self.view), self.top and self.top.game or game and game.phase or "-", table.concat(parts, " ")))
   focus_stops(self)
 end
 
 open_view = function(self, view)
+  if self.view == "sketch" and not self.closing then send_sketch(self) end
   if view == nil then
     if self.view and not self.closing then start_close(self) end
     probe("TM_MINIGAME close")
@@ -1114,6 +1233,7 @@ open_view = function(self, view)
   sync(self)
   self.burst, self.clue_tw, self.mood, self.mood_at, self.drawing = nil, nil, nil, nil, nil
   self.share_notice, self.share_t, self.share_wait = nil, nil, nil
+  self.color, self.sketch, self.top, self.place = nil, nil, nil, nil
   if view == "color" then
     self.color = Color.new(tonumber(recall(BEST_KEY) or recall("tiny-museum:colorrecall-best")) or 0)
     play("open")
@@ -1129,6 +1249,10 @@ open_view = function(self, view)
     play("open")
   elseif view == "desktop" then
     play("open")
+    know_member(self)
+  elseif view == "top" then
+    play("open")
+    show_top(self, "rps")
   end
   Overlays.set("minigames", true)
   if not was then msg.post(".", "acquire_input_focus") end
@@ -1140,6 +1264,11 @@ end
 function init(self)
   self.base = Site.base("tiny.api_base")
   self.nodes, self.hits, self.textures, self.rounds = {}, {}, {}, {}
+  if self.base then
+    self.net = Net.new(function(method, url, headers, body, done)
+      http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+    end, (self.base:gsub("/+$", "")))
+  end
   -- The sheet is pinned to the frame's top-left and scaled from the 390x844 design to CSS pixels; all
   -- content nodes are its descendants, so every rect above is CSS px at every window size.
   self.sheet = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
@@ -1244,6 +1373,9 @@ function on_message(self, message_id, message)
     if message.epoch then self.epoch = message.epoch end
     -- A tap on the computer during the close fade asks for the card again; keep the request.
     if self.closing then self.reopen = true elseif not self.view then open_view(self, "desktop") end
+  elseif message_id == hash("open_top10") then
+    -- The rock, paper, scissors panel's button (main/presence/presence.gui_script): the board alone, over the panel.
+    if not self.view then open_view(self, "top") end
   end
 end
 
@@ -1266,7 +1398,8 @@ function on_input(self, action_id, action)
   end
   if action_id == PRESS and action.pressed and Cursor.focused() then Cursor.clear() end
   if action_id == BACK and action.pressed then
-    if self.view == "desktop" then play("close"); open_view(self, nil)
+    if self.top then hide_top(self)
+    elseif self.view == "desktop" then play("close"); open_view(self, nil)
     else release_textures(self); open_view(self, "desktop") end
   elseif action_id == PRESS and action.pressed then
     -- The stretched action point is the window at 390x844 (y up from the bottom): CSS is

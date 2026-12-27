@@ -103,6 +103,7 @@ export const ACTIVITY = `(
   union all select member_id, at from pond_catches
   union all select member_id, at from pond_photos
   union all select member_id, at from odyssey_scores
+  union all select member_id, at from minigame_scores
   union all select member_id, created_at from member_sessions
   union all select member_id, updated_at from member_slots
   union all select painter_id, created_at from paintings) as activity`

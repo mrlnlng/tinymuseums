@@ -33,7 +33,7 @@ export async function open(site, o = {}) {
       visit.saved = JSON.parse(Buffer.concat(chunks)).doc
       return [200, { doc: visit.saved }]
     }
-    if (/^\/api\/(me|presence|hunt|quests)/.test(path)) return [404, { error: 'off' }]
+    if (/^\/api\/(me|presence|hunt|quests)(\/|$)/.test(path)) return [404, { error: 'off' }]
   }
   visit.page = ctx.pages()[0] ?? await ctx.newPage()
   if (o.slow) {

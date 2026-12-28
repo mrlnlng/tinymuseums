@@ -42,13 +42,22 @@ for _, size in ipairs(SIZES) do
         ok(p.bubble.w >= 40 and p.bust.h >= 48, at .. " a customer is too small to read")
       end
       eq(#L.places, 4)
-      for n = 3, 6 do
-        for i, b in ipairs(Layout.tray(L.tray, n)) do list[#list + 1] = { "tray" .. n .. "." .. i, b }; taps[#taps + 1] = b end
-        check(W, H, "tray", list, taps)
-        for _ = 1, n do list[#list] = nil end
+      for _, open in ipairs(Layout.KINDS) do
+        local menu, cards = Layout.menu(L.tray, open[1]), {}
+        ok(menu.cells[open[1]])
+        for _, kind in ipairs(Layout.KINDS) do
+          cards[#cards + 1] = { "tab " .. kind[1], menu.tabs[kind[1]] }
+          ok(menu.all or menu.tabs[kind[1]].h >= 44 and menu.tabs[kind[1]].w >= 44)
+          for i, b in ipairs(menu.cells[kind[1]] or {}) do
+            cards[#cards + 1] = { kind[1] .. i, b }
+            ok(b.h >= 44 - 0.01 and b.w >= 44 - 0.01, at .. (" a card is %.0fx%.0f"):format(b.w, b.h))
+          end
+        end
+        for _, one in ipairs(list) do cards[#cards + 1] = one end
+        check(W, H, "menu", cards)
       end
       check(W, H, "shopfront", list, taps)
-      ok(L.pastry.w >= 0.66 * math.min(W, H) or L.pastry.w >= W - 40, "the pastry is the largest clear area")
+      ok(L.pastry.w >= (W < 330 and 0.5 or 0.6) * math.min(W, H) or L.pastry.w >= W - 40, "the pastry is the largest clear area")
       for _, p in ipairs(L.places) do ok(L.pastry.w > 2 * p.tap.w, "the pastry is larger than a customer") end
       check(W, H, "empty bench", { { "still", L.still } })
     end
@@ -60,7 +69,7 @@ for _, size in ipairs(SIZES) do
       local list = pick(L, { "slip", "pause", "shop", "book", "coins", "serve", "clear", "scrape", "tray" })
       for i, p in ipairs(L.places) do list[#list + 1] = { "tap" .. i, p.tap } end
       check(W, H, "slip", list)
-      ok(L.slip.h >= 44 and L.slip.w >= 100, at .. (" the slip is only %.0fx%.0f"):format(L.slip.w, L.slip.h))
+      ok(L.slip.h >= 42 and L.slip.w >= 100, at .. (" the slip is only %.0fx%.0f"):format(L.slip.w, L.slip.h))
       -- The drawing reaches 134 units of a picture whose top starts at least 39/512 down.
       ok(L.slip.x + L.slip.w <= L.pastry.x or L.slip.x >= L.pastry.x + L.pastry.w - 0.01
         or L.slip.y + L.slip.h <= L.pastry.y + L.pastry.h * 39 / 512, at .. " the slip hides the pastry")

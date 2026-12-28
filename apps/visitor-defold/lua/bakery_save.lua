@@ -1,7 +1,7 @@
 local Catalog = require "lua.bakery_catalog"
 local Tuning = require "lua.bakery_tuning"
 
-local M = { VERSION = 3 }
+local M = { VERSION = 4 }
 local phases = { morning = true, open = true, piping = true,
   closed = true, finale = true, ["table"] = true, practice = true }
 local max_integer = 2^53 - 1
@@ -122,7 +122,14 @@ local function read(raw, old)
   end
 
   local eligible = {}
-  for _, id in ipairs(Catalog.unlocked(s.day)) do eligible[id] = true end
+  local unlocked = {}
+  for _, id in ipairs(Catalog.unlocked(s.day)) do unlocked[id] = true end
+  s.menu = {}
+  for i = 1, #list(raw.menu, Tuning.designs) do
+    local id = raw.menu[i]
+    assert(unlocked[id])
+    s.menu[i], eligible[id] = id, true
+  end
   local at, planned = 0, {}
   for i = 1, #list(raw.plan, 8) do
     local p = raw.plan[i]

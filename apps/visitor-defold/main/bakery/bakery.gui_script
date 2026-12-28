@@ -3,7 +3,7 @@
 -- main/bakery/view/. This script keeps the screens in step with the game, reads the pointer and the keys, and saves.
 --
 -- Like the Odyssey Dash it lives in its own collection, opens itself in init and tells loader.script to unload it.
--- A tap on a customer shows their order, pale, on the table; the tray picks its base, design, frosting and toppings.
+-- A tap on a customer shows their order, pale, on the table; the drawer under it has every base, design, frosting and topping.
 -- A served order shows on a slip at the side.
 -- Everything is laid out in CSS px inside the safe area. Layers, back to front: screen, queue, work (the pastry
 -- and its icing), fx, words, slip (how the last order went), top (a card over the screen), ring (keyboard focus). Only a layer whose content changed is rebuilt.
@@ -62,6 +62,15 @@ function V.button(self, parent, name, label, b, fn, o)
     Draw.text(parent, label, { x = b.x + 8, y = b.y + 3, w = b.w - 16, h = b.h - 12 }, o.size, { wrap = true })
   end
   self.list[#self.list + 1] = { name = name, r = b, fn = fn, guard = o.guard, off = o.off }
+end
+
+-- The kind of thing the order on the bench needs next from the menu, if any.
+function V.need(self)
+  local a, g = self.g.s.active, self.g
+  if not a then return nil end
+  local what = g:missing()
+  if what and what ~= "icing" then return what end
+  if not what and a.topping and #a.work.bits == 0 and not self.topping and g.trace:score().coverage > 0.6 then return "topping" end
 end
 
 -- A small hop into place; still under reduced motion.
@@ -200,20 +209,13 @@ local function draw_slip(self)
   self.sold_new = nil
 end
 
--- The tray opens at the first thing still to pick.
-local function next_step(self)
-  local work = self.g.s.active.work
-  return not work.base and "base" or not work.design and "design" or "frosting"
-end
-
 local function draw_screen(self)
   self.hits.screen, self.shopfront, self.ink, self.bell, self.message_box = {}, nil, nil, nil, nil
   self.list = self.hits.screen
   fresh(self, "screen"); fresh(self, "work"); fresh(self, "words")
   self.words_shown = nil
   local a = self.g.s.active
-  if a and self.step_of ~= a then self.step, self.topping = next_step(self), nil end
-  self.step_of = a
+  if self.topping_for ~= a then self.topping, self.topping_for = nil, a end
   Screens[VIEW[self.g.s.phase]](self)
   self.queue_sig = nil
 end
@@ -234,21 +236,18 @@ local function lesson(self)
       first and #s.queue > 0 and self.spots["who" .. s.queue[1].id] or nil
   elseif s.active and self.shopfront then
     local a = s.active
-    if self.step == "base" then return "Pick the base that matches the pale order." end
-    if self.step == "design" then return "Now the design." end
-    if not a.work.frosting then return "Which frosting?" end
-    if self.step == "toppings" then
-      if self.topping then return "Tap the pastry to add one. Tap one to take it off." end
-      return (a.finale or a.return_phase) and "Any toppings you like." or a.topping and "Pick a topping for the pale spots."
-        or "No toppings on this order. Serve it!"
-    end
+    if self.topping then return "Tap the pastry to add one. Tap one to take it off." end
+    local need = self:need()
+    if need == "base" then return "Take the base that matches the pale order." end
+    if need == "design" then return "Now its design." end
+    if need == "frosting" then return "And its frosting." end
     if g.trace.full then return "The icing bag is empty. Serve it, or clear to start again." end
     if #g.trace.segments == 0 then
       if first or s.served < 3 and s.day == 1 or not a.name then return "Press and trace the dotted line.", first and self.spots.path or nil end
       return a.name .. ": “" .. a.line .. "”"
     end
     if not g.trace.piping and g.trace:score().coverage > 0.6 then
-      if a.topping and #a.work.bits == 0 then return "Toppings next: tap them on the tray." end
+      if a.topping and #a.work.bits == 0 then return "Now the toppings, from the drawer." end
       return "Happy with it? Serve.", first and self.spots.serve or nil
     end
     if a.finale then return "However it turns out, it goes on the table." end
@@ -392,7 +391,6 @@ local function bare(self)
   if not what then return false end
   play(self, "error")
   say(self, MISSING[what])
-  self.step, self.dirty = what == "icing" and "frosting" or what, true
   return true
 end
 
@@ -414,7 +412,7 @@ local function actions(self)
       self.phase_at, self.said = socket.gettime(), nil
       step("serve")()
     end,
-    clear = function() step("clear", "tick")(self.step == "toppings") end,
+    clear = function() step("clear", "tick")(self.topping ~= nil) end,
     leave_practice = function() self.over, self.top_dirty = nil, true; step("leave_practice")() end,
     again = function() self.g:clear(); self.over, self.top_dirty = nil, true end,
     practice = function(id) self.over, self.top_dirty = nil, true; step("start_practice")(id) end,
@@ -423,17 +421,18 @@ local function actions(self)
       self.practiced = self.g:finish_practice()
       overlay(self, "practiced")
     end,
-    pick = function(kind, id)
-      if not self.g:pick(kind, id) then return end
+    tab = function(kind) self.tab, self.dirty = kind, true; play(self, "tick") end,
+    -- `later`: the day it comes in, when that is still ahead.
+    pick = function(kind, id, later)
+      if later then play(self, "error"); return say(self, "That comes in on day " .. later .. ".") end
+      if not self.g.s.active then play(self, "error"); return say(self, "Tap a customer first.") end
+      if kind == "topping" then self.topping = id
+      elseif self.g:pick(kind, id) then self.topping = nil
+      else play(self, "error"); return end
       play(self, "select")
-      self.step, self.said, self.dirty = next_step(self), nil, true
+      self.said, self.dirty = nil, true
       save(self)
     end,
-    step = function(to)
-      local stocked = Catalog.stocked("TOPPING", self.g.s.day)
-      if to == "toppings" and #stocked == 1 then self.topping = stocked[1] end
-      self.step, self.dirty = to, true; play(self, "tick") end,
-    topping = function(id) self.topping, self.dirty = id, true; play(self, "select") end,
     -- Work on this customer's order; the one on the bench is kept as it is.
     take = function(id)
       local a = self.g.s.active
@@ -481,7 +480,6 @@ function command(self, line)
     local a = s.active
     g:pick("base", a.family); g:pick("design", a.motif); g:pick("frosting", a.frosting or "berry")
     if a.topping then for _, p in ipairs(Catalog.spots(a.motif)) do g:put(a.topping, p[1], p[2]) end end
-    self.step = "frosting"
     return command(self, "trace 1")
   elseif word == "trace" and n and g.trace then
     local paths, total, done = Catalog.get(s.active.work.design).paths, 0, 0
@@ -526,6 +524,7 @@ function init(self)
   local state, kept = Save.unpack(loaded and next(record) and record or nil)
   self.g = Game.new(state, os.time(), kept)
   self.act = actions(self)
+  self.tab = "base" -- the drawer's open tab; only the player changes it
   sync_screen(self)
   for _, name in ipairs(LAYERS) do fresh(self, name) end
   self.dirty, self.save_t, self.phase_at = true, 0, 0
@@ -634,7 +633,7 @@ local function dab(self, x, y)
       return
     end
   end
-  if not self.topping then return say(self, "Pick a topping from the tray first.") end
+  if not self.g.s.active.work.base then play(self, "error"); return say(self, "Pick a base first.") end
   if self.g:put(self.topping, ux, uy) then sfx(self, "pipe", 0.6); self.dirty, self.unsaved = true, true
   else say(self, "That's plenty of toppings.") end
 end
@@ -652,9 +651,10 @@ local function press(self, x, y)
       end
     end
   end
-  if self.ink and not self.over and self.g.trace and Layout.inside(self.shopfront.pastry, x, y) then
-    if self.step == "toppings" then return dab(self, x, y) end
-    if not self.g.s.active.work.frosting then play(self, "error"); return say(self, "Pick a frosting first.") end
+  if self.surface and self.shopfront and self.g.s.active and not self.over and Layout.inside(self.shopfront.pastry, x, y) then
+    if self.topping then return dab(self, x, y) end
+    local need = self:need()
+    if need and need ~= "topping" then play(self, "error"); return say(self, "Pick a " .. need .. " first.") end
     self.pen, self.pipe_t = {}, 0
     pen_move(self, x, y)
   end
@@ -663,9 +663,10 @@ end
 local function move(self, x, y) if self.pen and self.g.trace then pen_move(self, x, y) end end
 
 local function release(self, x, y)
-  local h = self.down
+  local h, drew = self.down, self.pen
   move(self, x, y)
   pen_up(self)
+  if drew and self:need() then self.dirty = true end
   if h and Layout.inside(h.r, x, y) then fire(self, h) end
 end
 
@@ -675,8 +676,13 @@ local function touch(self, action)
   local mine
   for _, f in ipairs(action.touch or {}) do
     local x, y = point(self, f)
-    if f.pressed and self.pointer == nil then self.pointer, mine = f.id, true; press(self, x, y)
-    elseif f.pressed and self.pointer == "mouse" then self.pointer, mine = f.id, true
+    if f.pressed and self.pointer == nil then
+      self.pointer, mine = f.id, true
+      press(self, x, y)
+      if f.released then release(self, x, y) end -- a whole tap within one slow frame
+    elseif f.pressed and self.pointer == "mouse" then
+      self.pointer, mine = f.id, true
+      if f.released then release(self, x, y) end
     elseif f.id == self.pointer then
       mine = true
       if f.released then release(self, x, y) else move(self, x, y) end
@@ -707,7 +713,11 @@ function on_input(self, action_id, action)
   elseif action_id == PRESS or action_id == nil then
     local x, y = point(self, action)
     if action.pressed then
-      if self.pointer == nil then self.pointer = "mouse"; press(self, x, y) end
+      if self.pointer == nil then
+        self.pointer = "mouse"
+        press(self, x, y)
+        if action.released then release(self, x, y) end
+      end
     elseif self.pointer == "mouse" and action.x then
       if action.released then release(self, x, y) else move(self, x, y) end
     end

@@ -38,21 +38,24 @@ function M.shopfront(W, H, pip)
   local L, spots = {}, nil
   if M.wide(W, H) then
     local cw = max(102, min(190, W * 0.16))
-    local tw = max(54, min(92, W * 0.075)) -- the tray stands between the customers and the pastry
-    local side = min(H - 16, W - cw - tw - 172)
-    local pw = min(W - side - cw - tw - 38, 400)
-    L.panel = r(0, 0, pw + 10, H)
-    local foot = pip and max(50, H * 0.13) or 0
+    -- The drawer lies under the customers and the pastry, beside the buttons.
+    local dh = H < 480 and 104 or 132
+    local top = H - dh - 8
+    L.tray = r(6, H - dh - 4, W - cw - 18, dh)
+    local side = min(top - 10, W - cw - 190)
+    local pw = min(W - side - cw - 30, 400)
+    L.panel = r(0, 0, pw + 10, top)
+    local foot = pip and max(50, top * 0.13) or 0
     spots = {}
-    for _, row in ipairs(M.split(r(5, 8, pw, H - 14 - foot), 2, 6, true)) do
-      for _, c in ipairs(M.split(row, 2, 0)) do spots[#spots + 1] = c end
+    -- Two rows of two, or one of four where it is low.
+    local rows = top < 420 and 1 or 2
+    for _, row in ipairs(M.split(r(5, 8, pw, top - 14 - foot), rows, 6, true)) do
+      for _, c in ipairs(M.split(row, 4 / rows, 0)) do spots[#spots + 1] = c end
     end
-    if pip then L.pip = r(pw - foot * 0.95, H - foot - 2, foot * 0.95, foot) end
-    if pip then L.pip_says = r(8, H - foot + 6, pw - foot - 8, foot - 14) end
+    if pip then L.pip = r(pw - foot * 0.95, top - foot - 2, foot * 0.95, foot) end
+    if pip then L.pip_says = r(8, top - foot + 6, pw - foot - 8, foot - 14) end
     local rx = W - cw - 6
-    L.tray = r(L.panel.w + 6, 8, tw, H - 16)
-    local left = L.tray.x + tw
-    L.pastry = r(left + (rx - left - side) / 2, (H - side) / 2, side, side)
+    L.pastry = r(L.panel.w + (rx - L.panel.w - side) / 2, (top - side) / 2, side, side)
     L.pause, L.shop = r(rx, 8, 48, 46), r(rx + cw - 48, 8, 48, 46)
     L.book = r(rx, 58, 48, 46)
     L.coins = r(rx + 52, 61, min(cw - 52, 90), 40)
@@ -84,8 +87,10 @@ function M.shopfront(W, H, pip)
     L.serve = r(cx + half + 8, H - 60, half, 52)
     L.clear = r(cx, H - 60, half / 2 - 3, 52)
     L.scrape = r(cx + half / 2 + 3, H - 60, half / 2 - 3, 52)
-    local top, bottom = L.notice.y + L.notice.h + 4, H - 128
-    L.tray = r(cx, H - 124, cw, 58)
+    local top, bottom = L.notice.y + L.notice.h + 4, 0
+    local th = H < 620 and 100 or min(150, H * 0.14)
+    L.tray = r(cx, H - 66 - th, cw, th)
+    bottom = L.tray.y - 4
     local side = min(W - 8, bottom - top)
     L.pastry = r((W - side) / 2, top + (bottom - top - side) / 2, side, side)
   end
@@ -112,11 +117,26 @@ function M.shopfront(W, H, pip)
   return L
 end
 
--- n cards on the tray, in a row or (standing) a column; never taller than they need to be.
-function M.tray(b, n)
-  if b.w > b.h then return M.split(b, n, 4) end
-  local h = min((b.h - 4 * (n - 1)) / n, b.w * 1.15)
-  return M.split(r(b.x, b.y + (b.h - n * h - 4 * (n - 1)) / 2, b.w, n * h + 4 * (n - 1)), n, 4, true)
+-- The drawer, like the one in the personal rooms: a tab for each kind of ingredient over a page of them, every
+-- ingredient always in its own place. Where it is wide enough all four are open side by side; else `open` is.
+M.KINDS = { { "base", 3 }, { "design", 5 }, { "frosting", 4 }, { "topping", 5 } }
+function M.menu(b, open)
+  local out = { tabs = {}, pages = {}, cells = {}, all = b.w >= 860 }
+  local th = out.all and 30 or 44
+  local y, h = b.y + th, b.h - th
+  local x = b.x
+  for i, kind in ipairs(M.KINDS) do
+    local id, n = kind[1], kind[2]
+    local w = out.all and (b.w - 18) * n / 17 or (b.w - 12) / 4
+    out.tabs[id] = r(x, b.y, w, th)
+    x = x + w + (out.all and 6 or 4)
+    if out.all or id == open then
+      local page = out.all and r(out.tabs[id].x, y, w, h) or r(b.x, y, b.w, h)
+      out.pages[id] = page
+      out.cells[id] = M.split(r(page.x + 5, page.y + 5, page.w - 10, page.h - 10), n, 4)
+    end
+  end
+  return out
 end
 
 -- A paper card: the morning, the day's summary and the finale's introduction share it.

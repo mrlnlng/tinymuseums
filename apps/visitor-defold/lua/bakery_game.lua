@@ -23,10 +23,23 @@ end
 
 local function plan(s)
   local day = s.day
-  local unlocked = Catalog.unlocked(day)
+  local special = Tuning.specials[day] or {}
+  -- The day's designs: the new ones and a few more, the same on the counter's menu all day.
+  local on, rest, unlocked = {}, {}, {}
+  local room = Tuning.designs
+  for _, id in ipairs(Catalog.unlocked(day)) do
+    if Catalog.get(id).day == day then on[id], room = true, room - 1
+    else table.insert(rest, special.favor_unfiled and not s.book[id] and 1 or #rest + 1, id) end
+  end
+  while room > 0 and #rest > 0 do
+    local unfiled = 0
+    if special.favor_unfiled then for _, id in ipairs(rest) do if not s.book[id] then unfiled = unfiled + 1 end end end
+    on[table.remove(rest, random(s, 1, unfiled > 0 and unfiled or #rest))], room = true, room - 1
+  end
+  for _, id in ipairs(Catalog.ORDER) do if on[id] then unlocked[#unlocked + 1] = id end end
+  s.menu = unlocked
   local remaining = copy(Tuning.most)
   local frostings, toppings = Catalog.stocked("FROSTING", day), Catalog.stocked("TOPPING", day)
-  local special = Tuning.specials[day] or {}
   local count = special.count or random(s, unpack(Tuning.arrivals))
   local orders, planned = {}, {}
   local function add(id, family)
@@ -270,20 +283,6 @@ function Game:take(id)
   s.active, s.phase = ticket, "piping"
   self:bench()
   return true
-end
-
--- The designs on the tray: the one asked for among a few others, in the book's order.
-function Game:designs()
-  local order, ids = self.s.active, Catalog.unlocked(self.s.day)
-  local at, chosen, out = 1, { [order.motif] = true }, {}
-  for i, id in ipairs(ids) do if id == order.motif then at = i end end
-  for step = 1, math.min(Tuning.designs, #ids) - 1 do
-    -- The one asked for is not always in the same place.
-    local offset = order.id % Tuning.designs
-    chosen[ids[(at - 1 + (step <= offset and -step or step - offset)) % #ids + 1]] = true
-  end
-  for _, id in ipairs(ids) do if chosen[id] then out[#out + 1] = id end end
-  return out
 end
 
 -- kind: "base", "design" or "frosting". All can be changed until the pastry is served; the icing stays.

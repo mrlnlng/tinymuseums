@@ -157,7 +157,7 @@ test("a record from before frostings keeps the day and everything earned, and st
   g.s.coins, g.s.owned.nozzle = 50, true
   g.s.book.heart = { accuracy = 88, strokes = { { 0, 0, 1, 1, 1 } } }
   g:open_shop()
-  for version = 1, 2 do
+  for version = 1, 3 do
     local older = Save.pack(g)
     older.version = version
     older.state.plan = { { at = 0, motif = "heart" } }

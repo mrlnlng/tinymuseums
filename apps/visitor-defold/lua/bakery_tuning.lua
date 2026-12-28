@@ -31,7 +31,7 @@ return {
     [6] = { favor_unfiled = true },
   },
   topped = 70, -- in a hundred orders after the first, how many want toppings
-  designs = 5, -- on the tray at once
+  designs = 5, -- on the menu each day
   topping = { 12, 34 }, -- a topping counts in full this near its place, and not at all beyond that
   toppings = 12, -- on one pastry
   -- What a wrong base or frosting, or missing toppings, takes off; and what the wrong design leaves.

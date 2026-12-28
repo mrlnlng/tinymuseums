@@ -169,7 +169,7 @@ test("each wrong pick costs, the wrong design most, and toppings count by place,
   near(plain.accuracy, 100, 1e-6)
 end)
 
-test("the tray always has the design asked for, and every order can be made that day", function()
+test("the menu has every design asked for, and every order can be made that day", function()
   for seed = 1, 40 do
     for day = 1, 9 do
       local g = Game.new(nil, seed, { day = day })
@@ -178,8 +178,7 @@ test("the tray always has the design asked for, and every order can be made that
       for _, id in ipairs(Catalog.stocked("TOPPING", day)) do toppings[id] = true end
       for i, p in ipairs(g.s.plan) do
         ok(frostings[p.frosting] and (not p.topping or toppings[p.topping]) and Catalog.FAMILIES[p.family])
-        g.s.active = { id = seed + i, motif = p.motif, work = { bits = {} } }
-        local found, ids = 0, g:designs()
+        local found, ids = 0, g.s.menu
         for _, id in ipairs(ids) do if id == p.motif then found = found + 1 end end
         eq(found, 1)
         eq(#ids, math.min(5, #Catalog.unlocked(day)))

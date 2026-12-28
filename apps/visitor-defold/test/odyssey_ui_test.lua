@@ -27,10 +27,10 @@ test("odyssey ui: the steering hint names a finger or keys", function()
   ok(U.steer_hint(true):find("Swipe")); ok(U.steer_hint(false):find("keys"))
 end)
 
-test("odyssey ui: the HUD button pauses a run and is the way out everywhere else", function()
+test("odyssey ui: the HUD button pauses a run, goes on from a pause, and is nowhere else", function()
   eq(U.hud_button("playing", false), "pause")
-  eq(U.hud_button("playing", true), "leave")
-  for _, ph in ipairs({ "home", "intro", "game_over" }) do eq(U.hud_button(ph, false), "leave") end
+  eq(U.hud_button("playing", true), "resume")
+  for _, ph in ipairs({ "home", "intro", "game_over" }) do eq(U.hud_button(ph, false), nil) end
 end)
 
 test("odyssey ui: the card's two buttons sit side by side, centred, without touching", function()

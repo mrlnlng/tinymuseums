@@ -150,7 +150,10 @@ for (const [index, size] of SIZES.entries()) {
     await shot(`${tag}-10-paused`)
     await tapOdy('resume')
   }
-  await page.keyboard.press('Escape')
+  if (ody?.hits.pause) await tapOdy('pause')
+  await until(() => ody?.hits.museum, 'Back to museum')
+  await wait(1000) // the game-over card's short lock
+  await tapOdy('museum')
   await until(() => seen('TM_ODYSSEY close', from), 'the museum')
   await wait(350)
 }

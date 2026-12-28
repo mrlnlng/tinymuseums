@@ -39,11 +39,11 @@ function M.card_ready(shown_at, now)
   return shown_at == nil or now - shown_at >= M.CARD_LOCK_S
 end
 
--- The round HUD button beside the timer: a pause button while a run is going, the way out otherwise (the beach,
--- the intro, the game-over card, and the pause card, which has its own buttons too).
+-- The round HUD button beside the timer: pause while a run is going, an X that goes on while it is paused, and
+-- nothing elsewhere. It never leaves the game: only "Back to museum" does.
 function M.hud_button(phase, paused)
-  if phase == "playing" and not paused then return "pause" end
-  return "leave"
+  if phase ~= "playing" then return nil end
+  return paused and "resume" or "pause"
 end
 
 -- Two buttons side by side under a card, centred on cx: the main one (left) and "Back to museum" (right).

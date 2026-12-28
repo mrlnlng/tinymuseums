@@ -215,7 +215,8 @@
 
 /* Metrics: one bar a day, and tables side by side where they fit. */
 .st-headline .st-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1100px) { .st-stat .st-n { font-size: 30px; } .st-stat .st-n.st-long { font-size: 20px; overflow-wrap: anywhere; } }
+.st-stat .st-n.st-long { font-size: 26px; overflow-wrap: anywhere; }
+@media (max-width: 1100px) { .st-stat .st-n { font-size: 30px; } .st-stat .st-n.st-long { font-size: 20px; } }
 @media (max-width: 1000px) { .st-headline .st-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
 .st-fold { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; scroll-margin-top: 16px; }
 .st-fold-head { display: flex; align-items: center; justify-content: space-between; gap: 4px 20px; flex-wrap: wrap; min-height: 64px; padding: 12px 22px; background: #fffaf0; border: 2px solid #ecd7b2; border-radius: 20px; color: var(--ink); text-decoration: none; }

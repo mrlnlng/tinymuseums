@@ -59,6 +59,11 @@ test('a member, a purchase and a visit move their numbers, and old ones stay out
   assert.equal(contact?.confirmed, false)
 })
 
+test('the notes read right at one', async () => {
+  const notes = (await metricsTop(7)).stats.map((s) => s.note).concat((await Promise.all(METRIC_SECTIONS.map(({ id }) => museumMetrics(id, 7)))).flat().flatMap((part) => part.stats.map((s) => s.note)))
+  assert.deepEqual(notes.filter((note) => /(^|\D)1 (members|rooms|stamps)\b/.test(note ?? '')), [])
+})
+
 test('sums past two billion still read, and match the visits report', async () => {
   await query(`insert into visits (id, day, visitor, page, device, features)
     select gen_random_uuid(), current_date, 'metrics-huge', '/museum', 'mobile', '{"cast": 100000, "odyssey_start": 100000}' from generate_series(1, 22000)`)

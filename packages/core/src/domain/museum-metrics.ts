@@ -54,6 +54,9 @@ type Row = Record<string, number | null>
 const since = (column: string) => `($1::int is null or ${column} > now() - make_interval(days => $1::int))`
 const share = (part: number | null, whole: number | null) => (whole ? (part ?? 0) / whole : null)
 
+/** "1 member", "1,234 members". */
+const some = (n: number | null, what: string) => `${(n ?? 0).toLocaleString('en-US')} ${what}${n === 1 ? '' : 's'}`
+
 async function one(sql: string, params: unknown[] = []): Promise<Row> {
   return (await queryOne<Row>(sql, params)) ?? {}
 }
@@ -144,17 +147,17 @@ export async function metricsTop(days: number | null): Promise<MetricsTop> {
   return {
     stats: [
       { label: 'Unique visitors', value: visits.visitors }, { label: 'Visits', value: visits.visits },
-      { label: 'Usual visit length', value: visits.time, as: 'duration', note: 'half stay longer' },
+      { label: 'Usual visit length', value: visits.time, as: 'duration', note: (visits.visits ?? 0) > 1 ? 'half stay longer' : undefined },
       { label: 'New members', value: members.fresh },
       { label: 'Active members', value: members.active, note: 'did something in this period' },
-      { label: 'Stamps earned', value: stamps.earned, note: `by ${stamps.earners ?? 0} members` },
-      { label: 'Stamps spent', value: stamps.spent, note: `by ${stamps.buyers ?? 0} members` },
+      { label: 'Stamps earned', value: stamps.earned, note: `by ${some(stamps.earners, 'member')}` },
+      { label: 'Stamps spent', value: stamps.spent, note: `by ${some(stamps.buyers, 'member')}` },
       { label: 'Paintings finished', value: rest.paintings },
     ],
     chart,
     keys: {
       visitors: { label: 'hours spent in the museum', value: visits.all === null ? null : visits.all / 3_600_000, as: 'decimal' },
-      members: { label: 'members in all', value: members.total },
+      members: { label: members.total === 1 ? 'member in all' : 'members in all', value: members.total },
       stamps: { label: 'things bought', value: stamps.items },
       art: { label: 'personal rooms', value: rest.rooms },
       play: { label: 'fish caught', value: rest.fish },
@@ -232,7 +235,7 @@ async function members(days: number | null): Promise<MetricPart> {
     title: 'Members',
     about: 'People with an account. Active means they did something the museum keeps: earned, bought, fished, painted, played or changed their look.',
     stats: [
-      { label: 'Confirmed their email', value: share(totals.confirmed, totals.total), as: 'percent', note: `${totals.confirmed ?? 0} members` },
+      { label: 'Confirmed their email', value: share(totals.confirmed, totals.total), as: 'percent', note: `${some(totals.confirmed, 'member')}` },
       { label: 'Want museum news', value: totals.news, note: 'only they may be sent news' },
       { label: 'Emails that bounce or complained', value: totals.bounced },
       { label: 'Active in the last day', value: active.day }, { label: 'Active in the last 7 days', value: active.week }, { label: 'Active in the last 30 days', value: active.month },
@@ -303,7 +306,7 @@ async function roomsSection(days: number | null): Promise<MetricPart> {
       { label: 'Changed in this period', value: totals.changed },
       { label: 'Doors open to anyone', value: totals.open }, { label: 'Things in a room', value: totals.props, as: 'decimal', note: 'on average' },
       { label: 'Things in the fullest room', value: totals.most },
-      { label: 'Members’ paintings on walls', value: totals.paintings ?? 0, note: `in ${totals.galleries ?? 0} rooms` },
+      { label: 'Members’ paintings on walls', value: totals.paintings ?? 0, note: `in ${some(totals.galleries, 'room')}` },
     ],
     charts: [chart],
     tables: [props, walls, sizes],
@@ -334,7 +337,7 @@ async function painting(days: number | null): Promise<MetricPart> {
     title: 'Painting & auctions',
     about: 'What members paint in My Studio, and what the auction makes of it.',
     stats: [
-      { label: 'Paintings started', value: made.started, note: `by ${made.painters ?? 0} members` },
+      { label: 'Paintings started', value: made.started, note: `by ${some(made.painters, 'member')}` },
       { label: 'Strokes in a painting', value: made.strokes, as: 'decimal', note: 'on average' },
       { label: 'From first stroke to signed', value: made.time, as: 'duration', note: 'on average' },
       { label: 'Free starter kits taken', value: made.kits },
@@ -371,7 +374,7 @@ async function pond(days: number | null): Promise<MetricPart> {
       { label: 'Members who caught fish', value: totals.anglers }, { label: 'Kinds caught', value: totals.kinds },
       { label: 'Legendary catches', value: totals.legendary }, { label: 'Special colours', value: totals.special },
       { label: 'Biggest fish (cm)', value: totals.biggest, as: 'decimal' }, { label: 'Bounties claimed', value: totals.bounties },
-      { label: 'Fish of the day claimed', value: totals.specials }, { label: 'Photos taken', value: totals.photos, note: `by ${totals.photographers ?? 0} members` },
+      { label: 'Fish of the day claimed', value: totals.specials }, { label: 'Photos taken', value: totals.photos, note: `by ${some(totals.photographers, 'member')}` },
       { label: 'Members with a camera', value: now.cameras }, { label: 'Members with a net', value: now.nets }, { label: 'Items in Wade’s buckets now', value: now.bucket },
     ],
     charts: [chart],
@@ -402,7 +405,7 @@ async function games(days: number | null): Promise<MetricPart> {
       { label: 'Members with a Dash score', value: dash.players }, { label: 'New Dash records', value: dash.records, note: 'personal bests in this period' },
       { label: 'Best Dash score', value: dash.best }, { label: 'Average best score', value: dash.mean, as: 'decimal' }, { label: 'Longest best run', value: dash.longest, as: 'duration' },
       { label: 'Mini games started', value: played.mini, note: `${played.miniDone ?? 0} finished` },
-      { label: 'Rounds that paid stamps', value: claims.runs, note: `${claims.stamps ?? 0} stamps to ${claims.players ?? 0} members` },
+      { label: 'Rounds that paid stamps', value: claims.runs, note: `${some(claims.stamps, 'stamp')} to ${some(claims.players, 'member')}` },
       { label: 'Rock paper scissors wins', value: claims.rps, note: `${played.invites ?? 0} invites sent` },
     ],
     charts: [chart],

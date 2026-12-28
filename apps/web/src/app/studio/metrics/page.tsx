@@ -41,7 +41,8 @@ async function SectionBody({ id, days, artistId }: { id: MetricSectionId; days: 
       {wall && id === 'art' ? (
         <Part part={{
           title: 'Your paintings', about: 'Counted since the museum opened, whatever period is chosen above.', charts: [],
-          stats: [{ label: 'Wall views', value: wall.displayViews }, { label: 'Works looked at', value: wall.pieceViews }],
+          stats: [{ label: 'Wall views', value: wall.displayViews }, { label: 'Works looked at', value: wall.pieceViews },
+            { label: 'Enquiries about them', value: wall.inquiries }, { label: 'Your followers', value: wall.followers }],
           tables: [{ title: 'Most looked at', columns: ['Painting', 'Views'], rows: wall.topPieces.map((row) => [row.title, row.views]) }],
         }} />
       ) : null}

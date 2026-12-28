@@ -58,13 +58,30 @@ test("round trip morning, open, paused, piping mid-stroke and paid receipt", fun
   g = round_trip(g)
   eq(g:serve(), nil)
   eq(g.s.coins, 8)
-  g:next()
+  local paid = Save.pack(g)
+  paid.state.phase = "receipt" -- how a paid order was kept before
+  eq(Save.unpack(paid).phase, "open")
+  eq(Save.unpack(paid).coins, 8)
   walkouts(g)
   g = round_trip(g)
   eq(g.s.phase, "closed")
   eq(g.s.summary.served, 1)
   eq(g:next_day(), "morning")
   eq(g:next_day(), nil)
+end)
+
+test("a half-iced pastry set aside survives a reload", function()
+  local g = Game.new(nil, 8)
+  g:open_shop()
+  for _ = 1, 80 do g:tick(0.1) end
+  ok(g:take())
+  g.trace:down(0, 0)
+  g.trace:move(30, 30)
+  ok(g:take(g.s.queue[1].id))
+  local id, count = g.s.queue[1].id, #g.s.queue[1].strokes
+  g = round_trip(g)
+  ok(g:take(id))
+  eq(#g.trace.segments, count)
 end)
 
 test("round trip offered finale, gift icing, table, closed and practice", function()

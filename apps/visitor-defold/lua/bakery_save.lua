@@ -2,6 +2,7 @@ local Catalog = require "lua.bakery_catalog"
 local Tuning = require "lua.bakery_tuning"
 
 local M = { VERSION = 2 }
+-- "receipt" is only in older records: a paid order still on show.
 local phases = { morning = true, open = true, piping = true, receipt = true,
   closed = true, finale = true, ["table"] = true, practice = true }
 local max_integer = 2^53 - 1
@@ -60,23 +61,12 @@ local function ticket(t, s)
   local patience_max = number(t.patience_max, 1, Tuning.first_patience)
   return { id = integer(t.id, 1, s.next_id - 1), regular = person.id, name = person.name,
     motif = motif.id, family = motif.family, patience = number(t.patience, 0, patience_max),
-    patience_max = patience_max, line = text(t.line) }
+    patience_max = patience_max, line = text(t.line), scraped = t.scraped == true or nil,
+    strokes = t.strokes and strokes(t.strokes, false) }
 end
 
 local function piece(value, old)
   return { accuracy = number(value.accuracy, 0, 100), strokes = strokes(value.strokes, old) }
-end
-
-local function receipt(value, old)
-  local out = piece(value, old)
-  local motif, regular = Catalog.get(value.motif), Catalog.REGULARS[value.regular]
-  assert(motif and regular)
-  out.motif, out.regular, out.name = motif.id, regular.id, regular.name
-  out.coverage, out.precision = number(value.coverage, 0, 1), number(value.precision, 0, 1)
-  out.base, out.tip = integer(value.base, 0, Tuning.pay[motif.tier][1]), integer(value.tip, 0, Tuning.pay[motif.tier][2])
-  out.total = integer(value.total, out.base + out.tip, out.base + out.tip)
-  out.grade, out.hint = text(value.grade), text(value.hint)
-  return out
 end
 
 local function read(raw, old)
@@ -165,10 +155,7 @@ local function read(raw, old)
     s.active.wide, s.active.scraped = wide, a.scraped == true
     s.active.strokes = strokes(a.strokes, old)
   end
-  if s.phase == "receipt" then
-    s.receipt = receipt(raw.receipt, old)
-    assert(eligible[s.receipt.motif] and not regulars[s.receipt.regular])
-  end
+  if s.phase == "receipt" then s.phase = "open" end
   local accepted = s.phase == "piping" and not s.active.finale and 1 or 0
   assert(s.next_arrival - 1 == s.walkouts + s.served + #s.queue + accepted)
   local origin = s.phase == "practice" and s.active.return_phase or s.phase

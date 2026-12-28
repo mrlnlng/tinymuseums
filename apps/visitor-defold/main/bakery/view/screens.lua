@@ -128,7 +128,7 @@ function M.shopfront(v)
     v:button(v.screen, "scrape", a.scraped and "Scraper used" or "Scrape", L.scrape, v.act.scrape,
       { color = a.scraped and "gray" or "cream", size = 16, off = a.scraped })
   end
-  v:button(v.screen, "serve", practice and "Done" or "Serve", L.serve, practice and v.act.finish_practice or v.act.serve, { color = "yellow", size = 23 })
+  v:button(v.screen, "serve", practice and "Done" or "Serve", L.serve, practice and v.act.finish_practice or v.act.serve, { color = "yellow", size = 23, guard = true })
   v.spots.serve = L.serve
   if L.cat then Draw.picture(v.screen, "cat_sit", L.cat, 0.91, true) end
   local p = L.pastry
@@ -196,7 +196,15 @@ function M.people(v, layer)
     local holder = Draw.group(layer, 0, 0)
     if now then Draw.round(holder, { x = p.tap.x + 1, y = p.bubble.y + p.bubble.h * 0.5, w = p.tap.w - 2, h = p.bar.y + p.bar.h + 2 - p.bubble.y - p.bubble.h * 0.5 }, 14, 0xffd45e, 0.55) end
     bust(holder, t.regular, now and "happy" or v.g:mood(t), p.bust, 0.08)
-    bubble(holder, p.bubble, Catalog.get(t.motif), nil, now)
+    local motif = Catalog.get(t.motif)
+    bubble(holder, p.bubble, motif, nil, now)
+    if t.strokes then
+      -- Set aside half done: their pastry as it is now.
+      local d = p.bubble.w * 0.55
+      local c = { x = math.min(p.bubble.x + p.bubble.w * 0.68, p.tap.x + p.tap.w - d), y = p.bubble.y + p.bubble.h - d * 0.8, w = d, h = d }
+      Draw.round(holder, c, d / 2, 0x9a4a12)
+      Draw.piece(Draw.pastry(holder, motif.family, grow(c, -1)), motif.family, t.strokes)
+    end
     if now then
       Draw.round(holder, p.bar, p.bar.h / 2, 0x9a4a12)
       Draw.round(holder, grow(p.bar, -2), p.bar.h / 2, 0xffd45e)
@@ -217,52 +225,71 @@ function M.people(v, layer)
   end
 end
 
----------------------------------------------------------------- the receipt
+---------------------------------------------------------------- how an order went
 
 local REACT = {
-  { 70, "happy", "i_heart_gold", { "Oh, it's lovely! Thank you!", "I almost don't want to eat it!", "Wait until they see this at home!" } },
-  { 40, "waiting", "i_face", { "That'll taste wonderful. Thanks!", "Very homemade. I like it.", "Just the thing. Thank you!" } },
-  { 0, "fidget", "i_heart_split", { "Oh. Well, it still smells good.", "Hm. Not quite what I pictured.", "It has... character." } },
+  { 70, "happy", "heart_gold", { "Oh, it's lovely! Thank you!", "I almost don't want to eat it!", "Wait until they see this at home!" } },
+  { 40, "waiting", "face", { "That'll taste wonderful. Thanks!", "Very homemade. I like it.", "Just the thing. Thank you!" } },
+  { 0, "fidget", "heart_split", { "Oh. Well, it still smells good.", "Hm. Not quite what I pictured.", "It has... character." } },
 }
-
-function M.receipt(v)
-  local r = v.g.s.receipt
-  local L, motif = Layout.receipt(v.W, v.H), Catalog.get(r.motif)
-  scene(v, "bg_bench")
-  Draw.icing(Draw.pastry(v.screen, motif.family, L.pastry), motif.family):sync({ version = 0, segments = r.strokes })
-  local mood
-  for i = #REACT, 1, -1 do if r.accuracy >= REACT[i][1] then mood = REACT[i] end end
-  v.guest = bust(v.screen, r.regular, mood[2], L.bust)
-  Draw.kit(v.screen, mood[3], { x = L.bust.x + L.bust.w * 0.68, y = L.bust.y - 10, w = 30, h = 28 })
-  local b = L.paper
-  paper(v.screen, b)
-  local inner = { x = b.x + 16, y = b.y + 10, w = b.w - 32, h = b.h - 20 }
-  -- What was asked for, to compare with what was made.
-  local asked = math.min(inner.h * 0.27, inner.w * 0.27)
-  local corner = { x = inner.x + inner.w - asked, y = inner.y, w = asked, h = asked }
-  Draw.design(Draw.pastry(v.screen, motif.family, corner), motif)
-  Draw.text(v.screen, "the ticket", { x = corner.x, y = corner.y + asked, w = asked, h = inner.h * 0.07 }, 13, { font = "body" })
-  local words = { x = inner.x, y = inner.y, w = inner.w - asked - 8, h = inner.h * 0.33 }
-  Draw.text(v.screen, r.grade, part(words, 0, 0, 1, 0.46), 30, { left = true, color = WINE })
-  local lines = mood[4]
-  Draw.text(v.screen, r.name .. ": “" .. lines[(#r.strokes + #r.name) % #lines + 1] .. "”", part(words, 0, 0.46, 1, 0.54), 16, { left = true, font = "body", wrap = true })
-  local rows = {
-    { "Accuracy", ("%d%%"):format(math.floor(r.accuracy + 0.5)) },
-    { "Difficulty", ({ "Simple", "Fancy", "Intricate" })[motif.tier] },
-    { "Base pay", tostring(r.base) }, { "Tip", "+" .. r.tip }, { "Total", tostring(r.total) },
-  }
-  for i, row in ipairs(Layout.split(part(inner, 0, 0.36, 1, 0.48), 5, 0, true)) do
-    local last = i == 5
-    if last then Draw.box(v.screen, nil, { x = row.x, y = row.y, w = row.w, h = 2 }, 0xc79a6a) end
-    Draw.text(v.screen, rows[i][1], part(row, 0, 0, 0.6, 1), last and 21 or 17, { left = true, font = last and "ui" or "body" })
-    local value = part(row, 0.62, 0, 0.38, 1)
-    local pic = i > 2 and row.h or 0
-    if i > 2 then Draw.picture(v.screen, "coin", { x = value.x, y = row.y + 4, w = row.h - 8, h = row.h - 8 }, 0.967) end
-    Draw.text(v.screen, rows[i][2], { x = value.x + pic, y = row.y, w = value.w - pic, h = row.h }, last and 23 or 18)
+function M.reaction(r)
+  for _, one in ipairs(REACT) do
+    if r.accuracy >= one[1] then return { mood = one[2], icon = one[3], words = one[4][(#r.strokes + #r.name) % 3 + 1] } end
   end
-  Draw.text(v.screen, r.hint, part(inner, 0, 0.86, 1, 0.14), 15, { font = "body", wrap = true, color = 0x7a4a22 })
-  v:button(v.screen, "next", "Next", L.next, v.act.next, { color = "green", size = 22, guard = true })
-  v:button(v.screen, "shop", nil, L.shop, v.act.shop, { icon = "shop" })
+end
+
+-- The slip beside the bench: what was ordered, what was made, and what it earned. Nothing on it is pressed.
+function M.slip(v, layer, r)
+  local b, motif = v.shopfront.slip, Catalog.get(r.motif)
+  local slip = Draw.group(layer, 0, 0)
+  Draw.round(slip, { x = b.x, y = b.y + 3, w = b.w, h = b.h }, 12, 0x3b1812, 0.35)
+  Draw.round(slip, b, 12, 0x9a6238)
+  Draw.round(slip, grow(b, -2), 10, CREAM)
+  local percent = ("%d%%"):format(math.floor(r.accuracy + 0.5))
+  local pay = r.tip > 0 and r.base .. " + " .. r.tip .. " tip" or "no tip"
+  local function pair(c, label)
+    local gap = label and 16 or 0
+    local side = math.min(c.h - gap, (c.w - 4) / 2)
+    for i = 1, 2 do
+      local p = { x = c.x + c.w / 2 + (i == 1 and -side - 2 or 2), y = c.y, w = side, h = side }
+      local g = Draw.pastry(slip, motif.family, p)
+      if i == 1 then Draw.design(g, motif) else Draw.piece(g, motif.family, r.strokes) end
+      if label then Draw.text(slip, i == 1 and "Order" or "Yours", { x = p.x, y = p.y + side, w = side, h = 15 }, 13, { font = "body" }) end
+    end
+  end
+  local function earned(c)
+    local d = math.min(c.h, 26)
+    local w = math.min(c.w, d + 44)
+    local x = c.x + (c.w - w) / 2
+    Draw.picture(slip, "coin", { x = x, y = c.y + (c.h - d) / 2, w = d, h = d }, 0.967)
+    Draw.text(slip, "+" .. r.total, { x = x + d + 2, y = c.y, w = w - d - 2, h = c.h }, 22, { left = true })
+  end
+  local i = grow(b, -6)
+  if b.w > 2 * b.h then
+    -- Upright window: one strip over the pastry.
+    local pics = math.min(2 * i.h + 4, i.w * 0.36)
+    pair({ x = i.x, y = i.y + (i.h - (pics - 4) / 2) / 2, w = pics, h = (pics - 4) / 2 })
+    local x, right = i.x + pics + 8, 62
+    local words = { x = x, y = i.y, w = i.w - pics - right * 2 - 12, h = i.h }
+    Draw.text(slip, r.grade, part(words, 0, 0, 1, 0.52), 19, { left = true, color = WINE })
+    Draw.text(slip, r.name .. ": " .. pay, part(words, 0, 0.52, 1, 0.48), 14, { left = true, font = "body" })
+    Draw.text(slip, percent, { x = i.x + i.w - 2 * right, y = i.y, w = right - 4, h = i.h }, 24)
+    earned({ x = i.x + i.w - right, y = i.y, w = right, h = i.h })
+  elseif b.h < 150 then
+    -- A phone on its side: the numbers, and the two pastries.
+    pair(part(i, 0, 0, 1, 0.52))
+    Draw.text(slip, percent, part(i, 0, 0.54, 0.48, 0.26), 20)
+    earned(part(i, 0.5, 0.54, 0.5, 0.26))
+    Draw.text(slip, pay, part(i, 0, 0.8, 1, 0.2), 13, { font = "body" })
+  else
+    Draw.text(slip, r.grade, part(i, 0, 0, 1, 0.14), 20, { color = WINE })
+    pair(part(i, 0, 0.15, 1, 0.37), true)
+    Draw.text(slip, percent, part(i, 0, 0.53, 0.46, 0.15), 25)
+    earned(part(i, 0.48, 0.53, 0.52, 0.15))
+    Draw.text(slip, pay, part(i, 0, 0.68, 1, 0.09), 14, { font = "body" })
+    Draw.text(slip, r.hint, part(i, 0.01, 0.78, 0.98, 0.22), 14, { font = "body", wrap = true, color = 0x7a4a22 })
+  end
+  return slip
 end
 
 ---------------------------------------------------------------- the morning, the summary, the finale's introduction
@@ -331,7 +358,7 @@ function M.morning(v)
   else
     pinned(v, L.art, "doorway", nil, "For the neighborhood table")
     if s.day == 1 then
-      body = "1. Trace the dotted line to ice the pastry.\n2. Tap Serve when you're happy with it.\nPipe as slowly as you like, but the others in line won't wait forever."
+      body = "1. Trace the dotted line to ice the pastry.\n2. Tap Serve when you're happy with it.\nTap anyone in line to work on their order instead. They won't wait forever."
     elseif s.day == 6 then body = "Tomorrow's cake: an arch, a heart and a star. You know every line of it already."
     elseif s.day == 7 then body = "Look after today's orders first. The celebration cake is set aside, so it can't sell out."
     elseif s.owned.pip then body = "Pip is in early, straightening the line. The sketch for the neighborhood cake is still behind the till."
@@ -445,7 +472,7 @@ function M.shop(v)
     Draw.text(top, item.title, o.title, 19, { left = true })
     Draw.text(top, EFFECT[item.id], o.text, 16, { left = true, top = true, font = "body", wrap = true })
     if o.example then nozzle_example(top, o.example) end
-    local later = s.phase == "morning" and " · once open" or s.phase == "piping" and " · after this order"
+    local later = s.phase == "morning" and " · once open"
     local can = item.offered and not item.owned and item.affordable and not later
     local label = item.owned and "Yours" or not item.offered and "From day 5" or later and item.price .. later
       or can and "Buy · " .. item.price or item.price .. " · need " .. (item.price - s.coins) .. " more"
@@ -495,7 +522,7 @@ function M.pause(v)
     Draw.text(top, on and "On" or "Off", { x = b.x + b.w - 112, y = b.y, w = 36, h = b.h }, 16, { font = "body" })
     Draw.kit(top, on and "toggle_on" or "toggle_off", { x = b.x + b.w - 68, y = b.y + b.h / 2 - 14, w = 56, h = 28 })
   end
-  Draw.text(top, "Trace the dotted line, lifting whenever you like, then tap Serve. Cleaner lines earn bigger tips. To ice someone else's order first, tap them before you start.\nNobody loses patience while this is open.",
+  Draw.text(top, "Trace the dotted line, lifting whenever you like, then tap Serve. Cleaner lines earn bigger tips. Tap anyone in line to work on theirs instead; what you have iced is kept.\nNobody loses patience while this is open.",
     L.help, 17, { font = "body", wrap = true })
   v:button(top, "leave", "Leave the bakery", L.leave, v.act.leave, { color = "cream", size = 17 })
   v:button(top, "resume", "Back to it", L.resume, v.act.close, { color = "yellow", size = 20 })

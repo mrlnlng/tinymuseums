@@ -9,6 +9,7 @@ return {
   line_after = 3,
   hurry = 4,
   back_after = 20, -- seconds before someone who walked out may come in again
+  farewell = 3, -- seconds before a customer just served may come in again, and before the shop closes on them
   first_patience = 90,
   patience = { 40, 60 },
   pip_rate = 0.6,

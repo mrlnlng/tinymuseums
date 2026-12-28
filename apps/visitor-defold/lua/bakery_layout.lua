@@ -93,33 +93,19 @@ function M.shopfront(W, H, pip)
   local floor_y = M.wide(W, H) and L.notice.y + L.notice.h or p.y + p.h
   local room = min(70, above.y - floor_y - 6)
   if room >= 40 then L.cat = r(above.x + above.w - room - 6, above.y - room - 2, room, room) end
+  -- How the last order went, for a few seconds while the next is iced. It covers words or the cat, never a button
+  -- or the pastry (whose picture starts a little under its square's top edge).
+  local under = L.notice.y + L.notice.h + 6
+  if M.wide(W, H) then
+    if above.y - 6 - under < 150 then under = L.title.y end
+    local h = min(236, above.y - 2 - under)
+    L.slip = r(L.notice.x, above.y - 2 - h, L.notice.w, h)
+  else
+    L.slip = r(L.notice.x, L.notice.y, L.notice.w, min(84, p.y + p.h * 0.06 - L.notice.y))
+  end
   -- While nobody is in: what is left today, and the cat, on the empty bench.
   L.left = r(p.x + p.w * 0.1, p.y + p.h * 0.56, p.w * 0.8, p.h * 0.3)
   L.still = r(p.x + p.w * 0.15, p.y + p.h * 0.14, p.w * 0.7, p.h * 0.32)
-  return L
-end
-
--- The receipt. Next and Shop are away from where the bench's Serve was, so a second tap on Serve hits neither.
-function M.receipt(W, H)
-  local L = {}
-  if M.wide(W, H) then
-    local side = min(H - 84, W * 0.35)
-    local pw = min(W * 0.42, 440)
-    L.pastry = r(W / 2 - side - 4, (H - 68 - side) / 2, side, side)
-    local ph = min(H - 16, 500)
-    L.paper = r(W / 2 + 8, (H - ph) / 2, pw, ph)
-    L.bust = r(max(4, L.pastry.x - side * 0.42 - 4), L.pastry.y + side * 0.5, min(side * 0.42, L.pastry.x - 8), side * 0.5)
-    L.next = r(L.pastry.x + side / 2 - 100, H - 62, 200, 54)
-  else
-    local cw = min(W - 16, 560)
-    local cx = (W - cw) / 2
-    local side = min(cw * 0.66, H * 0.36)
-    L.pastry = r(cx + cw - side, 8, side, side)
-    L.bust = r(cx, 8 + side * 0.3, cw - side - 6, side * 0.7)
-    L.next = r(cx, H - 60, cw / 2 - 4, 52)
-    L.paper = r(cx, side + 14, cw, min(H - 68 - side - 14, 460))
-  end
-  L.shop = r(8, 8, 46, 46)
   return L
 end
 

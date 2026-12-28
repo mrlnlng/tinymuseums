@@ -49,10 +49,17 @@ for _, size in ipairs(SIZES) do
     end
   end)
 
-  test("bakery receipt fits and Next is not under Serve " .. at, function()
-    local L, B = Layout.receipt(W, H), Layout.shopfront(W, H)
-    check(W, H, "receipt", pick(L, { "pastry", "paper", "bust", "next", "shop" }), { L.next, L.shop })
-    check(W, H, "a second Serve", { { "next", L.next }, { "shop", L.shop }, { "serve", B.serve } })
+  test("bakery slip fits beside the pastry and clear of the buttons " .. at, function()
+    for _, pip in ipairs({ false, true }) do
+      local L = Layout.shopfront(W, H, pip)
+      local list = pick(L, { "slip", "pause", "shop", "book", "coins", "serve", "clear", "scrape" })
+      for i, p in ipairs(L.places) do list[#list + 1] = { "tap" .. i, p.tap } end
+      check(W, H, "slip", list)
+      ok(L.slip.h >= 44 and L.slip.w >= 100, at .. (" the slip is only %.0fx%.0f"):format(L.slip.w, L.slip.h))
+      -- The drawing reaches 134 units of a picture whose top starts at least 39/512 down.
+      ok(L.slip.x + L.slip.w <= L.pastry.x or L.slip.x >= L.pastry.x + L.pastry.w - 0.01
+        or L.slip.y + L.slip.h <= L.pastry.y + L.pastry.h * 39 / 512, at .. " the slip hides the pastry")
+    end
   end)
 
   test("bakery cards fit " .. at, function()

@@ -3,9 +3,9 @@
 -- main/bakery/view/. This script keeps the screens in step with the game, reads the pointer and the keys, and saves.
 --
 -- Like the Odyssey Dash it lives in its own collection, opens itself in init and tells loader.script to unload it.
--- Orders start by themselves: the player only pipes and serves.
+-- Orders start by themselves; a tap on anyone in line switches to theirs. A served order shows on a slip at the side.
 -- Everything is laid out in CSS px inside the safe area. Layers, back to front: screen, queue, work (the pastry
--- and its icing), fx, words, top (a card over the screen), ring (keyboard focus). Only a layer whose content changed is rebuilt.
+-- and its icing), fx, words, slip (how the last order went), top (a card over the screen), ring (keyboard focus). Only a layer whose content changed is rebuilt.
 local Draw = require "main.bakery.view.draw"
 local Screens = require "main.bakery.view.screens"
 local Layout = require "lua.bakery_layout"
@@ -20,12 +20,12 @@ local Session = require "main.session"
 local AUDIO, HUD, LOADER = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "bootstrap:/bakery#loader"
 local PRESS, TOUCH, BACK, ENTER, TAB = hash("press"), hash("paint_touch"), hash("back"), hash("enter"), hash("tab")
 local SAVE = sys.get_save_file("TinyMuseums", "bakery")
-local NEXT_AFTER = 0.6 -- a second tap on Serve must not also press the receipt's Next
+local NEXT_AFTER = 0.6 -- a second tap on Serve must not also serve the next one
 local TAKE_AFTER = 0.6 -- long enough to see a newcomer before their order is on the bench
-local NEXT_BY_ITSELF = 4
-local VIEW = { morning = "morning", open = "shopfront", piping = "shopfront", practice = "shopfront", receipt = "receipt",
+local SLIP_FOR = 6
+local VIEW = { morning = "morning", open = "shopfront", piping = "shopfront", practice = "shopfront", 
   closed = "closed", finale = "finale", table = "table" }
-local LAYERS = { "screen", "queue", "work", "fx", "words", "top", "ring" }
+local LAYERS = { "screen", "queue", "work", "fx", "words", "slip", "top", "ring" }
 
 local function probe(line)
   if not Session.hooks then return end
@@ -190,6 +190,16 @@ local function draw_top(self)
   if self.over then Screens[self.over](self) end
 end
 
+local function draw_slip(self)
+  local layer, a = fresh(self, "slip"), self.g.s.active
+  local bench = self.shopfront and not (a and (a.finale or a.return_phase))
+  if self.sold and bench then
+    local slip = Screens.slip(self, layer, self.sold)
+    if self.sold_new then V.bounce(self, slip, 18) end
+  end
+  self.sold_new = nil
+end
+
 local function draw_screen(self)
   self.hits.screen, self.shopfront, self.ink, self.bell, self.message_box = {}, nil, nil, nil, nil
   self.list = self.hits.screen
@@ -217,7 +227,7 @@ local function lesson(self)
     if g.trace.full then return "The icing bag is empty. Serve it, or clear to start again." end
     if #g.trace.segments == 0 then
       if first or not a.name then return "Press and trace the dotted line.", first and self.spots.path or nil end
-      if s.day == 1 and s.served == 1 and #s.queue > 0 then return "Tap someone else now to ice their order first." end
+      if s.day == 1 and s.served == 1 and #s.queue > 0 then return "Tap anyone in line to ice theirs instead." end
       return a.name .. ": “" .. a.line .. "”"
     end
     if first and not g.trace.piping and g.trace:score().coverage > 0.6 then return "Happy with it? Serve.", self.spots.serve end
@@ -247,7 +257,26 @@ local function show_words(self)
   end
 end
 
--- Someone who gave up turns away and goes, with a broken heart (a sale ends on the receipt instead).
+-- The pastry goes over to its customer, who leaves happy or not, and the coins rise.
+local function hand_over(self, e)
+  local b, L = self.spots["who" .. e.id], self.shopfront
+  if not b or not L or self.g.s.settings.reduced_motion then return end
+  local layer, react, family = self.layer.fx, Screens.reaction(e), Catalog.get(e.motif).family
+  local n = Draw.group(layer, 0, 0)
+  Screens.bust(n, e.regular, react.mood, b)
+  Draw.glyph(n, react.icon, b.x + b.w * 0.8, b.y + 10, math.min(28, b.h * 0.4))
+  gui.animate(n, "position.y", 14, gui.EASING_OUTQUAD, 0.5)
+  gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 0.5, 0.9, function(_, node) gui.delete_node(node) end)
+  local p = L.pastry
+  local gift = Draw.group(layer, p.x + p.w / 2, p.y + p.h / 2)
+  Draw.piece(Draw.pastry(gift, family, { x = -p.w / 2, y = -p.h / 2, w = p.w, h = p.h }), family, e.strokes)
+  local k = b.w * 0.7 / p.w
+  gui.animate(gift, "scale", vmath.vector3(k, k, 1), gui.EASING_INOUTQUAD, 0.45)
+  gui.animate(gift, "position", vmath.vector3(b.x + b.w / 2, -b.y - b.h * 0.8, 0), gui.EASING_INOUTQUAD, 0.45)
+  gui.animate(gift, "color.w", 0, gui.EASING_INQUAD, 0.4, 0.8, function(_, node) gui.delete_node(node) end)
+end
+
+-- Someone who gave up turns away and goes, with a broken heart.
 local function walk_away(self, e)
   local b = self.spots["who" .. e.id]
   if not b or self.g.s.settings.reduced_motion then return end
@@ -281,6 +310,12 @@ local function on_events(self)
     elseif e.kind == "served" then
       sfx(self, "served")
       if (e.total or 0) > 0 then sfx(self, "coin", 0.7) end
+      state_line(self, "served")
+      if not e.finale then
+        self.sold, self.sold_t, self.sold_new = e, SLIP_FOR, true
+        msg.post(AUDIO, "announce", { text = ("%s %d%%. %d coins. %s"):format(e.grade, e.accuracy + 0.5, e.total, e.hint) })
+        hand_over(self, e)
+      end
       save(self)
     elseif e.kind == "bought" then
       play(self, "purchase")
@@ -344,7 +379,13 @@ local function actions(self)
   end
   return {
     open = step("open_shop", "confirm"), next = step("next"), next_day = step("next_day", "confirm"), decorate = step("start_finale", "confirm"),
-    serve = step("serve"), clear = step("clear", "tick"),
+    serve = function()
+      -- One slip of the finger must not send someone home with a bare pastry.
+      if #self.g.trace.segments == 0 then play(self, "error"); return say(self, "It needs some icing first.") end
+      self.phase_at, self.said = socket.gettime(), nil
+      step("serve")()
+    end,
+    clear = step("clear", "tick"),
     leave_practice = function() self.over, self.top_dirty = nil, true; step("leave_practice")() end,
     again = function() self.g:clear(); self.over, self.top_dirty = nil, true end,
     practice = function(id) self.over, self.top_dirty = nil, true; step("start_practice")(id) end,
@@ -352,12 +393,11 @@ local function actions(self)
       self.practiced = self.g:finish_practice()
       overlay(self, "practiced")
     end,
-    -- Ice someone else's order first, as long as this one is still blank.
+    -- Work on someone else's order; this one is kept as it is.
     take = function(id)
       local a = self.g.s.active
       if not a or a.id == id then return end
-      if self.g:take(id) then play(self, "select"); self.said, self.dirty = nil, true; save(self)
-      else say(self, "Finish " .. a.name .. "'s first. They can see you're busy.") end
+      if self.g:take(id) then play(self, "select"); self.said, self.dirty = nil, true; save(self) end
     end,
     scrape = function() if self.g:scrape() then play(self, "tick"); self.dirty = true; save(self) end end,
     buy = function(item) if self.g:buy(item) then self.top_dirty, self.dirty = true, true end end,
@@ -392,7 +432,7 @@ local function command(self, line)
   if word == "coins" and n then s.coins = n
   elseif word == "day" and n then
     if n > 7 then s.finale = s.finale or { strokes = {}, accuracy = 0 } else s.finale = nil end
-    s.active, s.receipt, g.trace, self.over = nil, nil, nil, nil
+    s.active, g.trace, self.over = nil, nil, nil
     s.phase, s.day = "closed", n - 1
     g:next_day()
   elseif word == "trace" and n and g.trace then
@@ -484,22 +524,23 @@ function update(self, dt)
     if self.closing then return end
   end
   self.enter = nil
-  -- The next order starts by itself once its customer has been seen, and a receipt moves on by itself.
+  -- The next order starts by itself once its customer has been seen.
   if s.phase == "open" and #s.queue > 0 and not self.over then
-    if socket.gettime() - (self.came_at or 0) >= TAKE_AFTER then g:take(); self.unsaved = true end
-  elseif s.phase == "receipt" and not self.over then
-    self.wait_t = (self.wait_t or 0) + dt
-    if self.wait_t >= NEXT_BY_ITSELF then self.act.next() end
+    if socket.gettime() - (self.came_at or 0) >= TAKE_AFTER then g:take(); self.unsaved, self.dirty = true, true end
   end
   if s.phase ~= self.phase then
     if self.phase then self.phase_at = socket.gettime(); state_line(self, "phase"); save(self) end
     self.phase, self.dirty, self.focus = s.phase, true, nil
-    self.down, self.wait_t = nil, nil
+    self.down = nil
   end
   if self.pip_t then self.pip_t = self.pip_t > dt and self.pip_t - dt or nil end
   if self.said then
     self.said_t = self.said_t - dt
     if self.said_t <= 0 then self.said = nil end
+  end
+  if self.sold and not self.over then
+    self.sold_t = self.sold_t - dt
+    if self.sold_t <= 0 then self.sold, self.sold_new = nil, true end
   end
   local changed = self.dirty or self.top_dirty
   if self.dirty then draw_screen(self); changed = true end
@@ -508,6 +549,7 @@ function update(self, dt)
     draw_queue(self)
     self.queue_sig, changed = sig, true
   end
+  if self.dirty or self.sold_new then draw_slip(self) end
   if self.top_dirty or (self.over == "shop" and changed) then draw_top(self) end
   self.dirty, self.top_dirty = false, false
   if self.ink and g.trace then

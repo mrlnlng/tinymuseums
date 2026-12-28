@@ -5,8 +5,8 @@ local Icing = require "lua.bakery_icing"
 local M, Game = {}, {}
 Game.__index = Game
 
-local live = { open = true, piping = true, receipt = true }
-local shopping = { open = true, closed = true, receipt = true }
+local live = { open = true, piping = true }
+local shopping = { open = true, piping = true, closed = true }
 
 local function copy(value)
   if type(value) ~= "table" then return value end
@@ -65,7 +65,7 @@ end
 local function morning(s)
   s.phase, s.clock, s.next_arrival = "morning", 0, 1
   s.stock, s.reserved, s.queue = copy(Tuning.stock), { cookie = 0, tart = 0, cake = 0 }, {}
-  s.active, s.receipt, s.summary = nil, nil, nil
+  s.active, s.summary = nil, nil
   s.shift_coins, s.served, s.walkouts, s.missed, s.gone = 0, 0, 0, {}, {}
   s.pip_greeted = false
   s.plan = plan(s)
@@ -110,10 +110,11 @@ function Game:take_events()
   return events
 end
 
-local function pick_regular(s, motif)
+local function pick_regular(g, motif)
+  local s, last = g.s, g.last
   local busy, available, fresh = {}, {}, {}
   if s.active and s.active.regular then busy[s.active.regular] = true end
-  if s.receipt and s.receipt.regular then busy[s.receipt.regular] = true end
+  if last and s.clock - last.at < Tuning.farewell then busy[last.regular] = true end
   for _, ticket in ipairs(s.queue) do busy[ticket.regular] = true end
   for _, id in ipairs(Catalog.REGULAR_ORDER) do
     local gone = s.gone[id]
@@ -145,7 +146,7 @@ local function arrive(g)
   hurry(s, special)
   while s.plan[s.next_arrival] and s.plan[s.next_arrival].at <= s.clock do
     local order = s.plan[s.next_arrival]
-    local regular = pick_regular(s, order.motif)
+    local regular = pick_regular(g, order.motif)
     if not regular then return end
     local person, family = Catalog.REGULARS[regular], Catalog.get(order.motif).family
     local patience = s.next_arrival == 1 and Tuning.first_patience or random(s, unpack(Tuning.patience))
@@ -175,6 +176,8 @@ end
 
 local function close_when_done(g)
   local s = g.s
+  -- The last customer is seen off before the sign is turned.
+  if g.last and s.clock - g.last.at < Tuning.farewell then return end
   if s.phase == "open" and #s.queue == 0 and s.next_arrival > #s.plan then
     if s.day == 7 and not s.finale then s.phase = "finale" else close(g) end
   end
@@ -230,29 +233,32 @@ function Game:tick(dt)
 end
 
 local function start_trace(g, order, phase)
-  order.wide = not not g.s.owned.nozzle
-  order.scraped = false
+  local strokes = order.strokes
+  order.wide, order.scraped, order.strokes = not not g.s.owned.nozzle, order.scraped == true, nil
   g.s.active, g.s.phase = order, phase
   g.trace = Icing.new(order.motif, order.wide)
+  g.trace:import(strokes)
 end
 
--- Put a customer's pastry on the bench: `id`, or whoever has waited longest. While the pastry there is still
--- blank its customer can step back into line for another; once it has icing it is finished first.
+-- Put a customer's pastry on the bench: `id`, or whoever has waited longest. A pastry already there is set aside
+-- as it is, with its customer back in line, and is taken up again where it was left.
 function Game:take(id)
   local s = self.s
-  local blank = s.phase == "piping" and not s.active.finale and #self.trace.segments == 0
-  if s.phase ~= "open" and not blank then return false end
+  local back = s.phase == "piping" and not s.active.finale and s.active
+  if s.phase ~= "open" and not back then return false end
   local index = not id and 1
   for i, t in ipairs(s.queue) do if t.id == id then index = i end end
-  if not index or not s.queue[index] or (blank and not id) then return false end
+  if not index or not s.queue[index] or (back and not id) then return false end
   local ticket = remove(s, index)
   s.stock[ticket.family] = s.stock[ticket.family] - 1
-  if blank then
-    local back = s.active
-    back.wide, back.scraped = nil, nil
+  if back then
+    back.wide, back.scraped = nil, back.scraped or nil
+    back.strokes = #self.trace.segments > 0 and self.trace:export() or nil
     s.stock[back.family] = s.stock[back.family] + 1
     s.reserved[back.family] = s.reserved[back.family] + 1
-    table.insert(s.queue, 1, back)
+    local at = 1
+    while s.queue[at] and s.queue[at].id < back.id do at = at + 1 end
+    table.insert(s.queue, at, back)
   end
   start_trace(self, ticket, "piping")
   return true
@@ -292,7 +298,7 @@ function Game:serve()
     s.phase = "table"
   else
     if not s.first_piece then s.first_piece = { motif = order.motif, strokes = copy(strokes) } end
-    s.receipt, s.phase = receipt, "receipt"
+    s.phase, self.last = "open", { regular = order.regular, at = s.clock }
     s.coins, s.shift_coins = s.coins + receipt.total, s.shift_coins + receipt.total
     s.served = s.served + 1
   end
@@ -304,21 +310,14 @@ end
 
 function Game:next()
   local s = self.s
-  if s.phase == "table" then
-    close(self)
-  elseif s.phase == "receipt" then
-    s.phase, s.receipt = "open", nil
-    arrive(self)
-    close_when_done(self)
-  else
-    return
-  end
+  if s.phase ~= "table" then return end
+  close(self)
   return s.phase
 end
 
 function Game:next_day()
   if self.s.phase ~= "closed" then return end
-  self.s.day = self.s.day + 1
+  self.s.day, self.last = self.s.day + 1, nil
   morning(self.s)
   return self.s.phase
 end
@@ -371,6 +370,12 @@ function Game:buy(id)
       if s.day < item.day then return false, "unavailable" end
       if s.coins < item.price then return false, "coins" end
       s.coins, s.owned[id] = s.coins - item.price, true
+      -- The pastry on the bench gets the new nozzle too.
+      if id == "nozzle" and s.phase == "piping" then
+        local strokes = self.trace:export()
+        s.active.wide, self.trace = true, Icing.new(s.active.motif, true)
+        self.trace:import(strokes)
+      end
       emit(self, "bought", { item = id })
       return true
     end

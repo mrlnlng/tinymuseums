@@ -45,8 +45,9 @@ test("a heart stays active through three minutes and walkouts, then pays once", 
   eq(g:serve().total, 8)
   eq(g:serve(), nil)
   eq(g.s.coins, 8)
-  eq(g:next(), "closed")
   eq(g:next(), nil)
+  advance(g, 4)
+  eq(g.s.phase, "closed")
   eq(g.s.summary.coins, 8)
 end)
 
@@ -71,24 +72,75 @@ test("shop guards repeat and unavailable purchases and Pip slows patience", func
   ok(not g:buy("scraper"))
 end)
 
-test("a blank pastry can be swapped for another customer's, an iced one cannot", function()
-  local g = Game.new(nil, 8)
+test("a pastry set aside keeps its icing, its place in line and its scraper use", function()
+  local g = Game.new(nil, 8, { owned = { scraper = true } })
   g:open_shop()
   advance(g, 8)
   local heart, star = g.s.queue[1], g.s.queue[2]
   ok(g:take())
   eq(g.s.active.id, heart.id)
-  ok(not g:take(), "nothing to swap to without a customer")
+  ok(not g:take(), "nothing to switch to without a customer")
   ok(not g:take(999))
+  ok(not g:take(heart.id), "already on the bench")
+  local pts = Catalog.get("heart").paths[1].pts
+  g.trace:down(0, 0); g.trace:up()
+  ok(g:scrape())
+  g.trace:down(unpack(pts[1]))
+  for i = 2, 20 do g.trace:move(unpack(pts[i])) end
+  local score, count = g.trace:score().accuracy, #g.trace.segments
   ok(g:take(star.id))
   eq(g.s.active.id, star.id)
+  eq(#g.trace.segments, 0)
   eq(g.s.queue[1].id, heart.id)
   eq(g.s.stock.cookie, 3)
   eq(g.s.stock.tart, 2)
   check_inventory(g)
+  local waited = heart.patience
+  g:tick(0.1)
+  ok(heart.patience < waited, "someone set aside waits again")
   g.trace:down(0, 0)
-  ok(not g:take(heart.id))
-  eq(g.s.active.id, star.id)
+  ok(g:take(heart.id), "an iced pastry can be set aside too")
+  near(g.trace:score().accuracy, score)
+  eq(#g.trace.segments, count)
+  ok(not g.trace.piping)
+  ok(not g:scrape(), "the scraper is once per pastry")
+  eq(#g.s.queue[1].strokes, 1)
+  check_inventory(g)
+end)
+
+test("the last customer is seen off before closing, and nobody served steps straight back in", function()
+  local g = Game.new(nil, 4)
+  g:open_shop()
+  local served = {}
+  for _ = 1, 6000 do
+    if g.s.phase == "closed" then break end
+    if g:take() then served[g.s.active.regular] = g.s.clock; g:serve(); eq(g.s.phase, "open") end
+    g:tick(0.1)
+    for _, e in ipairs(g:take_events()) do
+      if e.kind == "arrive" then
+        for _, t in ipairs(g.s.queue) do
+          if t.id == e.id and served[t.regular] then ok(g.s.clock - served[t.regular] >= 2.9) end
+        end
+      end
+    end
+  end
+  eq(g.s.phase, "closed")
+  ok(g.s.clock - g.last.at >= 2.9)
+  g:next_day()
+  g:open_shop()
+  advance(g, 400)
+  eq(g.s.phase, "closed", "yesterday's goodbye does not hold up today")
+end)
+
+test("a nozzle bought at the bench helps the pastry already there", function()
+  local g = Game.new(nil, 7, { coins = 20 })
+  g:open_shop()
+  g:take()
+  for i, p in ipairs(Catalog.get("heart").paths[1].pts) do g.trace[i == 1 and "down" or "move"](g.trace, p[1] + 9, p[2]) end
+  g.trace:up()
+  local before = g.trace:score().accuracy
+  ok(g:buy("nozzle"))
+  ok(g.trace.wide and g.trace:score().accuracy > before)
 end)
 
 test("a quick baker still has a line, and day three still opens with a lull", function()

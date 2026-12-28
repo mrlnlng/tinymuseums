@@ -113,6 +113,9 @@ test("round trip offered finale, gift icing, table, closed and practice", functi
   eq(g:leave_practice(), "closed")
   g:next_day()
   ok(g:start_practice("moth"))
+  g.s.coins = 20
+  ok(g:buy("nozzle"), "the shop sells during practice")
+  ok(g.trace.wide)
   g = round_trip(g)
   eq(g:leave_practice(), "morning")
 end)

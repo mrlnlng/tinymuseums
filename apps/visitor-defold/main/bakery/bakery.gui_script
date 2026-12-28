@@ -221,7 +221,7 @@ local function lesson(self)
   local g, s = self.g, self.g.s
   local first = s.day == 1 and s.served == 0
   if s.phase == "open" then
-    return #s.queue == 0 and "A quiet moment. The bell will ring." or nil
+    return #s.queue == 0 and (s.next_arrival <= #s.plan and "A quiet moment. The bell will ring." or "That was the last one today.") or nil
   elseif self.ink then
     local a = s.active
     if g.trace.full then return "The icing bag is empty. Serve it, or clear to start again." end
@@ -367,6 +367,13 @@ local function leave(self)
   msg.post(LOADER, "close")
 end
 
+local function bare(self)
+  if #self.g.trace.segments > 0 then return false end
+  play(self, "error")
+  say(self, "It needs some icing first.")
+  return true
+end
+
 local function actions(self)
   local function step(name, sound_name)
     return function(...)
@@ -381,7 +388,7 @@ local function actions(self)
     open = step("open_shop", "confirm"), next = step("next"), next_day = step("next_day", "confirm"), decorate = step("start_finale", "confirm"),
     serve = function()
       -- One slip of the finger must not send someone home with a bare pastry.
-      if #self.g.trace.segments == 0 then play(self, "error"); return say(self, "It needs some icing first.") end
+      if bare(self) then return end
       self.phase_at, self.said = socket.gettime(), nil
       step("serve")()
     end,
@@ -390,13 +397,14 @@ local function actions(self)
     again = function() self.g:clear(); self.over, self.top_dirty = nil, true end,
     practice = function(id) self.over, self.top_dirty = nil, true; step("start_practice")(id) end,
     finish_practice = function()
+      if bare(self) then return end
       self.practiced = self.g:finish_practice()
       overlay(self, "practiced")
     end,
     -- Work on someone else's order; this one is kept as it is.
     take = function(id)
       local a = self.g.s.active
-      if not a or a.id == id then return end
+      if a and a.id == id then return end
       if self.g:take(id) then play(self, "select"); self.said, self.dirty = nil, true; save(self) end
     end,
     scrape = function() if self.g:scrape() then play(self, "tick"); self.dirty = true; save(self) end end,
@@ -530,8 +538,9 @@ function update(self, dt)
   end
   if s.phase ~= self.phase then
     if self.phase then self.phase_at = socket.gettime(); state_line(self, "phase"); save(self) end
+    -- A press on a customer still counts when an order starts by itself under it.
+    if not (self.phase == "open" and s.phase == "piping") then self.down = nil end
     self.phase, self.dirty, self.focus = s.phase, true, nil
-    self.down = nil
   end
   if self.pip_t then self.pip_t = self.pip_t > dt and self.pip_t - dt or nil end
   if self.said then

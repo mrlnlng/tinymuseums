@@ -6,7 +6,7 @@ local M, Game = {}, {}
 Game.__index = Game
 
 local live = { open = true, piping = true }
-local shopping = { open = true, piping = true, closed = true }
+local shopping = { open = true, piping = true, closed = true, practice = true }
 
 local function copy(value)
   if type(value) ~= "table" then return value end
@@ -371,7 +371,7 @@ function Game:buy(id)
       if s.coins < item.price then return false, "coins" end
       s.coins, s.owned[id] = s.coins - item.price, true
       -- The pastry on the bench gets the new nozzle too.
-      if id == "nozzle" and s.phase == "piping" then
+      if id == "nozzle" and self.trace then
         local strokes = self.trace:export()
         s.active.wide, self.trace = true, Icing.new(s.active.motif, true)
         self.trace:import(strokes)

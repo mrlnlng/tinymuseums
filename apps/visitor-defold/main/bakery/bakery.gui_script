@@ -20,7 +20,7 @@ local Session = require "main.session"
 local AUDIO, HUD, LOADER = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "bootstrap:/bakery#loader"
 local PRESS, TOUCH, BACK, ENTER, TAB = hash("press"), hash("paint_touch"), hash("back"), hash("enter"), hash("tab")
 local SAVE = sys.get_save_file("TinyMuseums", "bakery")
-local NEXT_AFTER = 0.6 -- a second tap on Serve must not also serve the next one
+local NEXT_AFTER = 1 -- a second tap on Serve must not also serve the next one, which may be half iced already
 local TAKE_AFTER = 0.6 -- long enough to see a newcomer before their order is on the bench
 local SLIP_FOR = 6
 local VIEW = { morning = "morning", open = "shopfront", piping = "shopfront", practice = "shopfront", 

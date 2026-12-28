@@ -50,16 +50,24 @@ async function run(name, path, size, fn, { rule = null, fresh = false, phone = M
   const v = {
     site, page, lines, until, tap, frame,
     packs: () => site.requests.filter(isPack).length,
-    opened: (from = 0) => lines.slice(from).filter((l) => l === 'TM_BAKERY open').length,
+    opened: (from = 0) => lines.slice(from).filter((l) => /^TM_BAKERY open/.test(l)).length,
     playing: () => new URL(page.url()).searchParams.get('play'),
     hook: () => page.evaluate(() => { window.__tmBakery = 1 }),
     shot: (n) => page.screenshot({ path: join(out, `${name}-${n}-${size.join('x')}.png`) }),
     card: page.locator('#tm-pack'),
     /** The game's own close, where it last said it is. */
     leave: async () => {
-      const [x, y, w, h] = lines.filter((l) => /^TM_BAKERY_HITS/.test(l)).at(-1).match(/ close:([\d.,]+)/)[1].split(',').map(Number)
+      // These rects are in the canvas's own CSS px, so they need no frame scale.
+      const press = async (button) => {
+        const at = lines.filter((l) => /^TM_BAKERY_HITS/.test(l)).at(-1)?.match(new RegExp(` ${button}:([\\d.,]+)`))
+        if (!at) return false
+        const [x, y, w, h] = at[1].split(',').map(Number), box = await page.locator('#canvas').boundingBox()
+        if (phone) await page.touchscreen.tap(box.x + x + w / 2, box.y + y + h / 2)
+        else await page.mouse.click(box.x + x + w / 2, box.y + y + h / 2, { delay: 80 })
+        return true
+      }
       const from = lines.length
-      await tap(x + w / 2, y + h / 2)
+      if (!await press('leave')) { await press('pause'); await page.waitForTimeout(500); await press('leave') }
       await until(/^TM_BAKERY close/, from)
       await page.waitForTimeout(800)
     },

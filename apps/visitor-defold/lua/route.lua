@@ -214,14 +214,16 @@ function M.game_of(path, search)
   return nil
 end
 
--- The game this page was opened with.
+-- The game this page was opened with. M.playing is the one the address names now, still downloading or open.
 function M.game()
   local loc = decode(run("JSON.stringify(window.__tmRoute&&window.__tmRoute.initial||null)"))
-  return type(loc) == "table" and M.game_of(loc.path, loc.search) or nil
+  M.playing = type(loc) == "table" and M.game_of(loc.path, loc.search) or nil
+  return M.playing
 end
 
 -- Names the open game in the address, or takes it out (nil).
 function M.set_game(name)
+  M.playing = name
   run("window.__tmRoute&&window.__tmRoute.play(" .. encode(name or "") .. ")")
 end
 

@@ -288,6 +288,7 @@ local function card(v, title, sub, action, label, fn, no_extras)
   paper(v.screen, L.panel)
   Draw.text(v.screen, title, L.title, 28, { color = WINE })
   Draw.text(v.screen, sub, L.sub, 17, { font = "body" })
+  v:button(v.screen, "leave", nil, L.leave, v.act.leave, { icon = "close" })
   if no_extras then L.primary.w = math.max(L.primary.x + L.primary.w, L.book.x + L.book.w) - L.primary.x end
   v:button(v.screen, action, label, L.primary, fn, { color = "yellow", size = 21 })
   if not no_extras then

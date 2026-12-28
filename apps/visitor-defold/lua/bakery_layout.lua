@@ -138,15 +138,17 @@ function M.card(W, H)
     L.shop = r(L.primary.x + L.primary.w + 8, L.primary.y + 3, half * 0.27 - 8, 48)
     L.book = r(L.shop.x + L.shop.w + 8, L.primary.y + 3, half * 0.27 - 8, 48)
     local rx = p.x + pw / 2 + 10
-    L.art = r(rx, p.y + 16, half, (ph - 32) * 0.55)
+    L.art = r(rx + 40, p.y + 16, half - 80, (ph - 32) * 0.55)
+    L.leave = r(p.x + pw - 52, p.y + 8, 44, 44)
     L.body = r(rx, p.y + 16 + (ph - 32) * 0.55 + 8, half, (ph - 32) * 0.45 - 8)
   else
     local pw, ph = min(W - 16, 560), min(H - 16, 780)
     local p = r((W - pw) / 2, (H - ph) / 2, pw, ph)
     L.panel = p
     local iw = pw - 28
-    L.title = r(p.x + 14, p.y + 12, iw, 36)
-    L.sub = r(p.x + 14, p.y + 48, iw, 22)
+    L.title = r(p.x + 54, p.y + 12, pw - 108, 36)
+    L.sub = r(p.x + 14, p.y + 52, iw, 22)
+    L.leave = r(p.x + pw - 50, p.y + 6, 44, 44)
     local rh = ph < 600 and 96 or 150
     L.row = r(p.x + 14, p.y + 76, iw, rh)
     L.primary = r(p.x + 14, p.y + ph - 118, iw, 54)

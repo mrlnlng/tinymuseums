@@ -457,6 +457,7 @@ function on_message(self, message_id)
     local phase = self.g.s.phase
     if not self.over and (phase == "open" or phase == "piping") then self.over, self.top_dirty = "pause", true end
     save(self)
+    state_line(self, "suspend")
   end
 end
 

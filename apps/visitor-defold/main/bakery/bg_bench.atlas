@@ -1,0 +1,5 @@
+images {
+  image: "/assets/bakery/bg_bench.png"
+}
+margin: 2
+extrude_borders: 2

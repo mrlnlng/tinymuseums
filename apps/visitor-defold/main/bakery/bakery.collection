@@ -1,0 +1,6 @@
+name: "bakery"
+instances {
+  id: "game"
+  prototype: "/main/bakery/game.go"
+}
+scale_along_z: 0

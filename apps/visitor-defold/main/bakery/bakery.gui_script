@@ -1,0 +1,617 @@
+-- Icing on Top: a bakery where every order is piped by hand while the line waits. The rules are lua/bakery_game.lua,
+-- the drawing and its score lua/bakery_icing.lua, where things sit lua/bakery_layout.lua, and the screens
+-- main/bakery/view/. This script keeps the screens in step with the game, reads the pointer and the keys, and saves.
+--
+-- Like the Odyssey Dash it lives in its own collection, opens itself in init and tells loader.script to unload it.
+-- Orders start by themselves: the player only pipes and serves.
+-- Everything is laid out in CSS px inside the safe area. Layers, back to front: screen, queue, work (the pastry
+-- and its icing), fx, words, top (a card over the screen), ring (keyboard focus). Only a layer whose content changed is rebuilt.
+local Draw = require "main.bakery.view.draw"
+local Screens = require "main.bakery.view.screens"
+local Layout = require "lua.bakery_layout"
+local Catalog = require "lua.bakery_catalog"
+local Game = require "lua.bakery_game"
+local Save = require "lua.bakery_save"
+local Screen = require "lua.screen"
+local Overlays = require "lua.overlays"
+local Cursor = require "lua.cursor"
+local Session = require "main.session"
+
+local AUDIO, HUD, LOADER = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "bootstrap:/bakery#loader"
+local PRESS, TOUCH, BACK, ENTER, TAB = hash("press"), hash("paint_touch"), hash("back"), hash("enter"), hash("tab")
+local SAVE = sys.get_save_file("TinyMuseums", "bakery")
+local NEXT_AFTER = 0.6 -- a second tap on Serve must not also press the receipt's Next
+local TAKE_AFTER = 0.6 -- long enough to see a newcomer before their order is on the bench
+local NEXT_BY_ITSELF = 4
+local VIEW = { morning = "morning", open = "shopfront", piping = "shopfront", practice = "shopfront", receipt = "receipt",
+  closed = "closed", finale = "finale", table = "table" }
+local LAYERS = { "screen", "queue", "work", "fx", "words", "top", "ring" }
+
+local function probe(line)
+  if not Session.hooks then return end
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function muted(self) return self.g.s.settings.mute end
+local function play(self, name) if not muted(self) then msg.post(AUDIO, "play", { name = name }) end end
+local function sfx(self, name, gain) if not muted(self) then sound.play("#" .. name, { gain = gain or 1 }) end end
+
+local function save(self)
+  self.unsaved, self.save_t = false, 0
+  local ok, err = pcall(sys.save, SAVE, Save.pack(self.g))
+  if not ok then probe("TM_BAKERY save failed " .. tostring(err)) end
+end
+
+local function state_line(self, word)
+  local s = self.g.s
+  probe(("TM_BAKERY %s phase %s day %d coins %d waiting %d served %d walkouts %d"):format(word, s.phase, s.day, s.coins, #s.queue, s.served, s.walkouts))
+end
+
+---------------------------------------------------------------- what the screens use
+
+local V = {}
+
+function V.button(self, parent, name, label, b, fn, o)
+  o = o or {}
+  if o.icon or o.art then
+    Draw.kit(parent, "btn_square_cream", b)
+    if o.icon then Draw.glyph(parent, o.icon, b.x + b.w / 2, b.y + b.h * 0.46, b.h * 0.52)
+    else Draw.picture(parent, o.art, { x = b.x + 8, y = b.y + 5, w = b.w - 16, h = b.h - 14 }, o.aspect) end
+  elseif not o.plain then
+    Draw.kit(parent, "btn_rect_" .. o.color, b)
+    Draw.text(parent, label, { x = b.x + 8, y = b.y + 3, w = b.w - 16, h = b.h - 12 }, o.size, { wrap = true })
+  end
+  self.list[#self.list + 1] = { name = name, r = b, fn = fn, guard = o.guard, off = o.off }
+end
+
+-- A small hop into place; still under reduced motion.
+function V.bounce(self, node, px)
+  if self.g.s.settings.reduced_motion then return end
+  local y = gui.get_position(node).y
+  gui.set_position(node, gui.get_position(node) - vmath.vector3(0, px, 0))
+  gui.animate(node, "position.y", y, gui.EASING_OUTBACK, 0.45)
+end
+
+---------------------------------------------------------------- layers
+
+local function fresh(self, name)
+  local at = self.layer[name]
+  local n = Draw.group(self.sheet, 0, 0)
+  if at then gui.move_above(n, at); gui.delete_node(at) end
+  self.layer[name], self[name] = n, n
+  return n
+end
+
+local function sync_screen(self)
+  local S = Screen.live()
+  -- A sideways phone draws the museum as a shrunk desktop page (lua/screen_scale.lua). Here fingers draw, so the
+  -- bakery undoes that and lays out in the phone's real CSS px: buttons and icing keep their size.
+  local k = S.sideways and S.dpr / S.page_dpr or 1
+  -- On a big window everything grows instead of leaving small words on a wide counter.
+  local zoom = math.max(1, math.min(1.7, S.css_w * k / 1024, S.css_h * k / 620))
+  k = k / zoom
+  local full_w, full_h, css = S.css_w * k, S.css_h * k, S.css / k
+  local safe = {}
+  for _, side in ipairs({ "left", "right", "top", "bottom" }) do safe[side] = (S.safe and S.safe[side] or 0) * k end
+  local sig = ("%.1f %.1f %.4f %.0f %.0f %.0f %.0f"):format(full_w, full_h, css, safe.left, safe.right, safe.top, safe.bottom)
+  if sig == self.screen_sig then return false end
+  self.screen_sig, self.safe, self.zoom = sig, safe, zoom
+  self.full_w, self.full_h = full_w, full_h
+  self.W, self.H = full_w - safe.left - safe.right, full_h - safe.top - safe.bottom
+  gui.set_scale(self.sheet, vmath.vector3(css, css, 1))
+  gui.set_position(self.sheet, vmath.vector3(S.left + safe.left * css, S.top - safe.top * css, 0))
+  return true
+end
+
+local function hits(self) return self.over and { self.hits.top } or { self.hits.queue, self.hits.screen } end
+
+-- What Tab walks. The page keeps Tab and Enter for the game while one of these has the focus (lua/cursor.lua).
+local function focus_stops(self)
+  local stops, z = {}, self.zoom
+  for _, list in ipairs(hits(self)) do
+    for _, h in ipairs(list) do
+      if not h.off then stops[#stops + 1] = { id = h.name, kind = "button", x = h.r.x * z, y = h.r.y * z, w = h.r.w * z, h = h.r.h * z } end
+    end
+  end
+  Cursor.stops("bakery", 0, stops)
+end
+
+-- What can be pressed, for the labs: name:x,y,w,h in the page's CSS px from the canvas's corner.
+local function probe_hits(self)
+  if not Session.hooks then return end
+  local parts, safe, z = {}, self.safe, self.zoom
+  local function add(name, r) parts[#parts + 1] = ("%s:%.1f,%.1f,%.1f,%.1f"):format(name, (r.x + safe.left) * z, (r.y + safe.top) * z, r.w * z, r.h * z) end
+  for _, list in ipairs(hits(self)) do for _, h in ipairs(list) do add(h.name, h.r) end end
+  if self.ink then
+    add("pastry", self.shopfront.pastry)
+    -- Where (0, 0) is and px per pastry unit, so a lab can trace with a real pointer.
+    parts[#parts + 1] = ("surface:%.2f,%.2f,%.4f,0"):format((self.surface.x + safe.left) * z, (self.surface.y + safe.top) * z, self.surface.unit * z)
+  end
+  local line = "TM_BAKERY_HITS " .. table.concat(parts, " ")
+  if line ~= self.hits_line then self.hits_line = line; probe(line) end
+end
+
+local function draw_ring(self)
+  local ring = fresh(self, "ring")
+  for _, list in ipairs(hits(self)) do
+    for _, h in ipairs(list) do
+      if h.name == self.focus then
+        for _, e in ipairs({ { 5, 0xffffff }, { 3, 0x1f5fbf } }) do
+          local d, r = e[1], h.r
+          local x, y, w, k = r.x - d, r.y - d, r.w + 2 * d, r.h + 2 * d
+          for _, b in ipairs({ { x, y, w, 3 }, { x, y + k - 3, w, 3 }, { x, y, 3, k }, { x + w - 3, y, 3, k } }) do
+            Draw.box(ring, nil, { x = b[1], y = b[2], w = b[3], h = b[4] }, e[2])
+          end
+        end
+        return
+      end
+    end
+  end
+end
+
+local function draw_queue(self)
+  self.hits.queue, self.bars, self.pip = {}, {}, nil
+  self.list = self.hits.queue
+  local layer = fresh(self, "queue")
+  local s = self.g.s
+  if VIEW[s.phase] == "shopfront" then
+    -- Newcomers take the first free place; nobody else moves.
+    local here, taken = {}, {}
+    if s.active and s.active.id then here[1] = s.active end
+    for _, t in ipairs(s.queue) do here[#here + 1] = t end
+    local places = {}
+    for _, t in ipairs(here) do
+      local i = self.places[t.id]
+      if i then places[t.id], taken[i] = i, true end
+    end
+    for _, t in ipairs(here) do
+      for i = 1, 4 do
+        if places[t.id] then break end
+        if not taken[i] then places[t.id], taken[i] = i, true end
+      end
+    end
+    self.places = places
+    Screens.people(self, layer)
+  end
+  self.arrived = {}
+end
+
+local function queue_sig(self)
+  local s = self.g.s
+  local parts = { self.pip_t and 1 or 0, s.phase, s.active and s.active.id or 0 }
+  for _, t in ipairs(s.queue) do parts[#parts + 1] = t.id .. self.g:mood(t) end
+  return table.concat(parts, " ")
+end
+
+local function draw_top(self)
+  self.hits.top = {}
+  self.list = self.hits.top
+  fresh(self, "top")
+  if self.over then Screens[self.over](self) end
+end
+
+local function draw_screen(self)
+  self.hits.screen, self.shopfront, self.ink, self.bell, self.message_box = {}, nil, nil, nil, nil
+  self.list = self.hits.screen
+  fresh(self, "screen"); fresh(self, "work"); fresh(self, "words")
+  self.words_shown = nil
+  Screens[VIEW[self.g.s.phase]](self)
+  self.queue_sig = nil
+end
+
+---------------------------------------------------------------- words, pointers, small movements
+
+local function say(self, text, seconds)
+  self.said, self.said_t = text, seconds or 2.8
+  msg.post(AUDIO, "announce", { text = text })
+end
+
+-- What the message strip says when nothing just happened, and where the first-day pointer points.
+local function lesson(self)
+  local g, s = self.g, self.g.s
+  local first = s.day == 1 and s.served == 0
+  if s.phase == "open" then
+    return #s.queue == 0 and "A quiet moment. The bell will ring." or nil
+  elseif self.ink then
+    local a = s.active
+    if g.trace.full then return "The icing bag is empty. Serve it, or clear to start again." end
+    if #g.trace.segments == 0 then
+      if first or not a.name then return "Press and trace the dotted line.", first and self.spots.path or nil end
+      if s.day == 1 and s.served == 1 and #s.queue > 0 then return "Tap someone else now to ice their order first." end
+      return a.name .. ": “" .. a.line .. "”"
+    end
+    if first and not g.trace.piping and g.trace:score().coverage > 0.6 then return "Happy with it? Serve.", self.spots.serve end
+    if a.finale then return "However it turns out, it goes on the table." end
+  end
+end
+
+local function show_words(self)
+  local text, spot = lesson(self)
+  if self.said then text = self.said end
+  if self.over or self.g.trace and self.g.trace.piping then spot = nil end
+  local shown = (text or "") .. (spot and "@" .. spot.x .. "," .. spot.y or "")
+  if shown == self.words_shown then return end
+  self.words_shown = shown
+  local layer = fresh(self, "words")
+  local b = self.message_box
+  if b and text then
+    Draw.round(layer, b, 12, self.said and 0xffe3a0 or Draw.CREAM, 0.95)
+    Draw.text(layer, text, { x = b.x + 8, y = b.y + 3, w = b.w - 16, h = b.h - 6 }, 16, { font = "body", wrap = true })
+  end
+  if spot then
+    local y = spot.y - 16
+    local n = Draw.kit(layer, "arrow_down_red", { x = spot.x + spot.w / 2 - 22, y = y, w = 44, h = 26 })
+    if not self.g.s.settings.reduced_motion then
+      gui.animate(n, "position.y", -y - 13 - 10, gui.EASING_INOUTSINE, 0.6, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+    end
+  end
+end
+
+-- Someone who gave up turns away and goes, with a broken heart (a sale ends on the receipt instead).
+local function walk_away(self, e)
+  local b = self.spots["who" .. e.id]
+  if not b or self.g.s.settings.reduced_motion then return end
+  local layer = self.layer.fx
+  local n = Draw.group(layer, 0, 0)
+  Screens.bust(n, e.regular, "fidget", b)
+  Draw.glyph(n, "heart_broken", b.x + b.w * 0.8, b.y + 10, math.min(28, b.h * 0.4))
+  gui.animate(n, "position.x", 60, gui.EASING_INQUAD, 0.9)
+  gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 0.9, 0, function(_, node) gui.delete_node(node) end)
+end
+
+local function on_events(self)
+  for _, e in ipairs(self.g:take_events()) do
+    self.unsaved = true
+    if e.kind == "arrive" then
+      self.arrived[e.id] = true
+      self.came_at = socket.gettime()
+      sfx(self, "bell", 0.7)
+      if self.bell and not self.g.s.settings.reduced_motion then
+        gui.set_rotation(self.bell, vmath.vector3(0, 0, 16))
+        gui.animate(self.bell, "euler.z", 0, gui.EASING_OUTELASTIC, 0.8)
+      end
+    elseif e.kind == "walkout" then
+      sfx(self, "walkout", 0.7)
+      say(self, Catalog.REGULARS[e.regular].name .. " couldn't wait and went home.")
+      state_line(self, "walkout")
+      walk_away(self, e)
+    elseif e.kind == "fidget" and self.g.s.owned.pip then
+      self.pip_t = 2.6
+      for _, t in ipairs(self.g.s.queue) do if t.id == e.id then say(self, "Pip is keeping " .. t.name .. " company.") end end
+    elseif e.kind == "served" then
+      sfx(self, "served")
+      if (e.total or 0) > 0 then sfx(self, "coin", 0.7) end
+      save(self)
+    elseif e.kind == "bought" then
+      play(self, "purchase")
+      save(self)
+    end
+  end
+end
+
+---------------------------------------------------------------- the pen
+
+local function pen_up(self)
+  self.pointer, self.down, self.pen = nil, nil, nil
+  if self.g.trace then self.g.trace:up() end
+end
+
+-- One pointer sample, in CSS px. The icing stops at the pastry's edge and starts again where the pointer comes
+-- back, so a trip outside is never joined up.
+local function pen_move(self, x, y)
+  local c, trace = self.surface, self.g.trace
+  local ux, uy = (x - c.x) / c.unit, (c.y - y) / c.unit
+  local from = self.pen
+  local x0, y0, x1, y1, off = Layout.on_pastry(from.x or ux, from.y or uy, ux, uy, Draw.RIM)
+  from.x, from.y = ux, uy
+  if not x0 then trace:up() return end
+  if not trace.piping then trace:down(x0, y0) end
+  trace:move(x1, y1)
+  if off then trace:up() end
+end
+
+local function overlay(self, name)
+  pen_up(self)
+  self.over, self.focus = name, nil
+  self.top_dirty = true
+  play(self, name and "open" or "close")
+  if name then save(self) end
+end
+
+local function leave(self)
+  if self.closing then return end
+  pen_up(self)
+  save(self)
+  self.closing = true
+  Overlays.set("bakery", false)
+  Cursor.stops("bakery", nil, nil)
+  msg.post(HUD, "cover", { on = false })
+  play(self, "close")
+  msg.post(".", "release_input_focus")
+  probe("TM_BAKERY close")
+  msg.post(LOADER, "close")
+end
+
+local function actions(self)
+  local function step(name, sound_name)
+    return function(...)
+      pen_up(self)
+      self.g[name](self.g, ...)
+      play(self, sound_name or "select")
+      self.dirty = true
+      save(self)
+    end
+  end
+  return {
+    open = step("open_shop", "confirm"), next = step("next"), next_day = step("next_day", "confirm"), decorate = step("start_finale", "confirm"),
+    serve = step("serve"), clear = step("clear", "tick"),
+    leave_practice = function() self.over, self.top_dirty = nil, true; step("leave_practice")() end,
+    again = function() self.g:clear(); self.over, self.top_dirty = nil, true end,
+    practice = function(id) self.over, self.top_dirty = nil, true; step("start_practice")(id) end,
+    finish_practice = function()
+      self.practiced = self.g:finish_practice()
+      overlay(self, "practiced")
+    end,
+    -- Ice someone else's order first, as long as this one is still blank.
+    take = function(id)
+      local a = self.g.s.active
+      if not a or a.id == id then return end
+      if self.g:take(id) then play(self, "select"); self.said, self.dirty = nil, true; save(self)
+      else say(self, "Finish " .. a.name .. "'s first. They can see you're busy.") end
+    end,
+    scrape = function() if self.g:scrape() then play(self, "tick"); self.dirty = true; save(self) end end,
+    buy = function(item) if self.g:buy(item) then self.top_dirty, self.dirty = true, true end end,
+    toggle = function(name)
+      local set = self.g.s.settings
+      set[name] = not set[name]
+      play(self, "tick")
+      self.top_dirty, self.dirty = true, true
+      save(self)
+    end,
+    pause = function() overlay(self, "pause") end,
+    shop = function() overlay(self, "shop") end,
+    book = function() overlay(self, "book") end,
+    close = function() overlay(self, nil) end,
+    leave = function() leave(self) end,
+  }
+end
+
+local function fire(self, h)
+  if h.off then play(self, "error") return end
+  if h.guard and socket.gettime() - self.phase_at < NEXT_AFTER then return end
+  h.fn()
+end
+
+---------------------------------------------------------------- test builds: window.__tmBakeryCmd
+
+local function command(self, line)
+  local word, arg = line:match("^(%a+)%s*(%S*)$")
+  local g, n = self.g, tonumber(arg)
+  local s = g.s
+  pen_up(self)
+  if word == "coins" and n then s.coins = n
+  elseif word == "day" and n then
+    if n > 7 then s.finale = s.finale or { strokes = {}, accuracy = 0 } else s.finale = nil end
+    s.active, s.receipt, g.trace, self.over = nil, nil, nil, nil
+    s.phase, s.day = "closed", n - 1
+    g:next_day()
+  elseif word == "trace" and n and g.trace then
+    local paths, total, done = Catalog.get(s.active.motif).paths, 0, 0
+    for _, p in ipairs(paths) do total = total + #p.pts end
+    for _, p in ipairs(paths) do
+      for i, pt in ipairs(p.pts) do
+        done = done + 1
+        if done <= total * n then g.trace[i == 1 and "down" or "move"](g.trace, pt[1], pt[2]) end
+      end
+      g.trace:up()
+    end
+  elseif word == "skip" and (s.phase == "open" or s.phase == "piping" and not s.active.finale) then
+    s.phase, s.active, g.trace = "open", nil, nil
+    for _ = 1, 5000 do
+      if s.phase ~= "open" then break end
+      for _, t in ipairs(s.queue) do t.patience = 0.01 end
+      g:tick(0.1)
+    end
+    g:take_events()
+  end
+  self.dirty, self.top_dirty = true, true
+  state_line(self, "cmd " .. word)
+end
+
+local function hooks(self, dt)
+  if not (Session.hooks and html5) then return end
+  self.hook_t = (self.hook_t or 0) + dt
+  if self.hook_t < 0.2 then return end
+  self.hook_t = 0
+  local line = html5.run("var c=window.__tmBakeryCmd||'';window.__tmBakeryCmd='';c")
+  if line and line ~= "" then command(self, line) end
+end
+
+---------------------------------------------------------------- life
+
+function init(self)
+  for name, fn in pairs(V) do self[name] = fn end
+  self.layer, self.hits, self.bars, self.arrived, self.spots, self.places = {}, { screen = {}, queue = {}, top = {} }, {}, {}, {}, {}
+  self.sheet = Draw.group(nil, 0, 0)
+  gui.set_render_order(4)
+  local loaded, record = pcall(sys.load, SAVE)
+  local state, kept = Save.unpack(loaded and next(record) and record or nil)
+  self.g = Game.new(state, os.time(), kept)
+  self.act = actions(self)
+  sync_screen(self)
+  for _, name in ipairs(LAYERS) do fresh(self, name) end
+  self.dirty, self.save_t, self.phase_at = true, 0, 0
+  gui.set_alpha(self.sheet, 0)
+  gui.animate(self.sheet, "color.w", 1, gui.EASING_OUTQUAD, 0.25)
+  Overlays.set("bakery", true)
+  msg.post(HUD, "cover", { on = true })
+  msg.post(".", "acquire_input_focus")
+  play(self, "open")
+  state_line(self, "open")
+end
+
+function on_message(self, message_id)
+  -- The window lost focus or was hidden: pen up, saved, and the clock stands still until the player is back.
+  if message_id == hash("suspend") and not self.closing then
+    pen_up(self)
+    local phase = self.g.s.phase
+    if not self.over and (phase == "open" or phase == "piping") then self.over, self.top_dirty = "pause", true end
+    save(self)
+  end
+end
+
+function final(self)
+  if self.closing then return end
+  save(self)
+  Overlays.set("bakery", false)
+  Cursor.stops("bakery", nil, nil)
+  msg.post(HUD, "cover", { on = false })
+end
+
+function update(self, dt)
+  if self.closing then return end
+  if sync_screen(self) then pen_up(self); self.dirty, self.top_dirty = true, true end
+  hooks(self, dt)
+  local g, s = self.g, self.g.s
+  g.paused = self.over ~= nil
+  g:tick(math.min(dt, 0.1))
+  on_events(self)
+  if self.focus and (Cursor.poll("bakery") or self.enter) then
+    for _, list in ipairs(hits(self)) do
+      for _, h in ipairs(list) do if h.name == self.focus then fire(self, h) end end
+    end
+    if self.closing then return end
+  end
+  self.enter = nil
+  -- The next order starts by itself once its customer has been seen, and a receipt moves on by itself.
+  if s.phase == "open" and #s.queue > 0 and not self.over then
+    if socket.gettime() - (self.came_at or 0) >= TAKE_AFTER then g:take(); self.unsaved = true end
+  elseif s.phase == "receipt" and not self.over then
+    self.wait_t = (self.wait_t or 0) + dt
+    if self.wait_t >= NEXT_BY_ITSELF then self.act.next() end
+  end
+  if s.phase ~= self.phase then
+    if self.phase then self.phase_at = socket.gettime(); state_line(self, "phase"); save(self) end
+    self.phase, self.dirty, self.focus = s.phase, true, nil
+    self.down, self.wait_t = nil, nil
+  end
+  if self.pip_t then self.pip_t = self.pip_t > dt and self.pip_t - dt or nil end
+  if self.said then
+    self.said_t = self.said_t - dt
+    if self.said_t <= 0 then self.said = nil end
+  end
+  local changed = self.dirty or self.top_dirty
+  if self.dirty then draw_screen(self); changed = true end
+  local sig = queue_sig(self)
+  if sig ~= self.queue_sig then
+    draw_queue(self)
+    self.queue_sig, changed = sig, true
+  end
+  if self.top_dirty or (self.over == "shop" and changed) then draw_top(self) end
+  self.dirty, self.top_dirty = false, false
+  if self.ink and g.trace then
+    local had = self.ink.done
+    self.ink:sync(g.trace)
+    if self.ink.done ~= had then
+      self.unsaved = true
+      self.pipe_t = (self.pipe_t or 0) - dt
+      if self.pipe_t <= 0 then self.pipe_t = 0.4; sfx(self, "pipe", 0.4) end
+    end
+  end
+  for _, bar in ipairs(self.bars) do
+    gui.set_size(bar.node, vmath.vector3(math.max(1, bar.w * bar.ticket.patience / bar.ticket.patience_max), bar.h, 0))
+  end
+  show_words(self)
+  if changed or self.focus ~= self.ring_shown then self.ring_shown = self.focus; draw_ring(self); focus_stops(self); probe_hits(self) end
+  if not g.paused and (s.phase == "open" or s.phase == "piping") then self.unsaved = true end
+  self.save_t = self.save_t + dt
+  if self.unsaved and self.save_t >= 2 then save(self) end
+end
+
+---------------------------------------------------------------- input
+
+local function point(self, a)
+  return (a.x or 0) * self.full_w / 390 - self.safe.left, self.full_h - (a.y or 0) * self.full_h / 844 - self.safe.top
+end
+
+local function press(self, x, y)
+  self.focus = nil
+  Cursor.clear()
+  for _, list in ipairs(hits(self)) do
+    for i = #list, 1, -1 do
+      local h = list[i]
+      if Layout.inside(h.r, x, y) then
+        -- Next counts only a press that began after the wait.
+        if not (h.guard and socket.gettime() - self.phase_at < NEXT_AFTER) then self.down = h end
+        return
+      end
+    end
+  end
+  if self.ink and not self.over and self.g.trace and Layout.inside(self.shopfront.pastry, x, y) then
+    self.pen, self.pipe_t = {}, 0
+    pen_move(self, x, y)
+  end
+end
+
+local function move(self, x, y) if self.pen and self.g.trace then pen_move(self, x, y) end end
+
+local function release(self, x, y)
+  local h = self.down
+  move(self, x, y)
+  pen_up(self)
+  if h and Layout.inside(h.r, x, y) then fire(self, h) end
+end
+
+-- One finger at a time: the first one down owns the pointer until it lifts. A touch screen also reports it as
+-- the mouse, before or after, so that report is adopted and never pressed twice.
+local function touch(self, action)
+  local mine
+  for _, f in ipairs(action.touch or {}) do
+    local x, y = point(self, f)
+    if f.pressed and self.pointer == nil then self.pointer, mine = f.id, true; press(self, x, y)
+    elseif f.pressed and self.pointer == "mouse" then self.pointer, mine = f.id, true
+    elseif f.id == self.pointer then
+      mine = true
+      if f.released then release(self, x, y) else move(self, x, y) end
+    end
+  end
+  if not mine and type(self.pointer) == "number" then pen_up(self) end
+end
+
+local function key_focus(self)
+  local step = html5 and html5.run("window.__tmShift?'1':''") == "1" and -1 or 1
+  local names, at = {}, 0
+  for _, list in ipairs(hits(self)) do
+    for _, h in ipairs(list) do
+      if not h.off then
+        names[#names + 1] = h.name
+        if h.name == self.focus then at = #names end
+      end
+    end
+  end
+  if at == 0 and step < 0 then at = 1 end
+  self.focus = names[(at - 1 + step) % #names + 1]
+  Cursor.focus("bakery", self.focus)
+end
+
+function on_input(self, action_id, action)
+  if self.closing then return true end
+  if action_id == TOUCH then touch(self, action)
+  elseif action_id == PRESS or action_id == nil then
+    local x, y = point(self, action)
+    if action.pressed then
+      if self.pointer == nil then self.pointer = "mouse"; press(self, x, y) end
+    elseif self.pointer == "mouse" and action.x then
+      if action.released then release(self, x, y) else move(self, x, y) end
+    end
+  elseif action.pressed and not self.pen then
+    if action_id == TAB then key_focus(self)
+    elseif action_id == BACK then
+      if self.over == "practiced" then self.act.leave_practice()
+      elseif self.over then self.act.close() else self.act.pause() end
+    elseif action_id == ENTER then
+      self.enter = true
+    end
+  end
+  return true
+end

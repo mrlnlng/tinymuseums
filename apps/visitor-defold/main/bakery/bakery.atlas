@@ -1,0 +1,83 @@
+images {
+  image: "/assets/bakery/pastry_cookie.png"
+}
+images {
+  image: "/assets/bakery/pastry_tart.png"
+}
+images {
+  image: "/assets/bakery/pastry_cake.png"
+}
+images {
+  image: "/assets/bakery/mabel_happy.png"
+}
+images {
+  image: "/assets/bakery/mabel_waiting.png"
+}
+images {
+  image: "/assets/bakery/mabel_fidget.png"
+}
+images {
+  image: "/assets/bakery/otis_happy.png"
+}
+images {
+  image: "/assets/bakery/otis_waiting.png"
+}
+images {
+  image: "/assets/bakery/otis_fidget.png"
+}
+images {
+  image: "/assets/bakery/juniper_happy.png"
+}
+images {
+  image: "/assets/bakery/juniper_waiting.png"
+}
+images {
+  image: "/assets/bakery/juniper_fidget.png"
+}
+images {
+  image: "/assets/bakery/poppy_happy.png"
+}
+images {
+  image: "/assets/bakery/poppy_waiting.png"
+}
+images {
+  image: "/assets/bakery/poppy_fidget.png"
+}
+images {
+  image: "/assets/bakery/pip_idle.png"
+}
+images {
+  image: "/assets/bakery/pip_chat.png"
+}
+images {
+  image: "/assets/bakery/cat_sit.png"
+}
+images {
+  image: "/assets/bakery/cat_sleep.png"
+}
+images {
+  image: "/assets/bakery/ticket.png"
+}
+images {
+  image: "/assets/bakery/bell.png"
+}
+images {
+  image: "/assets/bakery/flower_jar.png"
+}
+images {
+  image: "/assets/bakery/nozzle.png"
+}
+images {
+  image: "/assets/bakery/scraper.png"
+}
+images {
+  image: "/assets/bakery/pattern_book.png"
+}
+images {
+  image: "/assets/bakery/coin.png"
+}
+images {
+  image: "/assets/bakery/disc.png"
+}
+margin: 2
+extrude_borders: 2

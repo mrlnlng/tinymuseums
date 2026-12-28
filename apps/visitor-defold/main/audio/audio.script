@@ -208,6 +208,8 @@ function update(self, dt)
   if hidden ~= self.audio.hidden then
     Audio.set_hidden(self.audio, hidden)
     apply(self)
+    -- The page has no window event for this (main/hall.script posts it for the others).
+    if hidden then msg.post("bootstrap:/bakery#loader", "suspend") end
   end
   sync_song(self)
 end

@@ -11,6 +11,12 @@ function M.need_landscape(on, verb)
   pcall(html5.run, "window.__tmOrient&&window.__tmOrient.need(" .. (on and "true" or "false") .. arg .. ")")
 end
 
+-- A game that plays either way up (Icing on Top) is on: the page does not ask for the phone to be turned upright.
+function M.either(on)
+  if not html5 then return end
+  pcall(html5.run, "window.__tmOrient&&window.__tmOrient.either(" .. (on and "true" or "false") .. ")")
+end
+
 -- True while the blocking card is up (a phone held upright on a landscape-only screen).
 function M.blocked()
   if not html5 then return false end

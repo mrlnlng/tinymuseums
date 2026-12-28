@@ -1,0 +1,106 @@
+-- Icing on Top, a game over the hall like The Odyssey Dash (main/odyssey/loader.script): its collection is a proxy
+-- loaded when the game is opened and unloaded when it is closed, and on the web its art and sounds are a download
+-- of their own (lua/pack.lua). The GUI inside (bakery.gui_script) opens itself when the collection initialises and
+-- posts "close" here when the player leaves. "give_up" is the download card's Not now.
+-- ?play=bakery in the address opens it once the hall is ready, and stays there while the game is open, so a reload
+-- comes back to it.
+local Session = require "main.session"
+local Pack = require "lua.pack"
+local Overlays = require "lua.overlays"
+local Orientation = require "lua.orientation"
+local HallState = require "lua.hall_state"
+local Route = require "lua.route"
+local OPEN = hash("open")
+
+function init(self)
+  self.state = "idle" -- idle | fetching | loading | open | closing
+  self.again = false
+  self.asked = 0
+  self.due = Route.game() == "bakery" -- the address asks for it
+  if self.due then Orientation.either(true) end
+end
+
+-- The game is not on, nor on its way: the address and the page's turn card are the hall's again.
+local function put_away()
+  Route.set_game(nil)
+  Orientation.either(false)
+end
+
+-- The answer comes in the pack script's context, so it is posted here; `asked` tells an old one from this one.
+-- `linked`: the address asked, so a card the hall shows by itself meanwhile (Peanut's welcome) does not call it off.
+local function fetch(self, linked)
+  self.state, self.asked, self.gen = "fetching", self.asked + 1, Session.gen
+  self.under_overlay = linked or Overlays.any()
+  local me, asked = msg.url("#"), self.asked
+  -- A download that failed is asked for again, as the card's Try again does.
+  if Pack.status("bakery") == "failed" then Pack.retry("bakery") end
+  Pack.ensure("bakery", function(ok) msg.post(me, "fetched", { ok = ok, asked = asked }) end)
+end
+
+local function unload(self)
+  self.state = "closing"
+  put_away()
+  msg.post(".", "release_input_focus")
+  msg.post("#bakery", "disable")
+  msg.post("#bakery", "final")
+  msg.post("#bakery", "unload")
+end
+
+local function suspend() msg.post("bakery:/game#bakery", "suspend") end
+
+function update(self, dt)
+  if self.due and Session.room and (Session.room ~= "hall" or HallState.ready) then
+    self.due = false
+    if Session.room == "hall" then msg.post("#", "open", { linked = true }) else put_away() end
+  end
+  -- The browser's Back changes the room under the game.
+  if self.state == "open" and Session.gen ~= self.gen then suspend(); unload(self) end
+  if not (Session.hooks and html5) then return end
+  -- Test builds only: window.__tmBakery = 1 opens the game (scripts/lab-bakery.mjs).
+  self.hook_t = (self.hook_t or 0) + dt
+  if self.hook_t < 0.2 then return end
+  self.hook_t = 0
+  if html5.run("var h=window.__tmBakery||0;window.__tmBakery=0;h") == "1" then msg.post("#", "open") end
+end
+
+function on_message(self, message_id, message, sender)
+  if message_id == OPEN then
+    if self.state == "idle" or self.state == "fetching" then
+      if Pack.needs("bakery") and Pack.status("bakery") ~= "ready" then return fetch(self, message.linked) end
+      self.state = "loading"
+      Orientation.either(true)
+      msg.post("#bakery", "async_load")
+    elseif self.state == "loading" then
+      self.leaving = false
+    elseif self.state == "closing" then
+      self.again = true -- a tap during the unload: open once it is gone
+    end
+  elseif message_id == hash("fetched") then
+    if self.state ~= "fetching" or message.asked ~= self.asked then return end
+    self.state = "idle"
+    if not message.ok then return end
+    -- Someone who went to another room or opened something else meanwhile is not pulled into the game.
+    if Session.gen ~= self.gen or (Overlays.any() and not self.under_overlay) then return put_away() end
+    msg.post("#", "open")
+  elseif message_id == hash("give_up") then
+    if self.state == "fetching" or self.state == "idle" then self.state = "idle"; put_away() end
+  elseif message_id == hash("proxy_loaded") then
+    if self.leaving then
+      self.leaving, self.state = false, "closing"
+      put_away()
+      return msg.post(sender, "unload")
+    end
+    msg.post(sender, "init")
+    msg.post(sender, "enable")
+    msg.post(".", "acquire_input_focus") -- the proxied GUI gets input through this object
+    self.state, self.gen = "open", Session.gen
+    Route.set_game("bakery")
+  elseif message_id == hash("suspend") then -- the window lost the focus or was hidden (main/hall.script, main/audio/audio.script)
+    if self.state == "open" then suspend() end
+  elseif message_id == hash("close") then
+    if self.state == "open" then unload(self) elseif self.state == "loading" then self.leaving = true end
+  elseif message_id == hash("proxy_unloaded") then
+    self.state = "idle"
+    if self.again then self.again = false; msg.post("#", "open") end
+  end
+end

@@ -1,0 +1,2 @@
+script: "/main/bakery/bakery.gui_script"
+material: "/builtins/materials/gui.material"

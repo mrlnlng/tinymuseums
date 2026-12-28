@@ -1,7 +1,7 @@
 -- A small "Slow connection" pill while the player's wifi is slow, and the "Connection trouble" card while it is gone.
 -- lua/connection_watch.lua decides, from every request the game makes (lua/net.lua's observer); while it is not fine,
 -- and now and then while nothing else is asked, a tiny GET /api/ping keeps it informed. Both go by themselves. The
--- Odyssey Dash plays without a connection, so there only a passing notice shows.
+-- Odyssey Dash and Icing on Top play without a connection, so there only a passing notice shows.
 local Watch = require "lua.connection_watch"
 local Net = require "lua.net"
 local Screen = require "lua.screen"
@@ -189,7 +189,8 @@ function update(self)
     end
   end
   local due = state ~= "ok" and t - self.started > GRACE and not (self.snoozed and t < self.snoozed)
-  if due and Overlays.open.odyssey then
+  local game = Overlays.open.odyssey or Overlays.open.bakery
+  if due and game then
     if self.open then set_open(self, false); self.dirty = true end
     if self.told ~= state then say(self, state == "offline" and "You're offline" or "Slow connection", 4) end
     self.told = state
@@ -198,7 +199,7 @@ function update(self)
     set_open(self, true)
     self.dirty = true
   end
-  local slow = due and state == "slow" and not Overlays.open.odyssey
+  local slow = due and state == "slow" and not game
   if slow ~= self.slow then self.slow, self.dirty = slow, true end
   if self.notice and t > self.notice_until then self.notice, self.dirty = nil, true end
   if self.content and not self.dirty then

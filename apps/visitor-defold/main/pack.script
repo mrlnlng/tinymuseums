@@ -4,7 +4,8 @@ local Pack = require "lua.pack"
 local Driver = require "main.pack_driver"
 local Characters = require "lua.character_packs"
 local Session = require "main.session"
-local ODYSSEY = "bootstrap:/odyssey#loader"
+-- The games over the hall and the loaders that open them.
+local GAMES = { odyssey = "bootstrap:/odyssey#loader", bakery = "bootstrap:/bakery#loader" }
 
 function init(self)
   Pack.configure(Driver)
@@ -18,7 +19,7 @@ function init(self)
     -- A Retry the visitor backed out of (or a room change made while it downloaded) must not pull them
     -- into the room when it lands: Session.gen moves on every place change.
     if self.retry_gen and Session.gen ~= self.retry_gen then return end
-    if room == "odyssey" then return msg.post(ODYSSEY, "open") end
+    if GAMES[room] then return msg.post(GAMES[room], "open") end
     if Session.rooms and Session.rooms[room] then Session.enter(room) end
   end
   Pack.init()
@@ -41,7 +42,7 @@ function update(self, dt)
     if Driver.poll_back() then
       Pack.dismiss()
       self.retry_gen = -1
-      msg.post(ODYSSEY, "give_up")
+      for _, loader in pairs(GAMES) do msg.post(loader, "give_up") end
       -- A game's card is up over whatever room the visitor is in; only a room's sends them to the hall.
       if Session.room ~= "hall" then Session.enter("hall") end
     end

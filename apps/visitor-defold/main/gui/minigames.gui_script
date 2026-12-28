@@ -41,6 +41,7 @@ local EDGE = function(a) return vmath.vector4(139 / 255, 86 / 255, 65 / 255, a) 
 local MINIGAMES = { -- minigames/registry.ts
   { id = "sketch", title = "Sketch Guess", blurb = "Draw, guess, and earn stars." },
   { id = "color", title = "Color Recall", blurb = "Hold a color in your mind and pick its match." },
+  { id = "bakery", title = "Icing on Top", blurb = "Ice pastries before the line loses patience.", loader = "bootstrap:/bakery#loader" },
   -- The lily pond and The Odyssey Dash have their own doors in the hall, so the computer does not list them.
 }
 
@@ -391,7 +392,7 @@ local BLURB_TRACK = -0.013
 local function draw_desktop(self)
   read_pointer(self)
   local lines = {}
-  for i, g in ipairs(MINIGAMES) do lines[i] = measure(self, "ui", 12.5, g.blurb, 236, BLURB_TRACK) end
+  for i, g in ipairs(MINIGAMES) do lines[i] = measure(self, "ui", 12.5, g.blurb, Book.desktop_blurb_w(self.W, self.H), BLURB_TRACK) end
   local L = Book.desktop(self.W, self.H, lines, button_w(self, "Top 10s"))
   self.apps_list = L.apps_list
   local hover = pointer_row(self)
@@ -410,6 +411,7 @@ local function draw_desktop(self)
       probe(("TM_MG_APP %s hover %d h %.1f blurb %d natural %.2f"):format(g.id, over and 1 or 0, a.box.h, lines[i], natural))
     end
     hit(self, a.box, function()
+      if g.loader then msg.post(g.loader, "open"); return open_view(self, nil) end -- a game over the hall, not a card here
       open_view(self, g.id)
     end, g.id)
   end

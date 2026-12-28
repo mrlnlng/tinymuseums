@@ -78,21 +78,33 @@ local function place_actions(L, widths, x, avail, y)
   end
 end
 
+-- GameDesktop on a window too short for its apps one under another: two abreast, in a wider card.
+local function desktop_cols(W, H) return H < 500 and W >= 600 and 2 or 1 end
+local function desktop_w(W, H) return desktop_cols(W, H) == 2 and 702 or 360 end
+-- The width an app's blurb wraps at; the web's column is 236 px.
+function M.desktop_blurb_w(W, H)
+  return desktop_cols(W, H) == 2 and (min(W - 32, desktop_w(W, H)) - 38) / 2 - 96 or 236
+end
+
 -- GameDesktop. blurb_lines: each app's blurb, in lines of 16.25 px. top10_w: the Top 10 button's width; without it
 -- the web's hint line closes the card.
 function M.desktop(W, H, blurb_lines, top10_w)
-  local apps = {}
+  local cols, rows = desktop_cols(W, H), {}
   for i, n in ipairs(blurb_lines) do
+    local r = math.ceil(i / cols)
+    rows[r] = rows[r] or { key = "row" .. r, h = 0 }
     -- 12 px padding and a 2 px border round the taller of the 56 px icon and the name over the blurb.
-    apps[i] = { key = "app" .. i, h = max(56, 14 + 16.25 * n) + 28 }
+    rows[r].h = max(rows[r].h, max(56, 14 + 16.25 * n) + 28)
   end
-  local grid = column(apps, 10, 0, 0)
-  local L = card(W, H, 360, 26, { { key = "greeting", h = 17 }, { key = "apps", h = grid },
+  local grid = column(rows, 10, 0, 0)
+  local L = card(W, H, desktop_w(W, H), 26, { { key = "greeting", h = 17 }, { key = "apps", h = grid },
     top10_w and { key = "top10", h = M.BUTTON_H, w = top10_w } or { key = "hint", h = 10 } })
-  column(apps, 10, L.content.x, L.content.w, L.apps.y, L)
+  column(rows, 10, L.content.x, L.content.w, L.apps.y, L)
+  local w = (L.content.w - (cols - 1) * 10) / cols
   L.apps_list = {}
   for i, n in ipairs(blurb_lines) do
-    local a = L["app" .. i]
+    local row = L["row" .. math.ceil(i / cols)]
+    local a = { x = row.x + (i - 1) % cols * (w + 10), y = row.y, w = w, h = row.h }
     local inner = a.h - 28
     -- The icon spans both grid rows; the rows share what the text leaves of its height equally.
     local spare = (inner - 14 - 16.25 * n) / 2

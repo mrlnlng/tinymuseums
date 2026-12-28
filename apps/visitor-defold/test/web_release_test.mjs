@@ -80,6 +80,7 @@ test('the build check names packed art in the first download, and a download ove
   const report = (total, ...paths) => ({ total, resources: paths.map((path) => ({ paths: [path] })) })
   assert.deepEqual(problems(report(10, '/main/odyssey/odyssey.gui_scriptc', '/main/gui/hud.guic'), 10), [])
   assert.match(problems(report(10, '/main/odyssey/bg_sky.texturec'), 10)[0], /bg_sky/)
+  assert.match(problems(report(10, '/main/bakery/bg_counter.texturec'), 10)[0], /bg_counter/)
   assert.match(problems(report(11), 10)[0], /budget/)
 })
 

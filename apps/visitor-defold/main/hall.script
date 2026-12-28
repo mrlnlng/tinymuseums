@@ -1539,6 +1539,7 @@ local function start(self)
       self.t:release_keys()
       self.booth.up, self.booth.down = false, false
       if Pointer.interrupt(self.pointer) then self.t:cancel_drag() end
+      msg.post("bootstrap:/bakery#loader", "suspend")
     elseif event == window.WINDOW_EVENT_RESIZED and self.size[1] > 0 and self.size[2] > 0 then
       local fx, fy = data.width / self.size[1], data.height / self.size[2]
       Pointer.rescale(self.pointer, fx, fy)
@@ -1907,6 +1908,7 @@ end
 -- After the opening walk: ask the account whether Peanut's welcome is due (lua/first_visit.lua), each
 -- frame until it decides. Kept out of update, which is at LuaJIT's 60-upvalue limit.
 local function welcome_step(self, dt)
+  if Overlays.open.bakery then return end -- opened by its own address (lua/route.lua game_of): the welcome waits
   self.welcome_wait = self.welcome_wait + dt
   local member = nil
   if self.me_known then member = self.member_id ~= nil end

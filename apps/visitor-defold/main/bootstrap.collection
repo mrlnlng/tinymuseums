@@ -36,6 +36,10 @@ instances {
   prototype: "/main/odyssey/odyssey.go"
 }
 instances {
+  id: "bakery"
+  prototype: "/main/bakery/bakery.go"
+}
+instances {
   id: "curtain"
   prototype: "/main/gui/curtain.go"
 }

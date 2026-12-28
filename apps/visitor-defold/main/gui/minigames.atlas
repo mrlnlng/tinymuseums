@@ -37,3 +37,6 @@ images {
 images {
   image: "/assets/minigames/icon-odyssey.png"
 }
+images {
+  image: "/assets/minigames/icon-bakery.png"
+}

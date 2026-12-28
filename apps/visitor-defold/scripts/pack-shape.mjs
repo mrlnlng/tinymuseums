@@ -8,6 +8,7 @@
 //             also wait for the member room's 15 MB)
 //   rooms   - a member's room and the owner's Studio
 //   odyssey - The Odyssey Dash, a game over the hall and not a room (main/odyssey/loader.script asks for it)
+//   bakery  - Icing on Top, the same way (main/bakery/loader.script)
 //   landing - the landing page, which only the site's root shows
 // A resource reachable from more than one pack root, or reachable from a pack root and a base
 // collection, is a build error: shared resources must be kept in the base by a logic collection instead
@@ -50,6 +51,13 @@ export const PACKS = {
     logic: '/main/odyssey/odyssey_logic.collection',
     proxy: 'odyssey_logic',
   },
+  bakery: {
+    pack: 'bakery',
+    source: 'main/bakery/bakery.go',
+    collection: '/main/bakery/bakery.collection',
+    logic: '/main/bakery/logic/bakery_logic.collection',
+    proxy: 'bakery_logic',
+  },
 }
 
 // The pack a room's proxy asks for. Keep in step with lua/pack.lua M.PACKED.
@@ -60,10 +68,11 @@ export const PACK_FOR_ROOM = {
   studio: 'rooms',
   landing: 'landing',
   odyssey: 'odyssey',
+  bakery: 'bakery',
 }
 
 // Room order for the idle prefetch: the pond is the hall's first door and the largest pack.
-export const PACK_ORDER = ['pond', 'atelier', 'rooms', 'odyssey', 'landing']
+export const PACK_ORDER = ['pond', 'atelier', 'rooms', 'odyssey', 'bakery', 'landing']
 
 // The compiled collection node that starts each pack's deferred subgraph.
 export const PACK_ROOTS = {
@@ -71,5 +80,6 @@ export const PACK_ROOTS = {
   atelier: ['/main/atelier/atelier.collectionc'],
   rooms: ['/main/room/room.collectionc', '/main/studio/studio.collectionc'],
   odyssey: ['/main/odyssey/odyssey.collectionc'],
+  bakery: ['/main/bakery/bakery.collectionc'],
   landing: ['/main/landing/landing.collectionc'],
 }

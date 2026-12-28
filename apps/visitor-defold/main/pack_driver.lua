@@ -226,7 +226,7 @@ function M.mount(name, path, cb)
 end
 
 -- A game opens over the hall, which stays in play while it downloads: its card can be sent away.
-local GAMES = { odyssey = "The Odyssey Dash" }
+local GAMES = { odyssey = "The Odyssey Dash", bakery = "Icing on Top" }
 
 function M.ui_progress(name, received, total, label)
   local pct = total and total > 0 and math.floor(received * 100 / total + 0.5) or nil

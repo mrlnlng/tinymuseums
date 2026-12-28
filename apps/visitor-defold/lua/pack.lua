@@ -10,10 +10,10 @@
 local M = {
   FORMAT = 1,
   -- Room -> pack. Keep in step with scripts/pack-shape.mjs.
-  PACKED = { pond = "pond", atelier = "atelier", personal = "rooms", studio = "rooms", landing = "landing", odyssey = "odyssey" },
+  PACKED = { pond = "pond", atelier = "atelier", personal = "rooms", studio = "rooms", landing = "landing", odyssey = "odyssey", bakery = "bakery" },
   -- Known pack names, shared with the web bundle builder.
-  PACK_ORDER = { "pond", "atelier", "rooms", "odyssey", "landing" },
-  LABELS = { pond = "the pond", atelier = "the atelier", rooms = "the room", odyssey = "The Odyssey Dash", landing = "the entrance" },
+  PACK_ORDER = { "pond", "atelier", "rooms", "odyssey", "bakery", "landing" },
+  LABELS = { pond = "the pond", atelier = "the atelier", rooms = "the room", odyssey = "The Odyssey Dash", bakery = "Icing on Top", landing = "the entrance" },
   manifest_url = "packs/manifest.json",
   enabled = false,
   manifest = nil,

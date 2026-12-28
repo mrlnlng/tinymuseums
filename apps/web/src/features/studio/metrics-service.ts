@@ -1,5 +1,11 @@
 import type { AuthedArtist, MemberContact, MetricSectionId } from '@tiny/core'
 
+// Every section, and the old tabs whose links should still open the right one.
+const SECTION: Readonly<Record<string, MetricSectionId>> = {
+  visitors: 'visitors', members: 'members', stamps: 'stamps', art: 'art', play: 'play', community: 'community',
+  features: 'visitors', rooms: 'art', painting: 'art', pond: 'play', games: 'play',
+}
+
 /** The Metrics page's periods; null is all time. */
 export const METRIC_RANGES: readonly { days: number | null; key: string; label: string }[] = [
   { days: 1, key: '1', label: '24 hours' },
@@ -13,8 +19,9 @@ export function metricRange(value: unknown) {
   return METRIC_RANGES.find((range) => range.key === value) ?? METRIC_RANGES[1]
 }
 
-export function metricSection(value: unknown, sections: readonly { id: MetricSectionId }[]): MetricSectionId {
-  return sections.find((section) => section.id === value)?.id ?? sections[0].id
+/** The section `?show=` opens; null leaves them all closed. */
+export function metricSection(value: unknown): MetricSectionId | null {
+  return typeof value === 'string' && Object.hasOwn(SECTION, value) ? SECTION[value] : null
 }
 
 export function metricValue(value: number | null, as?: 'duration' | 'percent' | 'decimal'): string {

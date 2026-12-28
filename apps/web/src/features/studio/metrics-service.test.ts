@@ -33,8 +33,10 @@ test('a name cannot break the file or run as a formula', () => {
 test('ranges, sections and values', () => {
   assert.equal(metricRange('all').days, null)
   assert.equal(metricRange('5').days, 7)
-  assert.equal(metricSection('pond', [{ id: 'overview' }, { id: 'pond' }]), 'pond')
-  assert.equal(metricSection('nope', [{ id: 'overview' }, { id: 'pond' }]), 'overview')
+  assert.equal(metricSection('art'), 'art')
+  assert.equal(metricSection('pond'), 'play', 'an old tab')
+  assert.equal(metricSection('toString'), null)
+  assert.equal(metricSection(undefined), null)
   assert.equal(metricValue(null), '—')
   assert.equal(metricValue(1234.4), '1,234')
   assert.equal(metricValue(0.256, 'percent'), '26%')

@@ -1,8 +1,8 @@
 import * as core from '@tiny/core'
 
 /**
- * The reports the owner reads (`/studio/visits` and `/studio/analytics`). Both the web pages and
- * the REST routes read through this file, so the range rule and the core calls cannot drift.
+ * The visits and "who came by" reports. The Studio's Metrics page and
+ * the REST routes read through this file, so the core calls cannot drift.
  */
 
 type Core = Pick<typeof import('@tiny/core'), 'summarizeVisits' | 'analyticsFor'>

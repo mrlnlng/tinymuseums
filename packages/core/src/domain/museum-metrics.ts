@@ -1,23 +1,20 @@
 import { ITEMS } from '../economy/catalog.ts'
 import { query, queryOne } from '../infra/db.ts'
 import { nameFromSeed } from '../presence/names.ts'
-import { VISIT_FEATURES, type VisitFeature } from '../visit-features.ts'
+import { VISIT_FEATURES, VISIT_LANDMARKS, type VisitFeature, type VisitLandmark } from '../visit-features.ts'
 
 /**
- * The Studio's Metrics page: everything the museum records, in counts, one section at a time. Nothing here
- * names a member; the one list that does, `memberContacts`, is only for the owner's email download.
+ * The Studio's Metrics page: everything the museum records, in counts. The headline numbers sit on top and the
+ * sections below repeat none of them. Nothing here names a member; the one list that does, `memberContacts`, is
+ * only for the owner's email download.
  */
 export const METRIC_SECTIONS = [
-  { id: 'overview', label: 'At a glance' },
   { id: 'visitors', label: 'Visitors' },
   { id: 'members', label: 'Members' },
   { id: 'stamps', label: 'Stamps & shopping' },
-  { id: 'rooms', label: 'Personal rooms' },
-  { id: 'painting', label: 'Painting & auctions' },
-  { id: 'pond', label: 'Lily Pond' },
-  { id: 'games', label: 'Games' },
-  { id: 'community', label: 'Community' },
-  { id: 'features', label: 'What people use' },
+  { id: 'art', label: 'Rooms, painting & auctions' },
+  { id: 'play', label: 'Pond & games' },
+  { id: 'community', label: 'Community & site speed' },
 ] as const
 
 export type MetricSectionId = (typeof METRIC_SECTIONS)[number]['id']
@@ -42,7 +39,9 @@ export interface MetricDays {
   days: { day: string; value: number }[]
 }
 
-export interface MetricSection {
+/** One headed block of numbers inside a section. */
+export interface MetricPart {
+  title: string
   about: string
   stats: MetricStat[]
   charts: MetricDays[]
@@ -110,47 +109,67 @@ export const ACTIVITY = `(
 
 const TIME = [[10, 'Under 10 seconds'], [60, '10 seconds to 1 minute'], [300, '1 to 5 minutes'], [900, '5 to 15 minutes'], [1800, '15 to 30 minutes'], [Infinity, 'Over 30 minutes']] as const
 
-async function overview(days: number | null): Promise<MetricSection> {
+const LANDMARKS: Record<VisitLandmark, string> = {
+  entrance: 'Came in', cafe: 'Reached the café', guest_board: 'Reached the guest board', gift_shop: 'Reached the gift shop',
+}
+const LANDINGS: Record<string, string> = { '/': 'Landing', '/museum': 'Museum', '/a/[slug]': 'Artist wall', other: 'Other' }
+
+export interface MetricsTop {
+  stats: MetricStat[]
+  chart: MetricDays
+  /** The one number each section shows while it is closed. */
+  keys: Record<MetricSectionId, MetricStat>
+}
+
+/** The top of the Metrics page. `days` null is all time. */
+export async function metricsTop(days: number | null): Promise<MetricsTop> {
   const p = [days]
-  const [visits, members, stamps, made, signups, visitDays] = await Promise.all([
+  const [visits, members, stamps, rest, chart] = await Promise.all([
     one(`select count(distinct coalesce(period_visitor, day || '|' || visitor))::int as visitors, count(*)::int as visits,
-                (percentile_cont(0.5) within group (order by duration_ms))::float as time from visits where ${since('recorded_at')}`, p),
+                (percentile_cont(0.5) within group (order by duration_ms))::float as time, sum(duration_ms)::float as "all" from visits where ${since('recorded_at')}`, p),
     one(`select (select count(*) from members)::int as total, (select count(*) from members where ${since('created_at')})::int as fresh,
                 (select count(distinct member_id) from ${ACTIVITY} where ${since('at')})::int as active`, p),
     one(`select (select coalesce(sum(amount), 0) from coin_claims where source not in ('admin', 'gift') and ${since('at')})::int as earned,
-                (select coalesce(sum(price), 0) from wallet_items where ${since('at')})::int as spent`, p),
-    one(`select (select count(*) from paintings where signed_at is not null and ${since('signed_at')})::int as paintings,
+                (select count(distinct member_id) from coin_claims where source not in ('admin', 'gift') and ${since('at')})::int as earners,
+                (select coalesce(sum(price), 0) from wallet_items where price > 0 and ${since('at')})::int as spent,
+                (select coalesce(sum(count), 0) from wallet_items where price > 0 and ${since('at')})::int as items,
+                (select count(distinct member_id) from wallet_items where price > 0 and ${since('at')})::int as buyers`, p),
+    one(`select (select count(*) from paintings where origin = 'member' and signed_at is not null and ${since('signed_at')})::int as paintings,
+                (select count(*) from rooms where kind = 'personal')::int as rooms,
                 (select count(*) from pond_catches where ${since('at')})::int as fish,
-                (select count(*) from pond_photos where ${since('at')})::int as photos,
                 (select count(*) from guest_notes where ${since('created_at')})::int as notes`, p),
-    byDay('New members', 'new members', days, 'members', 'created_at'),
-    byDay('Visits', 'visits', days, 'visits', 'recorded_at'),
+    byDay('Visits by day', 'visits', days, 'visits', 'recorded_at'),
   ])
   return {
-    about: 'The headline numbers. Each tab goes deeper.',
     stats: [
       { label: 'Unique visitors', value: visits.visitors }, { label: 'Visits', value: visits.visits },
-      { label: 'Usual visit length', value: visits.time, as: 'duration' },
-      { label: 'New members', value: members.fresh, note: `${members.total ?? 0} in all` },
-      { label: 'Members who did something', value: members.active },
-      { label: 'Stamps earned', value: stamps.earned }, { label: 'Stamps spent', value: stamps.spent },
-      { label: 'Paintings finished', value: made.paintings }, { label: 'Fish caught', value: made.fish },
-      { label: 'Photos taken', value: made.photos }, { label: 'Guest board notes', value: made.notes },
+      { label: 'Usual visit length', value: visits.time, as: 'duration', note: 'half stay longer' },
+      { label: 'New members', value: members.fresh },
+      { label: 'Active members', value: members.active, note: 'did something in this period' },
+      { label: 'Stamps earned', value: stamps.earned, note: `by ${stamps.earners ?? 0} members` },
+      { label: 'Stamps spent', value: stamps.spent, note: `by ${stamps.buyers ?? 0} members` },
+      { label: 'Paintings finished', value: rest.paintings },
     ],
-    charts: [visitDays, signups],
-    tables: [],
+    chart,
+    keys: {
+      visitors: { label: 'hours spent in the museum', value: visits.all === null ? null : visits.all / 3_600_000, as: 'decimal' },
+      members: { label: 'members in all', value: members.total },
+      stamps: { label: 'things bought', value: stamps.items },
+      art: { label: 'personal rooms', value: rest.rooms },
+      play: { label: 'fish caught', value: rest.fish },
+      community: { label: 'new guest board notes', value: rest.notes },
+    },
   }
 }
 
-async function visitors(days: number | null): Promise<MetricSection> {
+async function visitors(days: number | null): Promise<MetricPart> {
   const p = [days]
   const where = since('recorded_at')
-  const [totals, chart, device, hours, weekday, again, buckets] = await Promise.all([
-    one(`select count(distinct coalesce(period_visitor, day || '|' || visitor))::int as visitors, count(*)::int as visits,
-                (percentile_cont(0.5) within group (order by duration_ms))::float as median, avg(duration_ms)::float as mean,
-                max(duration_ms)::float as longest, sum(duration_ms)::float as "all", avg(interactions)::float as taps, avg(paintings)::float as paintings,
+  const [totals, chart, device, hours, weekday, again, buckets, reach, paintings, landing] = await Promise.all([
+    one(`select count(*)::int as visits, (percentile_cont(0.5) within group (order by interactions))::float as "usualTaps", avg(duration_ms)::float as mean,
+                max(duration_ms)::float as longest, avg(interactions)::float as taps, avg(paintings)::float as paintings,
                 count(*) filter (where duration_ms < 10000)::int as short from visits where ${where}`, p),
-    byDay('Visits by day', 'visits', days, 'visits', 'recorded_at'),
+    byDay('Unique visitors by day', 'daily visitors', days, 'visits', 'recorded_at', 'count(distinct visitor)'),
     table('Device', ['Device', 'Visits', 'Average minutes'],
       `select device as key, count(*)::int as n, round(avg(duration_ms) / 60000.0, 1)::float as m from visits where ${where} group by 1 order by n desc`, p, words),
     table('Hour of the day (UTC)', ['Hour', 'Visits'],
@@ -163,28 +182,34 @@ async function visitors(days: number | null): Promise<MetricSection> {
          from (select count(*) as v from visits where ${where} group by coalesce(period_visitor, day || '|' || visitor)) t group by 1 order by min(v)`, p),
     query<{ bucket: number; n: number }>(
       `select width_bucket(duration_ms / 1000.0, array[10, 60, 300, 900, 1800]::numeric[]) as bucket, count(*)::int as n from visits where ${where} group by 1`, p),
+    query<{ rank: number; n: number }>(
+      `select r.rank, count(v.id)::int as n from generate_series(0, $2::int) as r(rank)
+         left join visits v on v.furthest_rank >= r.rank and ${since('v.recorded_at')} group by 1 order by 1`, [days, VISIT_LANDMARKS.length - 1]),
+    query<{ paintings: number; n: number }>(`select paintings, count(*)::int as n from visits where ${where} group by 1 order by 1`, p),
+    table('Landing page', ['Page', 'Visits'], `select page as key, count(*)::int as n from visits where ${where} group by 1 order by n desc`, p, (id) => LANDINGS[id] ?? id),
   ])
+  const part = (n: number) => (totals.visits ? `${Math.round((n / totals.visits) * 100)}%` : '—')
   return {
-    about: 'Counted without cookies, signed in or not. How far people got, landing pages and paintings reached are on the Visits page.',
+    title: 'Visits',
+    about: 'Counted without cookies, signed in or not. A returning visitor counts once in the total and once a day in the chart; a changed network or browser counts as someone new.',
     stats: [
-      { label: 'Unique visitors', value: totals.visitors }, { label: 'Visits', value: totals.visits },
-      { label: 'Usual visit length', value: totals.median, as: 'duration', note: 'half stay longer' },
       { label: 'Average visit length', value: totals.mean, as: 'duration' }, { label: 'Longest visit', value: totals.longest, as: 'duration' },
-      { label: 'Hours spent in the museum', value: totals.all === null ? null : totals.all / 3_600_000, as: 'decimal' },
-      { label: 'Taps and keys a visit', value: totals.taps, as: 'decimal' }, { label: 'Paintings reached a visit', value: totals.paintings, as: 'decimal' },
+      { label: 'Taps and keys a visit', value: totals.taps, as: 'decimal', note: `usually ${Math.round(totals.usualTaps ?? 0)}` }, { label: 'Paintings reached a visit', value: totals.paintings, as: 'decimal' },
       { label: 'Left within 10 seconds', value: share(totals.short, totals.visits), as: 'percent' },
     ],
     charts: [chart],
-    tables: [again, { title: 'How long they stayed', columns: ['Time', 'Visits'], rows: TIME.map(([, label], i) => [label, buckets.find((b) => b.bucket === i)?.n ?? 0]) }, device, weekday, hours],
+    tables: [
+      { title: 'How far they got', columns: ['Point in the hall', 'Visits', 'Share'], rows: reach.map((row) => [LANDMARKS[VISIT_LANDMARKS[row.rank]], row.n, part(row.n)]) },
+      { title: 'Paintings reached', columns: ['Paintings', 'Visits', 'Share'], rows: paintings.map((row) => [row.paintings === 0 ? 'None' : String(row.paintings), row.n, part(row.n)]) },
+      landing, again, { title: 'How long they stayed', columns: ['Time', 'Visits'], rows: TIME.map(([, label], i) => [label, buckets.find((b) => b.bucket === i)?.n ?? 0]) }, device, weekday, hours,
+    ],
   }
 }
 
-async function members(days: number | null): Promise<MetricSection> {
-  const p = [days]
+async function members(days: number | null): Promise<MetricPart> {
   const [totals, active, returned, chart, letters, looks, wear] = await Promise.all([
-    one(`select count(*)::int as total, count(*) filter (where ${since('created_at')})::int as fresh,
-                count(*) filter (where email_verified_at is not null)::int as confirmed, count(*) filter (where news_opt_in)::int as news,
-                count(*) filter (where email_status is not null)::int as bounced from members`, p),
+    one(`select count(*)::int as total, count(*) filter (where email_verified_at is not null)::int as confirmed, count(*) filter (where news_opt_in)::int as news,
+                count(*) filter (where email_status is not null)::int as bounced from members`),
     one(`select count(distinct member_id) filter (where at > now() - interval '1 day')::int as day,
                 count(distinct member_id) filter (where at > now() - interval '7 days')::int as week,
                 count(distinct member_id) filter (where at > now() - interval '30 days')::int as month from ${ACTIVITY}`),
@@ -203,9 +228,9 @@ async function members(days: number | null): Promise<MetricSection> {
         where slot = 'outfit' and doc #>> array[k, 'v'] is not null group by 1 order by n desc, 1 limit 20`, [], words),
   ])
   return {
+    title: 'Members',
     about: 'People with an account. Active means they did something the museum keeps: earned, bought, fished, painted, played or changed their look.',
     stats: [
-      { label: 'Members', value: totals.total }, { label: 'New members', value: totals.fresh },
       { label: 'Confirmed their email', value: share(totals.confirmed, totals.total), as: 'percent', note: `${totals.confirmed ?? 0} members` },
       { label: 'Want museum news', value: totals.news, note: 'only they may be sent news' },
       { label: 'Emails that bounce or complained', value: totals.bounced },
@@ -218,14 +243,9 @@ async function members(days: number | null): Promise<MetricSection> {
   }
 }
 
-async function stamps(days: number | null): Promise<MetricSection> {
+async function stamps(days: number | null): Promise<MetricPart> {
   const p = [days]
-  const [totals, purses, chart, sources, spent] = await Promise.all([
-    one(`select (select coalesce(sum(amount), 0) from coin_claims where source not in ('admin', 'gift') and ${since('at')})::int as earned,
-                (select count(distinct member_id) from coin_claims where source not in ('admin', 'gift') and ${since('at')})::int as earners,
-                (select coalesce(sum(price), 0) from wallet_items where price > 0 and ${since('at')})::int as spent,
-                (select coalesce(sum(count), 0) from wallet_items where price > 0 and ${since('at')})::int as items,
-                (select count(distinct member_id) from wallet_items where price > 0 and ${since('at')})::int as buyers`, p),
+  const [purses, chart, sources, spent] = await Promise.all([
     one(`select coalesce(sum(balance), 0)::int as total, avg(balance)::float as mean,
                 (percentile_cont(0.5) within group (order by balance))::float as median, max(balance)::int as most from wallets`),
     byDay('Stamps earned by day', 'stamps', days, `(select * from coin_claims where source not in ('admin', 'gift')) c`, 'at', 'sum(amount)'),
@@ -243,11 +263,9 @@ async function stamps(days: number | null): Promise<MetricSection> {
     kinds.set(kind, { copies: sum.copies + row.copies, stamps: sum.stamps + row.stamps })
   }
   return {
+    title: 'Stamps',
     about: 'Lasting things bought: furniture, walls, clothes, rooms. Bait, paint and canvases are used up, so their sales are not in the spending here. A piece bought more than once counts on the day of the first.',
     stats: [
-      { label: 'Stamps earned', value: totals.earned, note: `by ${totals.earners ?? 0} members` },
-      { label: 'Stamps spent', value: totals.spent, note: `by ${totals.buyers ?? 0} members` },
-      { label: 'Things bought', value: totals.items },
       { label: 'Stamps in all purses now', value: purses.total },
       { label: 'Usual purse now', value: purses.median, as: 'decimal' }, { label: 'Average purse now', value: purses.mean, as: 'decimal' },
       { label: 'Biggest purse now', value: purses.most },
@@ -263,12 +281,12 @@ async function stamps(days: number | null): Promise<MetricSection> {
   }
 }
 
-async function roomsSection(days: number | null): Promise<MetricSection> {
+async function roomsSection(days: number | null): Promise<MetricPart> {
   const mine = `rooms where kind = 'personal'`
   const things = (kind: string, zone = '') => `select p ->> 'ref' as key, count(distinct slug)::int as n from rooms, jsonb_array_elements(published) as p
       where rooms.kind = 'personal' and p ->> 'kind' = '${kind}' ${zone} group by 1 order by n desc, 1 limit 25`
   const [totals, sizes, props, walls, chart] = await Promise.all([
-    one(`select count(*)::int as total, count(*) filter (where visibility = 'open')::int as open, count(*) filter (where ${since('updated_at')})::int as changed,
+    one(`select count(*) filter (where visibility = 'open')::int as open, count(*) filter (where ${since('updated_at')})::int as changed,
                 avg(props)::float as props, max(props)::int as most, sum(paintings)::int as paintings, count(*) filter (where paintings > 0)::int as galleries
            from (select *, (select count(*) from jsonb_array_elements(published) p where p ->> 'kind' = 'prop') as props,
                            (select count(*) from jsonb_array_elements(published) p where p ->> 'kind' = 'painting') as paintings from ${mine}) r`, [days]),
@@ -278,9 +296,10 @@ async function roomsSection(days: number | null): Promise<MetricSection> {
     byDay('New rooms by day', 'new rooms', days, `(select * from ${mine}) r`, 'created_at'),
   ])
   return {
+    title: 'Personal rooms',
     about: 'Members’ own rooms as visitors see them now.',
     stats: [
-      { label: 'Personal rooms', value: totals.total }, { label: 'Changed in this period', value: totals.changed },
+      { label: 'Changed in this period', value: totals.changed },
       { label: 'Doors open to anyone', value: totals.open }, { label: 'Things in a room', value: totals.props, as: 'decimal', note: 'on average' },
       { label: 'Things in the fullest room', value: totals.most },
       { label: 'Members’ paintings on walls', value: totals.paintings ?? 0, note: `in ${totals.galleries ?? 0} rooms` },
@@ -290,11 +309,10 @@ async function roomsSection(days: number | null): Promise<MetricSection> {
   }
 }
 
-async function painting(days: number | null): Promise<MetricSection> {
+async function painting(days: number | null): Promise<MetricPart> {
   const p = [days]
   const [made, lots, chart, canvases, buyers, originals] = await Promise.all([
     one(`select count(*) filter (where ${since('created_at')})::int as started, count(distinct painter_id) filter (where ${since('created_at')})::int as painters,
-                count(*) filter (where signed_at is not null and ${since('signed_at')})::int as finished,
                 avg(stroke_count) filter (where signed_at is not null and ${since('signed_at')})::float as strokes,
                 (avg(extract(epoch from signed_at - created_at) * 1000) filter (where signed_at is not null and ${since('signed_at')}))::float as time,
                 count(*) filter (where hidden_at is not null)::int as hidden,
@@ -312,9 +330,10 @@ async function painting(days: number | null): Promise<MetricSection> {
       `select item_id as key, count(*)::int as n, sum(price)::int as m from wallet_items where item_id like 'prop:original-%' and price > 0 and ${since('at')} group by 1 order by n desc, 1`, p, itemName),
   ])
   return {
+    title: 'Painting & auctions',
     about: 'What members paint in My Studio, and what the auction makes of it.',
     stats: [
-      { label: 'Paintings started', value: made.started, note: `by ${made.painters ?? 0} members` }, { label: 'Paintings finished', value: made.finished },
+      { label: 'Paintings started', value: made.started, note: `by ${made.painters ?? 0} members` },
       { label: 'Strokes in a painting', value: made.strokes, as: 'decimal', note: 'on average' },
       { label: 'From first stroke to signed', value: made.time, as: 'duration', note: 'on average' },
       { label: 'Free starter kits taken', value: made.kits },
@@ -328,10 +347,10 @@ async function painting(days: number | null): Promise<MetricSection> {
   }
 }
 
-async function pond(days: number | null): Promise<MetricSection> {
+async function pond(days: number | null): Promise<MetricPart> {
   const p = [days]
   const [totals, now, chart, species, tiers, places, bait] = await Promise.all([
-    one(`select count(*)::int as fish, count(distinct member_id)::int as anglers, max(size_cm)::float as biggest, count(*) filter (where variant <> 'normal')::int as special,
+    one(`select count(distinct member_id)::int as anglers, max(size_cm)::float as biggest, count(*) filter (where variant <> 'normal')::int as special,
                 count(*) filter (where tier = 'legendary')::int as legendary, count(distinct species)::int as kinds,
                 (select count(*) from pond_bounty_claims where ${since('at')})::int as bounties, (select count(*) from pond_special_claims where ${since('at')})::int as specials,
                 (select count(*) from pond_photos where ${since('at')})::int as photos, (select count(distinct member_id) from pond_photos where ${since('at')})::int as photographers
@@ -345,9 +364,10 @@ async function pond(days: number | null): Promise<MetricSection> {
     table('Bait in members’ boxes now', ['Bait', 'Pieces', 'Members'], `select bait_id as key, sum(count)::int as n, count(*)::int as m from wallet_bait where count > 0 group by 1 order by n desc`, [], words),
   ])
   return {
+    title: 'Lily Pond',
     about: 'Fishing and photos, by members. Guests’ catches are not kept.',
     stats: [
-      { label: 'Fish caught', value: totals.fish, note: `by ${totals.anglers ?? 0} members` }, { label: 'Kinds caught', value: totals.kinds },
+      { label: 'Members who caught fish', value: totals.anglers }, { label: 'Kinds caught', value: totals.kinds },
       { label: 'Legendary catches', value: totals.legendary }, { label: 'Special colours', value: totals.special },
       { label: 'Biggest fish (cm)', value: totals.biggest, as: 'decimal' }, { label: 'Bounties claimed', value: totals.bounties },
       { label: 'Fish of the day claimed', value: totals.specials }, { label: 'Photos taken', value: totals.photos, note: `by ${totals.photographers ?? 0} members` },
@@ -358,7 +378,7 @@ async function pond(days: number | null): Promise<MetricSection> {
   }
 }
 
-async function games(days: number | null): Promise<MetricSection> {
+async function games(days: number | null): Promise<MetricPart> {
   const p = [days]
   const uses = (name: VisitFeature) => `coalesce(sum((features ->> '${name}')::int), 0)::int`
   const [dash, claims, played, chart, scores] = await Promise.all([
@@ -374,6 +394,7 @@ async function games(days: number | null): Promise<MetricSection> {
               count(*)::int as n from odyssey_scores group by 1 order by min(points)`),
   ])
   return {
+    title: 'Games',
     about: 'Runs started and finished count everyone; stamps and best scores are members only. Odyssey Dash runs are counted from 24 December 2026.',
     stats: [
       { label: 'Odyssey Dash runs started', value: played.started, note: `${played.finished ?? 0} finished` },
@@ -388,24 +409,26 @@ async function games(days: number | null): Promise<MetricSection> {
   }
 }
 
-async function community(days: number | null): Promise<MetricSection> {
+async function community(days: number | null): Promise<MetricPart> {
   const p = [days]
   const [totals, chart, colours, reports] = await Promise.all([
-    one(`select (select count(*) from guest_notes)::int as notes, (select count(*) from guest_notes where ${since('created_at')})::int as fresh,
+    one(`select (select count(*) from guest_notes)::int as notes,
                 (select count(*) from guest_notes where hidden_at is not null)::int as hidden,
                 (select avg(char_length(message)) from guest_notes where ${since('created_at')})::float as length,
                 (select count(*) from bug_reports where ${since('created_at')})::int as bugs, (select count(*) from bug_reports where resolved_at is null)::int as open,
-                (select count(*) from follows where confirmed_at is not null)::int as followers, (select count(*) from inquiries where ${since('created_at')})::int as inquiries`, p),
+                (select count(*) from follows where confirmed_at is not null)::int as followers, (select count(*) from inquiries where ${since('created_at')})::int as inquiries,
+                (select count(*) from inquiries)::int as asked`, p),
     byDay('Guest board notes by day', 'notes', days, 'guest_notes', 'created_at'),
     table('Note colours', ['Colour', 'Notes'], `select color as key, count(*)::int as n from guest_notes where ${since('created_at')} group by 1 order by n desc`, p, words),
     table('Bug reports by page', ['Page', 'Reports'], `select page as key, count(*)::int as n from bug_reports where ${since('created_at')} group by 1 order by n desc limit 20`, p),
   ])
   return {
-    about: 'What people leave for each other and for you. Chat messages are never stored; only how many were sent is counted, under What people use.',
+    title: 'Community',
+    about: 'What people leave for each other and for you. Chat messages are never stored; only how many were sent is counted, under Visitors.',
     stats: [
-      { label: 'New guest board notes', value: totals.fresh, note: `${totals.notes ?? 0} in all` }, { label: 'Notes hidden', value: totals.hidden },
+      { label: 'Guest board notes in all', value: totals.notes }, { label: 'Notes hidden', value: totals.hidden },
       { label: 'Letters in a note', value: totals.length, as: 'decimal', note: 'on average' },
-      { label: 'Bug reports', value: totals.bugs, note: `${totals.open ?? 0} still open` }, { label: 'Artist followers', value: totals.followers }, { label: 'Enquiries to artists', value: totals.inquiries },
+      { label: 'Bug reports', value: totals.bugs, note: `${totals.open ?? 0} still open` }, { label: 'Artist followers', value: totals.followers }, { label: 'Enquiries to artists', value: totals.inquiries, note: `${totals.asked ?? 0} in all` },
     ],
     charts: [chart],
     tables: [colours, reports],
@@ -421,7 +444,7 @@ const GROUPS: [string, VisitFeature[]][] = [
   ['Stamps and settings', ['coins_earned', 'daily_cap_reached', 'coins_invite_shown', 'music_toggle', 'volume', 'bug_report']],
 ]
 
-async function features(days: number | null): Promise<MetricSection> {
+async function features(days: number | null): Promise<MetricPart> {
   const [totals, used] = await Promise.all([
     one(`select count(*)::int as visits from visits where ${since('recorded_at')}`, [days]),
     query<{ key: string; uses: number; visits: number }>(
@@ -433,9 +456,9 @@ async function features(days: number | null): Promise<MetricSection> {
   const rest = (Object.keys(VISIT_FEATURES) as VisitFeature[]).filter((name) => !grouped.has(name))
   const groups: [string, VisitFeature[]][] = rest.length ? [...GROUPS, ['Everything else', rest]] : GROUPS
   return {
+    title: 'What people use',
     about: 'Everyone, signed in or not. A zero means nobody used it. The map, chat, pond, market, painting and Odyssey Dash counts start on 24 December 2026, and only games on the newest version send them.',
     stats: [
-      { label: 'Visits', value: totals.visits },
       { label: 'Things used', value: used.filter((row) => Object.hasOwn(VISIT_FEATURES, row.key)).length, note: `of ${Object.keys(VISIT_FEATURES).length}` },
     ],
     charts: [],
@@ -448,13 +471,13 @@ async function features(days: number | null): Promise<MetricSection> {
   }
 }
 
-const READ: Record<MetricSectionId, (days: number | null) => Promise<MetricSection>> = {
-  overview, visitors, members, stamps, rooms: roomsSection, painting, pond, games, community, features,
+const READ: Record<MetricSectionId, ((days: number | null) => Promise<MetricPart>)[]> = {
+  visitors: [visitors, features], members: [members], stamps: [stamps], art: [roomsSection, painting], play: [pond, games], community: [community],
 }
 
-/** `days` null is all time. */
-export function museumMetrics(section: MetricSectionId, days: number | null): Promise<MetricSection> {
-  return READ[section](days)
+/** What one section shows once it is open. `days` null is all time. */
+export function museumMetrics(section: MetricSectionId, days: number | null): Promise<MetricPart[]> {
+  return Promise.all(READ[section].map((read) => read(days)))
 }
 
 export interface MemberContact {

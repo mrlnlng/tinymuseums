@@ -19,7 +19,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
 
   return (
     <>
-      <p className="st-small"><Link href="/studio/metrics/people">← Every member</Link></p>
+      <p className="st-small"><Link href="/studio/metrics/people">← Members</Link></p>
       <div className="st-top">
         <div>
           <h1 className="st-name">{member.name}{member.verifiedAt ? <VerifiedBadge /> : null}</h1>

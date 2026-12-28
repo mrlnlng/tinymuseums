@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, test } from 'node:test'
-import { METRIC_SECTIONS, memberContacts, museumMetrics, type MetricSectionId } from '../src/domain/museum-metrics.ts'
+import { METRIC_SECTIONS, memberContacts, metricsTop, museumMetrics, type MetricSectionId } from '../src/domain/museum-metrics.ts'
 import { giveStamps, listMembers, memberReport, memberVerified, setMemberVerified } from '../src/domain/member-directory.ts'
 import { exportMember, signUp } from '../src/domain/members.ts'
 import { personalRoomFor } from '../src/domain/rooms.ts'
@@ -11,23 +11,27 @@ import { closePool, query } from '../src/infra/db.ts'
 
 after(() => closePool())
 
-const stat = async (section: MetricSectionId, label: string, days: number | null = 7) =>
-  (await museumMetrics(section, days)).stats.find((s) => s.label === label)?.value ?? null
+const top = async (label: string) => (await metricsTop(7)).stats.find((s) => s.label === label)?.value ?? null
+const bought = async () => (await metricsTop(7)).keys.stamps.value
+const tables = async (section: MetricSectionId) => (await museumMetrics(section, 7)).flatMap((part) => part.tables)
 
-test('every section reads for every period', async () => {
-  for (const { id } of METRIC_SECTIONS) {
-    for (const days of [1, 7, 30, 90, null]) {
-      const section = await museumMetrics(id, days)
-      assert.ok(section.stats.length > 0, id)
-      for (const s of section.stats) assert.ok(s.value === null || Number.isFinite(s.value), `${id}: ${s.label} is ${s.value}`)
-      for (const t of section.tables) for (const row of t.rows) assert.equal(row.length, t.columns.length, `${id}: ${t.title}`)
-      for (const c of section.charts) assert.equal(c.days.length, Math.max(7, days ?? 90), `${id}: ${c.title}`)
-    }
+test('every section reads for every period, and no number is shown twice', async () => {
+  for (const days of [1, 7, 30, 90, null]) {
+    const head = await metricsTop(days)
+    assert.equal(head.stats.length, 8)
+    const parts = (await Promise.all(METRIC_SECTIONS.map(({ id }) => museumMetrics(id, days)))).flat()
+    const stats = [...head.stats, ...Object.values(head.keys), ...parts.flatMap((part) => part.stats)]
+    for (const s of stats) assert.ok(s.value === null || Number.isFinite(s.value), `${s.label} is ${s.value}`)
+    assert.equal(new Set(stats.map((s) => s.label.toLowerCase())).size, stats.length)
+    for (const part of parts) for (const t of part.tables) for (const row of t.rows) assert.equal(row.length, t.columns.length, `${part.title}: ${t.title}`)
+    const charts = [head.chart, ...parts.flatMap((part) => part.charts)]
+    assert.equal(new Set(charts.map((c) => c.title)).size, charts.length)
+    for (const c of charts) assert.equal(c.days.length, Math.max(7, Math.min(90, days ?? 90)), c.title)
   }
 })
 
 test('a member, a purchase and a visit move their numbers, and old ones stay out of a short period', async () => {
-  const before = { fresh: await stat('members', 'New members'), things: await stat('stamps', 'Things bought'), visits: await stat('visitors', 'Visits') }
+  const before = { fresh: await top('New members'), things: await bought(), visits: await top('Visits') }
   const result = await signUp(`metrics-${randomUUID()}@example.test`, 'correct horse')
   assert.ok('member' in result)
   const { id, email } = result.member
@@ -40,13 +44,14 @@ test('a member, a purchase and a visit move their numbers, and old ones stay out
     await query(`insert into visits (id, day, visitor, page, device, duration_ms, features, recorded_at)
       values ($1, current_date - $2::int, 'metrics-test', '/museum', 'mobile', 60000, '{"map": 3}', now() - make_interval(days => $2::int))`, [randomUUID(), age])
   }
-  assert.equal(await stat('members', 'New members'), before.fresh! + 1)
-  assert.equal(await stat('stamps', 'Things bought'), before.things! + 2)
-  assert.equal(await stat('visitors', 'Visits'), before.visits! + 1)
-  const used = await museumMetrics('features', 7)
+  assert.equal(await top('New members'), before.fresh! + 1)
+  assert.equal(await bought(), before.things! + 2)
+  assert.equal(await top('Visits'), before.visits! + 1)
+  const used = (await museumMetrics('visitors', 7))[1]
   assert.ok(used.tables.flatMap((t) => t.rows).find((row) => row[0] === VISIT_FEATURES.map)![1] as number >= 3)
+  assert.ok((await tables('visitors')).find((t) => t.title === 'How far they got')!.rows[0][1] as number >= 1)
   assert.equal(used.tables.flatMap((t) => t.rows).length, Object.keys(VISIT_FEATURES).length, 'each feature once')
-  assert.ok((await museumMetrics('stamps', 7)).tables.some((t) => t.rows.some((row) => row[0] === 'Mug (furniture)' || row[0] === 'Mug (decoration)')))
+  assert.ok((await tables('stamps')).some((t) => t.rows.some((row) => row[0] === 'Mug (furniture)' || row[0] === 'Mug (decoration)')))
 
   const contact = (await memberContacts()).find((m) => m.email === email)
   assert.equal(contact?.news, false)
@@ -78,13 +83,13 @@ test('every member is listed with their own numbers, and the owner can verify on
 
   const purse = async (who: string) => (await listMembers()).find((m) => m.id === who)!.stamps
   const [mine, theirs, gift] = [await purse(id), await purse(other.member.id), randomUUID()]
-  const earned = await stat('stamps', 'Stamps earned')
+  const earned = await top('Stamps earned')
   assert.equal(await giveStamps([id, other.member.id, id, randomUUID(), 'not-an-id'], 50, gift), 2)
   assert.equal(await giveStamps([id, other.member.id], 50, gift), 0, 'the same form sent twice')
   for (const bad of [0, -5, 1.5, NaN, 10_001]) assert.equal(await giveStamps([id], bad, randomUUID()), 0)
   assert.equal(await purse(id), mine + 50)
   assert.equal(await purse(other.member.id), theirs + 50)
-  assert.equal(await stat('stamps', 'Stamps earned'), earned, 'a gift is not earned')
+  assert.equal(await top('Stamps earned'), earned, 'a gift is not earned')
 
   assert.equal(await setMemberVerified(id, true), true)
   assert.equal(await memberVerified(id), true)

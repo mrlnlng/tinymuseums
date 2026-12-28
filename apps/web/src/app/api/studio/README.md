@@ -168,12 +168,12 @@ single `place`, never two draft writes), and publish/discard act on one location
 | `GET` | `/api/studio/visits?days=1\|7\|30` | — | `200 VisitSummary` | `401`, `403` |
 | `GET` | `/api/studio/analytics` | — | `200 AnalyticsSummary` | `401`, `403` |
 
-`days` defaults to `7`; any other value is the same default, matching the web page's range links.
-`VisitSummary` is everything `/studio/visits` renders (totals, reach, paintings, features, days,
-landing pages). `AnalyticsSummary` is `/studio/analytics` ("Who came by"): wall and work views,
-enquiries, followers, scans by placement and the most-looked-at works. The visits and analytics
-pages and their routes read `apps/web/src/features/studio/visits-service.ts`; the performance
-page and route read `apps/web/src/features/studio/performance-service.ts`. The performance report
+`days` defaults to `7`; any other value is the same default.
+`VisitSummary` is a visits report (totals, reach, paintings, features, days,
+landing pages). `AnalyticsSummary` is who came by: wall and work views,
+enquiries, followers, scans by placement and the most-looked-at works. The
+routes read `apps/web/src/features/studio/visits-service.ts`; the performance
+route reads `apps/web/src/features/studio/performance-service.ts`. The performance report
 is the web's one; the game sends no Core Web Vitals, so it shows whatever the website measured.
 
 ### Doors

@@ -1,7 +1,7 @@
 import * as core from '@tiny/core'
 
 /**
- * The Core Web Vitals report (`/studio/performance`). The web page and
+ * The Core Web Vitals report. The Studio's Metrics page and
  * `GET /api/studio/performance` read through this file, so the range rule, the metric labels,
  * the formatting and the grades cannot drift. The game's `lua/studio_performance.lua` carries
  * a copy of the presentation strings (it cannot import TypeScript); the rules it tests are the

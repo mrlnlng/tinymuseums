@@ -25,7 +25,7 @@ function Badge({ count }: { count: number }) {
 
 export default function StudioNav({ waiting, openBugs }: { waiting: { hang: number; doors: number }; openBugs: number }) {
   const path = usePathname()
-  const current = (href: string) => (href === '/studio' ? path === href : path.startsWith(href)) ? 'page' : undefined
+  const current = (href: string) => (href === '/studio' || href === '/studio/metrics' ? path === href : path.startsWith(href)) ? 'page' : undefined
   const main: [string, keyof typeof ICONS, string, number][] = [
     ['/studio', 'home', 'Overview', 0],
     ['/studio/hang', 'hang', 'Hang paintings', waiting.hang],
@@ -34,11 +34,9 @@ export default function StudioNav({ waiting, openBugs }: { waiting: { hang: numb
   ]
   const minor: [string, string, number][] = [
     ['/studio/metrics', 'Metrics', 0],
-    ['/studio/visits', 'Visits', 0],
-    ['/studio/analytics', 'Visitors', 0],
+    ['/studio/metrics/people', 'Members', 0],
     ['/studio/guestboard', 'Guest board', 0],
     ['/studio/bugs', 'Bug reports', openBugs],
-    ['/studio/performance', 'Performance', 0],
   ]
   return (
     <nav className="st-side" aria-label="Studio">

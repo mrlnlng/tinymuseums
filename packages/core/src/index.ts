@@ -30,10 +30,11 @@ export { getSketchPool, getSketchRound, type SketchCandidate } from './domain/sk
 export {
   METRIC_SECTIONS,
   memberContacts,
+  metricsTop,
   museumMetrics,
   type MemberContact,
   type MetricDays,
-  type MetricSection,
+  type MetricPart,
   type MetricSectionId,
   type MetricStat,
   type MetricTable,

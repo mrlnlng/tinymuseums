@@ -6,6 +6,7 @@ import { giveStamps, listMembers, memberReport, memberVerified, setMemberVerifie
 import { exportMember, signUp } from '../src/domain/members.ts'
 import { personalRoomFor } from '../src/domain/rooms.ts'
 import { buyCopy, claim, grantWelcome } from '../src/domain/wallet.ts'
+import { summarizeVisits } from '../src/domain/visits.ts'
 import { VISIT_FEATURES } from '../src/visit-features.ts'
 import { closePool, query } from '../src/infra/db.ts'
 
@@ -56,6 +57,30 @@ test('a member, a purchase and a visit move their numbers, and old ones stay out
   const contact = (await memberContacts()).find((m) => m.email === email)
   assert.equal(contact?.news, false)
   assert.equal(contact?.confirmed, false)
+})
+
+test('sums past two billion still read, and match the visits report', async () => {
+  await query(`insert into visits (id, day, visitor, page, device, features)
+    select gen_random_uuid(), current_date, 'metrics-huge', '/museum', 'mobile', '{"cast": 100000, "odyssey_start": 100000}' from generate_series(1, 22000)`)
+  try {
+    const used = (await tables('visitors')).flatMap((t) => t.rows).find((row) => row[0] === VISIT_FEATURES.cast)![1] as number
+    assert.ok(used >= 2_200_000_000)
+    assert.equal(used, (await summarizeVisits(7)).features.find((row) => row.feature === 'cast')!.uses)
+    assert.ok((await museumMetrics('play', 7))[1].stats[0].value! >= 2_200_000_000)
+  } finally {
+    await query(`delete from visits where visitor = 'metrics-huge'`)
+  }
+})
+
+test('a painting made before signing up is in neither the finished count nor its chart', async () => {
+  const chart = async () => (await museumMetrics('art', 7)).flatMap((part) => part.charts).find((c) => c.title === 'Paintings finished by day')!.days.at(-1)!.value
+  const before = [await top('Paintings finished'), await chart()]
+  const result = await signUp(`painter-${randomUUID()}@example.test`, 'correct horse')
+  assert.ok('member' in result)
+  for (const origin of ['practice', 'member']) {
+    await query(`insert into paintings (painter_id, owner_id, canvas_id, origin, status, signed_at) values ($1, $1, 'small', $2, 'signed', now())`, [result.member.id, origin])
+  }
+  assert.deepEqual([await top('Paintings finished'), await chart()], before.map((n) => n! + 1))
 })
 
 test('every member is listed with their own numbers, and the owner can verify one', async () => {

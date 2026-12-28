@@ -49,6 +49,7 @@ export interface MetricPart {
 }
 
 type Row = Record<string, number | null>
+// Sums are read as ::float: past 2^31 an ::int makes the whole query fail.
 /** $1 is the number of days, or null for all time. */
 const since = (column: string) => `($1::int is null or ${column} > now() - make_interval(days => $1::int))`
 const share = (part: number | null, whole: number | null) => (whole ? (part ?? 0) / whole : null)
@@ -65,7 +66,7 @@ async function table(title: string, columns: string[], sql: string, params: unkn
 /** One count per UTC day, quiet days included; at most the last 90. */
 export async function byDay(title: string, unit: string, days: number | null, from: string, at: string, what = 'count(*)', extra: unknown[] = []): Promise<MetricDays> {
   const rows = await query<{ day: string; value: number }>(
-    `select d.day::date::text as day, coalesce(c.n, 0)::int as value
+    `select d.day::date::text as day, coalesce(c.n, 0)::float as value
        from generate_series((now() at time zone 'utc')::date - ($1::int - 1), (now() at time zone 'utc')::date, interval '1 day') as d(day)
        left join (select (${at} at time zone 'utc')::date as day, ${what} as n from ${from}
                    where ${at} > now() - make_interval(days => $1::int + 1) group by 1) c on c.day = d.day::date
@@ -129,10 +130,10 @@ export async function metricsTop(days: number | null): Promise<MetricsTop> {
                 (percentile_cont(0.5) within group (order by duration_ms))::float as time, sum(duration_ms)::float as "all" from visits where ${since('recorded_at')}`, p),
     one(`select (select count(*) from members)::int as total, (select count(*) from members where ${since('created_at')})::int as fresh,
                 (select count(distinct member_id) from ${ACTIVITY} where ${since('at')})::int as active`, p),
-    one(`select (select coalesce(sum(amount), 0) from coin_claims where source not in ('admin', 'gift') and ${since('at')})::int as earned,
+    one(`select (select coalesce(sum(amount), 0) from coin_claims where source not in ('admin', 'gift') and ${since('at')})::float as earned,
                 (select count(distinct member_id) from coin_claims where source not in ('admin', 'gift') and ${since('at')})::int as earners,
-                (select coalesce(sum(price), 0) from wallet_items where price > 0 and ${since('at')})::int as spent,
-                (select coalesce(sum(count), 0) from wallet_items where price > 0 and ${since('at')})::int as items,
+                (select coalesce(sum(price), 0) from wallet_items where price > 0 and ${since('at')})::float as spent,
+                (select coalesce(sum(count), 0) from wallet_items where price > 0 and ${since('at')})::float as items,
                 (select count(distinct member_id) from wallet_items where price > 0 and ${since('at')})::int as buyers`, p),
     one(`select (select count(*) from paintings where origin = 'member' and signed_at is not null and ${since('signed_at')})::int as paintings,
                 (select count(*) from rooms where kind = 'personal')::int as rooms,
@@ -194,7 +195,7 @@ async function visitors(days: number | null): Promise<MetricPart> {
     about: 'Counted without cookies, signed in or not. A returning visitor counts once in the total and once a day in the chart; a changed network or browser counts as someone new.',
     stats: [
       { label: 'Average visit length', value: totals.mean, as: 'duration' }, { label: 'Longest visit', value: totals.longest, as: 'duration' },
-      { label: 'Taps and keys a visit', value: totals.taps, as: 'decimal', note: `usually ${Math.round(totals.usualTaps ?? 0)}` }, { label: 'Paintings reached a visit', value: totals.paintings, as: 'decimal' },
+      { label: 'Taps and keys a visit', value: totals.taps, as: 'decimal', note: totals.usualTaps === null ? undefined : `usually ${totals.usualTaps}` }, { label: 'Paintings reached a visit', value: totals.paintings, as: 'decimal' },
       { label: 'Left within 10 seconds', value: share(totals.short, totals.visits), as: 'percent' },
     ],
     charts: [chart],
@@ -246,14 +247,14 @@ async function members(days: number | null): Promise<MetricPart> {
 async function stamps(days: number | null): Promise<MetricPart> {
   const p = [days]
   const [purses, chart, sources, spent] = await Promise.all([
-    one(`select coalesce(sum(balance), 0)::int as total, avg(balance)::float as mean,
+    one(`select coalesce(sum(balance), 0)::float as total, avg(balance)::float as mean,
                 (percentile_cont(0.5) within group (order by balance))::float as median, max(balance)::int as most from wallets`),
     byDay('Stamps earned by day', 'stamps', days, `(select * from coin_claims where source not in ('admin', 'gift')) c`, 'at', 'sum(amount)'),
     table('Where stamps come from', ['Source', 'Stamps', 'Members'],
-      `select source as key, sum(amount)::int as n, count(distinct member_id)::int as m from coin_claims where ${since('at')} group by 1 order by n desc`, p,
+      `select source as key, sum(amount)::float as n, count(distinct member_id)::int as m from coin_claims where ${since('at')} group by 1 order by n desc`, p,
       (id) => EARNED[id] ?? words(id)),
     query<{ item_id: string; copies: number; buyers: number; stamps: number }>(
-      `select item_id, sum(count)::int as copies, count(*)::int as buyers, sum(price)::int as stamps from wallet_items
+      `select item_id, sum(count)::float as copies, count(*)::int as buyers, sum(price)::float as stamps from wallet_items
         where price > 0 and ${since('at')} group by 1 order by buyers desc, stamps desc, item_id`, p),
   ])
   const kinds = new Map<string, { copies: number; stamps: number }>()
@@ -321,13 +322,13 @@ async function painting(days: number | null): Promise<MetricPart> {
     one(`select count(*) filter (where ${since('opens_at')})::int as listed, count(*) filter (where status = 'open')::int as open,
                 count(*) filter (where status = 'sold' and ${since('closed_at')})::int as sold, count(*) filter (where status = 'unsold' and ${since('closed_at')})::int as unsold,
                 avg(price) filter (where status = 'sold' and ${since('closed_at')})::float as price, max(price) filter (where status = 'sold' and ${since('closed_at')})::int as best,
-                coalesce(sum(payout) filter (where status = 'sold' and ${since('closed_at')}), 0)::int as paid from auction_lots`, p),
-    byDay('Paintings finished by day', 'paintings', days, 'paintings', 'signed_at'),
-    table('Blank canvases waiting', ['Canvas', 'Canvases', 'Members'], `select canvas_id as key, sum(count)::int as n, count(*)::int as m from paint_canvases where count > 0 group by 1 order by n desc`, [], words),
+                coalesce(sum(payout) filter (where status = 'sold' and ${since('closed_at')}), 0)::float as paid from auction_lots`, p),
+    byDay('Paintings finished by day', 'paintings', days, `(select * from paintings where origin = 'member') p`, 'signed_at'),
+    table('Blank canvases waiting', ['Canvas', 'Canvases', 'Members'], `select canvas_id as key, sum(count)::float as n, count(*)::int as m from paint_canvases where count > 0 group by 1 order by n desc`, [], words),
     table('Who the auction sold to', ['Buyer', 'Paintings', 'Stamps'],
-      `select coalesce(buyer_profile, 'Unknown') as key, count(*)::int as n, sum(price)::int as m from auction_lots where status = 'sold' and ${since('closed_at')} group by 1 order by n desc`, p, words),
+      `select coalesce(buyer_profile, 'Unknown') as key, count(*)::int as n, sum(price)::float as m from auction_lots where status = 'sold' and ${since('closed_at')} group by 1 order by n desc`, p, words),
     table('Framed originals bought', ['Original', 'Members', 'Stamps'],
-      `select item_id as key, count(*)::int as n, sum(price)::int as m from wallet_items where item_id like 'prop:original-%' and price > 0 and ${since('at')} group by 1 order by n desc, 1`, p, itemName),
+      `select item_id as key, count(*)::int as n, sum(price)::float as m from wallet_items where item_id like 'prop:original-%' and price > 0 and ${since('at')} group by 1 order by n desc, 1`, p, itemName),
   ])
   return {
     title: 'Painting & auctions',
@@ -356,12 +357,12 @@ async function pond(days: number | null): Promise<MetricPart> {
                 (select count(*) from pond_photos where ${since('at')})::int as photos, (select count(distinct member_id) from pond_photos where ${since('at')})::int as photographers
            from pond_catches where ${since('at')}`, p),
     one(`select count(*) filter (where owns_net)::int as nets, (select count(*) from wallet_items where item_id = 'keepsake:camera')::int as cameras,
-                (select coalesce(sum(count), 0) from pond_bucket)::int as bucket from pond_state`),
+                (select coalesce(sum(count), 0) from pond_bucket)::float as bucket from pond_state`),
     byDay('Fish caught by day', 'fish', days, 'pond_catches', 'at'),
     table('Fish by kind', ['Fish', 'Caught', 'Biggest (cm)'], `select species as key, count(*)::int as n, round(max(size_cm)::numeric, 1)::float as m from pond_catches where ${since('at')} group by 1 order by n desc, 1`, p, words),
     table('Fish by rarity', ['Rarity', 'Caught', 'Members'], `select tier as key, count(*)::int as n, count(distinct member_id)::int as m from pond_catches where ${since('at')} group by 1 order by n desc`, p, words),
     table('Where photos are taken', ['Place', 'Photos'], `select coalesce(place, 'pond') as key, count(*)::int as n from pond_photos where ${since('at')} group by 1 order by n desc`, p, words),
-    table('Bait in members’ boxes now', ['Bait', 'Pieces', 'Members'], `select bait_id as key, sum(count)::int as n, count(*)::int as m from wallet_bait where count > 0 group by 1 order by n desc`, [], words),
+    table('Bait in members’ boxes now', ['Bait', 'Pieces', 'Members'], `select bait_id as key, sum(count)::float as n, count(*)::int as m from wallet_bait where count > 0 group by 1 order by n desc`, [], words),
   ])
   return {
     title: 'Lily Pond',
@@ -380,11 +381,11 @@ async function pond(days: number | null): Promise<MetricPart> {
 
 async function games(days: number | null): Promise<MetricPart> {
   const p = [days]
-  const uses = (name: VisitFeature) => `coalesce(sum((features ->> '${name}')::int), 0)::int`
+  const uses = (name: VisitFeature) => `coalesce(sum((features ->> '${name}')::int), 0)::float`
   const [dash, claims, played, chart, scores] = await Promise.all([
     one(`select count(*)::int as players, max(points)::int as best, avg(points)::float as mean, max(seconds)::float * 1000 as longest,
                 count(*) filter (where ${since('at')})::int as records from odyssey_scores`, p),
-    one(`select count(*) filter (where source = 'game')::int as runs, coalesce(sum(amount) filter (where source = 'game'), 0)::int as stamps,
+    one(`select count(*) filter (where source = 'game')::int as runs, coalesce(sum(amount) filter (where source = 'game'), 0)::float as stamps,
                 count(distinct member_id) filter (where source = 'game')::int as players, count(*) filter (where source = 'rps')::int as rps from coin_claims where ${since('at')}`, p),
     one(`select ${uses('odyssey_start')} as started, ${uses('odyssey_finish')} as finished, ${uses('sketch_start')} as mini, ${uses('sketch_finish')} as "miniDone",
                 ${uses('rps_invite')} as invites from visits where ${since('recorded_at')}`, p),
@@ -448,7 +449,7 @@ async function features(days: number | null): Promise<MetricPart> {
   const [totals, used] = await Promise.all([
     one(`select count(*)::int as visits from visits where ${since('recorded_at')}`, [days]),
     query<{ key: string; uses: number; visits: number }>(
-      `select f.key, sum(f.value::int)::int as uses, count(*)::int as visits from visits, jsonb_each_text(features) as f(key, value)
+      `select f.key, sum(f.value::int)::float as uses, count(*)::int as visits from visits, jsonb_each_text(features) as f(key, value)
         where ${since('recorded_at')} group by 1`, [days]),
   ])
   const found = new Map(used.map((row) => [row.key, row]))

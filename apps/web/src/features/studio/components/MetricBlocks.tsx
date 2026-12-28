@@ -10,7 +10,7 @@ export function DayChart({ chart }: { chart: MetricDays }) {
     <section className="st-card">
       <div className="st-card-head">
         <h2>{chart.title}</h2>
-        <span className="st-small st-muted">last {chart.days.length} days · {metricValue(total)} {chart.unit} · busiest day {metricValue(most)}</span>
+        <span className="st-small st-muted">today and the {chart.days.length - 1} days before · {metricValue(total)} {chart.unit} · busiest day {metricValue(most)}</span>
       </div>
       <div className="st-days" role="img" aria-label={`${chart.title}: ${metricValue(total)} ${chart.unit} in ${chart.days.length} days. The numbers are in the table below.`}>
         {chart.days.map((day) => (
@@ -47,13 +47,16 @@ export function DataTable({ table }: { table: MetricTable }) {
 export function Stats({ stats }: { stats: MetricStat[] }) {
   return (
     <div className="st-stats">
-      {stats.map((stat) => (
-        <div key={stat.label} className="st-stat">
-          <div className="st-small st-muted">{stat.label}</div>
-          <div className="st-n">{metricValue(stat.value, stat.as)}</div>
-          {stat.note ? <div className="st-small st-muted">{stat.note}</div> : null}
-        </div>
-      ))}
+      {stats.map((stat) => {
+        const value = metricValue(stat.value, stat.as)
+        return (
+          <div key={stat.label} className="st-stat">
+            <div className="st-small st-muted">{stat.label}</div>
+            <div className={value.length > 8 ? 'st-n st-long' : 'st-n'}>{value}</div>
+            {stat.note ? <div className="st-small st-muted">{stat.note}</div> : null}
+          </div>
+        )
+      })}
     </div>
   )
 }

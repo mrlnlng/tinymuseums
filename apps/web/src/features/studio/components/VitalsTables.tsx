@@ -9,9 +9,9 @@ export default function VitalsTables({ rows }: { rows: VitalSummary[] }) {
   return (
     <section className="st-group">
       <h2>Site speed</h2>
-      <p className="st-small st-muted">Measured on real visits, one in four sampled. p75 is the figure Google grades pages on.</p>
+      <p className="st-small st-muted">Measured on real visits, one in four sampled. p75 is the figure Google grades pages on. These records are kept for 30 days, so a longer period shows no more.</p>
       {byPage.size === 0 ? <p className="st-muted">No visits measured in this period yet.</p> : null}
-      <div className="st-tables">
+      <div className="st-tables st-wide">
         {[...byPage].map(([page, pageRows]) => (
           <section key={page} className="st-card">
             <h2>{VITAL_PAGES[page] ?? page}</h2>

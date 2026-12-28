@@ -355,7 +355,7 @@ test('overview composes the web overview counts, drafts, status and links', asyn
     ['p3', ['in storage']],
   ])
   assert.equal(overview.links.upload, '/studio/paintings?id=new')
-  assert.equal(overview.links.analytics, '/studio/analytics')
+  assert.equal(overview.links.analytics, '/studio/metrics?show=art')
 })
 
 test('overview hides the artist wall until the artist is live', async () => {

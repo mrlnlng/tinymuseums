@@ -223,7 +223,7 @@ export async function summarizeVisits(days: number): Promise<VisitSummary> {
       range,
     ),
     query<{ feature: string; uses: number; visits: number }>(
-      `select f.key as feature, sum(f.value::int)::int as uses, count(*)::int as visits
+      `select f.key as feature, sum(f.value::int)::float as uses, count(*)::int as visits
          from visits, jsonb_each_text(features) as f(key, value)
         where ${since}
         group by f.key order by uses desc`,

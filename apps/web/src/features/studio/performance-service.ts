@@ -15,7 +15,7 @@ export interface PerformanceRange {
   label: string
 }
 
-/** The web page's three range links, in document order. */
+/** The report's three periods. */
 export const PERFORMANCE_RANGES: readonly PerformanceRange[] = [
   { days: 1, label: '24 hours' },
   { days: 7, label: '7 days' },
@@ -24,7 +24,7 @@ export const PERFORMANCE_RANGES: readonly PerformanceRange[] = [
 
 export type PerformanceDays = PerformanceRange['days']
 
-/** `?days=` as the web page reads it: one of the three ranges, otherwise the 7-day default. */
+/** `?days=`: one of the three ranges, otherwise the 7-day default. */
 export function performanceDays(value: unknown): PerformanceDays {
   const raw = typeof value === 'number' ? value : typeof value === 'string' ? Number(value.trim()) : NaN
   const found = PERFORMANCE_RANGES.find((range) => range.days === raw)
@@ -89,5 +89,5 @@ export function createPerformanceService(deps: { core: Core }): PerformanceServi
   }
 }
 
-/** The production instance: the same core function the web page used to call itself. */
+/** The production instance: the real core function. */
 export const performanceService = createPerformanceService({ core })

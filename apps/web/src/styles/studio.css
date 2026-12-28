@@ -215,7 +215,7 @@
 
 /* Metrics: one bar a day, and tables side by side where they fit. */
 .st-headline .st-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-@media (max-width: 1100px) { .st-stat .st-n { font-size: 30px; } }
+@media (max-width: 1100px) { .st-stat .st-n { font-size: 30px; } .st-stat .st-n.st-long { font-size: 20px; overflow-wrap: anywhere; } }
 @media (max-width: 1000px) { .st-headline .st-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
 .st-fold { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; scroll-margin-top: 16px; }
 .st-fold-head { display: flex; align-items: center; justify-content: space-between; gap: 4px 20px; flex-wrap: wrap; min-height: 64px; padding: 12px 22px; background: #fffaf0; border: 2px solid #ecd7b2; border-radius: 20px; color: var(--ink); text-decoration: none; }
@@ -227,6 +227,7 @@
 .st-fold-key { color: var(--ink-soft); font-size: 14px; }
 .st-fold-key b { color: var(--ink); font-size: 18px; }
 .st-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 20px; align-items: start; }
+.st-tables.st-wide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); }
 .st-scroll { overflow: auto; max-height: 460px; }
 .st-days { display: flex; height: 150px; margin-top: 34px; border-bottom: 1px solid #d8b98c; }
 .st-day { position: relative; flex: 1; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }

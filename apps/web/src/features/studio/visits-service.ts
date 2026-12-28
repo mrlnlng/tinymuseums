@@ -12,7 +12,7 @@ export interface VisitRange {
   label: string
 }
 
-/** The web page's three range links, in document order. */
+/** The report's three periods. */
 export const VISIT_RANGES: readonly VisitRange[] = [
   { days: 1, label: '24 hours' },
   { days: 7, label: '7 days' },
@@ -21,7 +21,7 @@ export const VISIT_RANGES: readonly VisitRange[] = [
 
 export type VisitDays = VisitRange['days']
 
-/** `?days=` as the web page reads it: one of the three ranges, otherwise the 7-day default. */
+/** `?days=`: one of the three ranges, otherwise the 7-day default. */
 export function visitDays(value: unknown): VisitDays {
   const raw = typeof value === 'number' ? value : typeof value === 'string' ? Number(value.trim()) : NaN
   const found = VISIT_RANGES.find((range) => range.days === raw)
@@ -45,5 +45,5 @@ export function createVisitsService(deps: { core: Core }): VisitsService {
   }
 }
 
-/** The production instance: the same core functions the two web pages used to call themselves. */
+/** The production instance: the real core functions. */
 export const visitsService = createVisitsService({ core })

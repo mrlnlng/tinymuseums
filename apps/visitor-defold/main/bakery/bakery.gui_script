@@ -679,10 +679,8 @@ local function touch(self, action)
     if f.pressed and self.pointer == nil then
       self.pointer, mine = f.id, true
       press(self, x, y)
-      if f.released then release(self, x, y) end -- a whole tap within one slow frame
     elseif f.pressed and self.pointer == "mouse" then
       self.pointer, mine = f.id, true
-      if f.released then release(self, x, y) end
     elseif f.id == self.pointer then
       mine = true
       if f.released then release(self, x, y) else move(self, x, y) end
@@ -716,7 +714,6 @@ function on_input(self, action_id, action)
       if self.pointer == nil then
         self.pointer = "mouse"
         press(self, x, y)
-        if action.released then release(self, x, y) end
       end
     elseif self.pointer == "mouse" and action.x then
       if action.released then release(self, x, y) else move(self, x, y) end

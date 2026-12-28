@@ -42,17 +42,22 @@ for _, size in ipairs(SIZES) do
         ok(p.bubble.w >= 40 and p.bust.h >= 48, at .. " a customer is too small to read")
       end
       eq(#L.places, 4)
+      for n = 3, 6 do
+        for i, b in ipairs(Layout.tray(L.tray, n)) do list[#list + 1] = { "tray" .. n .. "." .. i, b }; taps[#taps + 1] = b end
+        check(W, H, "tray", list, taps)
+        for _ = 1, n do list[#list] = nil end
+      end
       check(W, H, "shopfront", list, taps)
-      ok(L.pastry.w >= 0.75 * math.min(W, H) or L.pastry.w >= W - 40, "the pastry is the largest clear area")
+      ok(L.pastry.w >= 0.66 * math.min(W, H) or L.pastry.w >= W - 40, "the pastry is the largest clear area")
       for _, p in ipairs(L.places) do ok(L.pastry.w > 2 * p.tap.w, "the pastry is larger than a customer") end
-      check(W, H, "empty bench", { { "left", L.left }, { "still", L.still } })
+      check(W, H, "empty bench", { { "still", L.still } })
     end
   end)
 
   test("bakery slip fits beside the pastry and clear of the buttons " .. at, function()
     for _, pip in ipairs({ false, true }) do
       local L = Layout.shopfront(W, H, pip)
-      local list = pick(L, { "slip", "pause", "shop", "book", "coins", "serve", "clear", "scrape" })
+      local list = pick(L, { "slip", "pause", "shop", "book", "coins", "serve", "clear", "scrape", "tray" })
       for i, p in ipairs(L.places) do list[#list + 1] = { "tap" .. i, p.tap } end
       check(W, H, "slip", list)
       ok(L.slip.h >= 44 and L.slip.w >= 100, at .. (" the slip is only %.0fx%.0f"):format(L.slip.w, L.slip.h))

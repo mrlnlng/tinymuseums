@@ -6,6 +6,22 @@ local M = {
     tart = { id = "tart", title = "Tart" },
     cake = { id = "cake", title = "Cake" },
   },
+  -- One frosting covers a whole pastry; whipped ones are piped with a ridged tip. `day`: when it joins the tray.
+  FROSTING_ORDER = { "berry", "chocolate", "vanilla", "pistachio" },
+  FROSTINGS = {
+    berry = { id = "berry", title = "Berry glaze", day = 1 },
+    chocolate = { id = "chocolate", title = "Chocolate", day = 1 },
+    vanilla = { id = "vanilla", title = "Whipped vanilla", day = 2, whipped = true },
+    pistachio = { id = "pistachio", title = "Pistachio cream", day = 4, whipped = true },
+  },
+  TOPPING_ORDER = { "cherry", "blueberry", "sprinkles", "button", "star" },
+  TOPPINGS = {
+    cherry = { id = "cherry", title = "Cherries", day = 1 },
+    blueberry = { id = "blueberry", title = "Blueberries", day = 2 },
+    sprinkles = { id = "sprinkles", title = "Sprinkles", day = 3 },
+    button = { id = "button", title = "Chocolate buttons", day = 4 },
+    star = { id = "star", title = "Sugar stars", day = 6 },
+  },
   ORDER = { "heart", "star", "flower", "ribbon", "leaf", "curl", "moon",
     "envelope", "cherries", "moth", "window", "doorway" },
   REGULAR_ORDER = { "mabel", "otis", "juniper", "poppy" },
@@ -146,6 +162,45 @@ add("doorway", "Bakery Doorway", "cake", 3, 7,
 
 function M.get(id)
   return motifs[id]
+end
+
+-- The frostings or toppings on the tray by `day`.
+function M.stocked(kind, day)
+  local ids = {}
+  for _, id in ipairs(M[kind .. "_ORDER"]) do
+    if M[kind .. "S"][id].day <= day then ids[#ids + 1] = id end
+  end
+  return ids
+end
+
+-- Where a design's toppings go: an even ring of three to five, turned to keep farthest from its lines.
+local rings = {}
+function M.spots(id)
+  if rings[id] then return rings[id] end
+  local best
+  for n = 3, 5 do
+    for turn = 0, 23 do
+      local ring, clear = {}, math.huge
+      for i = 0, n - 1 do
+        local a = tau * (i + turn / 24) / n
+        local x, y = 106 * sin(a), 106 * cos(a)
+        ring[#ring + 1] = { x, y }
+        for _, p in ipairs(motifs[id].paths) do
+          for k = 2, #p.pts do
+            local a1, b1 = p.pts[k-1], p.pts[k]
+            local dx, dy = b1[1] - a1[1], b1[2] - a1[2]
+            local t = math.max(0, math.min(1, ((x - a1[1]) * dx + (y - a1[2]) * dy) / math.max(1e-9, dx * dx + dy * dy)))
+            clear = math.min(clear, math.sqrt((x - a1[1] - t * dx)^2 + (y - a1[2] - t * dy)^2))
+          end
+        end
+      end
+      -- More toppings are more fun: a slightly tighter ring of more still wins.
+      local worth = clear + 5 * n
+      if not best or worth > best.worth + 1e-6 then best = { worth = worth, ring = ring } end
+    end
+  end
+  rings[id] = best.ring
+  return best.ring
 end
 
 function M.unlocked(day)

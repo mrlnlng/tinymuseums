@@ -1,9 +1,8 @@
 local Catalog = require "lua.bakery_catalog"
 local Tuning = require "lua.bakery_tuning"
 
-local M = { VERSION = 2 }
--- "receipt" is only in older records: a paid order still on show.
-local phases = { morning = true, open = true, piping = true, receipt = true,
+local M = { VERSION = 3 }
+local phases = { morning = true, open = true, piping = true,
   closed = true, finale = true, ["table"] = true, practice = true }
 local max_integer = 2^53 - 1
 
@@ -55,18 +54,48 @@ local function strokes(value, old)
   return out
 end
 
+local function pick(value, from)
+  if value == nil then return nil end
+  assert(from[value])
+  return value
+end
+
+local function bits(value)
+  local out = {}
+  for i = 1, #list(value or {}, Tuning.toppings) do
+    local b = value[i]
+    out[i] = { pick(b[1], Catalog.TOPPINGS), number(b[2], -Tuning.surface, Tuning.surface), number(b[3], -Tuning.surface, Tuning.surface) }
+    assert(out[i][1])
+  end
+  return out
+end
+
+local function work(w)
+  local design = w.design
+  assert(design == nil or Catalog.get(design))
+  assert(design or not w.strokes)
+  return { base = pick(w.base, Catalog.FAMILIES), design = design, frosting = pick(w.frosting, Catalog.FROSTINGS),
+    bits = bits(w.bits), scraped = w.scraped == true or nil, strokes = w.strokes and strokes(w.strokes, false) }
+end
+
 local function ticket(t, s)
   local motif, person = Catalog.get(t.motif), Catalog.REGULARS[t.regular]
-  assert(motif and person and motif.family == t.family)
+  assert(motif and person and Catalog.FAMILIES[t.family] and Catalog.FROSTINGS[t.frosting])
   local patience_max = number(t.patience_max, 1, Tuning.first_patience)
   return { id = integer(t.id, 1, s.next_id - 1), regular = person.id, name = person.name,
-    motif = motif.id, family = motif.family, patience = number(t.patience, 0, patience_max),
-    patience_max = patience_max, line = text(t.line), scraped = t.scraped == true or nil,
-    strokes = t.strokes and strokes(t.strokes, false) }
+    motif = motif.id, family = t.family, frosting = t.frosting, topping = pick(t.topping, Catalog.TOPPINGS),
+    patience = number(t.patience, 0, patience_max),
+    patience_max = patience_max, line = text(t.line), work = work(t.work) }
 end
 
 local function piece(value, old)
-  return { accuracy = number(value.accuracy, 0, 100), strokes = strokes(value.strokes, old) }
+  return { accuracy = number(value.accuracy, 0, 100), strokes = strokes(value.strokes, old),
+    family = pick(value.family, Catalog.FAMILIES), frosting = pick(value.frosting, Catalog.FROSTINGS), bits = bits(value.bits) }
+end
+
+local function first(value, old)
+  return { motif = value.motif, strokes = strokes(value.strokes, old), family = pick(value.family, Catalog.FAMILIES),
+    frosting = pick(value.frosting, Catalog.FROSTINGS), bits = bits(value.bits) }
 end
 
 local function read(raw, old)
@@ -81,7 +110,7 @@ local function read(raw, old)
     missed_greetings = flags(raw.missed_greetings, Catalog.REGULAR_ORDER),
     settings = flags(raw.settings, { "mute", "reduced_motion", "high_contrast" }),
     pip_greeted = raw.pip_greeted == true,
-    queue = {}, plan = {}, stock = {}, reserved = {}, book = {}, missed = {}, gone = {},
+    queue = {}, plan = {}, book = {}, missed = {}, gone = {},
   }
   assert(s.clock < math.huge)
   for _, id in ipairs(Catalog.REGULAR_ORDER) do
@@ -91,29 +120,21 @@ local function read(raw, old)
   for _, setting in ipairs({ "mute", "reduced_motion", "high_contrast" }) do
     s.settings[setting] = s.settings[setting] == true
   end
-  for _, family in ipairs(Catalog.FAMILY_ORDER) do
-    s.stock[family] = integer(raw.stock[family], 0, Tuning.stock[family])
-    s.reserved[family] = 0
-  end
 
   local eligible = {}
   for _, id in ipairs(Catalog.unlocked(s.day)) do eligible[id] = true end
-  local at, planned, future = 0, {}, {}
+  local at, planned = 0, {}
   for i = 1, #list(raw.plan, 8) do
     local p = raw.plan[i]
-    assert(eligible[p.motif])
-    local family = Catalog.get(p.motif).family
+    assert(eligible[p.motif] and Catalog.FAMILIES[p.family] and Catalog.FROSTINGS[p.frosting])
+    local family = p.family
     planned[family] = (planned[family] or 0) + 1
-    assert(planned[family] <= Tuning.stock[family])
+    assert(planned[family] <= Tuning.most[family])
     at = number(p.at, at, 240)
-    s.plan[i] = { at = at, motif = p.motif }
+    s.plan[i] = { at = at, motif = p.motif, family = family, frosting = p.frosting, topping = pick(p.topping, Catalog.TOPPINGS) }
   end
   assert(#s.plan >= 6)
   s.next_arrival = integer(raw.next_arrival, 1, #s.plan + 1)
-  for i = s.next_arrival, #s.plan do
-    local family = Catalog.get(s.plan[i].motif).family
-    future[family] = (future[family] or 0) + 1
-  end
 
   local regulars, tickets = {}, {}
   for i = 1, #list(raw.queue, #Catalog.REGULAR_ORDER) do
@@ -121,10 +142,6 @@ local function read(raw, old)
     assert(eligible[t.motif] and not regulars[t.regular] and not tickets[t.id])
     regulars[t.regular], tickets[t.id] = true, true
     s.queue[i] = t
-    s.reserved[t.family] = s.reserved[t.family] + 1
-  end
-  for _, family in ipairs(Catalog.FAMILY_ORDER) do
-    assert(s.reserved[family] + (future[family] or 0) <= s.stock[family])
   end
 
   if raw.finale then
@@ -149,13 +166,11 @@ local function read(raw, old)
       s.active = ticket(a, s)
       assert(eligible[a.motif] and not regulars[a.regular] and not tickets[a.id])
     end
-    local wide = a.wide
-    if wide == nil and old then wide = s.owned.nozzle == true end
-    assert(type(wide) == "boolean")
-    s.active.wide, s.active.scraped = wide, a.scraped == true
-    s.active.strokes = strokes(a.strokes, old)
+    if not s.active.work then
+      s.active.work = work(a.work)
+      assert(s.active.work.design == s.active.motif and s.active.work.base == s.active.family)
+    end
   end
-  if s.phase == "receipt" then s.phase = "open" end
   local accepted = s.phase == "piping" and not s.active.finale and 1 or 0
   assert(s.next_arrival - 1 == s.walkouts + s.served + #s.queue + accepted)
   local origin = s.phase == "practice" and s.active.return_phase or s.phase
@@ -178,7 +193,7 @@ local function read(raw, old)
   end
   if raw.first_piece then
     assert(Catalog.get(raw.first_piece.motif))
-    s.first_piece = { motif = raw.first_piece.motif, strokes = strokes(raw.first_piece.strokes, old) }
+    s.first_piece = first(raw.first_piece, old)
   end
   if type(raw.book) == "table" then
     for _, id in ipairs(Catalog.ORDER) do
@@ -205,7 +220,7 @@ local function rescue(raw, old)
     high_contrast = settings.high_contrast == true }
   keep("first_piece", function()
     assert(Catalog.get(raw.first_piece.motif))
-    return { motif = raw.first_piece.motif, strokes = strokes(raw.first_piece.strokes, old) }
+    return first(raw.first_piece, old)
   end)
   if raw.finale then keep("finale", function() return piece(raw.finale, old) end) end
   kept.book = {}
@@ -227,10 +242,11 @@ end
 -- The state, or nil and what could be rescued (both go to Game.new).
 function M.unpack(value)
   if type(value) ~= "table" then return nil end
-  if value.version ~= 1 and value.version ~= M.VERSION then return nil, rescue(value.state, true) end
-  local valid, state = pcall(read, value.state, value.version == 1)
+  -- Orders have changed since older records, so their day starts over; everything earned is kept.
+  if value.version ~= M.VERSION then return nil, rescue(value.state, true) end
+  local valid, state = pcall(read, value.state, false)
   if valid then return state end
-  return nil, rescue(value.state, value.version == 1)
+  return nil, rescue(value.state, false)
 end
 
 return M

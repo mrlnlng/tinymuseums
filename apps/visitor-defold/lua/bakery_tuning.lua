@@ -1,5 +1,5 @@
 return {
-  stock = { cookie = 3, tart = 3, cake = 2 },
+  most = { cookie = 3, tart = 3, cake = 2 }, -- of each base in one day
   arrivals = { 6, 8 },
   short_gap = { 3, 7 },
   long_gap = { 10, 18 },
@@ -30,6 +30,13 @@ return {
       pip_line = "Good to see Pip here this morning." },
     [6] = { favor_unfiled = true },
   },
+  topped = 70, -- in a hundred orders after the first, how many want toppings
+  designs = 5, -- on the tray at once
+  topping = { 12, 34 }, -- a topping counts in full this near its place, and not at all beyond that
+  toppings = 12, -- on one pastry
+  -- What a wrong base or frosting, or missing toppings, takes off; and what the wrong design leaves.
+  wrong = 0.2,
+  wrong_design = 0.3,
   surface = 160,
   guide_step = 4,
   pointer_step = 2,

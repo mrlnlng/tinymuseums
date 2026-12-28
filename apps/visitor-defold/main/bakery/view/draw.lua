@@ -15,12 +15,14 @@ function M.hex(c, a)
 end
 M.INK, M.CREAM, M.WINE, M.GOLD = 0x502d27, 0xfff4de, 0x8c2447, 0xf2b84b
 
--- The icing on each pastry, picked to stand out from its top: edge (the shadow under the line), body, shine.
+-- Each frosting: edge (the shadow under the line), body, and its shine, or a whipped one's ridges.
 M.ICING = {
-  cookie = { 0x6d1732, 0xb42a55, 0xf0a0b4 },
-  tart = { 0x35190f, 0x6f3a22, 0xc89a78 },
-  cake = { 0x7a1c3c, 0xc7385f, 0xffb9c6 },
+  berry = { 0x6d1732, 0xb42a55, 0xf0a0b4 },
+  chocolate = { 0x35190f, 0x6f3a22, 0xc89a78 },
+  vanilla = { 0xa87b45, 0xfff1d2, 0xf0d9ae },
+  pistachio = { 0x55702f, 0xb4d088, 0x9fc074 },
 }
+function M.frosting(family) return family == "tart" and "chocolate" or "berry" end -- of a design on its own
 -- The visible flat top of each 512 px picture, measured from it: centre x, y and radius. That centre is the
 -- pastry space's (0, 0), and REACH units (the designs' 125 and a little) span the radius.
 local TOP = { cookie = { 247, 233, 194 }, tart = { 256, 256, 169 }, cake = { 256, 232, 192 } }
@@ -138,16 +140,64 @@ local function draw_lines(g, lines, tol, w, color)
   end
 end
 
--- A finished design in little (tickets, the shelf of new designs, the book), one node per straight piece.
-function M.design(g, motif, w)
+-- In little a pale frosting needs its edge to show on a pale top.
+local function lines_in(g, lines, w, frosting)
+  local c = M.ICING[frosting]
+  if Catalog.FROSTINGS[frosting].whipped then draw_lines(g, lines, 3, w + 12, c[1]) end
+  draw_lines(g, lines, 3, w, c[2])
+end
+
+local function lines_of(id)
   local lines = {}
-  for i, p in ipairs(motif.paths) do lines[i] = p.pts end
-  draw_lines(g, lines, 3, w or 15, M.ICING[motif.family][2])
+  for i, p in ipairs(Catalog.get(id).paths) do lines[i] = p.pts end
+  return lines
+end
+
+-- A finished design in little (tickets, the shelf of new designs, the book), one node per straight piece.
+function M.design(g, motif, w, frosting)
+  lines_in(g, lines_of(motif.id), w or 15, frosting or M.frosting(motif.family))
 end
 
 -- The player's own strokes in little.
-function M.piece(g, family, strokes)
-  draw_lines(g, Layout.lines(strokes), 3, 14, M.ICING[family][2])
+function M.piece(g, frosting, strokes)
+  lines_in(g, Layout.lines(strokes), 14, frosting)
+end
+
+M.BIT = 36 -- a topping's size, in pastry units
+function M.bits(g, bits, alpha)
+  for _, b in ipairs(bits or {}) do
+    M.box(g, "top_" .. b[1], { x = b[2] - M.BIT / 2, y = -b[3] - M.BIT / 2, w = M.BIT, h = M.BIT }, 0xffffff, alpha)
+  end
+end
+
+-- A whole pastry in the square b: { family, frosting, bits, and design (an id) or strokes }.
+function M.treat(parent, b, look)
+  local family = look.family or "cookie"
+  local g = M.pastry(parent, family, b)
+  local frosting = look.frosting or M.frosting(family)
+  if look.strokes then M.piece(g, frosting, look.strokes)
+  elseif look.design then M.design(g, Catalog.get(look.design), nil, frosting) end
+  M.bits(g, look.bits)
+  return g
+end
+
+-- What was asked for, as a treat.
+function M.wanted(order)
+  local bits = {}
+  if order.topping then for i, p in ipairs(Catalog.spots(order.motif)) do bits[i] = { order.topping, p[1], p[2] } end end
+  return { family = order.family, frosting = order.frosting, design = order.motif, bits = bits }
+end
+
+-- The order as a pale shape to work over. The colors are mixed rather than see-through, so crossing pieces do not darken.
+function M.shade(g, order)
+  local c = M.ICING[order.frosting][Catalog.FROSTINGS[order.frosting].whipped and 1 or 2]
+  local mixed = 0
+  for _, unit in ipairs({ 65536, 256, 1 }) do
+    local a, b = math.floor(c / unit) % 256, math.floor(0xf8e6c0 / unit) % 256
+    mixed = mixed + math.floor(a * 0.3 + b * 0.7) * unit
+  end
+  draw_lines(g, lines_of(order.motif), 3, 15, mixed)
+  M.bits(g, M.wanted(order).bits, 0.42)
 end
 
 function M.ghost(g, id, bold)
@@ -170,7 +220,8 @@ end
 -- The raised line being piped: three stacked runs of capsules (edge, body, shine) that follow trace.segments.
 -- Nodes are appended, and kept for reuse when the trace starts again (trace.version).
 local PASS = { { 16, 0, -2.5 }, { 13, 0, 0 }, { 3.5, -2, 2.6 } } -- width, offset
-function M.icing(g, family)
+function M.icing(g, frosting)
+  local whipped = Catalog.FROSTINGS[frosting].whipped
   local ink = { nodes = { {}, {}, {} }, layers = {}, used = 0, done = 0 }
   for i = 1, 3 do ink.layers[i] = M.group(g, PASS[i][2], -PASS[i][3]) end
   function ink:sync(trace)
@@ -193,11 +244,17 @@ function M.icing(g, family)
       for i = 1, 3 do
         local n = self.nodes[i][self.used]
         if not n then
-          n = capsule(self.layers[i], PASS[i][1], M.ICING[family][i])
+          n = capsule(self.layers[i], PASS[i][1], M.ICING[frosting][i])
           self.nodes[i][self.used] = n
         end
         gui.set_enabled(n, true)
-        lay(n, x, y, s[3], s[4], PASS[i][1])
+        if i == 3 and whipped then
+          -- The ridges of a star tip: a slanted mark across the line.
+          local dx, dy = s[3] - x, s[4] - y
+          local d = math.max(1e-6, math.sqrt(dx * dx + dy * dy))
+          local ax, ay = (dx - 1.6 * dy) / d * 2.6, (dy + 1.6 * dx) / d * 2.6
+          lay(n, s[3] + 2 - ax, s[4] - 2.6 - ay, s[3] + 2 + ax, s[4] - 2.6 + ay, 2.6)
+        else lay(n, x, y, s[3], s[4], PASS[i][1]) end
       end
       self.last = s
     end

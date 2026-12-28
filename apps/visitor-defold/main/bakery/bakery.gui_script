@@ -3,7 +3,8 @@
 -- main/bakery/view/. This script keeps the screens in step with the game, reads the pointer and the keys, and saves.
 --
 -- Like the Odyssey Dash it lives in its own collection, opens itself in init and tells loader.script to unload it.
--- Orders start by themselves; a tap on anyone in line switches to theirs. A served order shows on a slip at the side.
+-- A tap on a customer shows their order, pale, on the table; the tray picks its base, design, frosting and toppings.
+-- A served order shows on a slip at the side.
 -- Everything is laid out in CSS px inside the safe area. Layers, back to front: screen, queue, work (the pastry
 -- and its icing), fx, words, slip (how the last order went), top (a card over the screen), ring (keyboard focus). Only a layer whose content changed is rebuilt.
 local Draw = require "main.bakery.view.draw"
@@ -21,7 +22,6 @@ local AUDIO, HUD, LOADER = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "boot
 local PRESS, TOUCH, BACK, ENTER, TAB = hash("press"), hash("paint_touch"), hash("back"), hash("enter"), hash("tab")
 local SAVE = sys.get_save_file("TinyMuseums", "bakery")
 local NEXT_AFTER = 1 -- a second tap on Serve must not also serve the next one, which may be half iced already
-local TAKE_AFTER = 0.6 -- long enough to see a newcomer before their order is on the bench
 local SLIP_FOR = 6
 local VIEW = { morning = "morning", open = "shopfront", piping = "shopfront", practice = "shopfront", 
   closed = "closed", finale = "finale", table = "table" }
@@ -200,11 +200,20 @@ local function draw_slip(self)
   self.sold_new = nil
 end
 
+-- The tray opens at the first thing still to pick.
+local function next_step(self)
+  local work = self.g.s.active.work
+  return not work.base and "base" or not work.design and "design" or "frosting"
+end
+
 local function draw_screen(self)
   self.hits.screen, self.shopfront, self.ink, self.bell, self.message_box = {}, nil, nil, nil, nil
   self.list = self.hits.screen
   fresh(self, "screen"); fresh(self, "work"); fresh(self, "words")
   self.words_shown = nil
+  local a = self.g.s.active
+  if a and self.step_of ~= a then self.step, self.topping = next_step(self), nil end
+  self.step_of = a
   Screens[VIEW[self.g.s.phase]](self)
   self.queue_sig = nil
 end
@@ -221,16 +230,27 @@ local function lesson(self)
   local g, s = self.g, self.g.s
   local first = s.day == 1 and s.served == 0
   if s.phase == "open" then
-    return #s.queue == 0 and (s.next_arrival <= #s.plan and "A quiet moment. The bell will ring." or "That was the last one today.") or nil
-  elseif self.ink then
+    return #s.queue == 0 and (s.next_arrival <= #s.plan and "A quiet moment. The bell will ring." or "That was the last one today.") or "Tap a customer to see their order.",
+      first and #s.queue > 0 and self.spots["who" .. s.queue[1].id] or nil
+  elseif s.active and self.shopfront then
     local a = s.active
+    if self.step == "base" then return "Pick the base that matches the pale order." end
+    if self.step == "design" then return "Now the design." end
+    if not a.work.frosting then return "Which frosting?" end
+    if self.step == "toppings" then
+      if self.topping then return "Tap the pastry to add one. Tap one to take it off." end
+      return (a.finale or a.return_phase) and "Any toppings you like." or a.topping and "Pick a topping for the pale spots."
+        or "No toppings on this order. Serve it!"
+    end
     if g.trace.full then return "The icing bag is empty. Serve it, or clear to start again." end
     if #g.trace.segments == 0 then
-      if first or not a.name then return "Press and trace the dotted line.", first and self.spots.path or nil end
-      if s.day == 1 and s.served == 1 and #s.queue > 0 then return "Tap anyone in line to ice theirs instead." end
+      if first or s.served < 3 and s.day == 1 or not a.name then return "Press and trace the dotted line.", first and self.spots.path or nil end
       return a.name .. ": “" .. a.line .. "”"
     end
-    if first and not g.trace.piping and g.trace:score().coverage > 0.6 then return "Happy with it? Serve.", self.spots.serve end
+    if not g.trace.piping and g.trace:score().coverage > 0.6 then
+      if a.topping and #a.work.bits == 0 then return "Toppings next: tap them on the tray." end
+      return "Happy with it? Serve.", first and self.spots.serve or nil
+    end
     if a.finale then return "However it turns out, it goes on the table." end
   end
 end
@@ -261,7 +281,7 @@ end
 local function hand_over(self, e)
   local b, L = self.spots["who" .. e.id], self.shopfront
   if not b or not L or self.g.s.settings.reduced_motion then return end
-  local layer, react, family = self.layer.fx, Screens.reaction(e), Catalog.get(e.motif).family
+  local layer, react, made = self.layer.fx, Screens.reaction(e), e.made
   local n = Draw.group(layer, 0, 0)
   Screens.bust(n, e.regular, react.mood, b)
   Draw.glyph(n, react.icon, b.x + b.w * 0.8, b.y + 10, math.min(28, b.h * 0.4))
@@ -269,7 +289,7 @@ local function hand_over(self, e)
   gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 0.5, 0.9, function(_, node) gui.delete_node(node) end)
   local p = L.pastry
   local gift = Draw.group(layer, p.x + p.w / 2, p.y + p.h / 2)
-  Draw.piece(Draw.pastry(gift, family, { x = -p.w / 2, y = -p.h / 2, w = p.w, h = p.h }), family, e.strokes)
+  Draw.treat(gift, { x = -p.w / 2, y = -p.h / 2, w = p.w, h = p.h }, made)
   local k = b.w * 0.7 / p.w
   gui.animate(gift, "scale", vmath.vector3(k, k, 1), gui.EASING_INOUTQUAD, 0.45)
   gui.animate(gift, "position", vmath.vector3(b.x + b.w / 2, -b.y - b.h * 0.8, 0), gui.EASING_INOUTQUAD, 0.45)
@@ -293,7 +313,6 @@ local function on_events(self)
     self.unsaved = true
     if e.kind == "arrive" then
       self.arrived[e.id] = true
-      self.came_at = socket.gettime()
       sfx(self, "bell", 0.7)
       if self.bell and not self.g.s.settings.reduced_motion then
         gui.set_rotation(self.bell, vmath.vector3(0, 0, 16))
@@ -367,10 +386,13 @@ local function leave(self)
   msg.post(LOADER, "close")
 end
 
+local MISSING = { base = "Pick a base first.", design = "Pick a design first.", frosting = "Pick a frosting first.", icing = "It needs some icing first." }
 local function bare(self)
-  if #self.g.trace.segments > 0 then return false end
+  local what = self.g:missing()
+  if not what then return false end
   play(self, "error")
-  say(self, "It needs some icing first.")
+  say(self, MISSING[what])
+  self.step, self.dirty = what == "icing" and "frosting" or what, true
   return true
 end
 
@@ -392,7 +414,7 @@ local function actions(self)
       self.phase_at, self.said = socket.gettime(), nil
       step("serve")()
     end,
-    clear = step("clear", "tick"),
+    clear = function() step("clear", "tick")(self.step == "toppings") end,
     leave_practice = function() self.over, self.top_dirty = nil, true; step("leave_practice")() end,
     again = function() self.g:clear(); self.over, self.top_dirty = nil, true end,
     practice = function(id) self.over, self.top_dirty = nil, true; step("start_practice")(id) end,
@@ -401,7 +423,18 @@ local function actions(self)
       self.practiced = self.g:finish_practice()
       overlay(self, "practiced")
     end,
-    -- Work on someone else's order; this one is kept as it is.
+    pick = function(kind, id)
+      if not self.g:pick(kind, id) then return end
+      play(self, "select")
+      self.step, self.said, self.dirty = next_step(self), nil, true
+      save(self)
+    end,
+    step = function(to)
+      local stocked = Catalog.stocked("TOPPING", self.g.s.day)
+      if to == "toppings" and #stocked == 1 then self.topping = stocked[1] end
+      self.step, self.dirty = to, true; play(self, "tick") end,
+    topping = function(id) self.topping, self.dirty = id, true; play(self, "select") end,
+    -- Work on this customer's order; the one on the bench is kept as it is.
     take = function(id)
       local a = self.g.s.active
       if a and a.id == id then return end
@@ -432,7 +465,8 @@ end
 
 ---------------------------------------------------------------- test builds: window.__tmBakeryCmd
 
-local function command(self, line)
+local command
+function command(self, line)
   local word, arg = line:match("^(%a+)%s*(%S*)$")
   local g, n = self.g, tonumber(arg)
   local s = g.s
@@ -443,8 +477,14 @@ local function command(self, line)
     s.active, g.trace, self.over = nil, nil, nil
     s.phase, s.day = "closed", n - 1
     g:next_day()
+  elseif word == "make" and s.active then
+    local a = s.active
+    g:pick("base", a.family); g:pick("design", a.motif); g:pick("frosting", a.frosting or "berry")
+    if a.topping then for _, p in ipairs(Catalog.spots(a.motif)) do g:put(a.topping, p[1], p[2]) end end
+    self.step = "frosting"
+    return command(self, "trace 1")
   elseif word == "trace" and n and g.trace then
-    local paths, total, done = Catalog.get(s.active.motif).paths, 0, 0
+    local paths, total, done = Catalog.get(s.active.work.design).paths, 0, 0
     for _, p in ipairs(paths) do total = total + #p.pts end
     for _, p in ipairs(paths) do
       for i, pt in ipairs(p.pts) do
@@ -532,14 +572,9 @@ function update(self, dt)
     if self.closing then return end
   end
   self.enter = nil
-  -- The next order starts by itself once its customer has been seen.
-  if s.phase == "open" and #s.queue > 0 and not self.over then
-    if socket.gettime() - (self.came_at or 0) >= TAKE_AFTER then g:take(); self.unsaved, self.dirty = true, true end
-  end
   if s.phase ~= self.phase then
     if self.phase then self.phase_at = socket.gettime(); state_line(self, "phase"); save(self) end
-    -- A press on a customer still counts when an order starts by itself under it.
-    if not (self.phase == "open" and s.phase == "piping") then self.down = nil end
+    self.down = nil
     self.phase, self.dirty, self.focus = s.phase, true, nil
   end
   if self.pip_t then self.pip_t = self.pip_t > dt and self.pip_t - dt or nil end
@@ -586,6 +621,24 @@ local function point(self, a)
   return (a.x or 0) * self.full_w / 390 - self.safe.left, self.full_h - (a.y or 0) * self.full_h / 844 - self.safe.top
 end
 
+-- With a topping in hand a tap sets one down, or takes off the one it lands on.
+local function dab(self, x, y)
+  local c, bits = self.surface, self.g.s.active.work.bits
+  local ux, uy = (x - c.x) / c.unit, (c.y - y) / c.unit
+  if ux * ux + uy * uy > Draw.RIM ^ 2 then return end
+  for i = #bits, 1, -1 do
+    if (bits[i][2] - ux) ^ 2 + (bits[i][3] - uy) ^ 2 < (Draw.BIT * 0.45) ^ 2 then
+      self.g:lift(i)
+      play(self, "tick")
+      self.dirty, self.unsaved = true, true
+      return
+    end
+  end
+  if not self.topping then return say(self, "Pick a topping from the tray first.") end
+  if self.g:put(self.topping, ux, uy) then sfx(self, "pipe", 0.6); self.dirty, self.unsaved = true, true
+  else say(self, "That's plenty of toppings.") end
+end
+
 local function press(self, x, y)
   self.focus = nil
   Cursor.clear()
@@ -600,6 +653,8 @@ local function press(self, x, y)
     end
   end
   if self.ink and not self.over and self.g.trace and Layout.inside(self.shopfront.pastry, x, y) then
+    if self.step == "toppings" then return dab(self, x, y) end
+    if not self.g.s.active.work.frosting then play(self, "error"); return say(self, "Pick a frosting first.") end
     self.pen, self.pipe_t = {}, 0
     pen_move(self, x, y)
   end

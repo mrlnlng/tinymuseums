@@ -2,6 +2,12 @@ local Catalog = require "lua.bakery_catalog"
 local Game = require "lua.bakery_game"
 local Save = require "lua.bakery_save"
 
+local function first(g)
+  ok(g:take(g.s.queue[1].id))
+  local a = g.s.active
+  ok(g:pick("base", a.family)); ok(g:pick("design", a.motif)); ok(g:pick("frosting", a.frosting))
+end
+
 local function deep_equal(actual, expected, path)
   if type(expected) ~= "table" then eq(actual, expected, path) return end
   eq(type(actual), "table", path)
@@ -42,7 +48,7 @@ test("round trip morning, open, paused, piping mid-stroke and paid receipt", fun
   ok(g.s.owned.pip)
   ok(not g:buy("pip"))
   near(g.s.queue[1].patience, 89.94)
-  ok(g:take())
+  first(g)
   local pts = Catalog.get("heart").paths[1].pts
   g.trace:down(unpack(pts[1]))
   for i = 2, 20 do g.trace:move(unpack(pts[i])) end
@@ -58,10 +64,6 @@ test("round trip morning, open, paused, piping mid-stroke and paid receipt", fun
   g = round_trip(g)
   eq(g:serve(), nil)
   eq(g.s.coins, 8)
-  local paid = Save.pack(g)
-  paid.state.phase = "receipt" -- how a paid order was kept before
-  eq(Save.unpack(paid).phase, "open")
-  eq(Save.unpack(paid).coins, 8)
   walkouts(g)
   g = round_trip(g)
   eq(g.s.phase, "closed")
@@ -74,14 +76,17 @@ test("a half-iced pastry set aside survives a reload", function()
   local g = Game.new(nil, 8)
   g:open_shop()
   for _ = 1, 80 do g:tick(0.1) end
-  ok(g:take())
+  first(g)
   g.trace:down(0, 0)
   g.trace:move(30, 30)
+  ok(g:put("cherry", 50, 50))
   ok(g:take(g.s.queue[1].id))
-  local id, count = g.s.queue[1].id, #g.s.queue[1].strokes
+  local id, count = g.s.queue[1].id, #g.s.queue[1].work.strokes
   g = round_trip(g)
   ok(g:take(id))
   eq(#g.trace.segments, count)
+  eq(g.s.active.work.bits[1][1], "cherry")
+  eq(g.s.active.work.frosting, "berry")
 end)
 
 test("round trip offered finale, gift icing, table, closed and practice", function()
@@ -135,41 +140,35 @@ test("corrupt records reject impossible state and repair safe field defaults", f
   bad.state.coins = 0/0
   eq(Save.unpack(bad), nil)
   bad = Save.pack(g)
-  bad.state.stock.cookie = 0
+  bad.state.plan[1].frosting = "gravel"
   eq(Save.unpack(bad), nil)
   bad = Save.pack(g)
-  bad.state.reserved = {}
   bad.state.settings.mute = "bad"
   local repaired = Save.unpack(bad)
-  eq(repaired.reserved.cookie, 1)
   eq(repaired.settings.mute, false)
-  ok(g:take())
+  first(g)
   bad = Save.pack(g)
-  bad.state.active.strokes = { { 0, 0, 999, 0, 1 } }
+  bad.state.active.work.strokes = { { 0, 0, 999, 0, 1 } }
   eq(Save.unpack(bad), nil)
 end)
 
-test("version one preserves wallet, purchases and active order with a fresh outline", function()
-  local g = Game.new()
-  g.s.coins = 50
+test("a record from before frostings keeps the day and everything earned, and starts that day over", function()
+  local g = Game.new(nil, 5, { day = 3 })
+  g.s.coins, g.s.owned.nozzle = 50, true
+  g.s.book.heart = { accuracy = 88, strokes = { { 0, 0, 1, 1, 1 } } }
   g:open_shop()
-  ok(g:buy("nozzle"))
-  ok(g:take())
-  local legacy = Save.pack(g)
-  legacy.version = 1
-  legacy.state.active.strokes = nil
-  legacy.state.active.wide = nil
-  local state = Save.unpack(legacy)
-  ok(state)
-  local resumed = Game.new(state)
-  eq(resumed.s.active.id, g.s.active.id)
-  eq(resumed.s.active.motif, "heart")
-  eq(resumed.s.coins, 30)
-  eq(resumed.s.stock.cookie, 2)
-  ok(resumed.s.owned.nozzle and resumed.trace.wide and not resumed.trace.piping)
-  eq(#resumed.trace.segments, 0)
-  eq(resumed.trace:score().accuracy, 0)
-  round_trip(resumed)
+  for version = 1, 2 do
+    local older = Save.pack(g)
+    older.version = version
+    older.state.plan = { { at = 0, motif = "heart" } }
+    local state, kept = Save.unpack(older)
+    eq(state, nil)
+    local again = Game.new(state, 5, kept)
+    eq(again.s.phase, "morning"); eq(again.s.day, 3); eq(again.s.coins, 50)
+    ok(again.s.owned.nozzle)
+    eq(again.s.book.heart.accuracy, 88)
+    round_trip(again)
+  end
 end)
 
 test("a damaged shift keeps the day, wallet, purchases and pattern book", function()

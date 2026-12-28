@@ -38,8 +38,9 @@ function M.shopfront(W, H, pip)
   local L, spots = {}, nil
   if M.wide(W, H) then
     local cw = max(102, min(190, W * 0.16))
-    local side = min(H - 16, W - cw - 190)
-    local pw = min(W - side - cw - 30, 400)
+    local tw = max(54, min(92, W * 0.075)) -- the tray stands between the customers and the pastry
+    local side = min(H - 16, W - cw - tw - 172)
+    local pw = min(W - side - cw - tw - 38, 400)
     L.panel = r(0, 0, pw + 10, H)
     local foot = pip and max(50, H * 0.13) or 0
     spots = {}
@@ -49,7 +50,9 @@ function M.shopfront(W, H, pip)
     if pip then L.pip = r(pw - foot * 0.95, H - foot - 2, foot * 0.95, foot) end
     if pip then L.pip_says = r(8, H - foot + 6, pw - foot - 8, foot - 14) end
     local rx = W - cw - 6
-    L.pastry = r(L.panel.w + (rx - L.panel.w - side) / 2, (H - side) / 2, side, side)
+    L.tray = r(L.panel.w + 6, 8, tw, H - 16)
+    local left = L.tray.x + tw
+    L.pastry = r(left + (rx - left - side) / 2, (H - side) / 2, side, side)
     L.pause, L.shop = r(rx, 8, 48, 46), r(rx + cw - 48, 8, 48, 46)
     L.book = r(rx, 58, 48, 46)
     L.coins = r(rx + 52, 61, min(cw - 52, 90), 40)
@@ -63,7 +66,7 @@ function M.shopfront(W, H, pip)
     L.shop, L.book = r(W - 52, 6, 44, 44), r(W - 100, 6, 44, 44)
     L.coins = r(W - 190, 8, 82, 40)
     L.title = r(58, 6, W - 254, 44)
-    local h = min(H * 0.24, 250)
+    local h = min(H * (H < 620 and 0.23 or 0.24), 250)
     local pw = pip and (W - 8) / 4.75 * 0.75 or 0
     local fw = min(W - 8 - pw, 720)
     local x = (W - fw - pw) / 2
@@ -81,7 +84,8 @@ function M.shopfront(W, H, pip)
     L.serve = r(cx + half + 8, H - 60, half, 52)
     L.clear = r(cx, H - 60, half / 2 - 3, 52)
     L.scrape = r(cx + half / 2 + 3, H - 60, half / 2 - 3, 52)
-    local top, bottom = L.notice.y + L.notice.h + 4, H - 66
+    local top, bottom = L.notice.y + L.notice.h + 4, H - 128
+    L.tray = r(cx, H - 124, cw, 58)
     local side = min(W - 8, bottom - top)
     L.pastry = r((W - side) / 2, top + (bottom - top - side) / 2, side, side)
   end
@@ -89,7 +93,7 @@ function M.shopfront(W, H, pip)
   for i, b in ipairs(spots) do L.places[i] = place(b) end
   -- The cat sits by the buttons when there is room.
   local p = L.pastry
-  local above = M.wide(W, H) and L.clear or L.serve
+  local above = M.wide(W, H) and L.clear or L.tray
   local floor_y = M.wide(W, H) and L.notice.y + L.notice.h or p.y + p.h
   local room = min(70, above.y - floor_y - 6)
   if room >= 40 then L.cat = r(above.x + above.w - room - 6, above.y - room - 2, room, room) end
@@ -103,10 +107,16 @@ function M.shopfront(W, H, pip)
   else
     L.slip = r(L.notice.x, L.notice.y, L.notice.w, min(84, p.y + p.h * 0.06 - L.notice.y))
   end
-  -- While nobody is in: what is left today, and the cat, on the empty bench.
-  L.left = r(p.x + p.w * 0.1, p.y + p.h * 0.56, p.w * 0.8, p.h * 0.3)
-  L.still = r(p.x + p.w * 0.15, p.y + p.h * 0.14, p.w * 0.7, p.h * 0.32)
+  -- While nobody is being served: the bell and the cat on the empty bench.
+  L.still = r(p.x + p.w * 0.15, p.y + p.h * 0.34, p.w * 0.7, p.h * 0.32)
   return L
+end
+
+-- n cards on the tray, in a row or (standing) a column; never taller than they need to be.
+function M.tray(b, n)
+  if b.w > b.h then return M.split(b, n, 4) end
+  local h = min((b.h - 4 * (n - 1)) / n, b.w * 1.15)
+  return M.split(r(b.x, b.y + (b.h - n * h - 4 * (n - 1)) / 2, b.w, n * h + 4 * (n - 1)), n, 4, true)
 end
 
 -- A paper card: the morning, the day's summary and the finale's introduction share it.

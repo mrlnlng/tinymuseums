@@ -191,6 +191,11 @@ function M.pay(tier, accuracy)
   return floor(p[1]*q + 0.5), floor(p[2]*q*q + 0.5)
 end
 
+function M.grade(accuracy)
+  return accuracy >= 90 and "Masterpiece!" or accuracy >= 70 and "Lovely!"
+    or accuracy >= 40 and "Sweet enough" or "A bit wobbly"
+end
+
 function Trace:score()
   if self.cached then return self.cached end
   local motif = Catalog.get(self.motif)
@@ -198,8 +203,7 @@ function Trace:score()
   local precision = #self.segments > 0 and min(1, self.ink_credit / #self.segments) or 0
   local accuracy = 100 * coverage * precision
   local base, tip = M.pay(motif.tier, accuracy)
-  local grade = accuracy >= 90 and "Masterpiece!" or accuracy >= 70 and "Lovely!"
-    or accuracy >= 40 and "Sweet enough" or "A bit wobbly"
+  local grade = M.grade(accuracy)
   local least, ratio = nil, 0.6
   for i, count in ipairs(self.guide.counts) do
     local q = (self.path_credit[i] or 0) / count

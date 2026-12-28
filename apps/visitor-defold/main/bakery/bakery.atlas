@@ -77,6 +77,33 @@ images {
   image: "/assets/bakery/coin.png"
 }
 images {
+  image: "/assets/bakery/top_cherry.png"
+}
+images {
+  image: "/assets/bakery/top_blueberry.png"
+}
+images {
+  image: "/assets/bakery/top_sprinkles.png"
+}
+images {
+  image: "/assets/bakery/top_button.png"
+}
+images {
+  image: "/assets/bakery/top_star.png"
+}
+images {
+  image: "/assets/bakery/frost_berry.png"
+}
+images {
+  image: "/assets/bakery/frost_chocolate.png"
+}
+images {
+  image: "/assets/bakery/frost_vanilla.png"
+}
+images {
+  image: "/assets/bakery/frost_pistachio.png"
+}
+images {
   image: "/assets/bakery/disc.png"
 }
 margin: 2

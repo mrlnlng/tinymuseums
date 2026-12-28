@@ -85,8 +85,6 @@ end
 
 ---------------------------------------------------------------- the shop: the line at the counter and the bench
 
-local function count(n, family) return n .. " " .. family .. (n == 1 and "" or "s") end
-
 function M.shopfront(v)
   local s, a = v.g.s, v.g.s.active
   local L = Layout.shopfront(v.W, v.H, s.owned.pip)
@@ -132,40 +130,99 @@ function M.shopfront(v)
   v.spots.serve = L.serve
   if L.cat then Draw.picture(v.screen, "cat_sit", L.cat, 0.91, true) end
   local p = L.pastry
-  Draw.round(v.work, { x = p.x + p.w * 0.03, y = p.y + p.h * 0.05, w = p.w * 0.94, h = p.h * 0.95 }, p.w / 2, 0x7a4a22, 0.22)
-  local group, ox, oy, unit = Draw.pastry(v.work, motif.family, p)
+  if a.work.base then Draw.round(v.work, { x = p.x + p.w * 0.03, y = p.y + p.h * 0.05, w = p.w * 0.94, h = p.h * 0.95 }, p.w / 2, 0x7a4a22, 0.22) end
+  local free, work = practice or a.finale, a.work
+  local base = work.base or a.family
+  local holder = Draw.group(v.work, 0, 0)
+  local group, ox, oy, unit = Draw.pastry(holder, base, p)
   v.surface = { x = ox, y = oy, unit = unit }
-  Draw.ghost(group, motif.id, s.settings.high_contrast)
-  v.ink = Draw.icing(group, motif.family)
-  local first = motif.paths[1].pts[1]
+  -- Only the base is see-through until it is picked: crossing see-through lines would show as dots.
+  if not work.base then gui.set_alpha(holder, 0.5) end
+  if not free then Draw.shade(Draw.group(v.work, ox, oy, unit), a) end
+  group = Draw.group(v.work, ox, oy, unit)
+  if work.design then
+    Draw.ghost(group, work.design, s.settings.high_contrast)
+    v.ink = Draw.icing(group, work.frosting or a.frosting)
+  end
+  v.placed = Draw.group(group, 0, 0)
+  Draw.bits(v.placed, work.bits)
+  M.tray(v, L)
+  local first = Catalog.get(work.design or a.motif).paths[1].pts[1]
   v.spots.path = { x = ox + first[1] * unit - 22, y = oy - first[2] * unit - 22, w = 44, h = 44 }
 end
 
--- Nobody in: the bell, the flowers and the cat on the bench, and what is left on the shelf.
+-- One card on the tray: a picture, lifted in gold when it is what is in hand.
+local function tray_card(v, name, b, picked, fn, paint)
+  Draw.round(v.work, { x = b.x, y = b.y + 2, w = b.w, h = b.h }, 12, 0x3b1812, 0.3)
+  Draw.round(v.work, b, 12, picked and 0x9a4a12 or 0x9a6238)
+  Draw.round(v.work, grow(b, picked and -3 or -2), 10, picked and 0xffd45e or CREAM)
+  local side = math.min(b.w, b.h) - 8
+  paint({ x = b.x + (b.w - side) / 2, y = b.y + (b.h - side) / 2, w = side, h = side })
+  v:button(v.work, name, nil, b, fn, { plain = true })
+end
+
+-- What to pick from, one step at a time: base, design, frosting, toppings. A pick moves on to the next by itself.
+function M.tray(v, L)
+  local g, a = v.g, v.g.s.active
+  local work, day = a.work, v.g.s.day
+  local free = a.finale or g.s.phase == "practice"
+  local cards = {}
+  local function card(name, picked, fn, paint) cards[#cards + 1] = { name, picked, fn, paint } end
+  local function arrow(name, to, label, art)
+    card(name, false, function() v.act.step(to) end, function(c)
+      Draw.picture(v.work, art, { x = c.x + c.w * 0.18, y = c.y, w = c.w * 0.64, h = c.h * 0.64 }, 1)
+      Draw.text(v.work, label, { x = c.x - 2, y = c.y + c.h * 0.64, w = c.w + 4, h = c.h * 0.36 }, 13, { font = "body" })
+    end)
+  end
+  if v.step == "base" then
+    for _, id in ipairs(Catalog.FAMILY_ORDER) do
+      card("base_" .. id, work.base == id, function() v.act.pick("base", id) end, function(c) Draw.picture(v.work, "pastry_" .. id, c, 1) end)
+    end
+  elseif v.step == "design" then
+    arrow("back", "base", "Base", "pastry_" .. work.base)
+    for _, id in ipairs(g:designs()) do
+      card("design_" .. id, work.design == id, function() v.act.pick("design", id) end, function(c)
+        local k = c.w / 260
+        Draw.design(Draw.group(v.work, c.x + c.w / 2, c.y + c.h / 2, k), Catalog.get(id), 17, "chocolate")
+      end)
+    end
+  elseif v.step == "frosting" then
+    if not free then
+      card("back", false, function() v.act.step("design") end, function(c)
+        Draw.design(Draw.group(v.work, c.x + c.w / 2, c.y + c.h * 0.32, c.w / 420), Catalog.get(work.design), 20, "chocolate")
+        Draw.text(v.work, "Design", { x = c.x - 2, y = c.y + c.h * 0.64, w = c.w + 4, h = c.h * 0.36 }, 13, { font = "body" })
+      end)
+    end
+    for _, id in ipairs(Catalog.stocked("FROSTING", day)) do
+      card("frosting_" .. id, work.frosting == id, function() v.act.pick("frosting", id) end, function(c) Draw.picture(v.work, "frost_" .. id, c, 1) end)
+    end
+    if work.frosting then arrow("toppings", "toppings", "Toppings", "top_" .. (a.topping or "cherry")) end
+  else
+    arrow("back", "frosting", "Icing", "frost_" .. work.frosting)
+    for _, id in ipairs(Catalog.stocked("TOPPING", day)) do
+      card("topping_" .. id, v.topping == id, function() v.act.topping(id) end, function(c) Draw.picture(v.work, "top_" .. id, c, 1) end)
+    end
+  end
+  for i, b in ipairs(Layout.tray(L.tray, #cards)) do tray_card(v, cards[i][1], b, cards[i][2], cards[i][3], cards[i][4]) end
+end
+
+-- Nobody being served: the bell, the flowers and the cat on the bench.
 function M.empty_bench(v, L)
-  local s, b = v.g.s, L.still
+  local b = L.still
   v.bell = Draw.picture(v.work, "bell", part(b, 0, 0.45, 0.26, 0.55), 1.15, true)
   Draw.picture(v.work, "cat_sleep", part(b, 0.28, 0.25, 0.44, 0.75), 1.36, true)
   Draw.picture(v.work, "flower_jar", part(b, 0.74, 0.1, 0.26, 0.9), 0.91, true)
-  Draw.round(v.work, L.left, 16, CREAM, 0.8)
-  Draw.text(v.work, "Left today", part(L.left, 0, 0.03, 1, 0.24), 15, { font = "body" })
-  for i, c in ipairs(Layout.split(part(L.left, 0.03, 0.27, 0.94, 0.7), 3, 4)) do
-    local family = Catalog.FAMILY_ORDER[i]
-    Draw.picture(v.work, "pastry_" .. family, part(c, 0, 0, 1, 0.68), 1)
-    Draw.text(v.work, count(s.stock[family], family), part(c, 0, 0.7, 1, 0.3), 15, { font = "body" })
-  end
 end
 
 -- An order over someone's head: the pastry with its finished decoration, on a bubble with a tail.
-local function bubble(parent, b, motif, strokes, now)
+local function bubble(parent, b, look, now)
   local edge, face = now and 0x9a4a12 or 0x9a6238, now and 0xffd45e or 0xfffaf0
   local tail = { x = b.x + b.w / 2 - 6, y = b.y + b.h - 6, w = 12, h = 12 }
   Draw.round(parent, tail, 6, edge)
   Draw.round(parent, b, b.w * 0.28, edge)
   Draw.round(parent, grow(b, now and -3 or -2), b.w * 0.26, face)
   Draw.round(parent, grow(tail, -2), 4, face)
-  local group = Draw.pastry(parent, motif.family, grow(b, -b.w * 0.07))
-  if strokes then Draw.piece(group, motif.family, strokes) else Draw.design(group, motif) end
+  Draw.treat(parent, grow(b, -b.w * 0.07), look)
 end
 
 -- Everyone at the counter, redrawn when someone comes, goes, changes mood or is served next. Each keeps the place
@@ -178,10 +235,11 @@ function M.people(v, layer)
       for i, id in ipairs(Catalog.REGULAR_ORDER) do bust(layer, id, "happy", L.places[i].bust, 0.08) end
     end
     local motif, best = Catalog.get(a.motif), s.book[a.motif]
-    local shown = a.finale and {} or { { "The design" }, best and { "Your best", best.strokes } or nil }
+    local shown = a.finale and {} or { { "The design", { family = motif.family, design = motif.id } },
+      best and { "Your best", { family = best.family or motif.family, frosting = best.frosting, bits = best.bits, strokes = best.strokes } } or nil }
     for i, one in ipairs(shown) do
       local p = L.places[i]
-      bubble(layer, p.bubble, motif, one[2])
+      bubble(layer, p.bubble, one[2])
       Draw.round(layer, p.bar, p.bar.h / 2, CREAM)
       Draw.text(layer, one[1], grow(p.bar, -2), 14, { font = "body" })
     end
@@ -196,19 +254,19 @@ function M.people(v, layer)
     local holder = Draw.group(layer, 0, 0)
     if now then Draw.round(holder, { x = p.tap.x + 1, y = p.bubble.y + p.bubble.h * 0.5, w = p.tap.w - 2, h = p.bar.y + p.bar.h + 2 - p.bubble.y - p.bubble.h * 0.5 }, 14, 0xffd45e, 0.55) end
     bust(holder, t.regular, now and "happy" or v.g:mood(t), p.bust, 0.08)
-    local motif = Catalog.get(t.motif)
-    bubble(holder, p.bubble, motif, nil, now)
-    if t.strokes then
+    bubble(holder, p.bubble, Draw.wanted(t), now)
+    if not now and t.work.base then
       -- Set aside half done: their pastry as it is now.
       local d = p.bubble.w * 0.55
       local c = { x = math.min(p.bubble.x + p.bubble.w * 0.68, p.tap.x + p.tap.w - d), y = p.bubble.y + p.bubble.h - d * 0.8, w = d, h = d }
       Draw.round(holder, c, d / 2, 0x9a4a12)
-      Draw.piece(Draw.pastry(holder, motif.family, grow(c, -1)), motif.family, t.strokes)
+      Draw.treat(holder, grow(c, -1), { family = t.work.base, frosting = t.work.frosting or t.frosting,
+        strokes = t.work.strokes or {}, bits = t.work.bits })
     end
     if now then
       Draw.round(holder, p.bar, p.bar.h / 2, 0x9a4a12)
       Draw.round(holder, grow(p.bar, -2), p.bar.h / 2, 0xffd45e)
-      Draw.text(holder, "Icing now", grow(p.bar, -2), 14, { font = "body" })
+      Draw.text(holder, "Your order", grow(p.bar, -2), 14, { font = "body" })
     else
       patience(v, holder, p.bar, t)
     end
@@ -234,13 +292,13 @@ local REACT = {
 }
 function M.reaction(r)
   for _, one in ipairs(REACT) do
-    if r.accuracy >= one[1] then return { mood = one[2], icon = one[3], words = one[4][(#r.strokes + #r.name) % 3 + 1] } end
+    if r.accuracy >= one[1] then return { mood = one[2], icon = one[3], words = one[4][(#r.made.strokes + #r.name) % 3 + 1] } end
   end
 end
 
 -- The slip beside the bench: what was ordered, what was made, and what it earned. Nothing on it is pressed.
 function M.slip(v, layer, r)
-  local b, motif = v.shopfront.slip, Catalog.get(r.motif)
+  local b = v.shopfront.slip
   local slip = Draw.group(layer, 0, 0)
   Draw.round(slip, { x = b.x, y = b.y + 3, w = b.w, h = b.h }, 12, 0x3b1812, 0.35)
   Draw.round(slip, b, 12, 0x9a6238)
@@ -252,8 +310,7 @@ function M.slip(v, layer, r)
     local side = math.min(c.h - gap, (c.w - 4) / 2)
     for i = 1, 2 do
       local p = { x = c.x + c.w / 2 + (i == 1 and -side - 2 or 2), y = c.y, w = side, h = side }
-      local g = Draw.pastry(slip, motif.family, p)
-      if i == 1 then Draw.design(g, motif) else Draw.piece(g, motif.family, r.strokes) end
+      Draw.treat(slip, p, i == 1 and Draw.wanted(r.order) or r.made)
       if label then Draw.text(slip, i == 1 and "Order" or "Yours", { x = p.x, y = p.y + side, w = side, h = 15 }, 13, { font = "body" }) end
     end
   end
@@ -295,15 +352,16 @@ end
 ---------------------------------------------------------------- the morning, the summary, the finale's introduction
 
 -- The sketch pinned behind the till, or a real piece in its place.
-local function pinned(v, b, id, strokes, label)
+local function pinned(v, b, id, made, label)
   local motif = Catalog.get(id)
   local w = math.min(b.w, b.h * 0.95)
   local c = { x = b.x + (b.w - w) / 2, y = b.y, w = w, h = b.h }
   Draw.round(v.screen, c, 6, 0xc79a6a)
   Draw.round(v.screen, grow(c, -2), 5, 0xfffaf0)
   local side = math.min(c.w * 0.9, c.h - 36)
-  local group = Draw.pastry(v.screen, motif.family, { x = c.x + (c.w - side) / 2, y = c.y + 10, w = side, h = side })
-  if strokes then Draw.piece(group, motif.family, strokes) else Draw.design(group, motif, 9) end
+  local at = { x = c.x + (c.w - side) / 2, y = c.y + 10, w = side, h = side }
+  if made then Draw.treat(v.screen, at, { family = made.family or motif.family, frosting = made.frosting, bits = made.bits, strokes = made.strokes })
+  else Draw.design(Draw.pastry(v.screen, motif.family, at), motif, 9) end
   Draw.text(v.screen, label, { x = c.x + 6, y = c.y + c.h - 24, w = c.w - 12, h = 19 }, 15, { font = "body" })
   Draw.kit(v.screen, "i_pin_red", { x = c.x + c.w / 2 - 9, y = c.y - 9, w = 18, h = 24 })
 end
@@ -332,7 +390,7 @@ function M.morning(v)
   local new = {}
   for _, id in ipairs(Catalog.unlocked(s.day)) do if Catalog.get(id).day == s.day then new[#new + 1] = id end end
   local row = L.row
-  Draw.text(v.screen, #new > 0 and "New today" or "Today's shelf", part(row, 0, 0, 1, 0.17), 16, { color = 0x9a6238 })
+  Draw.text(v.screen, #new > 0 and "New today" or "Today's bases", part(row, 0, 0, 1, 0.17), 16, { color = 0x9a6238 })
   for i, b in ipairs(Layout.split(part(row, 0.03, 0.2, 0.94, 0.8), #new > 0 and #new or 3, 6)) do
     local side = math.min(b.w, b.h - 20)
     local pic = { x = b.x + (b.w - side) / 2, y = b.y, w = side, h = side }
@@ -344,23 +402,23 @@ function M.morning(v)
     else
       local family = Catalog.FAMILY_ORDER[i]
       Draw.picture(v.screen, "pastry_" .. family, pic, 1)
-      label = s.stock[family] .. " " .. family .. "s"
+      label = Catalog.FAMILIES[family].title
     end
     Draw.text(v.screen, label, { x = b.x, y = b.y + side + 1, w = b.w, h = 18 }, 15, { font = "body" })
   end
   local body
   if s.finale then
-    pinned(v, L.art, "doorway", s.finale.strokes, "Your neighborhood cake")
+    pinned(v, L.art, "doorway", s.finale, "Your neighborhood cake")
     body = "The pattern book keeps your best of every design. Tap one there to practice it, with no clock and no customers."
   elseif s.day == 2 and s.first_piece then
-    pinned(v, L.art, s.first_piece.motif, s.first_piece.strokes, "Your first piece")
+    pinned(v, L.art, s.first_piece.motif, s.first_piece, "Your first piece")
     body = "Your very first order is in the pattern book. New designs join it as you pipe them."
   else
     pinned(v, L.art, "doorway", nil, "For the neighborhood table")
     if s.day == 1 then
-      body = "1. Trace the dotted line to ice the pastry.\n2. Tap Serve when you're happy with it.\nTap anyone in line to work on their order instead. They won't wait forever."
+      body = "1. Tap a customer: their order shows on the table.\n2. Pick its base, design and frosting.\n3. Trace the dotted line, add toppings, serve!"
     elseif s.day == 6 then body = "Tomorrow's cake: an arch, a heart and a star. You know every line of it already."
-    elseif s.day == 7 then body = "Look after today's orders first. The celebration cake is set aside, so it can't sell out."
+    elseif s.day == 7 then body = "Look after today's orders first. The celebration cake is waiting for you after closing."
     elseif s.owned.pip then body = "Pip is in early, straightening the line. The sketch for the neighborhood cake is still behind the till."
     else body = "The sketch for the neighborhood cake is pinned behind the till. Each day's designs teach a bit of it." end
   end
@@ -393,7 +451,7 @@ function M.closed(v)
       break
     end
   end
-  pinned(v, L.art, "doorway", s.finale and s.finale.strokes, s.finale and "Your neighborhood cake" or sum.day < 6 and (7 - sum.day) .. " days to go" or "Tomorrow!")
+  pinned(v, L.art, "doorway", s.finale, s.finale and "Your neighborhood cake" or sum.day < 6 and (7 - sum.day) .. " days to go" or "Tomorrow!")
   Draw.text(v.screen, body, L.body, 18, { font = "body", wrap = true })
 end
 
@@ -401,7 +459,7 @@ function M.finale(v)
   local L = card(v, "One more cake", "The last customer has gone home.", "decorate", "Decorate the cake", v.act.decorate, true)
   for i, b in ipairs(Layout.split(L.row, 4, 8)) do bust(v.screen, Catalog.REGULAR_ORDER[i], "happy", b) end
   pinned(v, L.art, "doorway", nil, "The bakery's own door")
-  Draw.text(v.screen, "The table by the museum window is laid and the regulars are all there. Pipe the arch, the heart window and the star above. No clock tonight, and however you ice it, it goes on the table.",
+  Draw.text(v.screen, "The table by the museum window is laid and the regulars are all there. Pipe the arch, the heart window and the star above. Any frosting and toppings you like. No clock tonight.",
     L.body, 18, { font = "body", wrap = true })
 end
 
@@ -413,7 +471,9 @@ function M.table(v)
   local side = L.cake.side
   local cake = Draw.group(v.screen, L.cake.x, L.cake.y)
   gui.set_scale(cake, vmath.vector3(1, 0.62, 1))
-  Draw.icing(Draw.pastry(cake, "cake", { x = -side / 2, y = -side / 2, w = side, h = side }), "cake"):sync({ version = 0, segments = s.finale.strokes })
+  local top = Draw.pastry(cake, "cake", { x = -side / 2, y = -side / 2, w = side, h = side })
+  Draw.icing(top, s.finale.frosting or "berry"):sync({ version = 0, segments = s.finale.strokes })
+  Draw.bits(Draw.group(top, 0, 0), s.finale.bits)
   for i, id in ipairs(Catalog.REGULAR_ORDER) do v:bounce(bust(v.screen, id, "happy", L.regulars[i]), 8 + 4 * i) end
   paper(v.screen, L.caption)
   local a = s.finale.accuracy
@@ -444,7 +504,7 @@ local function nozzle_example(parent, b)
     local g = Draw.pastry(parent, "cookie", { x = half.x + 4, y = half.y + (half.h - side) / 2, w = side, h = side })
     -- The pale band is how far from the line icing still counts.
     Draw.band(g, "heart", Tuning.nozzle[i == 1 and "plain" or "wide"][2] * 2)
-    Draw.piece(g, "cookie", examples[i].segments)
+    Draw.piece(g, "berry", examples[i].segments)
     local words = { x = half.x + side + 8, y = half.y + 4, w = half.w - side - 12, h = half.h - 8 }
     Draw.text(parent, i == 1 and "Plain" or "Forgiving", part(words, 0, 0.12, 1, 0.3), 15, { font = "body" })
     Draw.text(parent, ("%d%%"):format(examples[i]:score().accuracy + 0.5), part(words, 0, 0.42, 1, 0.42), 24, { color = i == 2 and 0x4d7a2c or INK })
@@ -497,10 +557,12 @@ function M.book(v)
     if practice then v:button(top, "practice_" .. id, nil, b, function() v.act.practice(id) end, { plain = true }) end
     Draw.round(top, b, 12, 0xf6dfb8)
     local side = math.min(b.w - 8, b.h - 42)
-    local group = Draw.pastry(top, motif.family, { x = b.x + (b.w - side) / 2, y = b.y + (b.h - 36 - side) / 2, w = side, h = side })
-    if best then Draw.piece(group, motif.family, best.strokes)
-    elseif known then Draw.ghost(group, id)
-    else gui.set_alpha(group, 0.35) end
+    local at = { x = b.x + (b.w - side) / 2, y = b.y + (b.h - 36 - side) / 2, w = side, h = side }
+    if best then Draw.treat(top, at, { family = best.family or motif.family, frosting = best.frosting, bits = best.bits, strokes = best.strokes })
+    else
+      local group = Draw.pastry(top, motif.family, at)
+      if known then Draw.ghost(group, id) end
+    end
     Draw.text(top, known and motif.title or "Day " .. motif.day, { x = b.x + 4, y = b.y + b.h - 36, w = b.w - 8, h = 18 }, 15)
     Draw.text(top, best and ("best %d%%"):format(math.floor(best.accuracy + 0.5)) or known and "not yet piped" or "a surprise",
       { x = b.x + 4, y = b.y + b.h - 19, w = b.w - 8, h = 16 }, 13, { font = "body" })
@@ -522,7 +584,7 @@ function M.pause(v)
     Draw.text(top, on and "On" or "Off", { x = b.x + b.w - 112, y = b.y, w = 36, h = b.h }, 16, { font = "body" })
     Draw.kit(top, on and "toggle_on" or "toggle_off", { x = b.x + b.w - 68, y = b.y + b.h / 2 - 14, w = 56, h = 28 })
   end
-  Draw.text(top, "Trace the dotted line, lifting whenever you like, then tap Serve. Cleaner lines earn bigger tips. Tap anyone in line to work on theirs instead; what you have iced is kept.\nNobody loses patience while this is open.",
+  Draw.text(top, "Match the pale order on the table: pick the base, design and frosting, trace the dotted line, then tap toppings into place. Tap anyone in line to work on theirs instead; what you have made is kept.\nNobody loses patience while this is open.",
     L.help, 17, { font = "body", wrap = true })
   v:button(top, "leave", "Leave the bakery", L.leave, v.act.leave, { color = "cream", size = 17 })
   v:button(top, "resume", "Back to it", L.resume, v.act.close, { color = "yellow", size = 20 })
@@ -537,12 +599,13 @@ function M.practiced(v)
   paper(top, p)
   Draw.text(top, r.improved and "Your best yet!" or "Nicely practiced", L.title, 26, { color = WINE })
   local a = v.g.s.active
-  local family = Catalog.get(a.motif).family
-  local shown = { { "This time", r.accuracy, v.g.trace.segments }, { "Your best", r.best, v.g.s.book[a.motif].strokes } }
+  local best = v.g.s.book[a.motif]
+  local shown = { { "This time", r.accuracy, { family = a.work.base, frosting = a.work.frosting, bits = a.work.bits, strokes = v.g.trace.segments } },
+    { "Your best", r.best, { family = best.family or a.family, frosting = best.frosting, bits = best.bits, strokes = best.strokes } } }
   local area = { x = p.x + 20, y = p.y + 56, w = p.w - 40, h = math.min(L.leave.y, L.resume.y) - p.y - 66 }
   for i, b in ipairs(Layout.split(area, 2, 12)) do
     local side = math.min(b.w, b.h - 52)
-    Draw.piece(Draw.pastry(top, family, { x = b.x + (b.w - side) / 2, y = b.y + (b.h - 52 - side) / 2, w = side, h = side }), family, shown[i][3])
+    Draw.treat(top, { x = b.x + (b.w - side) / 2, y = b.y + (b.h - 52 - side) / 2, w = side, h = side }, shown[i][3])
     Draw.text(top, shown[i][1], { x = b.x, y = b.y + b.h - 50, w = b.w, h = 20 }, 16, { font = "body" })
     Draw.text(top, ("%d%%"):format(math.floor(shown[i][2] + 0.5)), { x = b.x, y = b.y + b.h - 30, w = b.w, h = 30 }, 26)
   end

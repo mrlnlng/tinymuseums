@@ -24,27 +24,37 @@ end
 local function plan(s)
   local day = s.day
   local unlocked = Catalog.unlocked(day)
-  local remaining = copy(Tuning.stock)
+  local remaining = copy(Tuning.most)
+  local frostings, toppings = Catalog.stocked("FROSTING", day), Catalog.stocked("TOPPING", day)
   local special = Tuning.specials[day] or {}
   local count = special.count or random(s, unpack(Tuning.arrivals))
   local orders, planned = {}, {}
-  local function add(id)
-    local family = Catalog.get(id).family
+  local function add(id, family)
+    if not family then
+      local bases = {}
+      for _, f in ipairs(Catalog.FAMILY_ORDER) do if remaining[f] > 0 then bases[#bases + 1] = f end end
+      family = bases[random(s, 1, #bases)]
+    end
     remaining[family] = remaining[family] - 1
-    orders[#orders + 1] = { motif = id }
+    -- The very first order is a plain one. Whatever is new on the tray today is asked for early.
+    local n = #orders + 1
+    local frosting = n == 2 and frostings[#frostings] or n == 1 and day == 1 and "berry" or frostings[random(s, 1, #frostings)]
+    local topping
+    if n == 2 or n > 2 and random(s, 1, 100) <= Tuning.topped then
+      topping = n == 2 and toppings[#toppings] or toppings[random(s, 1, #toppings)]
+    end
+    orders[n] = { motif = id, family = family, frosting = frosting, topping = topping }
     planned[id] = true
   end
   -- Allocate the introductions before filling any spaces from the random pool.
   for _, id in ipairs(unlocked) do
-    if Catalog.get(id).day == day then add(id) end
+    if Catalog.get(id).day == day then add(id, Catalog.get(id).family) end
   end
   while #orders < count do
     local eligible, unfiled = {}, {}
     for _, id in ipairs(unlocked) do
-      if remaining[Catalog.get(id).family] > 0 then
-        eligible[#eligible + 1] = id
-        if special.favor_unfiled and not s.book[id] and not planned[id] then unfiled[#unfiled + 1] = id end
-      end
+      eligible[#eligible + 1] = id
+      if special.favor_unfiled and not s.book[id] and not planned[id] then unfiled[#unfiled + 1] = id end
     end
     local pool = #unfiled > 0 and unfiled or eligible
     add(pool[random(s, 1, #pool)])
@@ -64,7 +74,7 @@ end
 
 local function morning(s)
   s.phase, s.clock, s.next_arrival = "morning", 0, 1
-  s.stock, s.reserved, s.queue = copy(Tuning.stock), { cookie = 0, tart = 0, cake = 0 }, {}
+  s.queue = {}
   s.active, s.summary = nil, nil
   s.shift_coins, s.served, s.walkouts, s.missed, s.gone = 0, 0, 0, {}, {}
   s.pip_greeted = false
@@ -84,18 +94,29 @@ function M.new(saved_state, seed, kept)
     morning(s)
   end
   local g = setmetatable({ s = s, events = {}, paused = false }, Game)
-  if s.active then
-    g.trace = Icing.new(s.active.motif, s.active.wide)
-    g.trace:import(s.active.strokes)
-    s.active.strokes = nil
-  end
+  g:bench()
   return g
 end
 
+-- What the player is making is `order.work`: { base, design, frosting, bits = { { topping, x, y } }, strokes, scraped }.
+-- On the bench its strokes live in self.trace, once there is a design to trace.
+function Game:bench()
+  local order = self.s.active
+  local work = order and order.work
+  self.trace = nil
+  if work and work.design then
+    self.trace = Icing.new(work.design, not not self.s.owned.nozzle)
+    self.trace:import(work.strokes)
+  end
+end
+
+function Game:keep()
+  if self.trace then self.s.active.work.strokes = self.trace:export() end
+end
+
 function Game:snapshot()
-  local s = copy(self.s)
-  if self.trace then s.active.strokes = self.trace:export() end
-  return s
+  self:keep()
+  return copy(self.s)
 end
 
 local function emit(g, kind, data)
@@ -148,7 +169,7 @@ local function arrive(g)
     local order = s.plan[s.next_arrival]
     local regular = pick_regular(g, order.motif)
     if not regular then return end
-    local person, family = Catalog.REGULARS[regular], Catalog.get(order.motif).family
+    local person = Catalog.REGULARS[regular]
     local patience = s.next_arrival == 1 and Tuning.first_patience or random(s, unpack(Tuning.patience))
     local line = s.missed_greetings[regular] and person.missed
       or s.visits[regular] and person.again or person.first
@@ -157,10 +178,10 @@ local function arrive(g)
       line, s.pip_greeted = special.pip_line, true
     end
     local ticket = { id = s.next_id, regular = regular, name = person.name, motif = order.motif,
-      family = family, patience = patience, patience_max = patience, line = line }
+      family = order.family, frosting = order.frosting, topping = order.topping,
+      patience = patience, patience_max = patience, line = line, work = { bits = {} } }
     s.missed_greetings[regular], s.visits[regular] = nil, true
     s.next_id, s.next_arrival = s.next_id + 1, s.next_arrival + 1
-    s.reserved[family] = s.reserved[family] + 1
     s.queue[#s.queue + 1] = ticket
     emit(g, "arrive", { id = ticket.id })
   end
@@ -198,9 +219,7 @@ function Game:mood(ticket)
 end
 
 local function remove(s, index)
-  local ticket = table.remove(s.queue, index)
-  s.reserved[ticket.family] = s.reserved[ticket.family] - 1
-  return ticket
+  return table.remove(s.queue, index)
 end
 
 function Game:tick(dt)
@@ -232,79 +251,169 @@ function Game:tick(dt)
   close_when_done(self)
 end
 
-local function start_trace(g, order, phase)
-  local strokes = order.strokes
-  order.wide, order.scraped, order.strokes = not not g.s.owned.nozzle, order.scraped == true, nil
-  g.s.active, g.s.phase = order, phase
-  g.trace = Icing.new(order.motif, order.wide)
-  g.trace:import(strokes)
-end
-
--- Put a customer's pastry on the bench: `id`, or whoever has waited longest. A pastry already there is set aside
--- as it is, with its customer back in line, and is taken up again where it was left.
+-- Bring a customer's order to the bench. The pastry already there is set aside as it is, with its customer back in
+-- line, and is taken up again where it was left.
 function Game:take(id)
   local s = self.s
   local back = s.phase == "piping" and not s.active.finale and s.active
   if s.phase ~= "open" and not back then return false end
-  local index = not id and 1
+  local index
   for i, t in ipairs(s.queue) do if t.id == id then index = i end end
-  if not index or not s.queue[index] or (back and not id) then return false end
+  if not index then return false end
   local ticket = remove(s, index)
-  s.stock[ticket.family] = s.stock[ticket.family] - 1
   if back then
-    back.wide, back.scraped = nil, back.scraped or nil
-    back.strokes = #self.trace.segments > 0 and self.trace:export() or nil
-    s.stock[back.family] = s.stock[back.family] + 1
-    s.reserved[back.family] = s.reserved[back.family] + 1
+    self:keep()
     local at = 1
     while s.queue[at] and s.queue[at].id < back.id do at = at + 1 end
     table.insert(s.queue, at, back)
   end
-  start_trace(self, ticket, "piping")
+  s.active, s.phase = ticket, "piping"
+  self:bench()
   return true
 end
 
-function Game:clear()
-  if self.trace then self.trace:clear() end
+-- The designs on the tray: the one asked for among a few others, in the book's order.
+function Game:designs()
+  local order, ids = self.s.active, Catalog.unlocked(self.s.day)
+  local at, chosen, out = 1, { [order.motif] = true }, {}
+  for i, id in ipairs(ids) do if id == order.motif then at = i end end
+  for step = 1, math.min(Tuning.designs, #ids) - 1 do
+    -- The one asked for is not always in the same place.
+    local offset = order.id % Tuning.designs
+    chosen[ids[(at - 1 + (step <= offset and -step or step - offset)) % #ids + 1]] = true
+  end
+  for _, id in ipairs(ids) do if chosen[id] then out[#out + 1] = id end end
+  return out
+end
+
+-- kind: "base", "design" or "frosting". All can be changed until the pastry is served; the icing stays.
+function Game:pick(kind, id)
+  local order = self.s.active
+  local known = { base = Catalog.FAMILIES, design = Catalog, frosting = Catalog.FROSTINGS }
+  if not order or not known[kind] then return false end
+  if kind == "design" then if not Catalog.get(id) then return false end
+  elseif not known[kind][id] then return false end
+  if kind ~= "frosting" and (order.finale or self.s.phase == "practice") then return false end
+  self:keep()
+  order.work[kind] = id
+  if kind == "design" then self:bench() end
+  return true
+end
+
+function Game:put(topping, x, y)
+  local work = self.s.active and self.s.active.work
+  if not work or not work.base or not Catalog.TOPPINGS[topping] or #work.bits >= Tuning.toppings
+    or x * x + y * y > Tuning.surface^2 then return false end
+  work.bits[#work.bits + 1] = { topping, x, y }
+  return true
+end
+
+function Game:lift(index)
+  local work = self.s.active and self.s.active.work
+  return work and table.remove(work.bits, index) and true or false
+end
+
+function Game:clear(toppings)
+  if toppings then self.s.active.work.bits = {}
+  elseif self.trace then self.trace:clear() end
 end
 
 function Game:scrape()
-  local order = self.s.active
-  if not order or not self.s.owned.scraper or order.scraped or not self.trace:undo() then return false end
-  order.scraped = true
+  local work = self.s.active and self.s.active.work
+  if not work or not self.trace or not self.s.owned.scraper or work.scraped or not self.trace:undo() then return false end
+  work.scraped = true
   return true
 end
 
-local function record(s, motif, accuracy, strokes)
+-- How near the toppings are to what was asked, 0 to 1. Each place takes the nearest right one; extras count against.
+function M.topped(order)
+  local bits = order.work.bits
+  if not order.topping then return math.max(0, 1 - 0.25 * #bits) end
+  local spots, sum, used = Catalog.spots(order.motif), 0, {}
+  local near, far = unpack(Tuning.topping)
+  for _, spot in ipairs(spots) do
+    local best, at = 0, nil
+    for i, b in ipairs(bits) do
+      if not used[i] and b[1] == order.topping then
+        local d = math.sqrt((b[2] - spot[1])^2 + (b[3] - spot[2])^2)
+        local q = math.max(0, math.min(1, (far - d) / (far - near)))
+        if q > best then best, at = q, i end
+      end
+    end
+    if at then used[at] = true; sum = sum + best end
+  end
+  return sum / math.max(#spots, #bits)
+end
+
+-- The whole pastry against the order. The drawing is the most of it; the rest only takes away.
+function M.judge(order, icing)
+  local work, motif = order.work, Catalog.get(order.motif)
+  local r = { icing = icing.accuracy, base_ok = work.base == order.family, design_ok = work.design == order.motif,
+    frosting_ok = work.frosting == order.frosting, topped = M.topped(order) }
+  local keep = 1 - (r.base_ok and 0 or Tuning.wrong) - (r.frosting_ok and 0 or Tuning.wrong) - Tuning.wrong * (1 - r.topped)
+  r.accuracy = icing.accuracy * keep * (r.design_ok and 1 or Tuning.wrong_design)
+  r.base, r.tip = Icing.pay(motif.tier, r.accuracy)
+  r.total, r.grade = r.base + r.tip, Icing.grade(r.accuracy)
+  if not r.design_ok then r.hint = "They asked for the " .. motif.title .. " design."
+  elseif not r.base_ok then r.hint = "They asked for a " .. order.family .. "."
+  elseif not r.frosting_ok then r.hint = "They asked for " .. Catalog.FROSTINGS[order.frosting].title:lower() .. "."
+  elseif r.topped < 0.75 then
+    local wanted = order.topping and Catalog.TOPPINGS[order.topping].title:lower()
+    r.hint = not wanted and "They didn't ask for toppings."
+      or #work.bits == 0 and "They were hoping for " .. wanted .. "." or "Put " .. wanted .. " right on the pale ones."
+  else r.hint = icing.hint end
+  return r
+end
+
+-- How a pastry looks, for the book and the slip.
+local function look(order, strokes)
+  local work = order.work
+  return { family = work.base, frosting = work.frosting, bits = copy(work.bits), strokes = copy(strokes) }
+end
+
+local function record(s, motif, accuracy, piece)
   local previous = s.book[motif]
   if previous and previous.accuracy >= accuracy then return false end
-  s.book[motif] = { accuracy = accuracy, strokes = copy(strokes) }
+  s.book[motif] = piece
+  piece.accuracy = accuracy
   return true
+end
+
+-- What is still missing before the pastry can go out: "base", "design", "frosting", "icing" or nothing.
+function Game:missing()
+  local work = self.s.active.work
+  return not work.base and "base" or not work.design and "design" or not work.frosting and "frosting"
+    or #self.trace.segments == 0 and "icing" or nil
 end
 
 function Game:serve()
   local s = self.s
-  if s.phase ~= "piping" then return end
+  if s.phase ~= "piping" or self:missing() then return end
   local order, trace = s.active, self.trace
   trace:up()
-  local score, strokes = trace:score(), trace:export()
-  local receipt = copy(score)
-  receipt.motif, receipt.regular, receipt.name, receipt.strokes = order.motif, order.regular, order.name, strokes
-  record(s, order.motif, score.accuracy, strokes)
-  s.active, self.trace = nil, nil
+  local icing, strokes = trace:score(), trace:export()
+  local receipt
   if order.finale then
+    receipt = copy(icing)
     receipt.base, receipt.tip, receipt.total = 0, 0, 0
-    s.finale = { strokes = strokes, accuracy = score.accuracy }
+    s.finale = look(order, strokes)
+    s.finale.accuracy = icing.accuracy
     s.phase = "table"
   else
-    if not s.first_piece then s.first_piece = { motif = order.motif, strokes = copy(strokes) } end
+    receipt = M.judge(order, icing)
+    if not s.first_piece then
+      s.first_piece = look(order, strokes)
+      s.first_piece.motif = order.work.design
+    end
     s.phase, self.last = "open", { regular = order.regular, at = s.clock }
     s.coins, s.shift_coins = s.coins + receipt.total, s.shift_coins + receipt.total
     s.served = s.served + 1
   end
-  local event = copy(receipt)
-  event.id, event.finale = order.id, order.finale
-  emit(self, "served", event)
+  record(s, order.work.design, icing.accuracy, look(order, strokes))
+  receipt.made, receipt.order = look(order, strokes), order
+  receipt.motif, receipt.regular, receipt.name, receipt.id, receipt.finale = order.motif, order.regular, order.name, order.id, order.finale
+  s.active, self.trace = nil, nil
+  emit(self, "served", copy(receipt))
   return receipt
 end
 
@@ -322,9 +431,16 @@ function Game:next_day()
   return self.s.phase
 end
 
+local function start(g, order, phase)
+  order.work = { base = order.family, design = order.motif, frosting = order.family == "tart" and "chocolate" or "berry", bits = {} }
+  g.s.active, g.s.phase = order, phase
+  g:bench()
+end
+
+-- The cake for the table is the player's own: any frosting, any toppings.
 function Game:start_finale()
   if self.s.phase ~= "finale" then return false end
-  start_trace(self, { motif = "doorway", family = "cake", finale = true }, "piping")
+  start(self, { motif = "doorway", family = "cake", finale = true }, "piping")
   return true
 end
 
@@ -332,7 +448,7 @@ function Game:start_practice(motif)
   local s = self.s
   local design = Catalog.get(motif)
   if not s.finale or not design or (s.phase ~= "morning" and s.phase ~= "closed") then return false end
-  start_trace(self, { motif = motif, family = design.family, return_phase = s.phase }, "practice")
+  start(self, { motif = motif, family = design.family, return_phase = s.phase }, "practice")
   return true
 end
 
@@ -341,7 +457,7 @@ function Game:finish_practice()
   if s.phase ~= "practice" then return end
   self.trace:up()
   local accuracy = self.trace:score().accuracy
-  local improved = record(s, s.active.motif, accuracy, self.trace:export())
+  local improved = record(s, s.active.motif, accuracy, look(s.active, self.trace:export()))
   return { accuracy = accuracy, best = s.book[s.active.motif].accuracy, improved = improved }
 end
 
@@ -371,11 +487,7 @@ function Game:buy(id)
       if s.coins < item.price then return false, "coins" end
       s.coins, s.owned[id] = s.coins - item.price, true
       -- The pastry on the bench gets the new nozzle too.
-      if id == "nozzle" and self.trace then
-        local strokes = self.trace:export()
-        s.active.wide, self.trace = true, Icing.new(s.active.motif, true)
-        self.trace:import(strokes)
-      end
+      if id == "nozzle" and self.trace then self:keep(); self:bench() end
       emit(self, "bought", { item = id })
       return true
     end

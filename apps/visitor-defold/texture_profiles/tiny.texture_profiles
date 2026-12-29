@@ -11,6 +11,12 @@
 # Web/Android/desktop get Basis Universal (transcoded by the engine to the GPU's format at load).
 # iOS gets ASTC directly: 6x6 for scenery (3.56 bpp) and 4x4 for UI (8 bpp, closer to lossless on
 # thin lines and small type). The lossless profile matches every other platform/path with RGBA.
+# The new hall's walls and floor (main/hall/shell.mesh) and garlands are drawn far below their own size
+# while the camera moves, so these have mipmaps and no more pixels than the hall shows. The shell reads one
+# channel of the two wallpapers, and one byte a pixel is as small as a compressed format.
+path_settings { path: "/assets/room/wallpaper-ornate.png" profile: "HallShell" }
+path_settings { path: "/assets/room/wallpaper-plaster.png" profile: "HallShell" }
+path_settings { path: "/assets/hall/garland.atlas" profile: "Garland" }
 path_settings { path: "/assets/pieces/**" profile: "Lossless" }
 path_settings { path: "/assets/atelier/*painting*.png" profile: "Lossless" }
 path_settings { path: "/main/atelier/atelier.atlas" profile: "Lossless" }
@@ -204,5 +210,37 @@ profiles {
     mipmaps: false
     premultiply_alpha: true
     max_texture_size: 0
+  }
+}
+
+profiles {
+  name: "HallShell"
+  platforms {
+    os: OS_ID_GENERIC
+    formats {
+      format: TEXTURE_FORMAT_LUMINANCE
+      compression_level: BEST
+      compressor: "Uncompressed"
+      compressor_preset: "UNCOMPRESSED"
+    }
+    mipmaps: true
+    premultiply_alpha: true
+    max_texture_size: 256
+  }
+}
+
+profiles {
+  name: "Garland"
+  platforms {
+    os: OS_ID_GENERIC
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+      compressor: "Uncompressed"
+      compressor_preset: "UNCOMPRESSED"
+    }
+    mipmaps: true
+    premultiply_alpha: true
+    max_texture_size: 1024
   }
 }

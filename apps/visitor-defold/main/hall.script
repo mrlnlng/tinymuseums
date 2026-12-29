@@ -1844,6 +1844,7 @@ function update(self, dt)
   local vw, fh = HallCamera.view(ww, wh)
   local t = self.t
   t:set_view(vw / ww, vw, fh)
+  t.beyond = HallCamera.beyond(ww, wh, self.css_h, vw)
   -- Museum.tsx isSuspended: no walking under the viewer, CoinFound, the board, a sheet or the games.
   local quiet = Overlays.any()
   if quiet ~= t.suspended then t:set_suspended(quiet) end

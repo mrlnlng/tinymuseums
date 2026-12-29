@@ -267,6 +267,11 @@ test("hall camera: feet 70% down the screen, inside the building's edges, centre
     local x, y = Camera.target(plan, 5, 5, 1e4, 1e4)
     near(x, (v.left + v.right) / 2) near(y, (v.bottom + v.top) / 2)
   end)
+  -- A desktop's chat panel covers the right quarter: Sothebys' desk still comes out from behind it.
+  local desk = Plan.world(BASE.places.auction.x, BASE.places.auction.y)
+  local past = Camera.beyond(1366, 768, 768, vw)
+  ok((desk - Camera.target(BASE, desk, wy, vw, vh, past)) / vw + 0.5 < 0.7)
+  eq(Camera.beyond(844, 390, 390, vw), 0) eq(Camera.beyond(768, 1024, 1024, vw), 0)
   near(BASE.view.right - BASE.view.left, 54 * S)
   near(BASE.view.top - BASE.view.bottom, 43.767257 * S, 1e-5)
 end)

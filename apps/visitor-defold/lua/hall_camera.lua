@@ -17,10 +17,14 @@ local function bounded(c, size, lo, hi)
   return math.max(lo + size / 2, math.min(hi - size / 2, c))
 end
 
+-- How far past the building's right edge the view may go: on a desktop the open chat panel covers the right
+-- of the screen, and Sothebys' desk stood behind it with no way to bring it out.
+function M.beyond(ww, wh, css_h, vw) return ww > wh and css_h >= 600 and vw * 0.22 or 0 end
+
 -- The camera's centre for a visitor whose feet are at this world point, kept inside the building.
-function M.target(plan, wx, wy_feet, vw, vh)
+function M.target(plan, wx, wy_feet, vw, vh, beyond)
   local v = plan.view
-  return bounded(wx, vw, v.left, v.right), bounded(wy_feet + RISE * vh, vh, v.bottom, v.top)
+  return bounded(wx, vw, v.left, v.right + (beyond or 0)), bounded(wy_feet + RISE * vh, vh, v.bottom, v.top)
 end
 
 -- The floor point a camera centred here keeps where the feet belong.

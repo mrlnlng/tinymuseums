@@ -239,7 +239,7 @@ function M:aim(dt)
   local look = self.look
   if not self.panned and not self.introducing then look.x, look.y = self.x, self.y end
   local wx, wy = Plan.world(look.x, look.y)
-  local tx, ty = Camera.target(self.plan, wx, wy, self.view_width, self.view_height)
+  local tx, ty = Camera.target(self.plan, wx, wy, self.view_width, self.view_height, self.beyond)
   if self.panned then self.camera_x, self.camera_y = tx, ty return end
   self.camera_x, self.camera_y = Camera.follow(self.camera_x, tx, dt), Camera.follow(self.camera_y, ty, dt)
 end

@@ -1,6 +1,6 @@
 // A visit round the branching hall in a test-hooks bundle, with the labs' fixture paintings: walks by key, tap and
 // drag, then everything there is to tap, and the doors out and back.
-//   node scripts/lab-hall-tour.mjs <bundle> <outdir> <WIDTHxHEIGHT> [walk,things,doors]
+//   node scripts/lab-hall-tour.mjs <bundle> <outdir> <WIDTHxHEIGHT> [walk,things,people,doors]
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -124,6 +124,33 @@ if (parts.includes('things')) {
   }
   await go('home')
   await tapFor('md', /^TM_DOOR home locked/, "a guest finds the member's door locked", 0.5, 0.4, 8000)
+}
+
+if (parts.includes('people')) {
+  const close = async () => { for (let i = 0; i < 2; i++) { await page.keyboard.press('Escape'); await wait(600) } }
+  await go('help'); await tapFor('help-cat-1', /^TM_SHEET help/, 'the help cat opens the guide', 0.5, 0.5); await wait(800); await shot('help'); await close()
+  await go('fun'); await tapFor('b1', /^TM_GB screen/, 'the guest board opens', 0.5, 0.5, 8000); await wait(1500); await shot('guestboard'); await close()
+  await go('fun'); await tapFor('b3', /^TM_PICK computer/, 'the computer opens the games', 0.7, 0.5); await wait(3000); await shot('computer'); await close()
+  await go('auction'); await tapFor('sothebys-desk', /^TM_TALK npc sprig/, 'Sothebys answers at the desk', 0.5, 1.15); await wait(1500); await shot('sothebys'); await close()
+  await go('entrance'); await tapFor('hall-christmas-tree', /^TM_PICK hall-christmas-tree/, 'the tree answers', 0.5, 0.6); await wait(1500); await shot('tree'); await close()
+  // The museum map's own trips, each from the far end of the building.
+  for (const spot of ['entrance', 'gallery', 'cafe', 'giftShop', 'odyssey', 'ochre']) {
+    await go(spot === 'giftShop' || spot === 'ochre' ? 'entrance' : 'gift')
+    let from = lines.length
+    await page.evaluate(() => { window.__tmMapCmd = 'open' })
+    if (!check(await seen(/^TM_MAPCARD open/, from, 6000), `the map opens for ${spot}`)) continue
+    await wait(700)
+    const box = [...lines].reverse().find((l) => l.startsWith(`TM_MAPCARD spot ${spot} `))
+    if (!check(box, `${spot} is on the map`)) { await close(); continue }
+    const [x, y, w, h] = box.split(' ').slice(3).map(Number)
+    const c = await page.evaluate(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, k: r.width / (window.__tmLayout?.w || r.width) } })
+    from = lines.length
+    const px = c.x + (x + w / 2) * c.k, py = c.y + (y + h / 2) * c.k
+    if (phone) await page.touchscreen.tap(px, py); else await page.mouse.click(px, py, { delay: 60 })
+    const got = await seen(spot === "odyssey" ? /^TM_(ODYSSEY|DOOR odyssey|PASSAGE|OVERLAY)/ : new RegExp(`^TM_MAPTRIP (reach|arrive|set) ${spot}`), from, 15000)
+    check(got, `the map takes the visitor to ${spot}: ${lines.slice(from).filter((l) => /^TM_MAP/.test(l)).slice(0, 4).join(' ; ')}`)
+    await wait(1800); await shot(`map-${spot}`); await close()
+  }
 }
 
 if (parts.includes('doors')) {

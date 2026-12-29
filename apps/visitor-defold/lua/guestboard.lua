@@ -19,8 +19,8 @@ M.REJECTED = "Your note could not be pinned up. Try again?"
 M.PLACES = {
   { 12.3, 54.5, 11.4 }, { 28.2, 60.7, 13.2 }, { 45.0, 52.0, 11.8 }, { 61.0, 57.0, 12.8 }, { 77.5, 51.5, 11.6 },
   { 19.5, 35.0, 12.4 }, { 36.5, 36.5, 11.2 }, { 53.5, 35.5, 11.4 }, { 70.0, 34.5, 12.6 },
-  { 11.0, 71.0, 12.0, true }, { 44.0, 70.5, 13.0 }, { 61.5, 73.5, 11.2, true }, { 78.5, 70.0, 11.8, true },
-} -- the 4th field: behindSitArea
+  { 11.0, 71.0, 12.0 }, { 44.0, 70.5, 13.0 }, { 61.5, 73.5, 11.2 }, { 78.5, 70.0, 11.8 },
+}
 
 local NOTE_ASPECT, BOARD_ASPECT = 695 / 718, 1550 / 2010
 
@@ -116,13 +116,12 @@ function M.layout(W, H, o)
   return L
 end
 
--- PinnedNotes.tsx: the first 13 notes in their places on a board box; avoid_sit (the hall's board) leaves
--- the places behind the sit area empty (false).
-function M.pins(board, avoid_sit)
+-- PinnedNotes.tsx: the first 13 notes in their places on a board box.
+function M.pins(board)
   local out = {}
   for i, p in ipairs(M.PLACES) do
     local w = p[3] / 100 * board.w
-    out[i] = not (avoid_sit and p[4]) and { x = board.x + p[1] / 100 * board.w, y = board.y + p[2] / 100 * board.h, w = w, h = w * NOTE_ASPECT }
+    out[i] = { x = board.x + p[1] / 100 * board.w, y = board.y + p[2] / 100 * board.h, w = w, h = w * NOTE_ASPECT }
   end
   return out
 end
@@ -137,16 +136,12 @@ function M.keyboard_lift(inner_h, view_h, view_top, note_top, foot_bottom)
   return math.max(0, math.min(centred, math.floor(note_top - view_top - 8)))
 end
 
--- hall/scene/guestboard.ts mark, overlay.ts GuestBoardNotes, museum.css .hall-guestboard-notes: the notes'
--- box over the hall's board, centred on it, as wide as it (aspect 2010 / 1550), in CSS px from the camera
--- { x, y, w, h } (world units) on a W x H screen.
-M.HALL_BOARD = { y = 1.93, width = 3.0 }
-function M.hall_box(board_x, camera, W, H)
+-- The notes' box over the hall's board, a scene item { x, y, w, h } (its middle, world units), in CSS px from
+-- the camera { x, y, w, h } (world units) on a W x H screen: left, top, width, height.
+function M.hall_box(board, camera, W, H)
   local ppu = H / camera.h
-  local w = M.HALL_BOARD.width * ppu
-  local h = w * BOARD_ASPECT
-  local cx, cy = W / 2 + (board_x - camera.x) * ppu, H / 2 - (M.HALL_BOARD.y - camera.y) * ppu
-  return { x = cx - w / 2, y = cy - h / 2, w = w, h = h }
+  return W / 2 + (board.x - board.w / 2 - camera.x) * ppu, H / 2 - (board.y + board.h / 2 - camera.y) * ppu,
+    board.w * ppu, board.h * ppu
 end
 
 -- useGuestNotes: the GET path for the page after cursor (nil for the first).

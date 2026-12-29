@@ -2,6 +2,10 @@
 local A = require "lua.advent"
 local Store = require "lua.advent_store"
 local Layout = require "lua.advent_layout"
+local Plan = require "lua.hall_plan"
+local Floor = require "lua.hall_floor"
+local Scene = require "lua.hall_scene"
+local Doors = require "lua.hall_doors"
 
 local function doc(started, found, hung) return { started = started, found = found or {}, hung = hung or {} } end
 local function at(x, y, t) return { v = x and { x = x, y = y } or false, at = t } end
@@ -30,12 +34,47 @@ test("advent: nothing hides until the member starts, then all of a room's treats
   eq(A.find(A.empty(), 1), nil, "nothing is found before the start")
 end)
 
-test("advent: hall treats wait for the part of the hall they hide in", function()
+test("advent: the hall's ten treats wait for its plan, and stay where they are when it grows", function()
   local d = A.start(A.empty(), 5)
-  local few = #A.active(d, "hall", { pedestalX = {} })
-  local all = A.active(d, "hall", { pedestalX = { 18 }, guestBoardX = 24, cafeX = 37, giftShopX = 80 })
-  eq(#all, #A.SPOTS.hall)
-  ok(few < #all and few > 0, "the entrance's are there from the first")
+  eq(#A.active(d, "hall"), 0)
+  local small, grown = A.active(d, "hall", Plan.new { slots = 26, doors = 0 }), A.active(d, "hall", Plan.new { slots = 66, doors = 8 })
+  eq(#small, 10); eq(#grown, 10)
+  local days = {}
+  for i, it in ipairs(small) do
+    days[i] = it.day
+    eq(grown[i].day, it.day); eq(grown[i].x, it.x); eq(grown[i].y, it.y); eq(grown[i].z, it.z)
+  end
+  table.sort(days)
+  eq(table.concat(days, " "), "1 3 7 11 13 15 16 17 19 20")
+end)
+
+test("advent: every hall treat stands on the floor in view, near where a visitor can walk, and takes no other tap", function()
+  local plan = Plan.new { slots = 26, doors = 0 }
+  local placed = Doors.place({ { id = "atelier", to = "atelier", x = 0, style = "gallery" }, { id = "hall-pond-1", to = "pond", x = 1, style = "forest" } })
+  local scene = Scene.build { plan = plan, slots = {}, total = 26, doors = placed }
+  local start, rooms, count = plan.places.entrance, {}, 0
+  local spot = {}
+  for _, s in ipairs(A.SPOTS.hall) do spot[s.day] = s end
+  for _, it in ipairs(A.active(A.start(A.empty(), 5), "hall", plan)) do
+    local s, name = spot[it.day], "treat " .. it.day
+    local room = plan.room_at(s.fx, s.fy)
+    ok(room and s.fx - it.w / 2 > room.x0 and s.fx + it.w / 2 < room.x1, name .. " is clear of the side walls")
+    ok(it.y - it.h / 2 >= room.y0 * Plan.K + 0.3, name .. " is above the front kerb")
+    if not rooms[room.id] then rooms[room.id], count = true, count + 1 end
+    local x, y = Floor.nearest(plan, s.fx, s.fy)
+    ok(math.sqrt((x - s.fx) ^ 2 + (y - s.fy) ^ 2) < Plan.S, name .. " has floor beside it")
+    ok(#Floor.path(plan, start.x, start.y, x, y) > 0, name .. " can be walked to")
+    local tap = A.MIN_TAP / (390 / (12.2 * Plan.S)) / 2 -- a sideways phone, where the 44 px box is widest
+    for _, o in ipairs(scene.items) do
+      if o.z > it.z then
+        local w = math.min(it.x + it.w / 2, o.x + o.w / 2) - math.max(it.x - it.w / 2, o.x - o.w / 2)
+        local h = math.min(it.y + it.h / 2, o.y + o.h / 2) - math.max(it.y - it.h / 2, o.y - o.h / 2)
+        ok(w <= 0 or h <= 0 or w * h <= 0.25 * it.w * it.h, name .. " shows past " .. o.key)
+      end
+      ok(not o.interactive or math.abs(o.x - it.x) > tap or math.abs(o.y - it.y) > tap, name .. " leaves " .. o.key .. " its tap")
+    end
+  end
+  ok(count >= 9, "spread through the building")
 end)
 
 test("advent: a small treat still has a 44 px tap box", function()

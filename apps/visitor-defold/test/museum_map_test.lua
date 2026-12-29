@@ -135,3 +135,15 @@ test("museum map: Gallery and The Odyssey Dash's door are where the art draws th
   eq(Map.spot_at(card, 238, 760), "entrance")
   eq(Map.spot_at(card, 350, 357), nil) -- the atelier is not a hall spot
 end)
+
+test("museum map: every spot in the hall is a place on its plan that a visitor can walk to", function()
+  local Plan, Floor = require "lua.hall_plan", require "lua.hall_floor"
+  local plan = Plan.new { slots = 26, doors = 0 }
+  local from = plan.places.entrance
+  eq(#Map.SPOT_ORDER, 6)
+  for _, id in ipairs(Map.SPOT_ORDER) do
+    local at = plan.places[Plan.spot(id)]
+    ok(Floor.free(plan, at.x, at.y), id)
+    ok(#Floor.path(plan, from.x, from.y, at.x, at.y) > 0 or at == from, id)
+  end
+end)

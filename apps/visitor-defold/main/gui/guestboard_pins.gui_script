@@ -1,7 +1,7 @@
--- The notes pinned on the hall's own guest board (Museum.tsx .hall-guestboard-notes, PinnedNotes avoidSitArea,
+-- The notes pinned on the hall's own guest board (Museum.tsx .hall-guestboard-notes, PinnedNotes,
 -- overlay.ts GuestBoardNotes): the board's first page of notes (GET /api/guestboard, fetched once the board
--- hangs, again after the board overlay closes), drawn over the board where it stands in the hall, none
--- behind the sit area. Reads the board's x and the camera from lua/hall_view.lua.
+-- hangs, again after the board overlay closes), drawn over the board where it hangs in the hall. Reads the
+-- board (item b1) and the camera from lua/hall_view.lua.
 local G = require "lua.guestboard"
 local View = require "lua.hall_view"
 local Overlays = require "lua.overlays"
@@ -19,7 +19,7 @@ local function fetch(self)
     local ok, body = pcall(json.decode, r.body or "")
     if r.outcome ~= "ok" or not ok then return end
     self.notes = G.page_notes(body)
-    self.drawn_at = nil
+    self.drawn_w = nil
     probe("TM_GB pins " .. #self.notes)
   end })
 end
@@ -35,6 +35,7 @@ function init(self)
   self.root = Note.box(nil)
   self.pins = {}
   for i = 1, #G.PLACES do self.pins[i] = Note.new(self.root) end
+  self.at = vmath.vector3()
   gui.set_enabled(self.root, false)
 end
 
@@ -44,22 +45,29 @@ function update(self, dt)
   if self.board_open and not open then fetch(self) end -- the board may have a new note pinned on it
   self.board_open = open
   local W, H = gui.get_width(), gui.get_height()
-  local cam, x = View.camera, View.board_x
-  local b = cam and x and G.hall_box(x, cam, W, H)
+  local cam, scene = View.camera, View.scene
+  local board = scene and scene.by_key.b1
+  local x, y, w, h
+  if cam and board then x, y, w, h = G.hall_box(board, cam, W, H) end
   -- Museum.tsx defers useGuestNotes until the board hangs. In the hall here the board has hung when it
-  -- is on screen (or its overlay is open), not when the layout first names its x: asking at boot put a
+  -- is on screen (or its overlay is open), not when the layout first names it: asking at boot put a
   -- GET /api/guestboard in the first 20 s, where the web makes none (H2-31).
-  local onscreen = b and b.x < W and b.x + b.w > 0
+  local onscreen = x and x < W and x + w > 0 and y < H and y + h > 0
   if (onscreen or open) and not self.fetched then self.fetched = true; fetch(self) end
-  local seen = onscreen and #self.notes > 0
-  gui.set_enabled(self.root, seen or false)
+  local seen = onscreen and #self.notes > 0 or false
+  if seen ~= self.seen then self.seen = seen; gui.set_enabled(self.root, seen) end
   if not seen then return end
-  local key = ("%.1f %.1f %.1f"):format(b.x, b.y, b.w)
-  if key == self.drawn_at then return end
-  self.drawn_at = key
-  local places = G.pins(b, true)
-  for i, n in ipairs(self.pins) do
-    local note = self.notes[i]
-    if note and places[i] then Note.show(H, W, n, places[i], note) else Note.hide(n) end
+  -- The notes are laid out once from the board's corner; walking only moves them all together.
+  if w ~= self.drawn_w or W ~= self.W or H ~= self.H then
+    self.drawn_w, self.W, self.H, self.x = w, W, H, nil
+    local places = G.pins({ x = 0, y = 0, w = w, h = h })
+    for i, n in ipairs(self.pins) do
+      local note = self.notes[i]
+      if note then Note.show(H, W, n, places[i], note) else Note.hide(n) end
+    end
   end
+  if x == self.x and y == self.y then return end
+  self.x, self.y = x, y
+  self.at.x, self.at.y = x, -y
+  gui.set_position(self.root, self.at)
 end

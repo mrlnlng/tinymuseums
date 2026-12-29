@@ -8,7 +8,7 @@ test("hall shell: every quad is whole: four corners, uvs and colours, a known pa
   local quads = Shell.build(plan, { { x = 39, wall = 34.5 } })
   ok(#quads * 6 < 30000, "vertex budget: " .. #quads * 6)
   for i, q in ipairs(quads) do
-    ok(q.page >= Shell.FLAT and q.page <= Shell.GLOW, "page of " .. i)
+    ok(q.page >= Shell.FLAT and q.page <= Shell.WOOD, "page of " .. i)
     ok(#q.p == 8 and #q.uv == 8 and #q.c == 4, "size of " .. i)
     for k = 1, 8 do ok(q.p[k] == q.p[k] and q.uv[k] == q.uv[k], "nan in " .. i) end
     for k = 1, 4 do
@@ -17,19 +17,20 @@ test("hall shell: every quad is whole: four corners, uvs and colours, a known pa
   end
 end)
 
-test("hall shell: the marble covers each room once, and half its tiles again in the second colour", function()
-  local tiles, area = 0, 0
+test("hall shell: the boards cover each room once, all the same height", function()
+  local boards, area = 0, 0
   for _, q in ipairs(Shell.build({
     themes = plan.themes, portals = {}, walls = {}, rugs = {}, sconces = {}, medallion = plan.medallion, view = plan.view,
     rooms = { { id = "r", theme = "navy", x0 = 0, y0 = 0, x1 = 4 * S, y1 = 3 * S, high = 5 } },
   }, {})) do
-    if q.page == Shell.MARBLE then
-      tiles = tiles + 1
+    if q.page == Shell.WOOD then
+      boards = boards + 1
+      near(q.p[6] - q.p[4], S / 2 * K, 1e-9)
       area = area + (q.p[3] - q.p[1]) * (q.p[6] - q.p[4])
     end
   end
-  eq(tiles, 1 + 6)
-  near(area, (12 + 6) * S * S * K, 1e-6)
+  eq(boards, 6)
+  near(area, 12 * S * S * K, 1e-6)
 end)
 
 test("hall shell: back walls stand to their height and nothing of a kerb is taller than its top", function()

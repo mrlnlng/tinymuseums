@@ -5,7 +5,7 @@ local HallPlan = require "lua.hall_plan"
 local M = {}
 
 -- What a quad's colour is multiplied by, in main/hall/shell.fp.
-M.FLAT, M.DAMASK, M.MARBLE, M.GLOW = 0, 1, 2, 3
+M.FLAT, M.DAMASK, M.MARBLE, M.GLOW, M.WOOD = 0, 1, 2, 3, 4
 
 local S, K = HallPlan.S, HallPlan.K
 local THICK, CROWN, WAINSCOT = 0.26 * S, 0.24 * S, 0.52 * S
@@ -23,6 +23,12 @@ local OUTSIDE = rgb("#2b1518")
 local CREAM, CREAM_LOW, CREAM_LINE = rgb("#f6e8cb"), rgb("#dcc49c"), rgb("#a98458")
 local WOOD, WOOD_LIGHT, WOOD_DARK = rgb("#74432c"), rgb("#87523a"), rgb("#4d2a1d")
 local GOLD = rgb("#d9ae5f")
+local BOARDS = rgb("#cfa774") -- the floor, one wood all through the building
+-- assets/room/floor-honey.png: the pixel rows between its boards, whose heights grow down the picture. Laid one
+-- board at a time, all of them come out the same height.
+local SEAMS, ART_W, ART_H = { 33, 51, 70.5, 91, 112, 134.5, 158, 182.5, 207.5 }, 512, 222
+local BOARD = S / 2
+local ART_WIDE = ART_W / 21.8 * BOARD * K -- the picture's width on the floor, its boards in proportion
 local LIGHT = "#ffe8ac"
 local SHADOW = "#1d0b0e"
 
@@ -37,11 +43,10 @@ local function quad(out, page, x0, y0, x1, y1, c, uv, top, right)
   }
 end
 
--- A floor rectangle. `turn` lays the marble the other way round, so neighbouring tiles do not match up.
-local function floor_quad(out, page, x0, y0, x1, y1, c, turn, top, right)
+-- A floor rectangle.
+local function floor_quad(out, page, x0, y0, x1, y1, c, top, right)
   local u0, v0, u1, v1 = x0 / MARBLE_TILE, y0 / MARBLE_TILE, x1 / MARBLE_TILE, y1 / MARBLE_TILE
-  local uv = turn and { v0, u0, v0, u1, v1, u1, v1, u0 } or { u0, v0, u1, v0, u1, v1, u0, v1 }
-  quad(out, page, x0, y0 * K, x1, y1 * K, c, page == M.MARBLE and uv or nil, top, right)
+  quad(out, page, x0, y0 * K, x1, y1 * K, c, page == M.MARBLE and { u0, v0, u1, v0, u1, v1, u0, v1 } or nil, top, right)
 end
 
 local function frame(out, x0, y0, x1, y1, w, c)
@@ -55,12 +60,13 @@ local function theme_of(plan, thing) return plan.themes[thing.theme] or plan.the
 
 local function floor(out, plan, r)
   local t = theme_of(plan, r)
-  floor_quad(out, M.MARBLE, r.x0, r.y0, r.x1, r.y1, rgb(t.tiles[1], 0.95))
-  local dark = rgb(t.tiles[2], 0.95)
-  for i = math.floor(r.x0 / S + 0.5), math.floor(r.x1 / S + 0.5) - 1 do
-    for j = math.floor(r.y0 / S + 0.5), math.floor(r.y1 / S + 0.5) - 1 do
-      if (i + j) % 2 == 1 then floor_quad(out, M.MARBLE, i * S, j * S, (i + 1) * S, (j + 1) * S, dark, true) end
-    end
+  -- Counted from the building's corner, so boards run on from room to room.
+  for j = math.floor(r.y0 / BOARD + 0.5), math.floor(r.y1 / BOARD + 0.5) - 1 do
+    local n = #SEAMS - 1
+    local top, foot = 1 - SEAMS[n - j % n] / ART_H, 1 - SEAMS[n - j % n + 1] / ART_H
+    local shift = math.floor(j / n) * 0.37 -- the joints of one set of boards do not line up with the next
+    local u0, u1 = r.x0 / ART_WIDE + shift, r.x1 / ART_WIDE + shift
+    quad(out, M.WOOD, r.x0, j * BOARD * K, r.x1, (j + 1) * BOARD * K, BOARDS, { u0, foot, u1, foot, u1, top, u0, top })
   end
   if r.name then
     local a, b = 0.3 * S, 0.46 * S
@@ -139,13 +145,13 @@ local function floor_shadow(out, w)
   local dark = rgb(SHADOW, 1, w.kerb and 0.16 or 0.34)
   local d = (w.kerb and 0.35 or 1.1) * S
   if w.facing == "S" then
-    floor_quad(out, M.FLAT, w.x0, w.y0 - d, w.x1, w.y0, clear(dark), nil, dark)
+    floor_quad(out, M.FLAT, w.x0, w.y0 - d, w.x1, w.y0, clear(dark), dark)
   elseif w.facing == "N" then
-    floor_quad(out, M.FLAT, w.x0, w.y0, w.x1, w.y0 + d, dark, nil, clear(dark))
+    floor_quad(out, M.FLAT, w.x0, w.y0, w.x1, w.y0 + d, dark, clear(dark))
   elseif w.facing == "E" then
-    floor_quad(out, M.FLAT, w.x0, w.y0, w.x0 + d * 0.6, w.y1, dark, nil, nil, clear(dark))
+    floor_quad(out, M.FLAT, w.x0, w.y0, w.x0 + d * 0.6, w.y1, dark, nil, clear(dark))
   else
-    floor_quad(out, M.FLAT, w.x0 - d * 0.6, w.y0, w.x0, w.y1, clear(dark), nil, nil, dark)
+    floor_quad(out, M.FLAT, w.x0 - d * 0.6, w.y0, w.x0, w.y1, clear(dark), nil, dark)
   end
 end
 
@@ -239,7 +245,7 @@ function M.build(plan, lights)
   for _, r in ipairs(plan.portals) do
     if r.y0 <= 0 then
       local day = rgb(LIGHT, 1, 0.38)
-      floor_quad(out, M.FLAT, r.x0, r.y0, r.x1, r.y0 + 2.2 * S, day, nil, clear(day))
+      floor_quad(out, M.FLAT, r.x0, r.y0, r.x1, r.y0 + 2.2 * S, day, clear(day))
     end
   end
   for _, w in ipairs(plan.walls) do floor_shadow(out, w) end

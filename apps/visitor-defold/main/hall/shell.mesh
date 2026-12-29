@@ -3,5 +3,6 @@ vertices: "/main/hall/shell.buffer"
 textures: "/assets/room/wallpaper-ornate.png"
 textures: "/assets/room/wallpaper-plaster.png"
 textures: "/assets/hall-fx/glow.png"
+textures: "/assets/room/floor-honey.png"
 primitive_type: PRIMITIVE_TRIANGLES
 position_stream: "position"

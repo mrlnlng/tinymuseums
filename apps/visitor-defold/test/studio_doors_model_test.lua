@@ -233,3 +233,35 @@ test("doors model: the wall range runs past the gift shop, and past a door dragg
   eq(M.clamp_x(s, "hall", -100), -9.1)
   eq(M.clamp_x(s, "atelier", 100), 10.6)
 end)
+
+test("doors model: anchors are checked as the server checks a save, on the shared cases", function()
+  local file = assert(io.open("test/hall-doors-cases.json", "rb"))
+  local source = file:read("*a"):gsub("%[", "{"):gsub("%]", "}"):gsub('"([%w-]+)"%s*:', '["%1"] =')
+  file:close()
+  for _, c in ipairs(assert(loadstring("return " .. source))().cases) do
+    local doors = { base()[3] }
+    for i, record in ipairs(c.doors) do
+      doors[#doors + 1] = loose({ id = record.id, to = record.to, x = (i - 1) * 5, anchorId = record.anchorId })
+    end
+    local checked, reason = M.check(state(), doors)
+    eq(reason, c.save, c.name)
+    eq(checked ~= nil, c.save == nil, c.name)
+  end
+  local list = base()
+  list[2].anchorId = "door-0"
+  eq(select(2, M.check(state(), list)), "bad_anchor", "only a hall door stands at an anchor")
+end)
+
+test("doors model: the floor plan always offers a free annex place, up to the most doors there can be", function()
+  local function spots(...)
+    local placed = {}
+    for _, anchor in ipairs({ ... }) do placed[#placed + 1] = { anchor = anchor } end
+    return M.plan_anchors(placed)
+  end
+  eq(table.concat(spots(), " "), "atelier pond door-0 door-1 door-2")
+  eq(#spots("door-4"), 8)
+  eq(#spots("door-0", "door-1", "door-2"), 8)
+  local all = {}
+  for n = 0, 23 do all[#all + 1] = "door-" .. n end
+  eq(#spots(unpack(all)), 26)
+end)

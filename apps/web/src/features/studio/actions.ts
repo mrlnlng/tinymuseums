@@ -188,12 +188,17 @@ export async function discardLocationAction(formData: FormData): Promise<void> {
 
 // Doors: the editor changes its own copy with the rules in rooms/doors.ts and saves the whole set
 // as a draft; the server checks it again before keeping it.
-export async function saveDoorsAction(doors: MuseumDoor[]): Promise<{ ok: boolean }> {
+export async function saveDoorsAction(
+  doors: MuseumDoor[],
+  draftRevision: string,
+): Promise<{ ok: true; draftRevision: string } | { ok: false; error: string; stale: boolean }> {
   await requireHallOwner()
-  const result = await studioService.saveDoors(doors)
+  const result = await studioService.saveDoors(doors, { doorFormat: 2, draftRevision })
+  // A refused save must not hand the page a newer draft: its next save would overwrite that one unseen.
+  if (!result.ok) return { ok: false, error: result.error, stale: result.status === 409 }
   revalidatePath('/studio/doors')
   revalidatePath('/studio')
-  return { ok: result.ok }
+  return { ok: true, draftRevision: result.draftRevision }
 }
 
 export async function publishDoorsAction(): Promise<void> {

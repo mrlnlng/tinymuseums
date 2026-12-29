@@ -3,6 +3,7 @@
 -- editor's own state. No Defold calls and no HTTP, so test/studio_doors_test.lua runs it under LuaJIT;
 -- main/studio/studio.gui_script paints the ops with main/pond/ops.lua and sends the requests.
 local Model = require "lua.studio_doors_model"
+local HallDoors = require "lua.hall_doors"
 local NpcCast = require "lua.npc_cast"
 
 local M = {}
@@ -157,7 +158,13 @@ function M.new(body, start_room)
     drag = nil,
     scroll = 0,
     scroll_to = nil,
+    plan_scroll = 0,
     wall = nil,
+    -- Names the draft this editor read (nil from a server that knows nothing of anchors). A save sends it
+    -- back, and is refused as stale when the draft has changed since.
+    draft_revision = nil,
+    stale = false,
+    resave = false,
     error = nil,
     before = nil,
     after_save = nil,
@@ -262,11 +269,24 @@ end
 
 -- Requests and answers ------------------------------------------------------------------------------
 
+local function save_request(state)
+  return { kind = "save", method = "PUT", path = M.PATH, body = {
+    doors = state.doors,
+    doorFormat = state.draft_revision and 2 or nil,
+    draftRevision = state.draft_revision,
+  } }
+end
+
 local function send_save(state, next_doors, before)
-  state.doors = next_doors
+  state.doors = state.draft_revision and Model.anchor_doors(next_doors) or next_doors
+  if state.draft_revision and state.saving then
+    -- Each save must name the draft the one before it left, so this one waits for that answer.
+    state.resave = true
+    return nil
+  end
   state.before = before
   state.saving = true
-  return { kind = "save", method = "PUT", path = M.PATH, body = { doors = state.doors } }
+  return save_request(state)
 end
 
 function M.edit(state, id, change)
@@ -492,6 +512,9 @@ function M.act(state, h)
   elseif id == "door_pick" then
     M.pick(state, h.data)
     return pending
+  elseif id == "door_plan_scroll" then
+    state.plan_scroll = (state.plan_scroll or 0) + (h.data == "right" and 200 or -200)
+    return pending
   elseif id == "door_scroll" then
     local wall = state.wall
     if wall then
@@ -503,7 +526,8 @@ function M.act(state, h)
 
   local door = M.selected_door(state)
   if id == "door_style" then
-    if door and not Model.is_fixed(door) then return M.edit(state, door.id, { style = h.data }) end
+    if door and not Model.is_fixed(door) then return M.edit(state, door.id, { style = h.data }) or pending end
+    return pending
   elseif id == "door_scale_down" or id == "door_scale_up" then
     if door and not Model.is_fixed(door) then
       M.slide_by(state, door.id, "scale", id == "door_scale_up" and 0.05 or -0.05)
@@ -523,13 +547,22 @@ function M.act(state, h)
       local next_index = ((current - 1 + step) % #list) + 1
       local npc = list[next_index]
       local guide = npc and { npc = npc, lines = door.guide and door.guide.lines or M.first_lines(state, door) } or false
-      return M.edit(state, door.id, { guide = guide })
+      return M.edit(state, door.id, { guide = guide }) or pending
     end
     return pending
   elseif id == "door_under" then
     if door and door.room == "hall" and not Model.is_fixed(door) then
-      return M.edit(state, door.id, { under = not door.under })
+      return M.edit(state, door.id, { under = not door.under }) or pending
     end
+    return pending
+  elseif id == "door_spot" then
+    for _, place in ipairs(Model.place_hall(state.doors)) do
+      if place.anchor == h.data then
+        M.pick(state, place.door.id)
+        return pending
+      end
+    end
+    if door and door.room == "hall" then return M.edit(state, door.id, { anchorId = h.data }) or pending end
     return pending
   elseif id == "door_to_prev" or id == "door_to_next" then
     local list = M.other_rooms(state)
@@ -557,6 +590,10 @@ function M.act(state, h)
   return pending
 end
 
+function M.take_revision(state, body)
+  if type(body) == "table" and type(body.draftRevision) == "string" then state.draft_revision = body.draftRevision end
+end
+
 -- `receive` returns a follow-up request when a pending field had to be saved before publishing.
 function M.receive(state, kind, status, body)
   local error_text = type(body) == "table" and type(body.error) == "string" and body.error or nil
@@ -566,6 +603,9 @@ function M.receive(state, kind, status, body)
       local selected = state.selected
       state.status = "ready"
       state.error = nil
+      state.draft_revision = type(body.draftRevision) == "string" and body.draftRevision or nil
+      if state.stale then state.stale, state.problem = false, nil end
+      state.saving, state.resave = false, false
       state.doors = Model.clone(body.draft)
       state.published = Model.clone(body.published or {})
       state.paintings = Model.clone(body.paintings or {})
@@ -594,18 +634,26 @@ function M.receive(state, kind, status, body)
     state.saving = false
     if status >= 200 and status < 300 then
       state.problem = nil
+      M.take_revision(state, body)
+      if state.resave then
+        state.resave, state.saving = false, true
+        state.before = Model.clone(state.doors)
+        return save_request(state)
+      end
       local after = state.after_save
       state.after_save = nil
       if after == "publish" then return M.publish(state) end
       if after == "discard" then return M.discard(state) end
     else
-      state.after_save = nil
+      state.after_save, state.resave = nil, false
+      state.stale = status == 409
       state.doors = Model.clone(state.before or state.doors)
       state.problem = error_text or "That change could not be saved. Try again."
     end
   elseif kind == "publish" then
     state.busy = false
     if status >= 200 and status < 300 then
+      M.take_revision(state, body)
       state.published = Model.clone(state.doors)
       state.notice, state.problem = "The doors are live", nil
     else
@@ -614,6 +662,7 @@ function M.receive(state, kind, status, body)
   elseif kind == "discard" then
     state.busy = false
     if status >= 200 and status < 300 then
+      M.take_revision(state, body)
       state.doors = Model.clone(state.published)
       if not (state.selected and M.find(state, state.selected)) then state.selected = M.first_in_room(state, state.room) end
       state.notice, state.problem = "Back to the doors that are live", nil
@@ -645,13 +694,82 @@ local function room_colors(state, C)
   return C.atelier, C.hall_ink
 end
 
+-- The hall from above: the chosen door moves to a free place, and a taken place chooses its door.
+local PLAN_ACROSS, PLAN_DOWN, PLAN_SPOT = 9, 6, 34
+
+local function plan_layout(state, x0, y, w, measure, C, ops, hits)
+  local placed = Model.place_hall(state.doors)
+  local anchors = Model.plan_anchors(placed)
+  local door_at, offered = {}, {}
+  for _, place in ipairs(placed) do door_at[place.anchor] = place.door end
+  for i, anchor in ipairs(anchors) do offered[i] = { anchor = anchor } end
+  local chosen = M.selected_door(state)
+  local rooms = {}
+  for column = 0, HallDoors.columns(offered) - 1 do rooms[#rooms + 1] = HallDoors.annex_room(column) end
+  local left, right = rooms[#rooms][1] - 1, 0
+  for _, room in ipairs(HallDoors.PLAN) do
+    rooms[#rooms + 1] = room
+    right = math.max(right, room[3] + 1)
+  end
+
+  local pad, pan_w = 16, 44
+  local note = chosen and ("Choose a free place (+) for “" .. Model.door_name(chosen, state) .. "”, or another door to move that one.")
+    or "Choose a door, then a free place (+) for it."
+  local at = ""
+  for _, place in ipairs(placed) do
+    if place.door == chosen then at = "Now: " .. Model.anchor_label(state, place.anchor) .. "." end
+  end
+  local note_lines = wrap(measure, "body", note .. " " .. at, 14, w - pad * 2)
+  local map = { x = x0 + pad, y = y + 58 + #note_lines * 19 + 10, w = w - pad * 2, h = 60 * PLAN_DOWN + 16 }
+  local r = { x = x0, y = y, w = w, h = map.y - y + map.h + pad }
+  local over = math.max(0, (right - left) * PLAN_ACROSS - map.w)
+  state.plan_scroll = math.max(0, math.min(over, state.plan_scroll or 0))
+  card(ops, r, C)
+  heading(ops, x0 + pad, y + 12, crop(measure, "title", "Places in the hall", 24, w - pad * 2 - pan_w * 2 - 16), 24, C)
+  text_op(ops, x0 + pad, y + 58, joined(note_lines), "body", 14, C.soft)
+  if over > 0 then
+    button(measure, ops, hits, x0 + w - pad - pan_w * 2 - 6, y + 10, pan_w, 40, "<", "dark", "door_plan_scroll", "left", true, C)
+    button(measure, ops, hits, x0 + w - pad - pan_w, y + 10, pan_w, 40, ">", "dark", "door_plan_scroll", "right", true, C)
+  end
+  local function px(x) return map.x + (x - left) * PLAN_ACROSS - state.plan_scroll end
+  for _, room in ipairs(rooms) do
+    local l, rr = math.max(map.x, px(room[1])), math.min(map.x + map.w, px(room[3]))
+    if rr - l > 2 then
+      local h = (room[4] - room[2]) * PLAN_DOWN
+      box_op(ops, { x = l, y = map.y + room[2] * PLAN_DOWN, w = rr - l, h = h }, C.border, 2)
+      box_op(ops, { x = l + 1, y = map.y + room[2] * PLAN_DOWN + 1, w = rr - l - 2, h = h - 2 }, C.wall, 2)
+    end
+  end
+  local entrance = px(26)
+  if entrance - 30 > map.x and entrance + 30 < map.x + map.w then
+    text_op(ops, entrance, map.y + 59 * PLAN_DOWN + 10, "Entrance", "ui", 11, C.soft, "c")
+  end
+  for _, anchor in ipairs(anchors) do
+    local place, door = HallDoors.at(anchor), door_at[anchor]
+    local box = { x = px(place.x) - PLAN_SPOT / 2, y = map.y + place.wall * PLAN_DOWN, w = PLAN_SPOT, h = PLAN_SPOT }
+    if box.x >= map.x and box.x + box.w <= map.x + map.w then
+      box_op(ops, box, C.ink, 8)
+      box_op(ops, { x = box.x + 2, y = box.y + 2, w = box.w - 4, h = box.h - 4 }, door and door.id == state.selected and C.pill or C.card, 6)
+      if door then
+        local colors = DOOR_COLORS[door.style] or DOOR_COLORS.gallery
+        box_op(ops, { x = box.x + 10, y = box.y + 6, w = 14, h = 22 }, colors.body, 4)
+        box_op(ops, { x = box.x + 12, y = box.y + 9, w = 10, h = 3 }, colors.trim, 1)
+      else
+        text_op(ops, box.x + box.w / 2, box.y + box.h / 2 + 1, "+", "ui", 18, C.ink, "c")
+      end
+      hit(hits, { id = "door_spot", data = anchor, enabled = door ~= nil or (chosen ~= nil and not (state.saving or state.busy)), r = box })
+    end
+  end
+  return r
+end
+
 -- One room's wall: its hint, pan controls, paintings, fixtures, was-ghosts, doors and guides.
 local function wall_layout(state, x0, y, w, measure, C, ops, hits)
   local room = state.room
   local ppu = Model.PIXELS[room] or 46
   local wall_h = 4.6 * ppu
   local bg, fg = room_colors(state, C)
-  local hint = room == "hall" and "The whole hall; paintings step aside for a door."
+  local hint = room == "hall" and "The hall in older versions of the museum; paintings step aside for a door."
     or room == "pond" and "The bank of the pond, the forest gate at the left end."
     or "The fashion area, door end on the left."
   local hint_color = room == "pond" and C.pond_ink or C.hall_ink
@@ -1149,6 +1267,15 @@ function M.layout(view, W, H, measure, clip, C)
   if state.problem and state.problem ~= "" then
     text_op(ops, x0, y, joined(wrap(measure, "body", state.problem, 14, content_w)), "body", 14, C.bad)
     y = y + #wrap(measure, "body", state.problem, 14, content_w) * 20 + 10
+  end
+
+  if state.stale then
+    button(measure, ops, hits, x0, y, button_width(measure, "Reload", 40), 40, "Reload", "primary", "door_retry", nil, true, C)
+    y = y + 40 + 12
+  end
+
+  if state.room == "hall" and state.draft_revision then
+    y = y + plan_layout(state, x0, y, content_w, measure, C, ops, hits).h + 16
   end
 
   -- The wall.

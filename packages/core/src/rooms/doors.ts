@@ -268,6 +268,20 @@ export function annexColumns(placed: readonly Pick<PlacedDoor, 'anchor'>[]): num
   return Math.max(0, ...placed.map(({ anchor }) => Math.floor((annexSpot(anchor) ?? -1) / 3) + 1))
 }
 
+/** The places the Studio's floor plan offers: the main two, and the west annex up to its first room with a free place. */
+export function planAnchors(placed: readonly Pick<PlacedDoor, 'anchor'>[]): string[] {
+  const taken = new Set(placed.map(({ anchor }) => anchor))
+  let spots = Math.max(1, annexColumns(placed)) * 3
+  if (Array.from({ length: spots }, (_, n) => `door-${n}`).every((anchor) => taken.has(anchor))) spots = Math.min(MAX_DOORS, spots + 3)
+  return [...MAIN_ANCHORS.map((main) => main.to), ...Array.from({ length: spots }, (_, n) => `door-${n}`)]
+}
+
+/** What the Studio calls a place on the hall's walls. */
+export function anchorLabel(anchor: string): string {
+  const main = MAIN_ANCHORS.find((each) => each.to === anchor)
+  return main ? `the main door to ${ROOM_LABEL(main.to)}` : `west annex, place ${annexSpot(anchor)! + 1}`
+}
+
 /** The same doors with the anchor each hall door stands at written on it. */
 export function anchorDoors(doors: readonly MuseumDoor[]): MuseumDoor[] {
   const placed = new Map(placeHallDoors(doors.filter((door) => door.room === 'hall')).map((place) => [place.door, place.anchor]))

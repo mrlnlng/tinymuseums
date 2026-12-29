@@ -9,12 +9,12 @@ export const dynamic = 'force-dynamic'
 export default async function DoorsPage({ searchParams }: { searchParams: Promise<{ room?: string; m?: string; k?: string }> }) {
   const { room, m, k } = await searchParams
   await requireHallOwner()
-  const { draft, published, paintings } = await doorsService.state()
+  const { draft, published, draftRevision, paintings } = await doorsService.state()
   const start: DoorRoom = (room && doorRoom(room)?.id) || 'hall'
   return (
     <>
       <Message m={m} k={k} />
-      <DoorEditor initial={draft} published={published} startRoom={start} paintings={paintings} />
+      <DoorEditor initial={draft} published={published} draftRevision={draftRevision} startRoom={start} paintings={paintings} />
     </>
   )
 }

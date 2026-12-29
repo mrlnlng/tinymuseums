@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  addPassage, anchorDoors, annexColumns, checkDoors, DEFAULT_DOORS, doorName, doorTarget, editDoor, HALL_PLAN, placeHallDoors, readDoors, removeDoor,
+  addPassage, anchorDoors, annexColumns, checkDoors, DEFAULT_DOORS, doorName, doorTarget, editDoor, HALL_PLAN, placeHallDoors, planAnchors, readDoors, removeDoor,
   type HallDoorRecord, type MuseumDoor,
 } from './doors.ts'
 
@@ -164,4 +164,12 @@ test('moving a door to an anchor leaves its x alone', () => {
   assert.equal(door.anchorId, 'door-4')
   assert.equal(door.x, -9.1)
   assert.deepEqual(editDoor(DEFAULT_DOORS, 'atelier', { anchorId: 'pond' }), { ok: false, reason: 'wrong_anchor' })
+})
+
+test('the floor plan always offers a free annex place, up to the most doors there can be', () => {
+  const spots = (...anchors: string[]) => planAnchors(anchors.map((anchor) => ({ anchor })))
+  assert.deepEqual(spots(), ['atelier', 'pond', 'door-0', 'door-1', 'door-2'])
+  assert.equal(spots('door-4').length, 8)
+  assert.equal(spots('door-0', 'door-1', 'door-2').length, 8)
+  assert.equal(spots(...Array.from({ length: 24 }, (_, n) => `door-${n}`)).length, 26)
 })

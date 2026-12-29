@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import {
-  addPassage, DOOR_HEIGHT, DOOR_ROOMS, DOOR_STYLES, doorName, doorRoom, doorWidth, editDoor, isFixedDoor, MAX_DOOR_SCALE, MAX_GUIDE_LINE, MAX_GUIDE_LINES, MIN_DOOR_SCALE, removeDoor,
+  addPassage, anchorDoors, DOOR_HEIGHT, DOOR_ROOMS, DOOR_STYLES, doorName, doorRoom, doorWidth, editDoor, isFixedDoor, MAX_DOOR_SCALE, MAX_GUIDE_LINE, MAX_GUIDE_LINES, MIN_DOOR_SCALE, removeDoor,
   type DoorRoom, type DoorStyle, type MuseumDoor,
 } from '@tiny/core/rooms'
 import { CONFIG } from '@/features/hall/scene/config'
@@ -11,6 +11,7 @@ import { assetUrl, type AssetName } from '@/shared/lib/assets'
 import { hallDoorSpan } from '@/features/hall/scene/layout'
 import { doorArtUrl } from '@/features/rooms/door-art'
 import { gameHallLayout } from '@/features/studio/game-hall'
+import HallPlan from '@/features/studio/components/HallPlan'
 import { discardDoorsAction, publishDoorsAction, saveDoorsAction } from '@/features/studio/actions'
 
 /** A painting in the hall as it is published: its picture and its canvas size before the hall's scale. */
@@ -41,6 +42,7 @@ const REASONS: Record<string, string> = {
   too_many: 'That is as many doors as the museum can hold.',
   bad_door: `That is not quite right: a door has to stay on its wall, its sign can be at most 40 letters, and a guide says 1 to ${MAX_GUIDE_LINES} things of up to ${MAX_GUIDE_LINE} letters each.`,
   fixed_door: "The pond's forest gate is part of the scenery and stays where it is.",
+  wrong_anchor: 'That is the main door to another room. Choose a place in the west annex, or the main door to the room this one leads to.',
 }
 
 const roomLabel = (room: DoorRoom) => doorRoom(room)!.label
@@ -51,9 +53,10 @@ const firstLines = (door: MuseumDoor) => [`Hello there! This door leads to ${roo
 /** One line per paragraph: a blank line, or a new line, starts the next thing they say. */
 const linesOf = (text: string) => text.split(/\n+/).map((line) => line.trim()).filter(Boolean)
 
-export default function DoorEditor({ initial, published, startRoom, paintings }: {
+export default function DoorEditor({ initial, published, draftRevision, startRoom, paintings }: {
   initial: MuseumDoor[]
   published: MuseumDoor[]
+  draftRevision: string
   startRoom: DoorRoom
   paintings: HallPainting[]
 }) {
@@ -62,6 +65,7 @@ export default function DoorEditor({ initial, published, startRoom, paintings }:
   const [selected, setSelected] = useState<string | null>(initial.find((door) => door.room === startRoom)?.id ?? null)
   const [problem, setProblem] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [stale, setStale] = useState(false)
   const [newTo, setNewTo] = useState<DoorRoom>(DOOR_ROOMS.find((r) => r.id !== startRoom)!.id)
   const [removing, setRemoving] = useState(false)
   const [drag, setDrag] = useState<{ id: string; x: number } | null>(null)
@@ -71,7 +75,11 @@ export default function DoorEditor({ initial, published, startRoom, paintings }:
 
   // Discarding or publishing changes the saved copy under the editor; take it up when it does.
   const saved = JSON.stringify(initial)
-  useEffect(() => { setDoors(JSON.parse(saved) as MuseumDoor[]) }, [saved])
+  const revision = useRef(draftRevision)
+  useEffect(() => {
+    setDoors(JSON.parse(saved) as MuseumDoor[])
+    revision.current = draftRevision
+  }, [saved, draftRevision])
 
   const spec = doorRoom(room)!
   const placed = (door: MuseumDoor) => {
@@ -118,14 +126,26 @@ export default function DoorEditor({ initial, published, startRoom, paintings }:
   const live = (id: string) => published.find((d) => d.id === id)
   const changed = JSON.stringify(doors) !== JSON.stringify(published)
 
-  async function save(next: MuseumDoor[], before = doors) {
+  // One save at a time: each must name the draft the one before it left.
+  const lastSave = useRef<Promise<unknown>>(Promise.resolve())
+  async function save(unplaced: MuseumDoor[], before = doors) {
+    const next = anchorDoors(unplaced)
     setDoors(next)
     setSaving(true)
-    const { ok } = await saveDoorsAction(next).catch(() => ({ ok: false }))
+    const saving = lastSave.current
+      .then(() => saveDoorsAction(next, revision.current))
+      .catch(() => ({ ok: false as const, error: 'That change could not be saved. Try again.', stale: false }))
+      .then((result) => {
+        if (result.ok) revision.current = result.draftRevision
+        return result
+      })
+    lastSave.current = saving
+    const result = await saving
     setSaving(false)
-    if (!ok) {
+    if (!result.ok) {
       setDoors(before)
-      setProblem('That change could not be saved. Try again.')
+      setStale(result.stale)
+      setProblem(result.error)
     }
   }
 
@@ -240,11 +260,26 @@ export default function DoorEditor({ initial, published, startRoom, paintings }:
         })}
       </nav>
 
-      {problem ? <p className="notice bad" role="alert">{problem}</p> : null}
+      {problem ? (
+        <p className="notice bad" role="alert">
+          {problem}
+          {stale ? <> <button className="st-btn" type="button" onClick={() => window.location.reload()}>Reload</button></> : null}
+        </p>
+      ) : null}
+
+      {room === 'hall' ? (
+        <HallPlan
+          doors={here}
+          selected={selected}
+          saving={saving}
+          onPick={pick}
+          onPlace={(anchorId) => { if (door) apply(editDoor(doors, door.id, { anchorId })) }}
+        />
+      ) : null}
 
       <section className={`st-wall ${room}`}>
         <span className="st-wall-hint">
-          {room === 'hall' ? 'The whole hall, entrance on the left. Scroll along it; paintings step aside for a door.' : room === 'pond' ? 'The bank of the pond, the forest gate at the left end.' : 'The fashion area, door end on the left.'}
+          {room === 'hall' ? 'The hall in older versions of the museum: its doors stand along one wall. Scroll along it; paintings step aside for a door.' : room === 'pond' ? 'The bank of the pond, the forest gate at the left end.' : 'The fashion area, door end on the left.'}
         </span>
         <div className="st-doorscroll">
           <div

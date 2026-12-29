@@ -391,3 +391,112 @@ test("SA-16: the Doors editor has a complete, stable Tab order, its fields in th
   s.removing = true
   eq(Focus.escape({ view = "doors", doors = s }), "door_unarm", "Escape takes back the armed Remove first")
 end)
+
+-- A server that knows anchors: the draft comes with a revision, and every hall door with its anchor.
+local function anchored(over)
+  local list = base()
+  list[1].anchorId = "atelier"
+  list[4] = loose({ id = "hall-pond-1", x = 17.3, label = "Pond", style = "forest", to = "pond", anchorId = "pond" })
+  local s = D.new(body({ draft = list, published = Model.clone(list), draftRevision = "r1" }), "hall")
+  for k, v in pairs(over or {}) do s[k] = v end
+  return s
+end
+
+test("doors plan: a free place moves the chosen door and leaves its x; a taken place chooses its door", function()
+  local s = anchored()
+  local L = layout(s)
+  ok(texts(L):find("Places in the hall", 1, true))
+  local req = D.act(s, find_hit(L, "door_spot", "door-1"))
+  eq(req.kind, "save")
+  eq(req.body.doorFormat, 2)
+  eq(req.body.draftRevision, "r1")
+  eq(req.body.doors[1].anchorId, "door-1")
+  eq(req.body.doors[1].x, -9.1)
+  D.receive(s, "save", 200, { ok = true, draftRevision = "r2" })
+  eq(s.draft_revision, "r2")
+  eq(D.changed(s), true)
+
+  eq(D.act(s, find_hit(layout(s), "door_spot", "pond")), nil)
+  eq(s.selected, "hall-pond-1")
+  eq(D.act(s, find_hit(layout(s), "door_spot", "atelier")), nil)
+  eq(s.problem, Model.REASONS.wrong_anchor)
+  eq(D.find(s, "hall-pond-1").anchorId, "pond")
+end)
+
+test("doors plan: a door added here is saved with the place it is shown at", function()
+  local s = anchored()
+  s.new_to = "pond"
+  local req = D.act(s, { id = "door_add", enabled = true })
+  eq(req.body.doors[5].id, "hall-pond-2")
+  eq(req.body.doors[5].anchorId, "door-0")
+  eq(req.body.doors[3].anchorId, nil, "the pond's own gate has no hall place")
+end)
+
+test("doors plan: a change made while saving waits, then names the draft that save left", function()
+  local s = anchored()
+  ok(D.edit(s, "atelier", { label = "One" }))
+  eq(D.edit(s, "atelier", { label = "Two" }), nil)
+  local again = D.receive(s, "save", 200, { ok = true, draftRevision = "r2" })
+  eq(again.kind, "save")
+  eq(again.body.draftRevision, "r2")
+  eq(again.body.doors[1].label, "Two")
+  eq(D.receive(s, "save", 200, { ok = true, draftRevision = "r3" }), nil)
+  eq(s.saving, false)
+end)
+
+test("doors plan: a sign typed before choosing a style is still sent", function()
+  local s = anchored()
+  D.fields(s, { label = "Typed" })
+  local req = D.act(s, { id = "door_style", data = "front", enabled = true })
+  eq(req.body.doors[1].label, "Typed")
+  local again = D.receive(s, "save", 200, { ok = true, draftRevision = "r2" })
+  eq(again.body.doors[1].style, "front")
+  eq(again.body.doors[1].label, "Typed")
+end)
+
+test("doors plan: a stale save puts the doors back and offers Reload", function()
+  local s = anchored()
+  D.edit(s, "atelier", { label = "Mine" })
+  D.receive(s, "save", 409, { error = "The doors were changed somewhere else." })
+  eq(D.find(s, "atelier").label, "Costume Atelier")
+  eq(s.draft_revision, "r1")
+  eq(D.act(s, find_hit(layout(s), "door_retry")).kind, "load")
+  D.receive(s, "load", 200, body({ draftRevision = "r9" }))
+  eq(s.stale, false)
+  eq(s.problem, nil)
+  eq(s.draft_revision, "r9")
+end)
+
+test("doors plan: publish and discard take the draft's new revision", function()
+  local s = anchored()
+  D.receive(s, "publish", 200, { ok = true, draftRevision = "r5" })
+  eq(s.draft_revision, "r5")
+  D.receive(s, "discard", 200, { ok = true, draftRevision = "r6" })
+  eq(s.draft_revision, "r6")
+end)
+
+test("doors plan: a server without anchors gets the old save, and no plan is shown", function()
+  local s = state()
+  local req = D.edit(s, "atelier", { label = "New" })
+  eq(req.body.doorFormat, nil)
+  eq(req.body.doors[1].anchorId, nil)
+  eq(find_hit(layout(s), "door_spot"), nil)
+end)
+
+test("doors plan: every place can be reached on a phone, and Tab order stays complete", function()
+  local Focus = require "lua.studio_focus"
+  local s = anchored()
+  local seen = {}
+  for _ = 1, 4 do
+    local L = Studio.layout({ view = "doors", section = "doors", overview = { waiting = { total = 0, locations = {} } }, doors = s }, 390, 844, measure)
+    eq(table.concat(Focus.audit(L, "doors"), "; "), "")
+    for _, h in ipairs(L.content.hits) do
+      if h.id == "door_spot" then
+        seen[h.data] = true
+        ok(h.r.x >= 0 and h.r.x + h.r.w <= 390)
+      end
+    end
+    D.act(s, { id = "door_plan_scroll", data = "right", enabled = true })
+  end
+  for _, anchor in ipairs({ "atelier", "pond", "door-0", "door-1", "door-2" }) do ok(seen[anchor], anchor) end
+end)

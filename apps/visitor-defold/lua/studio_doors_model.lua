@@ -5,6 +5,7 @@
 -- The server re-checks every save with the same core rules; this copy is what the editor uses to
 -- keep a drag, a size step or a new pair sensible before it is sent.
 local Hall = require "lua.hall"
+local HallDoors = require "lua.hall_doors"
 local Layout = require "lua.layout"
 
 local M = {}
@@ -68,6 +69,9 @@ M.ENTRANCE = {
 M.REASONS = {
   too_close = "Doors need a little space between them. Try a spot further along, or make one smaller.",
   no_room = "There is no free place on that wall for another door.",
+  wrong_anchor = "That is the main door to another room. Choose a place in the west annex, or the main door to the room this one leads to.",
+  bad_anchor = "The hall has no such place for a door.",
+  anchor_taken = "Another door already stands there.",
   too_many = "That is as many doors as the museum can hold.",
   bad_door = "That is not quite right: a door has to stay on its wall, its sign can be at most 40 letters, and a guide says 1 to 6 things of up to 240 letters each.",
   fixed_door = "The pond's forest gate is part of the scenery and stays where it is.",
@@ -180,7 +184,8 @@ end
 function M.same_door(a, b)
   if type(a) ~= "table" or type(b) ~= "table" then return false end
   if a.id ~= b.id or a.room ~= b.room or a.x ~= b.x or a.label ~= b.label or a.style ~= b.style
-    or a.scale ~= b.scale or a.to ~= b.to or a.toDoor ~= b.toDoor or a.under ~= b.under then return false end
+    or a.scale ~= b.scale or a.to ~= b.to or a.toDoor ~= b.toDoor or a.under ~= b.under
+    or a.anchorId ~= b.anchorId then return false end
   if (a.guide == nil) ~= (b.guide == nil) then return false end
   if a.guide and (a.guide.npc ~= b.guide.npc or not same_lines(a.guide.lines, b.guide.lines)) then return false end
   return true
@@ -272,7 +277,45 @@ function M.check(state, raw)
       if i ~= j and a.room == b.room and too_close(a, b) then return nil, "too_close" end
     end
   end
+  local taken = {}
+  for _, door in ipairs(raw) do
+    if door.anchorId ~= nil then
+      local reason = taken[door.anchorId] and "anchor_taken" or HallDoors.problem(door)
+      if reason then return nil, reason end
+      taken[door.anchorId] = true
+    end
+  end
   return raw
+end
+
+function M.place_hall(doors)
+  local hall = {}
+  for _, door in ipairs(doors) do if door.room == "hall" then hall[#hall + 1] = door end end
+  return HallDoors.place(hall)
+end
+
+-- Writes on each hall door the anchor it stands at.
+function M.anchor_doors(doors)
+  for _, place in ipairs(M.place_hall(doors)) do place.door.anchorId = place.anchor end
+  return doors
+end
+
+-- The places the floor plan offers: the main two, and the west annex up to its first room with a free place.
+function M.plan_anchors(placed)
+  local taken, list = {}, {}
+  for _, place in ipairs(placed) do taken[place.anchor] = true end
+  for _, main in ipairs(HallDoors.MAIN) do list[#list + 1] = main.to end
+  local spots, free = math.max(1, HallDoors.columns(placed)) * 3, false
+  for n = 0, spots - 1 do if not taken["door-" .. n] then free = true end end
+  if not free then spots = math.min(HallDoors.MAX_SPOTS, spots + 3) end
+  for n = 0, spots - 1 do list[#list + 1] = "door-" .. n end
+  return list
+end
+
+function M.anchor_label(state, anchor)
+  local n = anchor:match("^door%-(%d+)$")
+  if n then return "west annex, place " .. (tonumber(n) + 1) end
+  return "the main door to " .. M.lower_room(state, anchor)
 end
 
 local function fresh_id(doors, base)

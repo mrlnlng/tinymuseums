@@ -67,5 +67,5 @@ test('reading, and a refused save, never change the stored row', async () => {
 test('a database with no doors row still saves', async () => {
   await query(`delete from museum_doors`)
   assert.ok((await saveDoorsDraft(PLAIN)).ok)
-  assert.deepEqual((await doorsState()).draft, PLAIN)
+  assert.deepEqual(anchorDoors((await doorsState()).draft), ANCHORED)
 })

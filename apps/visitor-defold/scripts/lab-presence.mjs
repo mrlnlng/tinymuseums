@@ -29,7 +29,7 @@ const W = 390
 const H = 844
 const SECRET = 'lab-presence-secret'
 const ROOM_PORT = Number(process.env.ROOM_PORT ?? 8797)
-const ROOM = 'hall-e0'
+const ROOM = 'hall-e1'
 mkdirSync(out, { recursive: true })
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
@@ -199,7 +199,7 @@ try {
   })
   const xs = welcome.peers.map((p) => p.x).sort((p, q) => p - q)
   const botX = (xs[0] ?? 0) - 0.9
-  botState = { t: 'state', x: botX, vx: 0, facing: 1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false }
+  botState = { t: 'state', x: botX, vx: 0, y: welcome.peers[0]?.y ?? 6, vy: 0, facing: 1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false }
   const beat = () => bot.send(JSON.stringify({ ...botState, seq: Date.now() }))
   beat()
   // A heartbeat, as presence.ts keeps one (the room forgets a visitor silent for 12 s).

@@ -99,7 +99,7 @@ go.property("atlas_hall", resource.atlas("/assets/hall/hall.atlas"))
 go.property("atlas_booth", resource.atlas("/assets/booth/booth.atlas"))
 go.property("atlas_signs", resource.atlas("/main/signs/signs.atlas"))
 local AUDIO, A11Y_URL, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/a11y#a11y", "bootstrap:/economy#economy"
-local INTRO_WALK = 3 -- how far the opening walk goes
+local INTRO_WALK = 7.5 -- how far the opening walk goes: on an upright phone, clear of the welcome card
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
 local function probe(line)

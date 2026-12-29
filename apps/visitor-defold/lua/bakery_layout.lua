@@ -82,7 +82,7 @@ function M.shopfront(W, H, pip)
     end
     local cw = min(W - 16, 560)
     local cx = (W - cw) / 2
-    L.notice = r(cx, L.panel.h + 6, cw, 28)
+    L.notice = r(cx, L.panel.h + 6, cw, (H < 620 or W > 600) and 28 or 44)
     local half = cw / 2 - 4
     L.serve = r(cx + half + 8, H - 60, half, 52)
     L.clear = r(cx, H - 60, half / 2 - 3, 52)

@@ -37,6 +37,13 @@ local function flags(value, keys)
   return out
 end
 
+-- Whoever played before there were lessons needs none.
+local function taught(raw)
+  if type(raw.taught) == "table" then return flags(raw.taught, { "order", "topping" }) end
+  local played = raw.day ~= 1 or raw.served ~= 0 or type(raw.book) == "table" and next(raw.book) ~= nil
+  return played and { order = true, topping = true } or {}
+end
+
 local function strokes(value, old)
   local out = {}
   if value == nil and old then return out end
@@ -109,7 +116,7 @@ local function read(raw, old)
     visits = flags(raw.visits, Catalog.REGULAR_ORDER),
     missed_greetings = flags(raw.missed_greetings, Catalog.REGULAR_ORDER),
     settings = flags(raw.settings, { "mute", "reduced_motion", "high_contrast" }),
-    pip_greeted = raw.pip_greeted == true,
+    pip_greeted = raw.pip_greeted == true, taught = taught(raw),
     queue = {}, plan = {}, book = {}, missed = {}, gone = {},
   }
   assert(s.clock < math.huge)
@@ -221,7 +228,7 @@ local function rescue(raw, old)
   keep("day", function() return integer(raw.day, 1) end)
   keep("coins", function() return integer(raw.coins, 0) end)
   kept.owned = flags(raw.owned, { "nozzle", "pip", "scraper" })
-  kept.visits = flags(raw.visits, Catalog.REGULAR_ORDER)
+  kept.visits, kept.taught = flags(raw.visits, Catalog.REGULAR_ORDER), taught(raw)
   local settings = flags(raw.settings, { "mute", "reduced_motion", "high_contrast" })
   kept.settings = { mute = settings.mute == true, reduced_motion = settings.reduced_motion == true,
     high_contrast = settings.high_contrast == true }

@@ -405,3 +405,83 @@ test("a customer who walked out does not step straight back in", function()
     eq(g.s.phase, "closed")
   end
 end)
+
+test("the first order is shown step by step, then the first toppings, and never again unless asked", function()
+  local g = Game.new(nil, 8)
+  eq(g:lesson(), nil, "nothing to show before the shop opens")
+  g:open_shop()
+  local step = g:lesson()
+  eq(step.kind, "customer"); eq(step.id, g.s.queue[1].id)
+  first(g)
+  local a = g.s.active
+  for _, one in ipairs({ { "base", a.family }, { "design", a.motif }, { "frosting", a.frosting } }) do
+    step = g:lesson()
+    eq(step.kind, one[1]); eq(step.id, one[2])
+    g:pick(one[1], one[2])
+  end
+  local path = Catalog.get(a.motif).paths[1].pts
+  step = g:lesson()
+  eq(step.kind, "trace"); near(step.pts[1][1], path[1][1], 1e-6); near(step.pts[1][2], path[1][2], 1e-6)
+  g.trace:down(unpack(path[1]))
+  for i = 2, 40 do g.trace:move(unpack(path[i])) end
+  g.trace:up()
+  step = g:lesson()
+  eq(step.kind, "trace")
+  ok((step.pts[1][1] - path[40][1])^2 + (step.pts[1][2] - path[40][2])^2 < 30^2, "it goes on where the icing stopped")
+  exact(g)
+  eq(g:lesson().kind, "serve")
+  g:serve()
+  eq(g:lesson(), nil)
+  for _ = 1, 600 do if #g.s.queue > 0 then break end g:tick(0.1) end
+  first(g)
+  a = g.s.active
+  a.topping = "cherry"
+  eq(g:lesson(), nil, "only the toppings are new")
+  pick(g); exact(g)
+  eq(g:lesson().kind, "topping"); eq(g:lesson().id, "cherry")
+  for _ = 1, #Catalog.spots(a.motif) do
+    step = g:lesson("cherry")
+    eq(step.kind, "place")
+    g:put("cherry", unpack(step.pts[1]))
+    if g:matches("topping") then break end
+  end
+  eq(g:lesson("cherry").kind, "serve")
+  g:serve()
+  ok(g.s.taught.order and g.s.taught.topping)
+  g:teach(true)
+  for _ = 1, 600 do if #g.s.queue > 0 then break end g:tick(0.1) end
+  eq(g:lesson().kind, "customer")
+  g:teach(false)
+  eq(g:lesson(), nil)
+end)
+
+test("a wrong pick is the next thing to put right, and a topping finds the pale one it is near", function()
+  local g = Game.new(nil, 8)
+  g:open_shop(); first(g)
+  local a = g.s.active
+  a.topping = "cherry"
+  g:pick("base", "cake")
+  ok(not g:matches("base"))
+  eq(g:step().kind, "base")
+  pick(g); exact(g)
+  local p = Catalog.spots(a.motif)[2]
+  eq(g:spot(p[1] + 20, p[2]), p)
+  eq(g:spot(0, 0), nil)
+  g:put("cherry", p[1], p[2])
+  eq(g:spot(p[1] + 5, p[2]), nil, "one place takes one")
+end)
+
+test("every design is finished in the lesson's eyes once traced, one path after another", function()
+  local Icing = require "lua.bakery_icing"
+  for _, id in ipairs(Catalog.ORDER) do
+    local t = Icing.new(id)
+    for i, path in ipairs(Catalog.get(id).paths) do
+      local left = t:left()
+      ok(left == nil or left >= i, id)
+      if i == 1 then eq(left, 1) end
+      for k, p in ipairs(path.pts) do t[k == 1 and "down" or "move"](t, p[1] + 5, p[2] - 5) end
+      t:up()
+    end
+    eq(t:left(), nil, id)
+  end
+end)

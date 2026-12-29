@@ -100,7 +100,7 @@ function M.new(saved_state, seed, kept)
   if not s then
     s = {
       day = 1, coins = 0, rng = math.floor(seed or 1) % 4294967296, next_id = 1,
-      owned = {}, book = {}, visits = {}, missed_greetings = {},
+      owned = {}, book = {}, visits = {}, missed_greetings = {}, taught = {},
       settings = { mute = false, reduced_motion = false, high_contrast = false },
     }
     for k, v in pairs(kept or {}) do s[k] = copy(v) end
@@ -385,6 +385,70 @@ function Game:missing()
     or #self.trace.segments == 0 and "icing" or nil
 end
 
+local ASKED = { base = "family", design = "motif", frosting = "frosting", topping = "topping" }
+
+-- Whether the pastry has what its order asks for of a kind. The player's own cake and practice ask only for something.
+function Game:matches(kind)
+  local order = self.s.active
+  local work = order.work
+  if order.finale or order.return_phase then return kind == "topping" or work[kind] ~= nil end
+  if kind == "topping" then
+    if not order.topping then return #work.bits == 0 end
+    return M.topped(order) >= 0.9
+  end
+  return work[kind] == order[ASKED[kind]]
+end
+
+-- The first place still without the topping asked for; or, given a point, the bare place it is meant for.
+function Game:spot(x, y)
+  local order = self.s.active
+  if not order or not order.topping then return end
+  local near, far = unpack(Tuning.topping)
+  local best, at = far, nil
+  for _, p in ipairs(Catalog.spots(order.motif)) do
+    local bare = true
+    for _, b in ipairs(order.work.bits) do
+      if (not x and b[1] == order.topping or x) and (b[2] - p[1])^2 + (b[3] - p[2])^2 < near^2 then bare = false end
+    end
+    if bare and not x then return p end
+    local d = x and math.sqrt((x - p[1])^2 + (y - p[2])^2)
+    if bare and d < best then best, at = d, p end
+  end
+  return at
+end
+
+-- What to do next: { kind, id = what to take or whom to serve, or pts = where on the pastry }. `held`: the topping in hand.
+function Game:step(held)
+  local s, order = self.s, self.s.active
+  if s.phase == "open" then return s.queue[1] and { kind = "customer", id = s.queue[1].id } or nil end
+  if s.phase ~= "piping" and s.phase ~= "practice" then return end
+  for _, kind in ipairs({ "base", "design", "frosting" }) do
+    if not self:matches(kind) then return { kind = kind, id = order[ASKED[kind]] } end
+  end
+  local path, pts = self.trace:left()
+  if path and not self.trace.full then return { kind = "trace", path = path, pts = pts } end
+  if not self:matches("topping") and order.topping then
+    if held ~= order.topping then return { kind = "topping", id = order.topping } end
+    local spot = self:spot()
+    if spot then return { kind = "place", pts = { spot } } end
+  end
+  return { kind = "serve" }
+end
+
+-- The step a new player is being shown, if any: all of the first order, and the first toppings.
+function Game:lesson(held)
+  local s, order = self.s, self.s.active
+  if order and (order.finale or order.return_phase) then return end
+  if s.taught.order and (s.taught.topping or not (order and order.topping)) then return end
+  local step = self:step(held)
+  if not s.taught.order then return step end
+  return step and (step.kind == "topping" or step.kind == "place" or step.kind == "serve") and step or nil
+end
+
+function Game:teach(on)
+  self.s.taught = on and {} or { order = true, topping = true }
+end
+
 function Game:serve()
   local s = self.s
   if s.phase ~= "piping" or self:missing() then return end
@@ -407,6 +471,7 @@ function Game:serve()
     s.phase, self.last = "open", { regular = order.regular, at = s.clock }
     s.coins, s.shift_coins = s.coins + receipt.total, s.shift_coins + receipt.total
     s.served = s.served + 1
+    s.taught.order, s.taught.topping = true, s.taught.topping or order.topping ~= nil or nil
   end
   record(s, order.work.design, icing.accuracy, look(order, strokes))
   receipt.made, receipt.order = look(order, strokes), order

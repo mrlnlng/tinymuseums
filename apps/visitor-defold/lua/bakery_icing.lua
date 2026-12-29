@@ -218,6 +218,35 @@ function Trace:score()
   return self.cached
 end
 
+function M.stars(accuracy)
+  return accuracy >= 90 and 3 or accuracy >= 70 and 2 or accuracy >= 40 and 1 or 0
+end
+
+-- The part of the dotted line still to ice: its path, and that path's points from the first bare one on. Nil when
+-- every path is nearly all touched; how neatly is the score's business.
+function Trace:left()
+  if self.left_at == #self.segments and self.left_version == self.version then return self.left_path, self.left_pts end
+  self.left_at, self.left_version, self.left_path, self.left_pts = #self.segments, self.version, nil, nil
+  local touched, bare = {}, {}
+  for _, sample in ipairs(self.guide.samples) do
+    if (self.credits[sample.id] or 0) > 0.1 then touched[sample.path] = (touched[sample.path] or 0) + 1
+    else bare[sample.path] = bare[sample.path] or sample.id end
+  end
+  for i, count in ipairs(self.guide.counts) do
+    if (touched[i] or 0) < 0.85 * count then
+      local pts = {}
+      for id = bare[i], #self.guide.samples do
+        local sample = self.guide.samples[id]
+        if sample.path ~= i then break end
+        pts[#pts + 1] = { sample.x, sample.y }
+      end
+      self.left_path, self.left_pts = i, pts
+      break
+    end
+  end
+  return self.left_path, self.left_pts
+end
+
 function M.dashes(id, on, off)
   local motif = Catalog.get(id)
   local dashes = {}

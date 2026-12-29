@@ -121,12 +121,15 @@ function M.shopfront(v)
   if not a then M.menu(v, L); return M.empty_bench(v, L) end
 
   local practice = s.phase == "practice"
-  v:button(v.screen, "clear", v.topping and "Clear toppings" or "Clear icing", L.clear, v.act.clear, { color = "cream", size = 16 })
+  local step = v:step()
+  if v:lesson() and #a.work.bits == 0 and not (v.g.trace and #v.g.trace.segments > 0) then
+    v:button(v.screen, "skip", "Skip lesson", L.clear, v.act.skip, { color = "cream", size = 16 })
+  else v:button(v.screen, "clear", v.topping and "Clear toppings" or "Clear icing", L.clear, v.act.clear, { color = "cream", size = 16 }) end
   if s.owned.scraper then
     v:button(v.screen, "scrape", a.scraped and "Scraper used" or "Scrape", L.scrape, v.act.scrape,
       { color = a.scraped and "gray" or "cream", size = 16, off = a.scraped })
   end
-  v:button(v.screen, "serve", practice and "Done" or "Serve", L.serve, practice and v.act.finish_practice or v.act.serve, { color = "yellow", size = 23, guard = true })
+  v:button(v.screen, "serve", practice and "Done" or "Serve", L.serve, practice and v.act.finish_practice or v.act.serve, { color = step and step.kind == "serve" and "yellow" or "cream", size = 23, guard = true })
   v.spots.serve = L.serve
   if L.cat then Draw.picture(v.screen, "cat_sit", L.cat, 0.91, true) end
   local p = L.pastry
@@ -147,14 +150,14 @@ function M.shopfront(v)
   v.placed = Draw.group(group, 0, 0)
   Draw.bits(v.placed, work.bits)
   M.menu(v, L)
-  local first = Catalog.get(work.design or a.motif).paths[1].pts[1]
-  v.spots.path = { x = ox + first[1] * unit - 22, y = oy - first[2] * unit - 22, w = 44, h = 44 }
 end
 
 local NAMES = { base = "Bases", design = "Designs", frosting = "Frostings", topping = "Toppings" }
 
 -- Everything there is to work with, always out and always in the same place. What is in use is gold; what has not
--- come in yet is faint, with its day; the tab the order needs next is gold.
+-- come in yet is faint, with its day; the tab the order needs next is gold. A tick is for what the customer asked for.
+local TABS = { base = "base", design = "design", frosting = "frosting", topping = "topping", place = "topping" }
+M.TABS = TABS
 function M.menu(v, L)
   local g, s, a = v.g, v.g.s, v.g.s.active
   local work = a and a.work or {}
@@ -162,7 +165,9 @@ function M.menu(v, L)
   local menu = Layout.menu(L.tray, v.tab)
   local ids = { base = Catalog.FAMILY_ORDER, design = s.menu, frosting = Catalog.FROSTING_ORDER, topping = Catalog.TOPPING_ORDER }
   local info = { frosting = Catalog.FROSTINGS, topping = Catalog.TOPPINGS }
-  local need = v:need()
+  local step = a and v:step()
+  local need = step and TABS[step.kind]
+  v.all_open = menu.all
   local b = L.tray
   Draw.round(v.work, { x = b.x - 4, y = b.y + menu.tabs.base.h - 5, w = b.w + 8, h = b.h - menu.tabs.base.h + 9 }, 14, 0x6b3520)
   for i, one in ipairs(Layout.KINDS) do
@@ -172,13 +177,14 @@ function M.menu(v, L)
     local color = need == kind and 0xffc93d or open and CREAM or 0xd9a66a
     Draw.round(v.work, { x = tab.x, y = tab.y, w = tab.w, h = tab.h + 12 }, 12, 0x6b3520)
     Draw.round(v.work, { x = tab.x + 2, y = tab.y + 2, w = tab.w - 4, h = tab.h + 12 }, 10, color)
-    local done = kind == "topping" and #(work.bits or {}) > 0 or work[kind] ~= nil
+    local done = a and g:matches(kind) and (kind ~= "topping" or #work.bits > 0)
     Draw.text(v.work, NAMES[kind], { x = tab.x + 5, y = tab.y + 3, w = tab.w - (done and 28 or 10), h = tab.h - 4 }, 16)
     if done then Draw.glyph(v.work, "tick", tab.x + tab.w - 14, tab.y + tab.h / 2, 16) end
     if not menu.all then v:button(v.work, "tab_" .. kind, nil, tab, function() v.act.tab(kind) end, { plain = true }) end
   end
   for _, one in ipairs(Layout.KINDS) do
     local kind = one[1]
+    v.spots["tab_" .. kind] = menu.tabs[kind]
     if menu.pages[kind] then Draw.round(v.work, menu.pages[kind], 11, CREAM) end
     for i, b in ipairs(menu.cells[kind] or {}) do
       local id = ids[kind][i]
@@ -188,8 +194,21 @@ function M.menu(v, L)
       Draw.round(v.work, b, 9, picked and 0x9a4a12 or 0x9a6238, (not id or later) and 0.35 or 1)
       Draw.round(v.work, grow(b, picked and -3 or -1.5), 8, picked and 0xffd45e or CREAM, (not id or later) and 0.45 or 1)
       if id then
+        -- Its name beside the picture or under it, where there is room: a cookie and a cake look much alike this small.
         local side = math.min(b.w, b.h) - 6
         local c = { x = b.x + (b.w - side) / 2, y = b.y + (b.h - side) / 2, w = side, h = side }
+        local name
+        if kind ~= "design" and not later then
+          if b.w > b.h * 2 then
+            c.x = b.x + b.w * 0.3 - side / 2
+            name = { x = c.x + side + 4, y = b.y, w = b.x + b.w - c.x - side - 8, h = b.h }
+          elseif b.h >= 56 then
+            side = math.min(b.w - 6, b.h - 22)
+            c = { x = b.x + (b.w - side) / 2, y = b.y + (b.h - 16 - side) / 2, w = side, h = side }
+            name = { x = b.x + 2, y = b.y + b.h - 19, w = b.w - 4, h = 16 }
+          end
+          if name then Draw.text(v.work, (id:gsub("^%l", string.upper)), name, 15, { font = "body" }) end
+        end
         local holder = Draw.group(v.work, 0, 0)
         if kind == "design" then
           Draw.design(Draw.group(holder, c.x + c.w / 2, c.y + c.h / 2, c.w / 250), Catalog.get(id), 18, "chocolate")
@@ -198,7 +217,10 @@ function M.menu(v, L)
           gui.set_alpha(holder, 0.25)
           Draw.text(v.work, "Day " .. day, c, 13, { font = "body" })
         elseif set and (kind == "base" or kind == "design") and not picked then gui.set_alpha(holder, 0.3) end
-        v:button(v.work, kind .. "_" .. id, nil, b, function() v.act.pick(kind, id, later and day) end, { plain = true })
+        v.spots[kind .. "_" .. id] = b
+        local art = kind == "base" and "pastry_" or kind == "frosting" and "frost_" or kind == "topping" and "top_"
+        v:button(v.work, kind .. "_" .. id, nil, b, function() v.act.pick(kind, id, later and day) end,
+          { plain = true, item = { kind = kind, id = id, art = art and art .. id, later = later } })
       end
     end
   end
@@ -301,8 +323,14 @@ function M.slip(v, layer, r)
   Draw.round(slip, { x = b.x, y = b.y + 3, w = b.w, h = b.h }, 12, 0x3b1812, 0.35)
   Draw.round(slip, b, 12, 0x9a6238)
   Draw.round(slip, grow(b, -2), 10, CREAM)
-  local percent = ("%d%%"):format(math.floor(r.accuracy + 0.5))
-  local pay = r.tip > 0 and r.base .. " + " .. r.tip .. " tip" or "no tip"
+  -- Stars rather than numbers: they read at a glance, and at any age.
+  local function stars(c)
+    local d = math.min(c.h, c.w / 3)
+    for i = 1, 3 do
+      local n = Draw.glyph(slip, "star", c.x + c.w / 2 + (i - 2) * d, c.y + c.h / 2, d * 0.95)
+      if i > Icing.stars(r.accuracy) then gui.set_color(n, Draw.hex(0x7a4a22, 0.2)) end
+    end
+  end
   local function pair(c, label)
     local gap = label and 16 or 0
     local side = math.min(c.h - gap, (c.w - 4) / 2)
@@ -325,23 +353,21 @@ function M.slip(v, layer, r)
     local pics = math.min(2 * i.h + 4, i.w * 0.36)
     pair({ x = i.x, y = i.y + (i.h - (pics - 4) / 2) / 2, w = pics, h = (pics - 4) / 2 })
     local x, right = i.x + pics + 8, 62
-    local words = { x = x, y = i.y, w = i.w - pics - right * 2 - 12, h = i.h }
-    Draw.text(slip, r.grade, part(words, 0, 0, 1, 0.52), 19, { left = true, color = WINE })
-    Draw.text(slip, r.name .. ": " .. pay, part(words, 0, 0.52, 1, 0.48), 14, { left = true, font = "body" })
-    Draw.text(slip, percent, { x = i.x + i.w - 2 * right, y = i.y, w = right - 4, h = i.h }, 24)
+    local words = { x = x, y = i.y, w = i.w - pics - right * 2 - 26, h = i.h }
+    Draw.text(slip, r.grade, part(words, 0, 0, 1, 0.42), 19, { left = true, color = WINE })
+    Draw.text(slip, r.hint, part(words, 0, 0.42, 1, 0.58), 14, { left = true, font = "body", wrap = true })
+    stars({ x = i.x + i.w - 2 * right - 8, y = i.y, w = right, h = i.h })
     earned({ x = i.x + i.w - right, y = i.y, w = right, h = i.h })
   elseif b.h < 150 then
     -- A phone on its side: the numbers, and the two pastries.
     pair(part(i, 0, 0, 1, 0.52))
-    Draw.text(slip, percent, part(i, 0, 0.54, 0.48, 0.26), 20)
-    earned(part(i, 0.5, 0.54, 0.5, 0.26))
-    Draw.text(slip, pay, part(i, 0, 0.8, 1, 0.2), 13, { font = "body" })
+    stars(part(i, 0, 0.53, 1, 0.23))
+    earned(part(i, 0, 0.77, 1, 0.23))
   else
     Draw.text(slip, r.grade, part(i, 0, 0, 1, 0.14), 20, { color = WINE })
     pair(part(i, 0, 0.15, 1, 0.37), true)
-    Draw.text(slip, percent, part(i, 0, 0.53, 0.46, 0.15), 25)
-    earned(part(i, 0.48, 0.53, 0.52, 0.15))
-    Draw.text(slip, pay, part(i, 0, 0.68, 1, 0.09), 14, { font = "body" })
+    stars(part(i, 0, 0.53, 1, 0.12))
+    earned(part(i, 0, 0.66, 1, 0.12))
     Draw.text(slip, r.hint, part(i, 0.01, 0.78, 0.98, 0.22), 14, { font = "body", wrap = true, color = 0x7a4a22 })
   end
   return slip
@@ -414,7 +440,7 @@ function M.morning(v)
   else
     pinned(v, L.art, "doorway", nil, "For the neighborhood table")
     if s.day == 1 then
-      body = "1. Tap a customer: their order shows on the table.\n2. Take the base, design and frosting from the drawer.\n3. Trace the dotted line, add toppings, serve!"
+      body = s.taught.order and "Tap a customer, make what they ask for, and serve it." or "Your first customer is on the way.\nWe'll bake for them together!"
     elseif s.day == 6 then body = "Tomorrow's cake: an arch, a heart and a star. You know every line of it already."
     elseif s.day == 7 then body = "Look after today's orders first. The celebration cake is waiting for you after closing."
     elseif s.owned.pip then body = "Pip is in early, straightening the line. The sketch for the neighborhood cake is still behind the till."
@@ -582,8 +608,12 @@ function M.pause(v)
     Draw.text(top, on and "On" or "Off", { x = b.x + b.w - 112, y = b.y, w = 36, h = b.h }, 16, { font = "body" })
     Draw.kit(top, on and "toggle_on" or "toggle_off", { x = b.x + b.w - 68, y = b.y + b.h / 2 - 14, w = 56, h = 28 })
   end
-  Draw.text(top, "Match the pale order on the table: take the base, design and frosting from the drawer, trace the dotted line, then tap toppings into place. Tap anyone in line to work on theirs instead; what you have made is kept.\nNobody loses patience while this is open.",
-    L.help, 17, { font = "body", wrap = true })
+  Draw.text(top, "Tap a customer and make the picture over their head.\nYou can swap customers any time: what you have made is kept.",
+    part(L.help, 0, 0, 1, 0.6), 18, { font = "body", wrap = true })
+  local phase, a = v.g.s.phase, v.g.s.active
+  if phase == "morning" or phase == "open" or phase == "piping" and not a.finale then
+    v:button(top, "teach", "Show me how", part(L.help, 0.1, 0.64, 0.8, 0.36), v.act.teach, { color = "cream", size = 18 })
+  end
   v:button(top, "leave", "Leave the bakery", L.leave, v.act.leave, { color = "cream", size = 17 })
   v:button(top, "resume", "Back to it", L.resume, v.act.close, { color = "yellow", size = 20 })
 end

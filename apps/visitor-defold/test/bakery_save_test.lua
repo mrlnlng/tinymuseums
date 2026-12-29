@@ -187,3 +187,17 @@ test("a damaged shift keeps the day, wallet, purchases and pattern book", functi
   local _, late = Save.unpack(packed)
   eq(late.day, 7)
 end)
+
+test("lessons are remembered, and nobody who has played before is given them", function()
+  local Game, Save = require "lua.bakery_game", require "lua.bakery_save"
+  local g = Game.new(nil, 5)
+  g:open_shop()
+  eq(Save.unpack(Save.pack(g)).taught.order, nil)
+  g:teach(false)
+  ok(Save.unpack(Save.pack(g)).taught.topping)
+  local old = Save.pack(g)
+  old.state.taught = nil
+  eq(Save.unpack(old).taught.order, nil, "a first morning still gets its lesson")
+  local _, kept = Save.unpack({ version = 3, state = { day = 4, coins = 9 } })
+  ok(kept.taught.order and kept.taught.topping)
+end)

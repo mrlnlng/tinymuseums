@@ -76,7 +76,7 @@ local LOOKS = {
   ["pedestal-3"] = pedestal(3, PEDESTAL_A, 63, 41, 215, 415, "harp"),
   ["pedestal-4"] = pedestal(4, PEDESTAL_B, 36, 38, 194, 416),
   ["pedestal-5"] = pedestal(5, PEDESTAL_B, 36, 50, 194, 404),
-  ["cafe-front"] = scenery("c1", "cafe-front", "cafe-front", art(1024, 475, 24, 5, 976, 458), { blocks = true }),
+  ["cafe-front"] = scenery("c1", "cafe-front", "cafe-front", art(1024, 475, 24, 5, 976, 458)),
   ["cafe-sign"] = scenery("c2", "cafe-sign", "cafe-sign-removebg", art(779, 159, 20, 0, 749, 159)),
   ["cafe-menu"] = scenery("c3", "cafe-menu", "cafe-menu", art(380, 263, 7, 9, 364, 244)),
   ["cafe-buy-matcha"] = scenery("c4", "cafe-poster", "cafe-buy-matcha", art(640, 422),

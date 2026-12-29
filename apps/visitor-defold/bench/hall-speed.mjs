@@ -3,6 +3,7 @@
 //   node bench/hall-speed.mjs <build folder holding index.html> <WIDTHxHEIGHT> [runs=3]
 // Under 900 px wide is a touch phone at DPR 3, otherwise a mouse desktop at DPR 1. Chromium with SwiftShader
 // (software rendering): the numbers compare builds on one machine and say nothing about a phone.
+// TM_GPU=1 uses the graphics card (on WSL: GALLIUM_DRIVER=d3d12, /usr/lib/wsl/lib on LD_LIBRARY_PATH).
 // The visitor has already had the guide's welcome, so the hall is walkable as soon as it shows. Markers, all in
 // a release build: the page's #tm-boot curtain leaving, TM_CURTAIN open (when drawn), window.__tmWalkable,
 // TM_RIG ready, TM_ART.
@@ -119,7 +120,7 @@ async function delay(page, send) {
 
 async function run() {
   const load = loadavg()[0]
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info'] })
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: [...(process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info'] })
   try {
     const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: phone ? 3 : 1, hasTouch: phone, isMobile: phone })
     await ctx.addInitScript(probes)

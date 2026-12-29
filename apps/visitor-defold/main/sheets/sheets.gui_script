@@ -1511,7 +1511,7 @@ local function render_account_card(self)
     if a and k then probe(("TM_DIRTY %.1f,%.1f %.1f,%.1f"):format(a.x + a.w / 2, a.y + a.h / 2, k.x + k.w / 2, k.y + k.h / 2)) end
   elseif self.account.home and not self.account.member and not self.account.loading then
     local bb = find_action(items, "open_account")
-    if bb then probe(("TM_HOME_SIGNIN %.1f,%.1f"):format(bb.x + bb.w / 2, bb.y + bb.h / 2)) end
+    if bb and bb.w then probe(("TM_HOME_SIGNIN %.1f,%.1f"):format(bb.x + bb.w / 2, bb.y + bb.h / 2)) end
   end
   if html5 then place_page_fields(self) end
 end
@@ -1558,7 +1558,7 @@ local function render_card(self)
   if self.sheet == "account" and self.account.home and not self.account.member and not self.account.loading then
     local a = items[3]
     local bb = a and a.button_boxes and a.button_boxes[1]
-    if bb then probe(("TM_HOME_SIGNIN %.1f,%.1f"):format(bb.x + bb.w / 2, bb.y + bb.h / 2)) end
+    if bb and bb.w then probe(("TM_HOME_SIGNIN %.1f,%.1f"):format(bb.x + bb.w / 2, bb.y + bb.h / 2)) end
   end
   if self.sheet == "account" and self.account.pending then
     local a = items[3]

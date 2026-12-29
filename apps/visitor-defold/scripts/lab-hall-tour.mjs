@@ -23,7 +23,7 @@ site.api = async (path, req) => {
   const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
   return artist ? [200, JSON.parse(artistPieces(artist[1]))] : [404, { error: 'off' }]
 }
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const browser = await chromium.launch({ args: [...(process.env.TM_GPU ? ['--use-angle=gl-egl'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']), '--ignore-gpu-blocklist'] })
 const phone = Math.min(W, H) < 500
 const context = await browser.newContext({ viewport: { width: W, height: H }, isMobile: phone, hasTouch: phone, deviceScaleFactor: 1 })
 await context.addInitScript(() => { sessionStorage.setItem('tiny-museum:peanut-welcome', '1'); localStorage.setItem('tm.account.nudge', '1') })
@@ -59,7 +59,8 @@ async function tap(key, u = 0.5, v = 0.5) {
   const w = await world(), it = w?.items[key]
   if (!it) { check(false, `${key} is on the wall`); return lines.length }
   const [cx, cy, vw, vh] = w.camera
-  const x = ((it.x + (u - 0.5) * it.w - cx) / vw + 0.5) * W, y = (0.5 - (it.y + (v - 0.5) * it.h - cy) / vh) * H
+  const c = await page.evaluate(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+  const x = c.x + ((it.x + (u - 0.5) * it.w - cx) / vw + 0.5) * c.w, y = c.y + (0.5 - (it.y + (v - 0.5) * it.h - cy) / vh) * c.h
   if (x < 0 || x > W || y < 0 || y > H) check(false, `${key} is in view (${x | 0}, ${y | 0})`)
   const from = lines.length
   if (phone) await page.touchscreen.tap(x, y); else { await page.mouse.move(x, y); await page.mouse.down(); await wait(60); await page.mouse.up() }
@@ -72,6 +73,8 @@ await page.goto(`${site.base}/museum?nodebug`)
 check(await seen(/^TM_READY/, 0, 60000), 'the hall loads')
 await seen(/^TM_INTRO done/, 0, 15000)
 await wait(1500)
+const turn = page.getByText('Keep playing sideways')
+if (W > H && phone && await turn.isVisible().catch(() => false)) { await turn.tap(); await wait(1000) }
 
 if (parts.includes('walk')) {
   if (!phone) for (const [key, axis, sign] of [['ArrowUp', 'y', 1], ['ArrowRight', 'x', 1], ['ArrowDown', 'y', -1], ['ArrowLeft', 'x', -1], ['w', 'y', 1], ['d', 'x', 1], ['s', 'y', -1], ['a', 'x', -1]]) {
@@ -88,7 +91,7 @@ if (parts.includes('walk')) {
 
 if (parts.includes('things')) {
   await go('cafe')
-  await tapFor('c6', /^TM_PICK cafe-cat/, 'the café cat', 0.5, 0.8)
+  await tapFor('c6', /^TM_PICK cafe-cat/, 'the café cat', 0.45, 0.7)
   await go('cafe')
   if (await tapFor('c7', /^TM_CUP held/, 'the matcha comes to the paw')) { await go('cafe'); await tapFor('c7', /^TM_CUP away/, 'and goes home') }
   await go('fun')
@@ -100,22 +103,24 @@ if (parts.includes('things')) {
   await go('hero')
   await tapFor('p3', /^TM_TAP_ART|^TM_VIEWER/, 'a painting opens large'); await wait(1500); await shot('viewer')
   await page.keyboard.press('Escape'); await wait(800)
-  await go('hero'); const w = await world()
-  const statue = Object.keys(w.items).find((k) => /^s\d+$/.test(k))
-  if (check(statue, 'a statue stands in the great hall')) await tapFor(statue, /^TM_PICK pedestal/, 'the statue answers', 0.5, 0.75)
+  await go('46,68'); const w = await world()
+  const statue = Object.keys(w.items).find((k) => /^s\d+$/.test(k) && Math.abs(w.items[k].x - w.camera[0]) < w.camera[2] * 0.45 && Math.abs(w.items[k].y - w.camera[1]) < w.camera[3] * 0.45)
+  if (check(statue, 'a statue is in view')) await tapFor(statue, /^TM_PICK pedestal/, 'the statue answers', 0.5, 0.6)
   await go('home')
   await tapFor('md', /^TM_DOOR home locked/, "a guest finds the member's door locked", 0.5, 0.4, 8000)
 }
 
 if (parts.includes('doors')) {
+  // from=pond is not an address the site gives out; only the atelier's is.
   for (const [place, key, re, name] of [['atelier', 'd1', /^TM_DOOR atelier enter/, 'atelier'], ['pond', 'd2', /^TM_DOOR pond enter/, 'pond']]) {
     await page.keyboard.press('Escape'); await go(place)
     if (await tapFor(key, re, `the ${name} door opens`, 0.5, 0.4, 8000)) {
       await wait(6000); await shot(`in-${name}`)
       const from = lines.length
-      await page.goBack().catch(() => {})
-      check(await seen(/^TM_READY/, from, 25000), `back from the ${name}`); await wait(2500)
-      const w = await world(); if (w) { const door = w.items[key]; check(door && Math.abs(door.x - w.me.x) < 4, `the visitor is at the ${name} door again: ${JSON.stringify(w.me)}`) }
+      await page.goto(`${site.base}/museum?nodebug&from=${name}`) // the address the room's own way out leads to
+      check(await seen(/^TM_READY/, from, 25000), `back from the ${name}`); await wait(5000)
+      const w = await world(), door = w?.items[key]
+      if (name === 'atelier') check(door && Math.abs(door.x - w.me.x) < 4, `the visitor is at the ${name} door again: ${JSON.stringify(w?.me)} door ${door?.x}`)
       await shot(`back-${name}`)
     }
   }

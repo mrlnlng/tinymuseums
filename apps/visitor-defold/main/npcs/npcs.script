@@ -1,9 +1,12 @@
--- The hall's NPCs (features/npcs/npc-layer.ts): lua/npc_layer.lua decides who stands where on which cel;
+-- The museum's NPCs (features/npcs/npc-layer.ts): lua/npc_layer.lua (in the hall lua/npc_hall.lua) decides who stands where on which cel;
 -- this streams each one's walk and idle sheets (assets/pieces/npc-<id>-*.png, as the scenery is) the
 -- first time it comes within a screen of the view, and draws it, its floor shadow and its emote badge,
--- in front of the scenery and behind the visitor. The hall sends its layout ("layout") on every rebuild.
+-- in front of the scenery and behind the visitor; the hall sorts them by their feet. The hall sends its plan ("layout").
 local Cast = require "lua.npc_cast"
 local Layer = require "lua.npc_layer"
+local HallCast = require "lua.npc_hall"
+local Plan = require "lua.hall_plan"
+local View = require "lua.hall_view"
 local Places = require "lua.npc_places"
 local Camera = require "lua.camera"
 local Art = require "lua.art"
@@ -34,10 +37,17 @@ local CEL_W, CEL_H = Cast.FRAME.width * WPP, Cast.FRAME.height * WPP
 local FLOOR_Y = 0.12 - 1.36 / 2 -- config.ts character.centerY - height / 2: where the visitor's feet stand
 local Z = Layers.NPC -- the visitor stands at Layers.PLAYER
 local BADGE_PAD = 10 -- emotes.lua: the badge image's shadow margin, CSS px
-local GALLERY_DOOR_X = -9.1 -- gallery-door.ts lobbyX, when the doors name no atelier door
+local HALL_SHADOW = Plan.Z.label + 1 -- on the hall's floor, behind everything that stands on it
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+-- One vector for every go call, which copies it: drawing makes none.
+local shared = vmath.vector3()
+local function vec(x, y, z)
+  shared.x, shared.y, shared.z = x, y, z
+  return shared
 end
 
 local function part(self, z)
@@ -107,11 +117,6 @@ local function load_sheet(self, v, sheet)
   end)
 end
 
-local function load_sheets(self, v)
-  load_sheet(self, v, "idle")
-  if Gate.background_ok(socket.gettime()) then load_sheet(self, v, "walk") end
-end
-
 local function view_of(self, id)
   local v = self.views[id]
   if not v then
@@ -139,14 +144,16 @@ local function relayer(self)
   end
 end
 
-local function draw(self, d, cam_x, cam_y, vw, ppu, S)
-  local v = view_of(self, d.id)
-  v.drawn = true
+-- d.y: the feet on the hall's floor; the other rooms have none, and see their whole height.
+local function draw(self, d, cam_x, cam_y, vw, ppu, S, vh)
+  local floor = d.y and d.y * Plan.K + (d.lift or 0) or (d.floor_y or FLOOR_Y) + (d.lift or 0)
   local scale = d.scale or 1
   local cel_w, cel_h = CEL_W * scale, CEL_H * scale
   local anchor_dx = (Cast.FRAME.width / 2 - Cast.member(d.id).anchorX) * WPP * scale
   local reach = math.max(Cast.member(d.id).anchorX, Cast.FRAME.width - Cast.member(d.id).anchorX) * WPP * scale
   local dx = d.x - cam_x
+  -- How far above or below the view the whole cel is.
+  local out_y = d.y and math.max(floor - cam_y - vh / 2, cam_y - vh / 2 - floor - cel_h) or 0
   -- Warm the sheets a screen ahead of the sprite in either direction; on a slow or metered connection
   -- that optional warm-up waits until the sprite is on screen (connection.ts deferPrefetch). While the
   -- visitor waits for a painting only an NPC on screen loads, and only its idle sheet (load_sheets).
@@ -154,8 +161,12 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S)
   local quiet = Gate.background_ok(now)
   local ahead = (self.defer_prefetch or not quiet) and 0 or 1.5 * vw
   local bundled = d.id == "button"
-  local on_screen = math.abs(dx) - reach <= vw / 2
-  if not bundled and self.art_base and (on_screen or math.abs(dx) - reach <= ahead) then
+  local on_screen = math.abs(dx) - reach <= vw / 2 and out_y <= 0
+  local warm = math.abs(dx) - reach <= ahead and out_y <= ahead
+  if not on_screen and not warm and not self.views[d.id] then return end
+  local v = view_of(self, d.id)
+  v.drawn = true
+  if not bundled and self.art_base and (on_screen or warm) then
     load_sheet(self, v, "idle")
     -- Talking to this NPC promotes the sheet it will need; otherwise the walk waits for the wall.
     if quiet or self.talking == d.id then load_sheet(self, v, "walk") end
@@ -182,29 +193,34 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S)
     sprite.play_flipbook(v.body.url, pick.anim)
   end
   if v.facing ~= d.facing then v.facing = d.facing; sprite.set_hflip(v.body.url, d.facing < 0) end
-  go.set(v.body.url, "size", vmath.vector3(cel_w * pick.w, cel_h * pick.h, 0))
+  go.set(v.body.url, "size", vec(cel_w * pick.w, cel_h * pick.h, 0))
   -- The sheet's anchor (feet) stands at x; mirroring about the cel's centre moves it, so move back.
-  local floor = (d.floor_y or FLOOR_Y) + (d.lift or 0)
-  -- A guide is an HTML button over the canvas on the web: above the scene, below NPCs and the visitor.
-  local z = d.guide and Layers.GUIDE or (self.z_layers or Z)
+  local z = self.z_layers or Z
   -- A room with depth (the pond) sorts an NPC by its ground depth against the visitor's, as the web's
   -- NPC layer does (playerD): one nearer the front draws over the visitor, one further back under them.
   -- Flat rooms have no front and keep the visitor above every NPC.
   local z_body, z_shadow = d.front and Layers.NPC_FRONT.body or z.body, d.front and Layers.NPC_FRONT.shadow or z.shadow
   -- A counter keeper stands behind the desk. Only the part above its front takes taps.
   if d.counter_top then z_body = Layers.COUNTER_KEEPER end
+  local z_badge = d.front and Layers.NPC_FRONT.badge or z.badge
+  if d.y then
+    z_body, z_shadow = Plan.z(d.y), HALL_SHADOW
+    z_badge = z_body + 0.01
+  end
   local body_y = floor + (Cast.FRAME.height / 2 - (Cast.FRAME.height - Cast.FRAME.anchorY)) * WPP * scale
-  go.set_position(vmath.vector3(d.x + d.facing * anchor_dx, body_y, z_body), v.body.id)
-  -- The face's clickable box in CSS px, for the room's press handler (lua/npc_hit.lua).
-  local ppu_css = ppu * S.css_w / (S.w / S.dpr)
+  go.set_position(vec(d.x + d.facing * anchor_dx, body_y, z_body), v.body.id)
+  -- The face's clickable box, for the room's press handler (lua/npc_hit.lua): CSS px, or world units in the hall.
   local tap_top = body_y + cel_h / 2
   local tap_bottom = math.max(body_y - cel_h / 2, d.counter_top or -math.huge)
-  if not d.builder then
+  if d.y then
+    NpcHit.add(d.id, d.x + d.facing * anchor_dx, (tap_top + tap_bottom) / 2, cel_w, tap_top - tap_bottom, d.guide, z_body)
+  elseif not d.builder then
+    local ppu_css = ppu * S.css_w / (S.w / S.dpr)
     NpcHit.add(d.id, S.css_w / 2 + (d.x + d.facing * anchor_dx - cam_x) * ppu_css,
       S.css_h / 2 - ((tap_top + tap_bottom) / 2 - cam_y) * ppu_css, cel_w * ppu_css, (tap_top - tap_bottom) * ppu_css, d.guide)
   end
-  go.set_position(vmath.vector3(d.x, floor, z_shadow), v.shadow.id)
-  go.set(v.shadow.url, "size", vmath.vector3(cel_w * 0.6, cel_w * 0.18, 0))
+  go.set_position(vec(d.x, floor, z_shadow), v.shadow.id)
+  go.set(v.shadow.url, "size", vec(cel_w * 0.6, cel_w * 0.18, 0))
   go.set(v.body.url, "tint.w", d.opacity or 1)
   go.set(v.shadow.url, "tint.w", d.opacity or 1)
   if not v.body.on then probe(("TM_NPC shown %s %.2f"):format(d.id, d.x)) end
@@ -221,7 +237,7 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S)
   if v.emote ~= d.emote then
     v.emote = d.emote
     sprite.play_flipbook(v.badge.url, e.image)
-    go.set(v.badge.url, "size", vmath.vector3(e.w / ppu, e.h / ppu, 0))
+    go.set(v.badge.url, "size", vec(e.w / ppu, e.h / ppu, 0))
     if still then
       go.set_scale(1, v.badge.id)
       go.set(v.badge.url, "tint.w", d.opacity or 1)
@@ -233,12 +249,12 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S)
       go.animate(v.badge.url, "tint.w", go.PLAYBACK_ONCE_FORWARD, d.opacity or 1, go.EASING_OUTQUAD, 0.22)
     end
   end
-  go.set(v.badge.url, "size", vmath.vector3(e.w / ppu, e.h / ppu, 0))
+  go.set(v.badge.url, "size", vec(e.w / ppu, e.h / ppu, 0))
   -- At the shoulder on the side it faces, kept whole on screen near an edge (npc-layer.ts insideScreen).
   local bx = d.x + d.facing * (cel_w * 0.3 + bw / 2)
   local margin = 8 / ppu + bw / 2
   bx = vw < 2 * margin and cam_x or math.min(cam_x + vw / 2 - margin, math.max(cam_x - vw / 2 + margin, bx))
-  go.set_position(vmath.vector3(bx, floor + cel_h * 0.72, d.front and Layers.NPC_FRONT.badge or z.badge), v.badge.id)
+  go.set_position(vec(bx, floor + cel_h * 0.72, z_badge), v.badge.id)
   show(v.badge, true)
   local _ = bh
 end
@@ -296,20 +312,10 @@ function final(self)
 end
 
 function on_message(self, message_id, message)
-  if message_id == hash("layout") and not message.layout then return --TMP
-  elseif message_id == hash("layout") then
-    local atelier_x, guides = GALLERY_DOOR_X, {}
-    for _, d in ipairs(message.doors or {}) do
-      if d.to == "atelier" then atelier_x = d.x end
-      if d.guide then guides[d.guide] = true end
-    end
-    self.room = "hall"
-    self.layer.room = "hall"
-    self.z_layers = Z
-    self.info = Places.hall_info(message.layout, atelier_x)
-    self.guides = guides
-    -- The hall's fixed keepers (Ochre at the Gift shop desk) are its only staff faces.
-    self.staff_base, self.staff_draw = Places.hall_keepers(message.layout), nil
+  if message_id == hash("layout") then
+    -- { plan = { slots, doors } }: the hall, now or grown. Its cast is drawn in late_update.
+    self.hall = self.hall or HallCast.new()
+    self.hall:set_plan(Plan.new(message.plan))
   elseif message_id == hash("npc_room") then
     -- A side room says which room it is; atelier and pond build their places here, a personal room
     -- passes the furniture it actually stands (rooms/*/room.ts npc info).
@@ -342,8 +348,8 @@ function on_message(self, message_id, message)
     self.talking = message.npc
     probe("TM_TALK face " .. tostring(self.talking))
   elseif message_id == hash("guides") then
-    -- door-guide.ts: each door's guide standing by it, idling, turned to the visitor (lua/guide_talk.lua spot).
-    self.guide_spots = message.spots
+    -- door-guide.ts: each door's guide standing by it, idling, turned to the visitor (lua/hall_scene.lua spot).
+    if self.hall then self.hall:set_guides(message.spots) end
   elseif message_id == hash("clear_parts") then
     -- Test-only portrait capture: remove every standing NPC and keep the layer from drawing more.
     if Session.hooks then
@@ -356,28 +362,65 @@ function on_message(self, message_id, message)
   end
 end
 
+-- Test builds: the clickable box of every drawn face in CSS px from the canvas's top-left, so a lab can
+-- tap it exactly (lua/npc_hit.lua). Twice a second, after the boxes are this frame's.
+local function probe_faces(self, now)
+  if not Session.hooks or now - (self.face_probe_at or 0) < 500 then return false end
+  self.face_probe_at = now
+  local S, c = Screen.live(), NpcHit.cam
+  for _, f in ipairs(NpcHit.faces) do
+    local x, y, w, h = f.x, f.y, f.w, f.h
+    if c then
+      local k = S.css_h / c.h
+      x, y, w, h = S.css_w / 2 + (x - c.x) * k, S.css_h / 2 - (y - c.y) * k, w * k, h * k
+    end
+    probe(("TM_NPC face %s %.1f %.1f %.1f %.1f"):format(f.id, x, y, w, h))
+  end
+  return true
+end
+
+-- Does a letter or an art note wait for the visitor? Percy then holds up an envelope.
+local function mail_waits()
+  local waiting = Session.letters and Letters.unopened_letters(Session.letters) or {}
+  return #waiting > 0 or #(Session.art_notes or {}) > 0
+end
+
+-- The hall's faces, after main/hall.script has moved the visitor and the camera for this frame, so that they and
+-- their tap boxes stand in the very view that is drawn.
+function late_update(self, dt)
+  local cam, p = View.camera, View.player
+  -- The visitor's first real place: their feet are never on the threshold line itself.
+  if not self.hall or self.cleared or not cam or not p or p.y <= 0 then return end
+  NpcHit.begin(cam)
+  local now = socket.gettime() * 1000
+  if now >= (self.second_at or 0) then
+    self.second_at, self.mail, self.dpr = now + 1000, mail_waits(), Screen.display_scale()
+  end
+  local out = self.hall:update(dt, now, now, p.x, p.y, self.talking, Motion.still(self.motion))
+  local _, wh = window.get_size()
+  local ppu = wh / self.dpr / cam.h
+  for _, v in pairs(self.views) do v.drawn = false end
+  for _, d in ipairs(out) do
+    if d.id == "percy" and self.mail and self.talking ~= "percy" then d.emote = "✉️" end
+    draw(self, d, cam.x, cam.y, cam.w, ppu, nil, cam.h)
+  end
+  for _, v in pairs(self.views) do if not v.drawn then hide(v) end end
+  probe_faces(self, now)
+end
+
 function update(self, dt)
   if self.cleared then return end
   self.age = self.age + dt
-  NpcHit.begin()
   -- As the hall's art: after the first frame, so the lobby never waits on it.
   if self.art_base == nil and self.age > 0 then self.art_base = Site.base("tiny.art_base") or false end
-  -- A door's guide is a fixed character, not a wanderer: the web loads its idle sheet with the page, so
-  -- load it as soon as the doors are known. Drawing it only when it is first on screen made Moss pop in
-  -- late (or never, when prefetch was deferred), while the web already shows him by the pond door (H2-8).
-  -- While the visitor waits for a painting, a guide off screen waits too (draw() loads it once seen).
-  if self.art_base and self.guide_spots and Gate.background_ok(socket.gettime()) then
-    for _, s in ipairs(self.guide_spots) do
-      local v = view_of(self, s.npc)
-      if not v.ready then load_sheets(self, v) end
-    end
-  end
   -- A device can change its motion setting while a room is open; poll it about once a second.
   self.motion_poll = self.motion_poll + dt
   if self.motion_poll >= 1 and html5 then
     self.motion_poll = 0
     Motion.set(self.motion, Motion.from_web(html5.run(Motion.WEB_QUERY), false))
   end
+  if self.hall then return end
+  NpcHit.begin()
   if not self.info then return end
   local ww, wh = window.get_size()
   local fh = Camera.frustum_height(ww, wh)
@@ -408,19 +451,18 @@ function update(self, dt)
   end
   local out = self.layer:update({ dt = dt, now = now, clock = now, info = self.info, player_x = player_x,
     staff = staff,
-    player_d = Here.self and Here.self.d or 0, guides = self.guides, talk = self.talking,
+    player_d = Here.self and Here.self.d or 0, talk = self.talking,
     still = Motion.still(self.motion) })
   -- Percy carries the mail: an envelope sits over him while a letter waits. If the shared schedule
   -- has walked him elsewhere, bring him to the gallery entrance so the waiting letter is reachable.
-  local waiting = Session.letters and Letters.unopened_letters(Session.letters) or {}
-  local mail, has_percy = #waiting > 0 or #(Session.art_notes or {}) > 0, false
+  local mail, has_percy = mail_waits(), false
   for _, d in ipairs(out) do
     if d.id == "percy" then
       has_percy = true
       if mail and not self.talking then d.emote = "✉️" end
     end
   end
-  if mail and not has_percy and (self.room == "hall" or self.room == "atelier") and self.info then
+  if mail and not has_percy and self.room == "atelier" and self.info then
     local x = math.min(self.info.maxX - 0.9, self.info.minX + 2.0)
     out[#out + 1] = { id = "percy", x = x, sheet = "idle",
       cel = Motion.still(self.motion) and 0 or Cast.idle_cel(now - self.age_start),
@@ -432,20 +474,8 @@ function update(self, dt)
     if not builder or d.id ~= builder.id then draw(self, d, cam_x, cam_y, vw, ppu, S) end
   end
   if builder then draw(self, builder, cam_x, cam_y, vw, ppu, S) end
-  for _, s in ipairs(self.guide_spots or {}) do
-    -- door-guide.ts is an HTML button in the overlay, so the visitor's DOM layer covers it; keep the
-    -- guide above the scenery and below the NPC layer and the visitor.
-    draw(self, { id = s.npc, x = s.x, floor_y = s.floor_y, sheet = "idle", cel = Motion.still(self.motion) and 0 or Cast.idle_cel(now - self.age_start),
-      facing = player_x < s.x and -1 or 1, guide = true }, cam_x, cam_y, vw, ppu, S)
-  end
   for _, v in pairs(self.views) do if not v.drawn then hide(v) end end
-  -- Test builds: the clickable box of every drawn face in CSS px from the canvas's top-left, so a lab can
-  -- tap it exactly (lua/npc_hit.lua). Twice a second, after the boxes are this frame's.
-  if Session.hooks and now - (self.face_probe_at or 0) >= 500 then
-    self.face_probe_at = now
-    for _, f in ipairs(NpcHit.faces) do
-      probe(("TM_NPC face %s %.1f %.1f %.1f %.1f"):format(f.id, f.x, f.y, f.w, f.h))
-    end
+  if probe_faces(self, now) then
     -- The personal room's staff walk; their world x and sheet let a lab check they move, stay inside
     -- and hold still while talking without reading screen pixels.
     for _, d in ipairs(out) do
@@ -462,8 +492,7 @@ function on_input(self, action_id, action)
   if html5.run("window.__tmPointerType||'mouse'") ~= "mouse" then return false end
   local S = Screen.live()
   local ww, wh = window.get_size()
-  local x, y = action.screen_x * S.css_w / ww, S.css_h - action.screen_y * S.css_h / wh
-  if NpcHit.pick(x, y) then Cursor.set("npc-talk", "pointer", Cursor.P.world + 1)
+  if NpcHit.pick_screen(action, ww, wh, S) then Cursor.set("npc-talk", "pointer", Cursor.P.world + 1)
   else Cursor.release("npc-talk") end
   return false
 end

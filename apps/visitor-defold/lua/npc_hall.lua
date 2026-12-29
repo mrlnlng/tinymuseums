@@ -1,0 +1,253 @@
+-- The hall's residents on its floor plan (lua/hall_plan.lua): who is there, where they stand or stroll, facing which
+-- way, on which cel, with which emote. The shifts and the shared strolls come from the wall clock, so every device
+-- sees the same faces in the same spots. An update reuses its tables, and a route is found once a visit.
+-- No Defold calls.
+local Plan = require "lua.hall_plan"
+local Floor = require "lua.hall_floor"
+local Cast = require "lua.npc_cast"
+local Layer = require "lua.npc_layer"
+local Schedule = require "lua.npc_schedule"
+local M = {}
+
+local S = Plan.S
+local HIGH = 1.02 * S
+local FIGURE = 192 * Cast.WORLD_PER_PX -- the painted figure's height at scale 1
+local SPEED, REST = 0.75 * S, 2.5      -- floor units a second; seconds at each end of a stroll
+local START_GAP = 2                    -- how far beside the visitor the local face starts
+local WAVE_NEAR, GREET_NEAR, WAVE_SECONDS, COOLDOWN = 1.5 * S, 1.2 * S, 2.5, 25
+local MAX_DT = 0.25                    -- a tab back from the background moves on by one step
+-- Besides the four at their posts: the two on shift, one local face, and room for one who stayed on.
+M.MOST = 4
+local SHIFTS, LOCALS = { "opal", "tuck", "sorrel", "kip" }, { "pip", "bram", "button" }
+
+-- Behind their desks. `top`: where the counter hides them, as a share of the desk's height; only what is above shows and
+-- takes taps.
+local DESKS = {
+  { id = "bun", stand = "npc-ochre", desk = "gift-shop", top = 0.45 },
+  { id = "sprig", stand = "npc-sothebys", desk = "sothebys-desk", top = 1 - 50 / 284 },
+}
+
+function M.new(rand)
+  return setmetatable({ rand = rand or math.random, posts = {}, guides = {}, taken = {}, people = {}, out = {} }, { __index = M })
+end
+
+local function face(id, x, y, facing, h)
+  return { id = id, x = x, y = y, facing = facing, scale = (h or HIGH) / FIGURE, wave_until = -1, wave_ready = -1, step = { length = 0, done = 0 } }
+end
+
+local function stroll_of(walk)
+  local a, b = walk[1], walk[2]
+  local length = math.sqrt((b.x - a.x) ^ 2 + (b.y - a.y) ^ 2)
+  return { a = a, b = b, length = length, seconds = length / SPEED }
+end
+
+-- A bigger plan moves nothing, so whoever is already here carries on.
+function M:set_plan(plan)
+  self.plan, self.strolls, self.posts = plan, {}, {}
+  for id, p in pairs(plan.people) do if p.walk then self.strolls[id] = stroll_of(p.walk) end end
+  local percy = plan.people.percy
+  self.posts[1] = face("percy", percy.x, percy.y, percy.left and -1 or 1)
+  local stands = {}
+  for _, s in ipairs(plan.stands) do stands[s.id] = s end
+  for _, k in ipairs(DESKS) do
+    local s, desk = stands[k.stand], stands[k.desk]
+    local e = face(k.id, s.x, s.y, -1, s.h)
+    local top = desk.h * k.top
+    e.lift, e.hide_shadow = s.lift, true
+    _, e.counter_top = Plan.world(0, desk.y, top)
+    if s.crop then
+      -- The plan crops Ochre in front of the counter; one step behind it, the counter hides the same part.
+      e.y, e.lift = desk.y + 0.02, top - (1 - s.crop) * s.h
+    end
+    self.posts[#self.posts + 1] = e
+  end
+end
+
+-- A door's guide keeps their door, and is nobody else in the hall (lua/hall_scene.lua `spot`).
+function M:set_guides(spots)
+  self.guides, self.taken = {}, {}
+  for _, s in ipairs(spots) do
+    local e = face(s.npc, s.fx, s.fy, s.facing)
+    e.guide = true
+    self.guides[#self.guides + 1], self.taken[s.npc] = e, true
+  end
+end
+
+-- Is the visitor within `reach` along the floor?
+local function near(e, px, py, reach)
+  local dx, dy = px - e.x, py - e.y
+  return dx * dx + dy * dy <= reach * reach
+end
+
+-- One who walks straight up or down keeps the side they last faced.
+local function turn(e, dx)
+  if math.abs(dx) > 1e-6 then e.facing = dx > 0 and 1 or -1 end
+end
+
+-- Puts e where the stroll has it after t seconds: there, a rest, back, a rest. Returns e.step while walking.
+local function stroll(e, w, t)
+  t = t % (2 * (w.seconds + REST))
+  local a, b = w.a, w.b
+  if t >= w.seconds + REST then t, a, b = t - w.seconds - REST, w.b, w.a end
+  turn(e, b.x - a.x)
+  if t >= w.seconds then
+    e.x, e.y = b.x, b.y
+    return nil
+  end
+  local k = t / w.seconds
+  e.x, e.y = a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k
+  e.step.length, e.step.done = w.length, w.length * k
+  return e.step
+end
+
+-- One of three a visit, starting beside the visitor and walking from there to their own stroll.
+local function local_face(self, px, py)
+  local free = {}
+  for _, id in ipairs(LOCALS) do if not self.taken[id] then free[#free + 1] = id end end
+  if #free == 0 then return nil end
+  local id = free[math.floor(self.rand() * #free) + 1]
+  local plan, first = self.plan, self.strolls[id].a
+  local x, y = Floor.nearest(plan, px, py)
+  local rx, ry = Floor.slide(plan, x, y, x + START_GAP, y)
+  local lx, ly = Floor.slide(plan, x, y, x - START_GAP, y)
+  if x - lx > rx - x then rx, ry = lx, ly end
+  local route = Floor.path(plan, rx, ry, first.x, first.y)
+  if #route == 0 then rx, ry = first.x, first.y end
+  local e = face(id, rx, ry, px < rx and -1 or 1)
+  e.route, e.leg, e.t = route, 1, 0
+  e.from_x, e.from_y, e.gone = rx, ry, 0
+  return e
+end
+
+-- The local face's next step: its route, then its stroll by its own clock.
+local function wander(e, w, dt)
+  local to = e.route[e.leg]
+  if not to then
+    e.t = e.t + dt
+    return stroll(e, w, e.t)
+  end
+  local dx, dy = to.x - e.from_x, to.y - e.from_y
+  local length = math.sqrt(dx * dx + dy * dy)
+  e.gone = e.gone + SPEED * dt
+  turn(e, dx)
+  if e.gone >= length then
+    e.x, e.y, e.from_x, e.from_y = to.x, to.y, to.x, to.y
+    e.leg, e.gone = e.leg + 1, 0
+  else
+    e.x, e.y = e.from_x + dx * e.gone / length, e.from_y + dy * e.gone / length
+  end
+  e.step.length, e.step.done = length, math.min(e.gone, length)
+  return e.step
+end
+
+local function pose(e, walk, now, still) e.sheet, e.cel = Layer.cel(e, walk, now, still, e.scale) end
+
+local function stand(e, px, now, still)
+  if px ~= e.x then e.facing = px < e.x and -1 or 1 end
+  e.emote = nil
+  pose(e, nil, now, still)
+end
+
+local function shift_step(self, clock)
+  -- Shifts change on whole seconds: reading them is the one thing here that makes tables.
+  local second = math.floor(clock / 1000)
+  if second == self.second then return end
+  self.second = second
+  for _, r in ipairs(Schedule.residents_at(clock)) do
+    local e = self.people[r.id]
+    if e then e.on = r.room == "hall"
+    elseif r.room == "hall" and self.strolls[r.id] then
+      self.people[r.id] = face(r.id, 0, 0, 1)
+      self.people[r.id].on = true
+    end
+  end
+end
+
+-- dt in seconds; now (any steady clock) and clock (the wall's, shared) in ms; px, py the visitor's feet; talk the id
+-- being talked to. Returns the faces to draw, the same tables every time: { id, x, y (floor), facing, sheet, cel,
+-- emote, scale, lift, hide_shadow, counter_top (world y), guide }.
+function M:update(dt, now, clock, px, py, talk, still)
+  local out, n = self.out, 0
+  local seconds = now / 1000
+  for _, e in ipairs(self.posts) do
+    if not self.taken[e.id] then
+      n = n + 1
+      out[n] = e
+      local waves = e.id ~= talk and near(e, px, py, WAVE_NEAR)
+      if waves and not e.was_near and seconds >= e.wave_ready then
+        e.wave_until, e.wave_ready = seconds + WAVE_SECONDS, seconds + COOLDOWN
+      end
+      e.was_near = waves
+      e.home = e.home or e.facing
+      local waving = seconds < e.wave_until
+      if e.id == talk or waving then stand(e, px, now, still)
+      else
+        e.facing = e.home
+        pose(e, nil, now, still)
+      end
+      e.emote = waving and e.id ~= talk and "👋" or nil
+    end
+  end
+  for _, e in ipairs(self.guides) do
+    n = n + 1
+    out[n] = e
+    stand(e, px, now, still)
+  end
+
+  shift_step(self, clock)
+  local most = n + M.MOST
+  for _, id in ipairs(SHIFTS) do
+    local e = self.people[id]
+    if e and not self.taken[id] then
+      n = n + 1
+      out[n] = e
+      if id == talk and e.sheet then stand(e, px, now, still)
+      else
+        local walk = nil
+        -- One whose shift ends stays where they are.
+        if e.on then walk = stroll(e, self.strolls[id], clock / 1000) end
+        local close = near(e, px, py, WAVE_NEAR)
+        if close and not walk and not e.was_near and seconds >= e.wave_ready then
+          e.wave_until, e.wave_ready = seconds + WAVE_SECONDS, seconds + COOLDOWN
+        end
+        e.was_near = close and (e.was_near or not walk)
+        if not walk and seconds < e.wave_until then
+          stand(e, px, now, still)
+          e.emote = "👋"
+        else
+          e.emote = not walk and e.on and Cast.JOBS[id].emote or nil
+          pose(e, walk, now, still)
+        end
+      end
+    end
+  end
+
+  local e = self.guest
+  if e and self.taken[e.id] then e = nil end
+  if not e then
+    e = local_face(self, px, py)
+    self.guest = e
+  end
+  if e and n < most then
+    n = n + 1
+    out[n] = e
+    local close = near(e, px, py, GREET_NEAR)
+    if close and not e.was_near and e.id ~= talk and seconds >= e.wave_ready then
+      e.wave_until, e.wave_ready = seconds + WAVE_SECONDS, seconds + COOLDOWN
+    end
+    e.was_near = close
+    if e.id == talk then stand(e, px, now, still)
+    elseif seconds < e.wave_until then
+      stand(e, px, now, still)
+      e.emote = "👋"
+    else
+      local walk = wander(e, self.strolls[e.id], math.min(dt, MAX_DT))
+      e.emote = not walk and Cast.JOBS[e.id].emote or nil
+      pose(e, walk, now, still)
+    end
+  end
+  for i = #out, n + 1, -1 do out[i] = nil end
+  return out
+end
+
+return M

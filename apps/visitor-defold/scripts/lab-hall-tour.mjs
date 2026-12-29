@@ -95,7 +95,7 @@ if (parts.includes('things')) {
   await go('cafe')
   if (await tapFor('c7', /^TM_CUP held/, 'the matcha comes to the paw')) { await go('cafe'); await tapFor('c7', /^TM_CUP away/, 'and goes home') }
   await go('fun')
-  if (await tapFor('b3', /^TM_SIT seated/, 'the beanbag seats the visitor', 0.22, 0.3, 6000)) { await shot('seated'); await tapFor('b3', /^TM_SIT standing/, 'and lets them up', 0.22, 0.3) }
+  if (await tapFor('b3', /^TM_SIT seated/, 'the beanbag seats the visitor', 0.22, 0.3, 6000)) { await wait(1000); await shot('seated'); await tapFor('b3', /^TM_SIT standing/, 'and lets them up', 0.22, 0.3) }
   await go('photo')
   await tapFor('booth-bow', /^TM_PICK booth prop/, 'a photo booth prop'); await wait(800); await shot('booth')
   await go('gift')
@@ -104,7 +104,7 @@ if (parts.includes('things')) {
   await tapFor('p3', /^TM_TAP_ART|^TM_VIEWER/, 'a painting opens large'); await wait(1500); await shot('viewer')
   await page.keyboard.press('Escape'); await wait(800)
   await go('46,68'); const w = await world()
-  const statue = Object.keys(w.items).find((k) => /^s\d+$/.test(k) && Math.abs(w.items[k].x - w.camera[0]) < w.camera[2] * 0.45 && Math.abs(w.items[k].y - w.camera[1]) < w.camera[3] * 0.45)
+  const statue = Object.keys(w.items).find((k) => /^s\d+$/.test(k) && Math.abs(w.items[k].x - w.camera[0] + w.camera[2] * 0.15) < w.camera[2] * 0.3 && Math.abs(w.items[k].y - w.camera[1]) < w.camera[3] * 0.45)
   if (check(statue, 'a statue is in view')) await tapFor(statue, /^TM_PICK pedestal/, 'the statue answers', 0.5, 0.6)
   await go('home')
   await tapFor('md', /^TM_DOOR home locked/, "a guest finds the member's door locked", 0.5, 0.4, 8000)

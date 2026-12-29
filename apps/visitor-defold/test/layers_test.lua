@@ -17,10 +17,7 @@ test("layers: only the pond's nearer NPCs draw over the visitor", function()
   near(L.NPC_FRONT.body, L.PLAYER + 0.02, 1e-12)
 end)
 
-test("layers: the hall's sign labels and the pond's ripple rings stay under the visitor", function()
-  local Signs = require "lua.signs"
-  ok(Signs.LABEL_Z < L.PLAYER - 0.02, "the hall's sign labels are under the visitor and its floor shadow")
-  ok(L.NPC.badge < Signs.LABEL_Z, "labels still sit over the NPC layer, as the web's overlay does")
+test("layers: the pond's ripple rings stay under the visitor", function()
   ok(L.POND_RIPPLE < L.AMBIENCE, "the pond's ripple rings stay under its bobber/step mark")
   ok(L.AMBIENCE < L.NPC.shadow, "and all pond canvas effects under the NPCs")
 end)

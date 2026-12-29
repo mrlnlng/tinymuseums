@@ -133,8 +133,3 @@ test("traversal: a wheel notch nudges the camera and adds to its glide (traversa
   eq(t.velocity, 7)
 end)
 
-test("the camera goes on past the floor's end to show the whole gift shop counter (room.ts cameraBounds)", function()
-  local Hall = require "lua.hall"
-  near(Hall.camera_max_x({ giftShopX = 100, totalLength = 100 }), 100 + 2.8 * 1104 / 836 / 2 + 0.15)
-  eq(Hall.camera_max_x({ totalLength = 40 }), 40)
-end)

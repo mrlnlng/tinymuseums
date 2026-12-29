@@ -5,7 +5,6 @@ local Mounts = require "lua.hall_mounts"
 local Doors = require "lua.hall_doors"
 local Hall = require "lua.hall"
 local Hit = require "main.hit"
-local Fixture = require "main.fixture"
 local Taps = require "lua.hall_taps"
 
 Hit.loader = function(path)
@@ -54,58 +53,82 @@ local function overlap(a, b)
   return ax0 < bx1 - 1e-6 and bx0 < ax1 - 1e-6 and ay0 < by1 - 1e-6 and by0 < ay1 - 1e-6
 end
 
--- Today's build of the same hall, by key, with the entrance's own items (which had only names).
-local function today(slots, total, coin)
-  local h = Hall.new(MAIN_DOORS)
-  h:add_page({ epochId = 1, totalSlots = total, slots = slots, nextIndex = nil })
-  h.coin = coin
-  local _, items = h:build()
-  local by = {}
-  for _, it in ipairs(items) do by[it.key] = it end
-  for _, it in ipairs(Fixture.items) do by[it.name] = it end
-  return by
-end
+-- What stood in the corridor hall (its last build, 2026-12-22): key, picture and the tap fields.
+local CORRIDOR = [[
+b1|guest-board|interactive=true
+b2l|plaque-l|
+b2m|plaque-m|
+b2r|plaque-r|
+b3|guest-sit|
+b4|fun-zone-sign|
+c1|cafe-front|
+c2|cafe-sign|
+c3|cafe-menu|
+c4|cafe-poster|interactive=true url=https://buymeacoffee.com/inspiratiq track=cafe_poster
+c5|cafe-thanks|
+c6|cafe-cat|interactive=true
+c62|cafe-cat-2|
+c63|cafe-cat-3|
+c64|cafe-cat-4|
+c7|matcha|interactive=true
+d1|atelier-door|interactive=true to=atelier
+d2|door-hall-pond-1|interactive=true to=pond
+g1|gift-shop|
+g2|plaque|
+g3l|plaque-l|
+g3m|plaque-m|
+g3r|plaque-r|
+g4|gift-shop-note|
+g5|gift-shop-sign|
+g6|gift-shop-button|interactive=true url=https://www.inspiratiq.art/ track=gift_shop
+g6-art|gift-shop-button|
+gd2|door-guide|interactive=true to=pond
+k|coin|
+kh|coin|interactive=true coin=true
+md|member-door|interactive=true to=home member_door=true locked=true title=Your room (locked)
+mk|member-padlock|
+od|odyssey-door|interactive=true title=The Odyssey Dash
+op|odyssey-painting|interactive=true title=Paper Boat Sails
+p1|piece-af5e9007|interactive=true title=Jiji Learns to Fish
+p4|frame|
+pc|atelier-rule-book|
+pl|atelier-column|
+qop|plaque|
+s1|pedestal-1|interactive=true voice=owl
+s2|pedestal-2|interactive=true
+s3|pedestal-3|interactive=true voice=harp
+s4|pedestal-4|interactive=true
+s5|pedestal-5|interactive=true
+sothebys-desk|sothebys-desk|
+]]
 
-test("hall scene: every key of today's hall is there, with its name, flags and links", function()
+test("hall scene: everything the corridor hall had is here, with its picture, flags and links", function()
   local slots = slots_of(12)
   slots[1].display.pieceId, slots[1].display.title = "af5e9007-78f3-401e-bc52-78dc3e339f50", "Jiji Learns to Fish"
   slots[4] = { index = 3, withdrawn = true }
-  for _, spot in ipairs { "frame", "pedestal" } do
-    local index, coin, old = 4
-    repeat -- today a coin asked for a pedestal hides behind a frame where no pedestal stands
-      index = index + 1
-      coin = { index = index, spot = spot, side = 1, found = false }
-      old = today(slots, 12, coin)
-    until spot == "frame" or not old.kh
-    local new = build(12, { slots = slots, coin = coin }).by_key
-    -- Where they are and how they are drawn is the new hall's; which statue a place holds is the plan's.
-    local moved = { x = true, y = true, w = true, h = true, z = true, spot = true }
-    local gone = { ["g6.pick_only"] = true }
-    for key, it in pairs(old) do
-      local now = new[key]
-      ok(now, "missing " .. key)
-      local statue = key:match("^s%d+$")
-      for _, pair in ipairs { { it, now }, { now, it } } do
-        for f, v in pairs(pair[1]) do
-          local known = moved[f] or f == "key" or f == "fx" or f == "fy" or f == "room" or f == "approach" or gone[key .. "." .. f]
-            or statue and (f == "name" or f == "voice" or f == "holds_helm")
-          if not known and type(v) ~= "table" and (v or pair[2][f]) then eq(now[f], it[f], key .. "." .. f) end
-        end
+  local new = build(12, { slots = slots, coin = { index = 5, spot = "frame", side = 1, found = false } }).by_key
+  local seen = 0
+  for key, name, fields in CORRIDOR:gmatch("([^|\n]+)|([^|\n]*)|([^\n]*)\n") do
+    local it = new[key]
+    ok(it, "missing " .. key)
+    seen = seen + 1
+    if not key:match("^s%d$") then -- which statue a place holds is the plan's
+      eq(it.name, name, key)
+      eq(it.interactive == true, fields:find("interactive=true", 1, true) ~= nil, key .. " tap")
+      for _, f in ipairs { "to", "url", "track", "title" } do
+        local want = f == "title" and fields:match("title=(.+)$") or fields:match("%f[%w]" .. f .. "=(%S+)")
+        if want then eq(it[f], want, key .. "." .. f) end
       end
     end
   end
+  ok(seen > 40)
+  for i = 5, 12 do ok(new["p" .. i].interactive and new["q" .. i], "painting " .. i) end
 end)
 
-test("hall scene: a painting carries its preview, variants and png links as today", function()
-  local slots = slots_of(2)
-  local old, new = today(slots, 2), build(2, { slots = slots }).by_key
-  eq(new.p1.preview.url, old.p1.preview.url); eq(new.p1.variants[1].bytes, old.p1.variants[1].bytes)
-  eq(new.p1.urls, old.p1.urls)
-  for _, image in ipairs { {}, { preview = { url = "" } }, { preview = { url = "x", width = 0, height = 1 } }, { variants = { { width = 1 } } } } do
-    eq(Scene.preview_of(image), Hall.preview_of(image)); eq(Scene.variants_of(image), Hall.variants_of(image))
-  end
-  eq(Scene.GIFT_SHOP_URL, Hall.GIFT_SHOP_URL); eq(Scene.CAFE_URL, Hall.CAFE_URL)
-  eq(Scene.ODYSSEY_PAINTING.description, Hall.ODYSSEY_PAINTING.description)
+test("hall scene: a painting carries its preview, variants and png links", function()
+  local p = build(2).by_key.p1
+  eq(p.preview.url, "p"); eq(p.variants[1].url, "v"); eq(p.urls["640"], "u")
+  eq(Scene.preview_of({ preview = { url = "" } }), nil); eq(Scene.preview_of({ preview = { url = "x", width = 0, height = 1 } }), nil)
 end)
 
 test("hall scene: number 1 hangs beside the Odyssey door and number 3 is the hero wall, whatever they are called", function()

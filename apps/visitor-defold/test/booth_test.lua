@@ -1,5 +1,4 @@
 local Booth = require "lua.booth"
-local Hall = require "lua.hall"
 local Wire = require "lua.presence_wire"
 -- The hall as lua/hall_scene.lua builds it, with one painting and the two room doors.
 local Plan = require "lua.hall_plan"
@@ -69,7 +68,7 @@ end)
 
 test("booth: the hall tells its NPCs not to stop there", function()
   local Places, Wander = require "lua.npc_places", require "lua.npc_wander"
-  local info = Places.hall_info({ centerX = { 8 }, pedestalX = {}, totalLength = 20 }, Hall.GALLERY_DOOR.x)
+  local info = Places.hall_info({ centerX = { 8 }, pedestalX = {}, totalLength = 20 }, -9.1)
   ok(Wander.pass_by(info, Booth.X) and Wander.pass_by(info, Booth.X + 2.5))
   for _, p in ipairs(info.places) do ok(not Wander.pass_by(info, p.x), p.kind) end
 end)

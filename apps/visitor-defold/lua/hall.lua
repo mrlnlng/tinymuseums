@@ -219,7 +219,7 @@ function M:add_page(page)
     self.slots, self.next_index, self.epoch = {}, 0, nil
     return "reset"
   end
-  self.epoch = page.epochId
+  self.epoch, self.total = page.epochId, type(page.totalSlots) == "number" and page.totalSlots or nil
   self:choose_coin(page.totalSlots)
   for _, s in ipairs(page.slots or {}) do
     -- By index: a page fetched twice adds nothing; a slot fetched again (now withdrawn) replaces itself.
@@ -599,10 +599,14 @@ function M.sit_area_uv(items, wx, wy)
   end
 end
 
-function M.near(items, x, half)
+function M.near(items, x, half, y, half_y)
+  half_y = half_y or half
   local out = {}
   for _, it in ipairs(items) do
-    if it.x + it.w / 2 >= x - half and it.x - it.w / 2 <= x + half then out[#out + 1] = it end
+    if it.x + it.w / 2 >= x - half and it.x - it.w / 2 <= x + half
+      and (not y or (it.y + it.h / 2 >= y - half_y and it.y - it.h / 2 <= y + half_y)) then
+      out[#out + 1] = it
+    end
   end
   return out
 end

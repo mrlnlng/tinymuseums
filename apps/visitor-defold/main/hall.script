@@ -1,9 +1,14 @@
--- The hall room: feeds Defold input to lua/traversal.lua, frames the camera with lua/camera.lua, draws
--- the lobby from main/fixture.lua and the paginated gallery from lua/hall.lua, spawning only what stands
--- near the camera. All positions are legacy world units (y up, floor y = 0), used directly as Defold
--- units; z is the legacy z, so draw order matches the web hall.
+-- The hall room: feeds Defold input to the visitor's walk (lua/hall_walk.lua), frames the camera, and draws
+-- what stands in the building (lua/hall_scene.lua) near the view. The building itself is main/hall/shell.script.
+-- Positions on the floor are lua/hall_plan.lua's floor units; sprites and the camera are in world units.
 local Camera = require "lua.camera"
 local Traversal = require "lua.traversal"
+local Plan = require "lua.hall_plan"
+local Floor = require "lua.hall_floor"
+local HallCamera = require "lua.hall_camera"
+local Walk = require "lua.hall_walk"
+local Scene = require "lua.hall_scene"
+local HallDoors = require "lua.hall_doors"
 local Joystick = require "lua.joystick"
 local Quality = require "lua.quality"
 local Art = require "lua.art"
@@ -69,9 +74,12 @@ local RIGS = Doll.RIGS
 local TAP_PX = 12
 -- Frames before this long after start are not timed for the pixel-ratio governor (stage.ts SETTLE_MS).
 local SETTLE_SECONDS = 3
--- Gallery sprites, their art and backdrop tiles exist within this many units of the camera
--- (config.ts virtualization.loadRadiusUnits); beyond it they are deleted and their textures released.
-local RADIUS = 15
+-- Sprites and their art exist while they are within this far of the view; what does is worked out again each time the
+-- view has moved this much.
+local MARGIN, WINDOW_STEP = 5, 2
+-- The visitor's height, and how much larger that is than the size the walk's jumps were made for.
+local FIGURE = 1.5 * Plan.S
+local GROWN = FIGURE / fixture.bunny.height
 -- Slots per GET /api/hall request (config.ts loading.sliceSize; the route caps it at 12).
 local PAGE_SIZE = 6
 -- apps/web/src/app/museum/(hall)/page.tsx FIRST_SLICE: the web's server-rendered first slice is 4, then
@@ -86,12 +94,12 @@ local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), has
 local WHEEL_UP, WHEEL_DOWN = hash("wheel_up"), hash("wheel_down")
 local TAB, ENTER = hash("tab"), hash("enter")
 local UP, DOWN = hash("up"), hash("down")
+-- Where a sprite's picture is packed (lua/hall_scene.lua sheet).
+go.property("atlas_hall", resource.atlas("/assets/hall/hall.atlas"))
+go.property("atlas_booth", resource.atlas("/assets/booth/booth.atlas"))
+go.property("atlas_signs", resource.atlas("/main/signs/signs.atlas"))
 local AUDIO, A11Y_URL, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/a11y#a11y", "bootstrap:/economy#economy"
-local INTRO_WALK = 1.9 -- config.ts CONFIG.lobby.introWalk
--- config.ts garland, backdrop.ts PATTERN_ORIGIN_X / SPAN_SCREENS: one baked loop, repeated across the
--- three-view backdrop, hung from the view's top edge (so it rises on a tall phone view).
-local GARLAND = { height = 0.66, loop = 5.85, dip = 0.4, top = 0.05, z = -0.29, origin = -60, span_screens = 3 }
-local function play(name) msg.post(AUDIO, "play", { name = name }) end
+local INTRO_WALK = 3 -- how far the opening walk goes
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -115,7 +123,7 @@ end
 
 -- Sprites are SIZE_MODE_MANUAL, so their size is set in world units and the @2x art's pixels never matter.
 -- image nil: the sprite starts hidden (a streamed painting, over its placeholder). Returns id, sprite url.
-local function spawn(image, x, y, z, w, h)
+local function spawn(self, image, x, y, z, w, h, sheet)
   local id = factory.create("#items", vmath.vector3(x, y, z))
   local url = msg.url(nil, id, "sprite")
   -- Defold hands a deleted game object's pooled instance back with its last transform. The hidden coin
@@ -127,6 +135,7 @@ local function spawn(image, x, y, z, w, h)
   sprite.set_hflip(url, false)
   go.set(url, "tint", vmath.vector4(1, 1, 1, 1))
   msg.post(id, "enable")
+  go.set(url, "image", self["atlas_" .. (sheet or "hall")])
   go.set(url, "size", vmath.vector3(w, h, 0))
   if image then sprite.play_flipbook(url, image) else msg.post(url, "disable") end
   return id, url
@@ -371,37 +380,37 @@ end
 
 local function rebuild(self)
   invalidate(self, "page")
-  self.layout, self.gallery = Hall.build(self.hall)
-  self.max_x = self.layout.totalLength
-  self.camera_max_x = Hall.camera_max_x(self.layout)
-  -- The NPCs walk to the same paintings, plinths and counters (main/npcs/npcs.script).
-  local L, doors = self.layout, {}
-  for _, d in ipairs(self.hall.door_defs) do
-    doors[#doors + 1] = { x = d.x, to = d.to, guide = type(d.guide) == "table" and type(d.guide.npc) == "string" and d.guide.npc or nil }
+  local h = self.hall
+  local doors = HallDoors.place(h.door_defs)
+  local total, columns = h.total or #h.slots, HallDoors.columns(doors)
+  if not self.plan or total ~= self.plan_total or columns ~= self.plan_columns then
+    self.plan, self.plan_total, self.plan_columns = Plan.new { slots = total, doors = columns }, total, columns
+    if self.t then self.t:set_plan(self.plan) end
+    msg.post("shell", "plan", { slots = total, doors = columns })
+    msg.post("npcs#npcs", "layout", { plan = { slots = total, doors = columns } })
   end
-  -- Each labelled door's plaque, The Odyssey Dash's door among them while it stands in the hall.
-  local signed = Hall.door_signs(self.hall.door_defs, L, self.hall:member_sign())
-  msg.post("signs#signs", "doors", { doors = signed })
-  if self.hooks then
-    local labels = {}
-    for _, s in ipairs(signed) do if s.label then labels[#labels + 1] = s.label end end
-    probe(("TM_SIGNS_DOORS %d %s"):format(#labels, table.concat(labels, "|")))
-  end
-  View.map = { rooms = L.rooms, doors = self.hall.door_defs } -- main/gui/minimap.gui_script
-  View.board_x = L.guestBoardX -- main/gui/guestboard_pins.gui_script
-  if L.guestBoardX and not (self.sit and self.sit.board_x == L.guestBoardX) then
+  local scene = Scene.build { plan = self.plan, slots = h.slots, total = total, doors = doors, member = h.member == true,
+    member_sign = h:member_sign(), coin = h.coin }
+  self.scene, self.gallery = scene, scene.items
+  View.scene, View.scene_rev, View.plan = scene, (View.scene_rev or 0) + 1, self.plan
+  View.map = { plan = self.plan, doors = h.door_defs } -- main/gui/minimap.gui_script
+  local board = scene.by_key.b3
+  View.board = board -- main/gui/guestboard_pins.gui_script
+  if false and board and not self.sit then --TMP
     -- The room's one seat, through presence when it offers it (Here.want / Here.blocked).
-    self.sit = Sitting.new(L.guestBoardX, {
+    self.sit = Sitting.new(board, {
       taken = function() return Here.blocked ~= nil and Here.blocked("seat") == true end,
       claim = function(on) if Here.want then Here.want("seat", on) end end })
-  end -- main/signs/signs.script: the doors' plaques and names
+  end
+  msg.post("signs#signs", "signs")
+  self.guided = {} -- a door its guide keeps has no focus stop of its own
+  for _, d in ipairs(h.door_defs) do
+    if d.to and d.to ~= "pond" and type(d.guide) == "table" and type(d.guide.npc) == "string" then self.guided[d.to] = true end
+  end
   local spots = {}
   for _, it in ipairs(self.gallery) do if it.spot then spots[#spots + 1] = it.spot end end
   msg.post("guidetalk#guidetalk", "guides", { spots = spots })
   msg.post("npcs#npcs", "guides", { spots = spots })
-  msg.post("npcs#npcs", "layout", { layout = { centerX = L.centerX, pedestalX = L.pedestalX, totalLength = L.totalLength,
-    cafeX = L.cafeX, giftShopX = L.giftShopX, guestBoardX = L.guestBoardX }, doors = doors })
-
 end
 
 local function request_page(self)
@@ -426,7 +435,7 @@ local function request_page(self)
     self.page_failures, self.page_retry_at = 0, nil
     if h:add_page(page) == "reset" then self.epoch_reset = true; probe("TM_PAGE_RESET " .. tostring(page.epochId)) end
     rebuild(self)
-    probe(("TM_PAGE %d slots=%d total=%.2f"):format(after, #h:known(), self.layout.totalLength))
+    probe(("TM_PAGE %d slots=%d total=%d"):format(after, #h:known(), self.plan_total))
   end)
 end
 
@@ -465,7 +474,7 @@ local function request_first_page(self)
     if self.stretched then h.next_index = nil end
     rebuild(self)
     hprobe(self, ("TM_EPOCH %s"):format(tostring(page.epochId)))
-    probe(("TM_PAGE %d slots=%d total=%.2f"):format(0, #h:known(), self.layout.totalLength))
+    probe(("TM_PAGE %d slots=%d total=%d"):format(0, #h:known(), self.plan_total))
   end)
 end
 
@@ -552,11 +561,11 @@ local function load_web_doors(self)
 end
 
 -- room.ts isReady's art: each piece near the view and whether its picture is drawn yet.
-local function view_art(self, cx, vw)
+local function view_art(self, cx, vw, cy, vh)
   if not self.gallery then return Opening.view_art(nil, cx, vw) end
   local items = {}
   for _, it in ipairs(self.gallery) do
-    if it.piece_id then
+    if it.piece_id and math.abs(it.y - cy) < (it.h + vh) / 2 then
       local slot = self.spawned[it.key]
       local job = slot and (slot.job or slot.unavailable)
       local state = job and job.state
@@ -592,7 +601,7 @@ end
 
 -- Recompute the window's membership, spawns and tap list. Expensive (a scan and a sort), so only
 -- sync_window's triggers call it; a moving camera between real bounds just redraws what is here.
-local function refresh_window(self, cx)
+local function refresh_window(self, cx, cy, vw, vh)
   self.cost.scans = self.cost.scans + 1
   self.cost.rebuilds = self.cost.rebuilds + 1
   -- A reset to another epoch replaces every slot, even one whose piece keeps its key and size.
@@ -601,14 +610,15 @@ local function refresh_window(self, cx)
     self.epoch_reset = false
   end
   local want = {}
-  for _, it in ipairs(Hall.near(self.gallery, cx, RADIUS)) do want[it.key] = it end
+  for _, it in ipairs(Hall.near(self.gallery, cx, vw / 2 + MARGIN, cy, vh / 2 + MARGIN)) do want[it.key] = it end
   for key, slot in pairs(self.spawned) do
     local w = want[key]
     -- Gone from the window, or a different item under the same key (the hall reset to a new epoch).
-    if not w or w.name ~= slot.it.name or w.x ~= slot.it.x or w.y ~= slot.it.y then despawn(self, key) end
+    if not w or w.name ~= slot.it.name or w.x ~= slot.it.x or w.y ~= slot.it.y or w.w ~= slot.it.w or w.pick_only then despawn(self, key)
+    else slot.it = w end
   end
-  local ww, wh = window.get_size()
-  local px_per_unit = wh / Camera.frustum_height(ww, wh)
+  local _, wh = window.get_size()
+  local px_per_unit = wh / vh
   for key, it in pairs(want) do
     -- A live hall page names each tier's PNG (GET /api/hall image.pngUrls); the bundled epoch names
     -- only the webp and has no shipped piece files. While the live first page is in flight, do not
@@ -616,10 +626,10 @@ local function refresh_window(self, cx)
     -- Scenery has no urls either; it is page-served from the bundle, so load it once the first page
     -- has answered (or when there is no API to wait for). This is the 404 detour the preview caught.
     local source_ready = not self.api_base or self.first_page == "live" or it.urls ~= nil
-    if not self.spawned[key] and not it.pick_only then
+    if not self.spawned[key] and not it.pick_only and it.name ~= "plaque" then -- main/signs/signs.script draws the labels
       local slot = { it = it }
-      if it.placeholder then slot.placeholder_id, slot.placeholder_url = spawn(it.placeholder, it.x, it.y, it.z - 0.001, it.w, it.h) end
-      slot.id, slot.url = spawn(not it.remote and it.name or nil, it.x, it.y, it.z, it.w, it.h)
+      if it.placeholder then slot.placeholder_id, slot.placeholder_url = spawn(self, it.placeholder, it.x, it.y, it.z - 0.001, it.w, it.h) end
+      slot.id, slot.url = spawn(self, not it.remote and it.name or nil, it.x, it.y, it.z, it.w, it.h, it.sheet)
       if it.interactive and it.mask ~= false then hit.load(it.name) end
       self.spawned[key] = slot
     end
@@ -632,7 +642,7 @@ local function refresh_window(self, cx)
       -- A server that lists the artwork JPEGs sharpens the slot with the one that covers it, drawn in the
       -- slot's own frame like the preview; without them (an older server or record) the framed PNG tiers.
       local sharp = slot.placeholder_url and Art.variant_for(it.variants, it.w, it.h, px_per_unit) or nil
-      slot.job = self.art:add({ key = key, name = it.name, x = it.x, w = it.w, it = it, sharp = sharp,
+      slot.job = self.art:add({ key = key, name = it.name, x = it.x, y = it.y, w = it.w, h = it.h, it = it, sharp = sharp,
         framed = framed_urls(self, it),
         kind = (it.piece_id or it.standalone_art) and "painting" or "scenery",
         preview_url = pv and pv.url, preview_w = pv and pv.width, preview_h = pv and pv.height,
@@ -650,99 +660,25 @@ local function refresh_window(self, cx)
       end
     end
   end
-  -- Taps pick among the lobby and what stands in the window.
   local items = {}
-  for _, it in ipairs(fixture.items) do items[#items + 1] = it end
-  for _, slot in pairs(self.spawned) do items[#items + 1] = slot.it end
-  for _, it in pairs(want) do if it.pick_only then items[#items + 1] = it end end
+  for _, it in pairs(want) do items[#items + 1] = it end
   table.sort(items, function(a, b) if a.z ~= b.z then return a.z < b.z end return a.x < b.x end)
   self.cost.sorts = self.cost.sorts + 1
   self.items = items
-  -- The real camera-x span over which this set, and the tap list it sorts, stay the same.
-  self.window_lo, self.window_hi = Window.bounds(self.gallery, cx, RADIUS)
+  self.window_x, self.window_y = cx, cy
 end
 
--- The per-frame entry: positions and hit rectangles follow the camera continuously, but membership,
--- sorting and rebuilds wait for a real bound crossing or one of invalidate()'s reasons.
-local function sync_window(self, cx)
-  local crossed = Window.stale(self.window_lo, self.window_hi, cx)
+-- The per-frame entry: membership and sorting wait until the view has moved, or for one of invalidate()'s reasons.
+local function sync_window(self, cx, cy, vw, vh)
+  local crossed = not self.window_x or math.abs(cx - self.window_x) > WINDOW_STEP or math.abs(cy - self.window_y) > WINDOW_STEP
   if not crossed and not self.epoch_reset and not Window.pending(self.invalid) then return end
   local structural = self.epoch_reset or crossed or self.invalid.page or self.invalid.epoch
     or self.invalid.overlay or self.invalid.resize or self.invalid.window
   Window.clear(self.invalid)
-  refresh_window(self, cx)
+  refresh_window(self, cx, cy, vw, vh)
   -- Art alone changed the pixels: the art step has already switched the sprite, so only the window's
   -- own list is refreshed. Anything structural also re-lists the focus stops and the screen reader.
   if structural then self.focus_dirty, self.a11y_dirty = true, true end
-end
-
--- Backdrop strips repeat every tile_w (anchored at pattern_origin_x, as backdrop.ts anchors its
--- textures); only the columns within the window exist.
-local function sync_backdrop(self, cx)
-  local origin = fixture.backdrop.pattern_origin_x
-  -- Each strip's columns are a real range: only a crossing of one of its edges changes membership.
-  local firsts, lasts = {}, {}
-  local same = self.backdrop_first ~= nil
-  for s, strip in ipairs(fixture.backdrop) do
-    local first = math.floor((cx - RADIUS - origin) / strip.tile_w)
-    local last = math.floor((cx + RADIUS - origin) / strip.tile_w)
-    firsts[s], lasts[s] = first, last
-    if same and (first ~= self.backdrop_first[s] or last ~= self.backdrop_last[s]) then same = false end
-  end
-  if same then return end
-  self.cost.backdrop = self.cost.backdrop + 1
-  local keep = {}
-  for s, strip in ipairs(fixture.backdrop) do
-    local tile_h = strip.tile_h or strip.h
-    local bottom = strip.y - strip.h / 2
-    local first, last = firsts[s], lasts[s]
-    for col = first, last do
-      for row = 0, math.ceil(strip.h / tile_h) - 1 do
-        local key = s .. ":" .. col .. ":" .. row
-        keep[key] = true
-        if not self.tiles[key] then
-          self.tiles[key] = spawn(strip.image, origin + (col + 0.5) * strip.tile_w, bottom + (row + 0.5) * tile_h, strip.z, strip.tile_w, tile_h)
-        end
-      end
-    end
-  end
-  for key, id in pairs(self.tiles) do
-    if not keep[key] then go.delete(id); self.tiles[key] = nil end
-  end
-  self.backdrop_first, self.backdrop_last = firsts, lasts
-end
-
--- The Christmas garland: one baked loop (tools/export-garland.mjs), repeated whole loops anchored at
--- backdrop.ts PATTERN_ORIGIN_X, moved with the camera and hung from the view's top edge.
-local function sync_garland(self, cx, vw, fh)
-  local G = GARLAND
-  local span = math.max(1, vw) * G.span_screens
-  local top = Camera.center_y(fh) + fh / 2
-  local first = math.floor((cx - span / 2 - G.origin) / G.loop) - 1
-  local last = math.ceil((cx + span / 2 - G.origin) / G.loop) + 1
-  -- A loop's x is anchored at G.origin (never follows the camera), and its y follows only the view's
-  -- top edge, which changes on resize. Nothing to place while the range and top are the same.
-  if self.garland_first == first and self.garland_last == last and self.garland_top == top then return end
-  self.cost.garland = self.cost.garland + 1
-  self.garland_first, self.garland_last, self.garland_top = first, last, top
-  local keep = {}
-  for k = first, last do
-    keep[k] = true
-    local node = self.garland[k]
-    if not node then
-      local id = factory.create("#garland", vmath.vector3(0, 0, G.z))
-      local url = msg.url(nil, id, "sprite")
-      sprite.play_flipbook(url, "garland")
-      node = { id = id, url = url }
-      self.garland[k] = node
-    end
-    go.set_position(vmath.vector3(G.origin + (k + 0.5) * G.loop, top - G.top - G.dip / 2, G.z), node.id)
-    go.set(node.url, "size", vmath.vector3(G.loop, G.height + G.dip, 0))
-    node.x, node.y, node.w, node.h = G.origin + (k + 0.5) * G.loop, top - G.top - G.dip / 2, G.loop, G.height + G.dip
-  end
-  for k, node in pairs(self.garland) do
-    if not keep[k] then go.delete(node.id); self.garland[k] = nil end
-  end
 end
 
 -- The character: its body and clothes (main/doll.lua). None stands, the flat bunny included, until what this visitor
@@ -940,13 +876,13 @@ end
 -- following, as to any door. There a member's own room opens (main/gui/home.gui_script go_home); a guest
 -- finds it locked and gets the house's card, "Sign in to get your own room", whose sign-in then opens it.
 local HOME = "bootstrap:/home#home"
-local function home_door(self, door_x)
-  if self.passage or type(door_x) ~= "number" then return false end
+local function home_door(self, at)
+  if self.passage or not at then return false end
   play("click")
-  self.passage = { phase = "approach", to = "home", x = door_x, home = true }
+  self.passage = { phase = "approach", to = "home", at = at, home = true }
   invalidate(self, "overlay")
-  self.t:hold(door_x, true)
-  hprobe(self, ("TM_PASSAGE approach home %.2f %.2f"):format(door_x, self.t.x))
+  self.t:hold(at.x, at.y, true)
+  hprobe(self, ("TM_PASSAGE approach home %.2f %.2f"):format(at.x, at.y))
   return true
 end
 
@@ -959,21 +895,21 @@ local function home_door_reached(self)
   msg.post("bootstrap:/sheets#sheets", "open", { sheet = "account", home = true })
 end
 
-local function leave_door(self, to, door_x)
-  if to == "home" then return home_door(self, door_x) end
-  if self.passage or type(door_x) ~= "number" then return false end
+local function leave_door(self, to, at)
+  if to == "home" then return home_door(self, at) end
+  if self.passage or not at then return false end
   if not (Session.rooms and Session.rooms[to]) then probe("TM_DOOR " .. to .. " shut") return false end
   play("click")
   Visit.track("stairs")
-  self.passage = { phase = "approach", to = to, x = door_x }
+  self.passage = { phase = "approach", to = to, at = at }
   invalidate(self, "overlay") -- the passage hides the focus stops until it ends
   -- The visitor chose this room. Reuse the walk to its door to start just that room's download.
   if Pack.can_prefetch(to) then
     local pack = Pack.manifest.packs[Pack.pack_for(to)]
     if Gate.speculate_ok(pack.bytes, socket.gettime()) then Pack.prefetch(to) end
   end
-  self.t:hold(door_x, true)
-  hprobe(self, ("TM_PASSAGE approach %s %.2f %.2f"):format(to, door_x, self.t.x))
+  self.t:hold(at.x, at.y, true)
+  hprobe(self, ("TM_PASSAGE approach %s %.2f %.2f"):format(to, at.x, at.y))
   return true
 end
 
@@ -981,22 +917,23 @@ end
 -- following, the way it does to a room's door, and once there The Odyssey Dash opens over the hall, the
 -- same game the computer's desktop opens (main/gui/minigames.gui_script).
 local ODYSSEY = "bootstrap:/odyssey#loader"
-local function odyssey_door(self, door_x)
-  if self.passage or type(door_x) ~= "number" then return false end
+local function odyssey_door(self, at)
+  if self.passage or not at then return false end
   play("click")
-  self.passage = { phase = "approach", to = "odyssey", x = door_x, game = true }
+  self.passage = { phase = "approach", to = "odyssey", at = at, game = true }
   invalidate(self, "overlay")
-  self.t:hold(door_x, true)
-  hprobe(self, ("TM_PASSAGE approach odyssey %.2f %.2f"):format(door_x, self.t.x))
+  self.t:hold(at.x, at.y, true)
+  hprobe(self, ("TM_PASSAGE approach odyssey %.2f %.2f"):format(at.x, at.y))
   return true
 end
 
--- Leaves through a door already known only by its destination (a guide's offer): find its foot.
+-- A door already known only by its destination (a guide's offer, a return from its room).
+local function door_to(self, to)
+  for _, it in ipairs(self.gallery) do if it.to == to and not it.guide then return it end end
+end
 local function leave_door_to(self, to)
-  for _, d in ipairs(self.hall.door_defs) do if d.to == to then return leave_door(self, to, d.x) end end
-  -- The lobby fixture door has no destination of its own: never walk to a door for another room.
-  for _, it in ipairs(fixture.items) do if it.name == "door" and it.to == to then return leave_door(self, to, it.x) end end
-  return false
+  local it = door_to(self, to)
+  return it ~= nil and leave_door(self, to, it.approach)
 end
 
 -- The museum map's spots in the hall (lua/museum_map.lua SPOTS: the entrance, the gallery, The Odyssey Dash's
@@ -1006,7 +943,7 @@ end
 -- on it does). Far: the floor dips dark (the room change's cover), the visitor is set down there and the
 -- floor lifts. A part of the hall not loaded yet asks for the next pages while dark; if it never comes the
 -- visitor is set down at the far end of what has loaded.
-local TRIP_DARK, TRIP_WAIT, TRIP_STALE = 0.5, 4.0, 30
+local TRIP_DARK, TRIP_STALE = 0.5, 30
 local function fresh_map_spot()
   local want = Session.map_spot
   if type(want) ~= "table" or type(want.spot) ~= "string" then return nil end
@@ -1014,17 +951,18 @@ local function fresh_map_spot()
   return want.spot
 end
 
-local function set_down(self, x)
-  self.t:reset(x)
-  self.t.camera_x, self.last_x = x, x
+-- Where a spot of the museum map is (lua/hall_plan.lua places).
+local function spot_at(self, spot)
+  local name = Plan.spot(spot)
+  return name and self.plan.places[name]
 end
 
-local function map_walk(self, spot, x)
-  if spot == "odyssey" then return odyssey_door(self, x) end
-  self.passage = { phase = "approach", to = "spot", x = x, spot = spot }
+local function map_walk(self, spot, at)
+  if spot == "odyssey" then return odyssey_door(self, at) end
+  self.passage = { phase = "approach", to = "spot", at = at, spot = spot }
   invalidate(self, "overlay")
-  self.t:hold(x, true)
-  hprobe(self, ("TM_MAPTRIP walk %s %.2f %.2f"):format(spot, x, self.t.x))
+  self.t:hold(at.x, at.y, true)
+  hprobe(self, ("TM_MAPTRIP walk %s %.2f %.2f"):format(spot, at.x, at.y))
   return true
 end
 
@@ -1039,43 +977,18 @@ function booth_wear(self, name)
 end
 
 -- A tap on a prop: on or off in the booth; from outside, the visitor walks in to the table first.
-function booth_tap(self, wx, wy)
-  local name = Booth.prop_at(wx, wy)
-  if not name or self.passage then return false end
-  if Booth.inside(self.t.x) then booth_wear(self, name)
-  else map_walk(self, "booth", Booth.STAND); self.passage.prop = name end
-  return true
+function booth_tap(self, item)
+  if self.passage then return end
+  if self.booth.inside then booth_wear(self, item.prop)
+  else map_walk(self, "booth", item.approach); self.passage.prop = item.prop end
 end
 
--- A tap on the carpet walks there, depth and all: the only way up and down on an upright phone, which has no joystick.
-function booth_carpet(self, wx, wy)
-  local goal = Booth.carpet_at(wx, wy, self.bunny.centerY - self.bunny.height / 2)
-  if not goal or self.passage or self.t:locked() then return false end
-  self.booth.goal = goal
-  return map_walk(self, "booth", wx)
-end
-
--- One frame of depth: where the figure stands (self.body) and its speed over the carpet, both ways together.
-function booth_step(self, dt, velocity)
-  local s, t = self.booth, self.t
-  if t.suspended then s.up, s.down = false, false end
-  -- Up and W are jump keys too; in the booth they walk back, and only Space jumps.
-  if s.jump and not s.up_pressed then t:jump() end
-  s.jump, s.up_pressed = false, false
-  local want = (s.up and 1 or 0) - (s.down and 1 or 0)
-  if want == 0 then want = -(t.analog_y or 0) end
-  if want ~= 0 or t:locked() then s.goal = nil end
-  if s.goal then want = Booth.steer(s, s.goal) if not want then want, s.goal = 0, nil end
-  elseif t:locked() or t.held_at then want = 0 end
-  local from = Booth.place(s.d)
-  Booth.step(s, dt, want, t.x)
-  self.body = Booth.body(self.bunny, s.d)
-  local inside = Booth.inside(t.x)
-  if not inside and s.props ~= 0 then s.props = 0; Doll.redress(self.doll); probe("TM_BOOTH props 0") end
-  View.props, View.in_booth = s.props, inside
-  Here.place = Booth.peer_place
-  local climb = dt > 0 and (Booth.place(s.d) - from) / dt or 0
-  return math.sqrt(velocity * velocity + climb * climb)
+-- Whether the visitor is in the booth; the props stay there.
+function booth_step(self)
+  local s, room = self.booth, self.plan.room_at(self.t.x, self.t.y)
+  s.inside = room ~= nil and room.id == "party"
+  if not s.inside and s.props ~= 0 then s.props = 0; Doll.redress(self.doll); probe("TM_BOOTH props 0") end
+  View.props, View.in_booth = s.props, s.inside
 end
 
 -- While the toolbar camera takes its picture (main/gui/museum_camera.gui_script), the view is the whole booth.
@@ -1091,6 +1004,16 @@ function booth_photo(self)
   shot.crop, shot.frames = p.crop, (shot.frames or 0) + 1
 end
 
+-- Farther than this many seconds on foot, a map trip goes through the dark instead.
+local TRIP_WALK = 6
+local function near_enough(self, at)
+  local x, y, far = self.t.x, self.t.y, 0
+  for _, leg in ipairs(Floor.path(self.plan, x, y, Floor.nearest(self.plan, at.x, at.y))) do
+    far, x, y = far + math.sqrt((leg.x - x) ^ 2 + (leg.y - y) ^ 2), leg.x, leg.y
+  end
+  return far <= TRIP_WALK * Walk.SPEED
+end
+
 local function map_trip_step(self, dt)
   local trip = self.trip
   if not trip then
@@ -1099,33 +1022,23 @@ local function map_trip_step(self, dt)
     local spot = fresh_map_spot()
     if not spot then return end
     Session.map_spot = nil
-    local x = Hall.spot_x(self.layout, spot, fixture.world.start_x)
-    if x and Hall.spot_move(self.t.x, x) == "walk" then return map_walk(self, spot, x) end
-    self.trip = { spot = spot, t = 0 }
+    local at = spot_at(self, spot)
+    if not at then return end
+    if near_enough(self, at) then return map_walk(self, spot, at) end
+    self.trip = { spot = spot, at = at, t = 0 }
     Overlays.set("map_trip", true) -- no walking, joystick or focus stops in the dark
     msg.post("bootstrap:/hud#hud", "passage", { on = true })
     return hprobe(self, "TM_MAPTRIP dip " .. spot)
   end
   trip.t = trip.t + dt
   if trip.t < TRIP_DARK then return end
-  local x = Hall.spot_x(self.layout, trip.spot, fixture.world.start_x)
-  if not x then
-    if trip.t < TRIP_DARK + TRIP_WAIT and not self.hall:complete() then
-      if not self.hall.loading and self.api_base and self.first_page == "live" then request_page(self) end
-      return
-    end
-    hprobe(self, "TM_MAPTRIP unloaded " .. trip.spot)
-  end
-  local land = x or self.layout.totalLength
-  if x and trip.spot == "odyssey" then land = x - Hall.ODYSSEY_LAND end
-  set_down(self, land)
+  self.t:reset(trip.at.x, trip.at.y)
   self.trip = nil
   Overlays.set("map_trip", false)
   msg.post("bootstrap:/hud#hud", "passage", { on = false })
-  hprobe(self, ("TM_MAPTRIP set %s %.2f"):format(trip.spot, land))
-  -- The last steps to the fish door are a walk, so it opens as a tap on it does; so does Ochre's store.
-  if x and trip.spot == "odyssey" then odyssey_door(self, x) end
-  if x and trip.spot == "ochre" then map_walk(self, "ochre", x) end
+  hprobe(self, ("TM_MAPTRIP set %s %.2f %.2f"):format(trip.spot, trip.at.x, trip.at.y))
+  -- These two open something on arrival, as a walk there does.
+  if trip.spot == "odyssey" or trip.spot == "ochre" then map_walk(self, trip.spot, trip.at) end
 end
 
 -- room-passage.ts update: reached the door, or the visitor took the camera back (a press cancels).
@@ -1137,7 +1050,7 @@ local function passage_step(self, dt)
   local t = self.t
   if p.phase == "approach" then
     if not t.following then
-      self.passage, self.booth.goal = nil, nil
+      self.passage = nil
       t:hold(nil)
       invalidate(self, "overlay")
       return hprobe(self, "TM_PASSAGE cancel")
@@ -1171,7 +1084,7 @@ local function passage_step(self, dt)
       return hprobe(self, "TM_PASSAGE reach odyssey")
     end
     if t:is_held() then
-      t:hold(p.x, false)
+      t:hold(p.at.x, p.at.y, false)
       self.passage = { phase = "parked", to = p.to }
       hprobe(self, "TM_PASSAGE reach " .. p.to)
       probe("TM_DOOR " .. p.to .. " enter")
@@ -1183,9 +1096,10 @@ end
 
 -- The hall's light and air (main/hall_fx.script draws them from lua/hall_view.lua), the cafe cat's loop
 -- and the found coin spinning away once CoinFound has closed (coin.ts release).
+local GIFTS = { "hall-gift-left", "hall-gift-right" }
 local function hall_atmosphere(self, dt, t, cx, vw, fh)
   View.camera = { x = cx, y = self.camera_y, w = vw, h = fh }
-  View.player_x = t.x
+  View.player.x, View.player.y = t.x, t.y
   -- GuideTalk go: the room ignores doors while the card is up, so step through a frame after it closes.
   if self.guide_go then
     self.guide_go.frames = self.guide_go.frames - 1
@@ -1194,7 +1108,7 @@ local function hall_atmosphere(self, dt, t, cx, vw, fh)
   View.items = self.items
   local airborne = t:is_airborne()
   if self.was_airborne and not airborne then
-    msg.post("hall_fx", "puff", { x = t.x, y = self.body.centerY - self.body.height / 2 + 0.06 })
+    msg.post("hall_fx", "puff", { x = t.x, y = self.bunny.foot + 0.06, z = self.bunny.z })
   end
   self.was_airborne = airborne
   self.cat_age = (self.cat_age or 0) + dt
@@ -1210,25 +1124,26 @@ local function hall_atmosphere(self, dt, t, cx, vw, fh)
     local on = n == shown and (slot.texture ~= nil)
     if slot.cat_on ~= on then slot.cat_on = on; msg.post(slot.url, on and "enable" or "disable") end
   end
-  if self.tree_swing and self.tree_id then
+  local tree = self.spawned["hall-christmas-tree"]
+  if self.tree_swing and tree then
     -- A damped swing about the tree's foot that settles in under two seconds (lua/seasonal.lua tree_step).
-    local turn, dx, dy, glow, done = Seasonal.tree_step(self.tree_swing, dt, self.tree_r)
-    local home = self.tree_home
-    go.set_rotation(vmath.quat_rotation_z(turn), self.tree_id)
-    go.set_position(vmath.vector3(home.x + dx, home.y + dy, home.z), self.tree_id)
-    go.set(self.tree_url, "tint", vmath.vector4(1 + glow, 1 + glow, 1 + glow * 0.6, 1))
+    local home = tree.it
+    local turn, dx, dy, glow, done = Seasonal.tree_step(self.tree_swing, dt, home.h / 2)
+    go.set_rotation(vmath.quat_rotation_z(turn), tree.id)
+    go.set_position(vmath.vector3(home.x + dx, home.y + dy, home.z), tree.id)
+    go.set(tree.url, "tint", vmath.vector4(1 + glow, 1 + glow, 1 + glow * 0.6, 1))
     View.tree_turn = turn -- the star's halo swings with the star (main/hall_fx.script)
     if done then self.tree_swing = nil end
   end
-  if self.gifts then
-    self.gift_clock = self.gift_clock + dt
-    for i, gift in ipairs(self.gifts) do
-      local turn = Seasonal.gift_turn(self.gift_clock, i, View.still)
-      if turn ~= gift.turn then
-        gift.turn = turn
-        go.set_rotation(vmath.quat_rotation_z(turn), gift.id)
-        go.set_position(vmath.vector3(gift.x - math.sin(turn) * gift.h / 2, gift.foot + math.cos(turn) * gift.h / 2, 0.3 + 0.001 * i), gift.id)
-      end
+  self.gift_clock = (self.gift_clock or 0) + dt
+  for i, key in ipairs(GIFTS) do
+    local gift = self.spawned[key]
+    local turn = gift and Seasonal.gift_turn(self.gift_clock, i, View.still)
+    if gift and turn ~= gift.turn then
+      gift.turn = turn
+      local it = gift.it
+      go.set_rotation(vmath.quat_rotation_z(turn), gift.id)
+      go.set_position(vmath.vector3(it.x - math.sin(turn) * it.h / 2, it.y - it.h / 2 + math.cos(turn) * it.h / 2, it.z), gift.id)
     end
   end
   local coin = self.hall.coin
@@ -1263,8 +1178,7 @@ local function carry_cup(self, dt, fh)
     paw.z = self.bunny.z + 0.02
   end
   if self.sit and self.sit:seated() then paw = Sitting.cup_on(self.sit.perch); paw.z = self.bunny.z + 0.02 end
-  local counter
-  for _, it in ipairs(self.gallery or {}) do if it.key == "c1" then counter = it end end
+  local counter = self.scene.by_key.c1
   local home = counter and Carried.home(Carried.MATCHA, counter)
   if cup.state ~= "away" and not (paw and home) then View.cup = nil return end
   View.cup = Carried.update(cup, dt, paw, home, fh)
@@ -1348,22 +1262,26 @@ local function wear_helm(self, dt, fh)
 end
 
 local function figure_now(self)
-  local b = self.body
-  return { x = self.t.x, y = b.centerY + self.t.height, height = b.height }
+  local b = self.bunny
+  return { x = self.t.x, y = b.centerY + self.t.height * GROWN, height = b.height }
 end
 
 -- room.ts recordDisplayView / recordProgress, every 250 ms: the nearest painting within 3 units counts
 -- once (POST /api/events display_view, and the visit's painting count); the cafe, board and shop once reached.
-local VIEWED_WITHIN, MOUNT_RADIUS = 3.0, 9
-local function record_progress(self, dt, cx)
+local VIEWED_WITHIN = 3.0
+local LANDMARKS = { cafe = "cafe", gift = "gift_shop" }
+local function record_progress(self, dt)
   self.view_check = (self.view_check or 0) - dt
   if self.view_check > 0 then return end
   self.view_check = 0.25
   self.viewed = self.viewed or {}
   local nearest, distance
-  for _, it in ipairs(self.gallery or {}) do
-    local d = it.piece_id and math.abs(it.x - cx)
-    if d and d <= MOUNT_RADIUS and (not distance or d < distance) then nearest, distance = it, d end
+  local t = self.t
+  for _, it in ipairs(self.items or {}) do
+    if it.piece_id then
+      local d = math.sqrt((it.approach.x - t.x) ^ 2 + (it.approach.y - t.y) ^ 2)
+      if not distance or d < distance then nearest, distance = it, d end
+    end
   end
   if nearest and distance < VIEWED_WITHIN and not self.viewed[nearest.slot] then
     self.viewed[nearest.slot] = true
@@ -1374,11 +1292,9 @@ local function record_progress(self, dt, cx)
       probe("TM_EVENT display_view " .. nearest.artist_id .. " slot=" .. nearest.slot)
     end
   end
-  local L = self.layout
-  local function reached(x) return x and cx >= x - VIEWED_WITHIN end
-  if reached(L.cafeX) then Visit.reach_landmark("cafe") end
-  if reached(L.guestBoardX) then Visit.reach_landmark("guest_board") end
-  if reached(L.giftShopX) then Visit.reach_landmark("gift_shop") end
+  local room, board = self.plan.room_at(t.x, t.y), self.scene.by_key.b3
+  if room and LANDMARKS[room.id] then Visit.reach_landmark(LANDMARKS[room.id]) end
+  if board and (board.approach.x - t.x) ^ 2 + (board.approach.y - t.y) ^ 2 < VIEWED_WITHIN ^ 2 then Visit.reach_landmark("guest_board") end
 end
 
 -- Room lifecycle ---------------------------------------------------------------------------------------
@@ -1389,17 +1305,15 @@ local function start(self)
   -- Input reaches this room through its proxy (main/rooms.script holds the focus there) and then this.
   msg.post(".", "acquire_input_focus")
   self.clock = Clock.new(socket.gettime)
-  self.min_x = fixture.world.minX
-  -- The camera window reaches past the floor at the entrance (room.ts cameraBounds.minX); walking stays
-  -- on the floor at self.min_x.
-  self.camera_min_x = Hall.camera_min_x()
   -- Where the page is served from, derived from the API base (not location.origin: the two can be
   -- different hosts when the game is hosted apart from the web app). Set when the base is known.
   self.origin = nil
   self.first_page, self.first_retry_at = nil, nil
-  self.garland = {}
-  self.bunny = fixture.bunny
-  self.booth, self.body = Booth.new(), self.bunny
+  self.bunny = {}
+  for k, v in pairs(fixture.bunny) do self.bunny[k] = v end
+  self.bunny.width, self.bunny.height = self.bunny.width * GROWN, FIGURE
+  View.player = { x = 0, y = 0 }
+  self.booth = Booth.new()
   self.booth.worn = {}
   self.rig = Rig.state("right")
   self.cup = Carried.new()
@@ -1418,21 +1332,14 @@ local function start(self)
   -- Beyond that the ticket route answers 400 and the presence client retries the ticket with backoff
   -- (H2-31's boot lab counted 4-5 POSTs), which also leaves Here.status not "open" and breaks Enter on a
   -- focused link (it then opens the link instead of the chat).
-  local room = "hall-e0"
+  local room = "hall-e1" -- hall-e0 is the hall installed games still have, one long corridor
   if Session.hooks then room = "hall-e" .. math.random(1, 999999999) end
   msg.post("presence#presence", "join", { room = room })
-  self.t = Traversal.new()
-  -- QA B8: every visitor used to arrive at exactly start_x, so a doorway crowd drew on top of each other.
-  -- A small per-visit offset staggers arrivals (test builds keep the exact start the labs measure).
-  local spawn_x = fixture.world.start_x
-  if not Session.hooks then spawn_x = math.max(spawn_x, self.min_x or spawn_x) + math.random() * 2.2 end
-  self.t:reset(spawn_x)
   self.facing = Traversal.FIRST_FACING
-  self.last_x = self.t.x
   self.pointer = Pointer.new()
   self.stats = { texture_bytes = 0, cancelled = 0 }
   -- Hooks-only poll counts: what the hall recomputes each frame (Line E). Reset by the cost? hook.
-  self.cost = { scans = 0, sorts = 0, rebuilds = 0, focus = 0, a11y = 0, backdrop = 0, garland = 0 }
+  self.cost = { scans = 0, sorts = 0, rebuilds = 0, focus = 0, a11y = 0 }
   self.cost_frames = 0
   -- What must be recomputed and not merely redrawn: the window's membership and tap list, the focus
   -- stops and the screen-reader list. Filled by invalidate(); sync_window also notices a real crossing.
@@ -1441,21 +1348,6 @@ local function start(self)
   self.quiet = nil
   self.page_failures = 0
 
-  for _, it in ipairs(fixture.items) do
-    local id = spawn(it.name, it.x, it.y, it.z, it.w, it.h)
-    if it.name == "hall-christmas-tree" then
-      self.tree_id, self.tree_url, self.tree_r = id, msg.url(nil, id, "sprite"), it.h / 2
-      self.tree_home = { x = it.x, y = it.y, z = it.z }
-      View.tree_turn = 0
-      self.gifts, self.gift_clock = {}, 0
-      for i, gift in ipairs(Seasonal.GIFTS) do
-        local box = Seasonal.gift_box(gift, it)
-        box.id = spawn(gift.name, box.x, box.foot + box.h / 2, it.z + 0.001 * i, box.w, box.h)
-        self.gifts[i] = box
-      end
-    end
-    if it.interactive and it.mask ~= false then hit.load(it.name) end
-  end
   self.hall = Hall.new(load_json(BUNDLED .. "doors.json"))
   -- Back from a room: in through the door, walking clear of it once the room is shown (room-passage.ts
   -- arrive). The placement waits for the finished layout below.
@@ -1474,36 +1366,28 @@ local function start(self)
   self.hall:add_page(first)
   if asked and first.totalSlots == tonumber(asked) then probe("TM_PAINTINGS " .. asked) end
   rebuild(self)
-  if from then
-    for _, d in ipairs(self.hall.door_defs) do
-      if d.to == from then
-        -- doors.ts doorDefs: step away from the nearer end of the floor.
-        local clear = self.layout.totalLength + 0.425 >= d.x + 0.85 and d.x + 0.85 or d.x - 0.85
-        self.t:reset(d.x)
-        self.t.camera_x, self.last_x = d.x, d.x
-        self.arrival = { x = d.x, clear = clear, started = false }
-      end
-    end
-    -- Out of a member's room through its door: in through the member door, stepping clear to its right.
-    if from == "personal" then
-      local x = Hall.MEMBER_DOOR.x
-      self.t:reset(x)
-      self.t.camera_x, self.last_x = x, x
-      self.arrival = { x = x, clear = x + 0.85, started = false }
-    end
+  self.t = Walk.new(self.plan)
+  -- Everyone arrives a little apart, so a crowd at the door is not one on top of the other (test builds
+  -- keep the exact spot the labs measure).
+  local entrance = self.plan.places.entrance
+  self.t:reset(entrance.x + (Session.hooks and 0 or (math.random() - 0.5) * 2.2), entrance.y)
+  local came = from and door_to(self, from == "personal" and "home" or from)
+  if came then
+    local at = came.approach
+    self.t:reset(at.x, at.y)
+    self.arrival = { at = at, clear = { x = at.x, y = at.y - 1.3 }, started = false }
   end
   -- Here by the museum map from another room: the curtain covers the trip, so set the visitor down at the
-  -- spot instead of the door they came through. The fish door's last steps wait for the hall to show
-  -- (map_trip_step), and a spot not loaded yet is left to it too.
+  -- spot instead of the door they came through. A spot that opens something is left to map_trip_step.
   local spot = from and fresh_map_spot()
-  local spot_x = spot and Hall.spot_x(self.layout, spot, fixture.world.start_x)
-  if spot_x then
-    if spot ~= "odyssey" and spot ~= "ochre" then Session.map_spot = nil end
-    set_down(self, spot == "odyssey" and spot_x - Hall.ODYSSEY_LAND or spot_x)
+  local at = spot and spot_at(self, spot)
+  if at and spot ~= "odyssey" and spot ~= "ochre" then
+    Session.map_spot = nil
+    self.t:reset(at.x, at.y)
     self.arrival = nil
     if Session.hooks then probe("TM_MAPTRIP arrive " .. spot) end
   end
-  self.spawned, self.tiles, self.shown = {}, {}, {}
+  self.spawned, self.shown = {}, {}
   self.art = Art.queue(Art.CONFIG)
   self.art.log = function(event, job, detail) art_event(self, event, job, detail) end
   -- The viewer skips any URL this wall found dead (lua/viewer.lua wall_dead): the queue's dead keys are
@@ -1538,13 +1422,12 @@ local function start(self)
   window.set_listener(function(_, event, data)
     if event == window.WINDOW_EVENT_FOCUS_LOST or event == window.WINDOW_EVENT_ICONFIED then
       self.t:release_keys()
-      self.booth.up, self.booth.down = false, false
       if Pointer.interrupt(self.pointer) then self.t:cancel_drag() end
       msg.post("bootstrap:/bakery#loader", "suspend")
     elseif event == window.WINDOW_EVENT_RESIZED and self.size[1] > 0 and self.size[2] > 0 then
       local fx, fy = data.width / self.size[1], data.height / self.size[2]
       Pointer.rescale(self.pointer, fx, fy)
-      self.t:rescale_pointer(fx)
+      self.t:rescale_pointer(fx, fy)
       self.size = { data.width, data.height }
       -- A real resize changes the CSS height; the governor's ratio change does not (both cancel here).
       self.css_h = data.height / window.get_display_scale()
@@ -1587,20 +1470,13 @@ local function focus_spec(self, ww, wh, fh, cx)
       local sx, sy = ww / 2 + (x - cx) / per_px, wh / 2 + (y - self.camera_y) / per_px
       return (sx - w / per_px / 2) * k, (wh - sy - h / per_px / 2) * k, w / per_px * k, h / per_px * k
     end
-    for i, d in ipairs(self.hall.door_defs or {}) do
-      local guided = d.to ~= "pond" and type(d.guide) == "table" and type(d.guide.npc) == "string"
-      if d.to and type(d.x) == "number" and math.abs(d.x - cx) <= 1.7 * view_half then
-        local sp = { door = d, guided = guided, i = i }
-        spec[#spec + 1] = sp
-      end
-    end
     for _, it in ipairs(self.items or {}) do
       local kind = it.url and "link" or (it.name == "door-guide" and it.guide) and "guide"
-        or (it.odyssey or it.standalone_art or it.member_door) and "cue" or nil
+        or (it.odyssey or it.standalone_art or it.to and not it.guide) and "cue" or nil
       if kind then
-        local _, y, _, h = rect(it.x, it.y, it.w, it.h) -- y is camera-x independent
-        if y + h > 0 and y < S.css_h then
-          spec[#spec + 1] = { item = it, kind = kind == "link" and "link" or "button", ring = RINGS[kind] }
+        local x, y, w, h = rect(it.x, it.y, it.w, it.h)
+        if x + w > 0 and x < S.css_w and y + h > 0 and y < S.css_h then
+          spec[#spec + 1] = { item = it, kind = kind == "link" and "link" or "button", ring = RINGS[kind], guided = kind == "cue" and self.guided[it.to] }
         end
       end
     end
@@ -1616,23 +1492,14 @@ local function focus_spec(self, ww, wh, fh, cx)
     end
     spec[#spec + 1] = { hidden = true, id = "studio", kind = "link", ring = HIDDEN_RING,
       item = { key = "studio", href = "/studio" } }
-    -- The safe span: an item's or cue's real edge, not a movement step.
-    local lo, hi = Window.bounds(self.items or {}, cx, view_half)
-    local cues = {}
-    for _, d in ipairs(self.hall.door_defs or {}) do
-      if d.to and type(d.x) == "number" then cues[#cues + 1] = { x = d.x, w = 0 } end
-    end
-    local clo, chi = Window.bounds(cues, cx, 1.7 * view_half)
-    self.focus_lo, self.focus_hi = math.max(lo, clo), math.min(hi, chi)
-  else
-    self.focus_lo, self.focus_hi = nil, nil
   end
   self.focus_spec = spec
-  self.focus_dirty = false
+  self.focus_dirty, self.focus_x, self.focus_y = false, cx, self.camera_y
 end
 
+local FOCUS_STEP = 0.5 -- the stops on screen are looked up again once the view has moved this much
 local function focus_stops(self, ww, wh, fh, cx)
-  if self.focus_dirty or (not self.focus_hidden and Window.stale(self.focus_lo, self.focus_hi, cx)) then
+  if self.focus_dirty or not self.focus_hidden and math.abs(cx - self.focus_x) + math.abs(self.camera_y - self.focus_y) > FOCUS_STEP then
     focus_spec(self, ww, wh, fh, cx)
   end
   local list, locked = {}, {}
@@ -1645,20 +1512,9 @@ local function focus_stops(self, ww, wh, fh, cx)
       local sx, sy = ww / 2 + (x - cx) / per_px, wh / 2 + (y - self.camera_y) / per_px
       return (sx - w / per_px / 2) * k, (wh - sy - h / per_px / 2) * k, w / per_px * k, h / per_px * k
     end
-    local above = Signs.SIGN.centerY - (Signs.DOOR_FOOT + Signs.DOOR_HEIGHT)
     for _, sp in ipairs(spec) do
       local cue
-      if sp.door then
-        local d = sp.door
-        local h = Signs.DOOR_HEIGHT * (type(d.scale) == "number" and d.scale or 1)
-        local signed = type(d.label) == "string" and d.label ~= ""
-        local y = signed and Signs.DOOR_FOOT + h + above or Signs.DOOR_FOOT + h / 2
-        local x0, y0, w0 = rect(d.x, y, Signs.SIGN.width * 0.76, 0)
-        local hc = math.max(8, w0 * 0.12) * 1.1 -- font-size (placeLabel, ratio 0.12) at line-height 1.1
-        cue = { id = "cue-" .. sp.i, kind = "button", door = d, x = x0, y = y0 - hc / 2, w = w0, h = hc, ring = RINGS.cue }
-        -- A guided door's cue is disabled and out of the Tab order (tabIndex -1) but still the web's
-        -- button with cursor: pointer over the door: a hover target, not a stop.
-      elseif sp.hidden then
+      if sp.hidden then
         cue = { id = sp.id, kind = sp.kind, item = sp.item, x = 0, y = 0, w = 1, h = 1, ring = sp.ring }
       else
         local x, y, w, h = rect(sp.item.x, sp.item.y, sp.item.w, sp.item.h)
@@ -1674,15 +1530,14 @@ end
 -- The screen reader's list: its membership is the same camera window (half a view), so it is rebuilt
 -- only when that window's real bounds are crossed, a page/epoch changes or the canvas resizes. The
 -- signature still changes exactly when the list does, so the page is rewritten only then.
-local function a11y_step(self, cx, vw)
-  if not self.a11y_dirty and not Window.stale(self.a11y_lo, self.a11y_hi, cx) then return end
+local function a11y_step(self, cx, vw, cy, vh)
+  if not self.a11y_dirty and math.abs(cx - self.a11y_x) + math.abs(cy - self.a11y_y) <= FOCUS_STEP then return end
   self.cost.a11y = self.cost.a11y + 1
-  local gallery, half = self.gallery or {}, vw / 2
+  local gallery, half = Hall.near(self.items or {}, cx, vw / 2, cy, vh / 2), vw / 2
   local entries = A11y.entries(gallery, cx, half)
   local sig = A11y.signature(entries)
   if sig ~= self.a11y_sig then self.a11y_sig = sig; msg.post(A11Y_URL, "items", { entries = entries }) end
-  self.a11y_lo, self.a11y_hi = Window.bounds(gallery, cx, half)
-  self.a11y_dirty = false
+  self.a11y_dirty, self.a11y_x, self.a11y_y = false, cx, cy
 end
 
 -- Wade greets visitors beside the pond door. The door handles entry.
@@ -1741,18 +1596,18 @@ local function open_painting(self, item)
 end
 
 -- Enter on a focused link or button, Space on a focused button: what a tap on it does.
-local function activate(self, item, door)
-  if door then
-    probe("TM_FOCUS activate door " .. tostring(door.to))
-    return leave_door(self, door.to, door.x)
-  end
+local function activate(self, item)
   if item.odyssey then
     probe("TM_FOCUS activate odyssey")
-    return odyssey_door(self, item.x)
+    return odyssey_door(self, item.approach)
   end
   if item.member_door then
     probe("TM_FOCUS activate home")
-    return home_door(self, item.x)
+    return home_door(self, item.approach)
+  end
+  if item.to and not item.guide then
+    probe("TM_FOCUS activate door " .. item.to)
+    return leave_door(self, item.to, item.approach)
   end
   if item.href then
     -- nav.hall-index's links are ordinary <a>s: the browser navigates the current tab.
@@ -1782,7 +1637,7 @@ end
 -- and opens the chat instead, so the web's poster and gift shop links do not open on Enter there.
 local function press_focused(self, f)
   if f.kind == "link" and Here.status == "open" then return msg.post("presence#interface", "open_chat") end
-  activate(self, f.item, f.door)
+  activate(self, f.item)
 end
 
 local function focus_probe(self, f)
@@ -1862,9 +1717,9 @@ end
 -- One frame of the wall's downloads, kept out of update (LuaJIT's 60-upvalue limit): the queue's order
 -- for what is on screen, the requests it gave up on, and the priority every other download waits behind
 -- (lua/fetch_gate.lua). A visitor who regains signal while standing still is asked for again at once.
-function hall_art_frame(self, now, cx, vw, busy, rest)
+function hall_art_frame(self, now, cx, vw, busy, rest, cy, vh)
   local work = self.art:frame(now, cx, busy, rest, self.pointer.down,
-    { half = vw / 2, dir = self.facing, hold = Overlays.open.viewer == true })
+    { half = vw / 2, y = cy, half_y = vh / 2, dir = self.facing, hold = Overlays.open.viewer == true })
   for _, a in ipairs(work.abort) do
     -- A stalled transfer is cancelled before its retry, so the two never share the connection.
     if a.job.url and http.cancel then pcall(http.cancel, a.job.url) end
@@ -1875,7 +1730,7 @@ function hall_art_frame(self, now, cx, vw, busy, rest)
   Gate.expect("hall", self.api_base ~= nil and self.first_page ~= "live", now)
   -- A visitor on the move is about to want the next paintings, whose slots may not exist yet: nothing
   -- optional starts until they stop (and the gate's settle after that).
-  Gate.expect("hall-walk", math.abs(self.t.velocity or 0) > 0.05, now)
+  Gate.expect("hall-walk", self.t:gliding() > 0.05 or self.t.walking or self.t:is_steered(), now)
   local waiting = self.art:waiting(true)
   Gate.wait("hall", waiting, now)
   if waiting ~= self.gate_probe then
@@ -1933,7 +1788,7 @@ function update(self, dt)
   self.age = self.age + dt
   self.frames = (self.frames or 0) + 1
   self.treats = self.treats or Treats.new("hall", "#treats")
-  Treats.update(self.treats, self.layout)
+  Treats.update(self.treats, self.plan)
   check_outfit(self, dt)
   self.cost_frames = self.cost_frames + 1
   -- Art and pages start once the lobby has drawn its first frame, so they never delay it.
@@ -1980,10 +1835,9 @@ function update(self, dt)
   if self.net then self.net:update(dt) end
 
   local ww, wh = window.get_size()
-  local fh = Camera.frustum_height(ww, wh)
-  local vw = fh * ww / wh
+  local vw, fh = HallCamera.view(ww, wh)
   local t = self.t
-  t:set_view(vw / ww, vw)
+  t:set_view(vw / ww, vw, fh)
   -- Museum.tsx isSuspended: no walking under the viewer, CoinFound, the board, a sheet or the games.
   local quiet = Overlays.any()
   if quiet ~= t.suspended then t:set_suspended(quiet) end
@@ -1994,7 +1848,7 @@ function update(self, dt)
   -- distance. Wheel turned before this room loaded was drained by main/rooms.script (R6-3).
   -- wheel_up/down carry no delta and are ignored on html5 (on_input), so nothing counts twice.
   local wheel = Wheel.read()
-  if wheel ~= 0 then t:wheel(wheel * Screen.display_scale()) end
+  if wheel ~= 0 then t:wheel(0, wheel * Screen.display_scale()) end
   -- traversal.ts's wheel handler preventDefaults only when not locked; a wheel event ends the intro
   -- before that test, so only a suspend counts here (M2).
   Wheel.live("hall", not t.suspended)
@@ -2003,15 +1857,15 @@ function update(self, dt)
   -- opening walk, not in a door passage and not after a load failure.
   Joystick.apply(t, not quiet and not Overlays.hud_panel and not t:locked() and not self.passage and not self.failed, self.hooks)
   local count, step = Traversal.steps(dt)
-  for _ = 1, count do t:update(step, self.min_x, self.max_x) end
+  for _ = 1, count do t:update(step) end
   if self.intro then
-    if not self.intro.done and not t:is_intro() then
-      self.intro.done, self.intro.rest_x = true, t.camera_x
+    if not self.intro.done and not t.introducing then
+      self.intro.done, self.intro.rest_x, self.intro.rest_y = true, t.x, t.y
       probe("TM_INTRO done")
       -- Peanut's welcome starts a player's first hall visit; the swipe hint waits for it. Whether it is
       -- the first is the account's to say (lua/first_visit.lua decide_welcome), so it may wait a moment.
       self.welcome_wait = 0
-    elseif self.intro.done and not self.intro.moved and math.abs(t.camera_x - self.intro.rest_x) > 0.05 then
+    elseif self.intro.done and not self.intro.moved and math.abs(t.x - self.intro.rest_x) + math.abs(t.y - self.intro.rest_y) > 0.05 then
       self.intro.moved = true
       msg.post("bootstrap:/swipehint#swipehint", "hide")
       probe("TM_SWIPE hide")
@@ -2020,13 +1874,12 @@ function update(self, dt)
   if self.welcome_wait then welcome_step(self, dt) end
   if t:take_jump() then play("jump") end -- stage.ts: once per jump that leaves the floor
   if self.sit and self.sit:update(dt, t, t.camera_x, vw / 2, can_sit(self)) == "hop" then play("jump") end
-  local cx = Camera.bounded_x(t.camera_x, vw, self.camera_min_x, self.camera_max_x or self.max_x)
-  if cx ~= t.camera_x then t.velocity = 0 end
-  t.camera_x = cx
-  t:keep_in_view(cx, vw / 2)
   passage_step(self, dt)
-  self.camera_y = Camera.center_y(fh)
-  go.set_position(vmath.vector3(cx, self.camera_y, fixture.world.camera_z), "camera")
+  -- On whole screen pixels, or the floor's thin lines shimmer.
+  local px = fh / wh
+  local cx, cy = math.floor(t.camera_x / px + 0.5) * px, math.floor(t.camera_y / px + 0.5) * px
+  self.camera_x, self.camera_y = cx, cy
+  go.set_position(vmath.vector3(cx, cy, fixture.world.camera_z), "camera")
   -- The focus stops and the cursor read this frame's camera (camera_y is first set just above).
   focus_stops(self, ww, wh, fh, cx)
   -- Enter on the focused stop, or a press anywhere that dropped the focus (lua/cursor.lua poll: the page
@@ -2035,7 +1888,7 @@ function update(self, dt)
   if dropped then focus_probe(self, nil) end
   if entered then
     local f = Cursor.focused()
-    if f and (f.item or f.door) then press_focused(self, f) end
+    if f and f.item then press_focused(self, f) end
   end
   show_cursor(self)
   -- window.get_size() and action.screen_x are device pixels, but a fixed orthographic camera measures
@@ -2043,7 +1896,6 @@ function update(self, dt)
   -- In CSS pixels, which the governor's ratio changes leave alone: get_display_scale() follows a new
   -- ratio a frame before get_size() does, and dividing the two flashed one zoomed-in frame.
   go.set("camera#camera", "orthographic_zoom", Camera.zoom(self.css_h, fh))
-  sync_garland(self, cx, vw, fh)
   if self.arrival and self.arrival.started and self.t:is_held() then
     -- Stay clear of the door where the step ended, even when the view cannot centre on it.
     self.t:stand()
@@ -2052,10 +1904,10 @@ function update(self, dt)
   end
 
   if self.frames >= 2 then
-    if self.hall:wants_page(cx, self.layout) and socket.gettime() >= (self.page_retry_at or 0) then request_page(self) end
-    sync_window(self, cx)
+    if not self.hall.loading and not self.hall:complete() and self.first_page == "live" and socket.gettime() >= (self.page_retry_at or 0) then request_page(self) end
+    sync_window(self, cx, cy, vw, fh)
     if self.opening and not self.opening.done and not self.opening.hold then
-      local art = view_art(self, cx, vw)
+      local art = view_art(self, cx, vw, cy, fh)
       local params = { waited = now - self.opening.start, via_door = self.opening.via_door, warm = self.opening.warm, fonts_ready = true, art = art }
       if Opening.ready(params) then
         self.opening.done = true
@@ -2065,67 +1917,67 @@ function update(self, dt)
         if self.arrival then
           local a = self.arrival
           if View.still then
-            self.t:reset(a.clear)
+            self.t:reset(a.clear.x, a.clear.y)
             self.arrival = nil
             hprobe(self, "TM_PASSAGE arrive still")
           else
             a.started = true
-            self.t:hold(a.clear, true)
-            hprobe(self, ("TM_PASSAGE arrive %.2f %.2f"):format(a.x, a.clear))
+            self.t:hold(a.clear.x, a.clear.y, true)
+            hprobe(self, ("TM_PASSAGE arrive %.2f %.2f"):format(a.at.x, a.at.y))
           end
         end
         if self.opening_intro then
           self.opening_intro = nil
-          local entrance = fixture.world.start_x
-          self.t:play_intro(entrance - INTRO_WALK, entrance)
-          self.last_x = self.t.x
+          local x, y = self.t.x, self.t.y
+          self.t:play_intro(x, y, x, y + INTRO_WALK)
           self.intro = { done = false, moved = false }
           probe("TM_INTRO walk")
         end
       end
     end
-    a11y_step(self, cx, vw)
-    sync_backdrop(self, cx)
+    a11y_step(self, cx, vw, cy, fh)
     -- A finger down (pointer.down survives the whole touch) or a genuinely fast fling: hold the
     -- decode/upload steps so the scroll is never behind one. The queue's fairness cap still steps a
     -- slot whose placeholder has waited too long, and fetches always keep starting. Only the top half
     -- of the release fling's speed (C.move.maxScrollSpeed) counts: the hold ends ~0.1 s after the
     -- finger lifts and the 640 previews below can decode one per frame. Rest is 0.35 s of
     -- traversal.ts idle_seconds and gates only the 1024 upgrade.
-    local busy = self.pointer.down or math.abs(self.t.velocity) > C.move.maxScrollSpeed * 0.5
+    local busy = self.pointer.down or t:gliding() > C.move.maxScrollSpeed * 0.5
     local rest = self.t.idle_seconds >= 0.35
     if busy ~= self.art_busy then
       self.art_busy = busy
-      probe(("TM_ART_BUSY %d down=%d fling=%.1f"):format(busy and 1 or 0, self.pointer.down and 1 or 0, math.abs(self.t.velocity)))
+      probe(("TM_ART_BUSY %d down=%d fling=%.1f"):format(busy and 1 or 0, self.pointer.down and 1 or 0, t:gliding()))
     end
-    hall_art_frame(self, now, cx, vw, busy, rest)
+    hall_art_frame(self, now, cx, vw, busy, rest, cy, fh)
   end
 
-  local velocity = dt > 0 and (t.x - self.last_x) / dt or 0
+  local velocity = t.velocity_x or 0
   self.facing = dt > 0 and Traversal.face(self.facing, velocity) or self.facing
   if self.hooks and self.facing ~= self.face_probe then self.face_probe = self.facing; probe("TM_FACE " .. (self.facing < 0 and "left" or "right")) end
-  self.last_x = t.x
   local pose = t:jump_pose()
-  local pace = booth_step(self, dt, velocity)
+  local pace = math.sqrt(velocity * velocity + (t.velocity_y or 0) ^ 2)
+  booth_step(self)
   local walking = Audio.walking(pace, pose.airborne)
   if walking ~= self.walking then self.walking = walking; msg.post(AUDIO, "walking", { on = walking }) end
-  local b = self.body
-  Rig.step(self.rig, dt, pace > 0.05, self.facing < 0 and "left" or "right", pace / C.move.maxSpeed, 1, pose)
-  go.set_position(vmath.vector3(t.x, b.centerY + t.height, b.z), "bunny")
+  local b = self.bunny
+  b.foot = t.y * Plan.K
+  b.centerY, b.z = b.foot + b.height / 2, Plan.z(t.y)
+  Rig.step(self.rig, dt, pace > 0.05, self.facing < 0 and "left" or "right", pace / Walk.SPEED, 1, pose)
+  go.set_position(vmath.vector3(t.x, b.centerY + t.height * GROWN, b.z), "bunny")
   pose_rig(self, dt, t, b)
   go.set_rotation(vmath.quat_rotation_z(math.rad(-pose.flip)), "bunny")
   show_perch(self, self.sit and self.sit.perch)
   local o = self.outfit or {}
-  Here.self = { x = t.x, vx = velocity, facing = self.facing < 0 and -1 or 1, top = o.top, shoes = o.shoes, hidden = self.worn == nil,
+  Here.self = { x = t.x, y = t.y, vx = velocity, vy = t.velocity_y or 0, facing = self.facing < 0 and -1 or 1, top = o.top, shoes = o.shoes, hidden = self.worn == nil,
     look = { kind = self.worn and self.worn.kind or "bunny", costume = o.dress, bow = o.bow }, sit = self.sit ~= nil and self.sit:seated(),
-    jump = t.jumps, flip = t.last_flip, d = View.in_booth and Booth.wire(self.booth.d) or nil, props = self.booth.props }
+    jump = t.jumps, flip = t.last_flip, props = self.booth.props }
   Here.camera = { x = cx, y = self.camera_y, height = fh }
   local perch = self.sit and self.sit.perch
   Here.figure = self.bunny
   Here.avatar = perch and { x = perch.x, centerY = perch.y, height = perch.height }
-    or { x = t.x, centerY = b.centerY + t.height, height = b.height, hidden = self.doll.stand == nil }
+    or { x = t.x, centerY = b.centerY + t.height * GROWN, height = b.height, hidden = self.doll.stand == nil }
   hall_atmosphere(self, dt, t, cx, vw, fh)
-  record_progress(self, dt, cx)
+  record_progress(self, dt)
   carry_cup(self, dt, fh)
   wear_helm(self, dt, fh)
   booth_photo(self)
@@ -2133,12 +1985,10 @@ function update(self, dt)
   if self.hooks then
     if now - (self.stats_at or 0) >= 1 then
       self.stats_at = now
-      local tiles = 0
-      for _ in pairs(self.tiles) do tiles = tiles + 1 end
       local spawned = 0
       for _ in pairs(self.spawned) do spawned = spawned + 1 end
-      probe(("TM_STATS texture_bytes=%d queue=%d cancelled=%d spawned=%d tiles=%d slots=%d camera=%.2f heap=%s"):format(self.stats.texture_bytes,
-        #self.art.jobs, self.stats.cancelled, spawned, tiles, #self.hall:known(), cx, html5.run("Module.HEAP8.length")))
+      probe(("TM_STATS texture_bytes=%d queue=%d cancelled=%d spawned=%d slots=%d camera=%.2f heap=%s"):format(self.stats.texture_bytes,
+        #self.art.jobs, self.stats.cancelled, spawned, #self.hall:known(), cx, html5.run("Module.HEAP8.length")))
     end
     if not self.no_debug_text then
       msg.post("@render:", "draw_debug_text", { text = ("tex %.1f MB  queue %d  cancelled %d  slots %d"):format(self.stats.texture_bytes / 1e6,
@@ -2184,33 +2034,12 @@ function update(self, dt)
       local f = figure_now(self)
       probe(("TM_WHERE character %.4f %.4f %.4f %.4f"):format(f.x, f.y, f.height * 0.5, f.height))
     elseif hook == "world" then
-      -- The scene's numbers for scripts/lab-hall-world.mjs: the camera bounds, the lobby's props, the
-      -- door signs, the garland and the cafe's draw order.
-      probe(("TM_WORLD camera %.4f %.4f %.4f %.4f %.4f"):format(self.camera_min_x, self.min_x, self.camera_max_x or self.max_x, self.camera_y + fh / 2, t.x))
-      local maxz, maxname = -math.huge, "-"
+      -- The scene's numbers for the labs: the view, the visitor and what is near.
+      probe(("TM_WORLD camera %.4f %.4f %.4f %.4f"):format(cx, cy, vw, fh))
       for _, it in ipairs(self.items or {}) do
-        if (it.z or 0) > maxz then maxz, maxname = it.z, (it.key or it.name or "-") end
-        if it.key == "pl" or it.key == "pc" or it.key == "c1" or it.key == "c3" or it.key == "c6" or it.name == "door" then
-          probe(("TM_WORLD item %s %s %.4f %.4f %.4f %.4f %.4f"):format(it.key or "-", it.name or "-", it.x, it.y, it.w, it.h, it.z))
-        end
+        probe(("TM_WORLD item %s %s %.4f %.4f %.4f %.4f %.4f"):format(it.key or "-", it.name or "-", it.x, it.y, it.w, it.h, it.z))
       end
-      probe(("TM_WORLD scene_max %.4f %s"):format(maxz, maxname))
-      probe(("TM_WORLD label_z %.4f"):format(Signs.LABEL_Z))
-      local set = Signs.doors(self.hall.door_defs)
-      for _, p in ipairs(set.plaques) do probe(("TM_WORLD sign %.4f %.4f %.4f %.4f %.4f"):format(p.x, p.y, p.w, p.h, p.z)) end
-      for _, l in ipairs(set.labels) do probe(("TM_WORLD signlabel %s %.4f %.4f %.4f"):format(l.text, l.x, l.y, l.em)) end
-      local count, first = 0, nil
-      for _, node in pairs(self.garland) do
-        count = count + 1
-        if not first or node.x < first.x then first = node end
-      end
-      if first then probe(("TM_WORLD garland %d %.4f %.4f %.4f %.4f %.4f"):format(count, first.x, first.y, first.w, first.h, GARLAND.z)) end
-      probe(("TM_WORLD character %.4f"):format(t.x))
-      probe(("TM_WORLD depth player %.4f guide %.4f npc %.4f ambience %.4f"):format(Layers.PLAYER, Layers.GUIDE.body, Layers.NPC.body, Layers.AMBIENCE))
-      probe(("TM_WORLD origin %s"):format(tostring(self.origin or "-")))
-      for _, p in ipairs(self.doll.stand and self.doll.stand.pins or {}) do
-        probe(("TM_WORLD pin %s %d %.5f %.5f %.5f"):format(p.name, p.order or 0, go.get_position(p.id).z, b.z, self.rig_k or 1))
-      end
+      probe(("TM_WORLD character %.4f %.4f"):format(t.x, t.y))
     elseif hook:sub(1, 5) == "wear:" then
       -- Test builds only: an outfit doc arriving, "wear:kind,costume,bow,top,shoes" ("-" for none).
       local w = {}
@@ -2240,12 +2069,15 @@ function update(self, dt)
     elseif hook == "cost?" then
       -- Hooks only: poll counts since the last cost? (scripts/lab-hall-cost.mjs).
       local c = self.cost
-      probe(("TM_HALL_COST frames=%d scans=%d sorts=%d rebuilds=%d focus=%d a11y=%d backdrop=%d garland=%d"):format(
-        self.cost_frames, c.scans, c.sorts, c.rebuilds, c.focus, c.a11y, c.backdrop, c.garland))
+      probe(("TM_HALL_COST frames=%d scans=%d sorts=%d rebuilds=%d focus=%d a11y=%d"):format(
+        self.cost_frames, c.scans, c.sorts, c.rebuilds, c.focus, c.a11y))
       for k in pairs(c) do c[k] = 0 end
       self.cost_frames = 0
     elseif hook:sub(1, 5) == "goto:" then
-      t:reset(tonumber(hook:sub(6)) or t.x)
+      -- "goto:<place>" (lua/hall_plan.lua places) or "goto:<x>,<y>" on the floor.
+      local x, y = hook:match("^goto:([%d.]+),([%d.]+)$")
+      local at = x and { x = tonumber(x), y = tonumber(y) } or self.plan.places[hook:sub(6)]
+      if at then t:reset(at.x, at.y) end
     end
   end
 end
@@ -2262,7 +2094,7 @@ end
 
 local function world_of(self, action)
   local ww, wh = window.get_size()
-  return Camera.world_point(action.screen_x, action.screen_y, ww, wh, self.t.camera_x, self.camera_y)
+  return HallCamera.world_point(action.screen_x, action.screen_y, ww, wh, self.camera_x, self.camera_y)
 end
 
 local function press_started(self, action)
@@ -2299,14 +2131,14 @@ function on_input(self, action_id, action)
     return true
   end
   local focused = Cursor.focused()
-  local mine = focused and focused.owner == "hall" and (focused.item or focused.door)
+  local mine = focused and focused.owner == "hall" and focused.item
   if mine and action_id == ENTER and action.pressed then press_focused(self, focused); return true end
   if focused and action_id == JUMP then
     -- No jump while a link or button has the focus (traversal.ts); Space presses a button on its
     -- release, as the browser does, and a link takes no Space. Up and W are jump keys too and press
     -- nothing. Another owner's stop (the house) handles its own key.
     if mine and action.released and focused.kind == "button" and html5 and html5.run("window.__tmLastKey||''") == " " then
-      activate(self, focused.item, focused.door)
+      activate(self, focused.item)
     end
     return mine and true or false
   end
@@ -2316,18 +2148,14 @@ function on_input(self, action_id, action)
     if action.pressed then t:key(name, true) elseif action.released then t:key(name, false) end
   elseif action_id == UP or action_id == DOWN then
     local name = action_id == UP and "up" or "down"
-    if action.pressed then self.booth[name] = true elseif action.released then self.booth[name] = false end
-    if action_id == UP and action.pressed then self.booth.up_pressed = true end
+    if action.pressed then t:key(name, true) elseif action.released then t:key(name, false) end
   elseif action_id == JUMP then
-    if action.pressed and Booth.inside(t.x) then self.booth.jump = true elseif action.pressed then t:jump() end
+    if action.pressed then t:jump() end
   elseif action_id == PRESS then
     local slop = TAP_PX * Screen.display_scale()
     if action.pressed then
       Pointer.press(self.pointer, action.screen_x, action.screen_y)
-      t:press(action.screen_x)
-      -- A press starts a walk to the middle of the view; in the booth only a drag does, or a tap on a prop could end
-      -- outside with the props off.
-      if Booth.inside(t.x) then t:stand() end
+      t:press(action.screen_x, action.screen_y)
       press_started(self, action)
     elseif action.released then
       if flicked(self, action) then return end
@@ -2335,8 +2163,7 @@ function on_input(self, action_id, action)
       if what then t:release() end
       if what == "tap" then
         local ww, wh = window.get_size()
-        local wx, wy = Camera.world_point(action.screen_x, action.screen_y, ww, wh, t.camera_x, self.camera_y)
-        if booth_tap(self, wx, wy) then return probe("TM_PICK booth prop") end
+        local wx, wy = HallCamera.world_point(action.screen_x, action.screen_y, ww, wh, self.camera_x, self.camera_y)
         -- A face first: clicking an NPC talks, even when its sprite covers a door or a painting behind it.
         local npc = NpcHit.pick_screen(action, ww, wh, Screen.live())
         if npc then
@@ -2345,11 +2172,11 @@ function on_input(self, action_id, action)
           return probe("TM_TALK npc " .. npc)
         end
         if Treats.tap(self.treats, wx, wy) then return probe("TM_PICK treat") end
-        local item = hit.pick(self.items or fixture.items, wx, wy)
+        local item = hit.pick(self.items or {}, wx, wy)
         -- stage.ts handleClick: a tap on the character itself jumps, ahead of whatever stands behind it
         -- (but not a door's guide: on the web that is a button over the canvas).
         if not (item and item.guide) and Input.under(figure_now(self), wx, wy) and t:jump() then return probe("TM_PICK character") end
-        if not item and booth_carpet(self, wx, wy) then return probe("TM_PICK booth carpet") end
+        if item and item.prop then booth_tap(self, item) return probe("TM_PICK booth prop") end
         probe(("TM_TAP %.4f %.4f"):format(wx, wy))
         probe("TM_PICK " .. (item and item.name or "none"))
         -- room.ts tap: a pedestal's helmet onto the head (secret helm), or back onto its stand.
@@ -2371,7 +2198,7 @@ function on_input(self, action_id, action)
         if react.sound then play(react.sound) end
         if react.track then Visit.track(react.track) end
         if react.open == "leave" then -- room.ts onLeave: out of the front door to the landing page
-          if leave_door(self, "landing", item and item.x or -0.09) then probe("TM_DOOR leave") end
+          if leave_door(self, "landing", item and item.approach) then probe("TM_DOOR leave") end
         end
         if item and item.name == "matcha" then Carried.toggle(self.cup) end
         if item and item.voice then msg.post("hall_fx", "chime", { key = item.key, x = item.x, y = item.y, z = item.z }) end
@@ -2392,12 +2219,17 @@ function on_input(self, action_id, action)
           Visit.track("sketch_open")
           probe("TM_PICK computer")
         end
+        -- Bare floor: walk there (a wall, or the space around the building, is not floor).
+        if not item then
+          local fx, fy = Plan.unworld(wx, wy)
+          if Floor.contains(self.plan, fx, fy) and t:go(fx, fy) then return probe(("TM_WALK %.2f %.2f"):format(fx, fy)) end
+        end
         if item and item.guide then
           guide_tap(self, item)
         elseif item and item.odyssey then
-          if odyssey_door(self, item.x) then probe("TM_PICK odyssey-door") end
+          if odyssey_door(self, item.approach) then probe("TM_PICK odyssey-door") end
         elseif item and item.to then
-          leave_door(self, item.to, item.x)
+          leave_door(self, item.to, item.approach)
         end
         -- The help-center cat opens the help guide (main/sheets/).
         if item and item.name == "help-cat-1" then msg.post("bootstrap:/sheets#sheets", "open", { sheet = "help" }) end
@@ -2406,14 +2238,14 @@ function on_input(self, action_id, action)
     end
   elseif action_id == WHEEL_UP or action_id == WHEEL_DOWN then
     -- On html5 the TM WHEEL accumulator above is the delta; this action is only the native fallback.
-    if not html5 and action.pressed then t:wheel((action_id == WHEEL_DOWN and 1 or -1) * Input.WHEEL_PX * Screen.display_scale()) end
+    if not html5 and action.pressed then t:wheel(0, (action_id == WHEEL_DOWN and 1 or -1) * Input.WHEEL_PX * Screen.display_scale()) end
   elseif action_id == nil then
     if not self.pointer.down then hover(self, action) end
     if Pointer.move(self.pointer, action.screen_x, action.screen_y, TAP_PX * Screen.display_scale()) then
       -- %.0f: an epoch in ms overflows %d, which is 32-bit in HTML5 Lua.
       if self.hooks then probe(("TM_IN %.0f"):format(socket.gettime() * 1000)) end
       if not self.pointer.tap then t.steering = false end
-      t:drag(action.screen_x)
+      t:drag(action.screen_x, action.screen_y)
     end
   end
 end

@@ -4,6 +4,10 @@ instances {
   prototype: "/main/hall.go"
 }
 instances {
+  id: "shell"
+  prototype: "/main/hall/shell.go"
+}
+instances {
   id: "camera"
   prototype: "/main/camera.go"
   position { z: 24.0 }

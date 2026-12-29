@@ -296,7 +296,8 @@ function final(self)
 end
 
 function on_message(self, message_id, message)
-  if message_id == hash("layout") then
+  if message_id == hash("layout") and not message.layout then return --TMP
+  elseif message_id == hash("layout") then
     local atelier_x, guides = GALLERY_DOOR_X, {}
     for _, d in ipairs(message.doors or {}) do
       if d.to == "atelier" then atelier_x = d.x end

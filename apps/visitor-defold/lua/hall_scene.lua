@@ -58,7 +58,7 @@ local LOOKS = {
   signpost = { key = "signpost", name = "post", sheet = "signs", art = art(480, 466) },
   ["atelier-column"] = { key = "pl", name = "atelier-column", art = art(549, 629) },
   ["atelier-rule-book"] = { key = "pc", name = "atelier-rule-book", art = art(502, 394) },
-  ["prop-plant"] = { name = "prop-plant", sheet = "room", art = art(203, 288) },
+  ["prop-plant"] = { name = "prop-plant", art = art(203, 288) },
   ["booth-rug"] = booth("rug", art(1204, 255)),
   ["booth-stage"] = booth("stage", art(931, 879)),
   ["booth-table"] = booth("table", art(267, 219, 0, 1, 266, 217)),

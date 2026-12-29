@@ -226,7 +226,7 @@ end
 ---------------------------------------------------------------- words, pointers, small movements
 
 local function say(self, text, seconds)
-  self.said, self.said_t = text, seconds or 2.8
+  self.said, self.said_t, self.sure = text, seconds or 2.8, nil
   msg.post(AUDIO, "announce", { text = text })
 end
 
@@ -457,9 +457,9 @@ end
 -- Asks once before something that cannot be taken back; true on the second tap.
 local function sure(self, what, words)
   if self.sure == what then self.sure = nil; return true end
-  self.sure = what
   play(self, "tick")
   say(self, words, SURE_FOR)
+  self.sure = what -- after say: any other message takes the question back
 end
 
 local LEFT = { trace = "There's still some line to ice.", topping = "The toppings are missing.", place = "There's a topping missing.",
@@ -547,6 +547,7 @@ local function actions(self)
 end
 
 local function fire(self, h)
+  self.idle = 0
   if h.off then play(self, "error") return end
   if h.guard and socket.gettime() - self.phase_at < NEXT_AFTER then return end
   h.fn()
@@ -693,8 +694,7 @@ function update(self, dt)
     self.said_t = self.said_t - dt
     if self.said_t <= 0 then self.said = nil end
   end
-  if not self.said then self.sure = nil
-  end
+  if not self.said then self.sure = nil end
   if self.sold and not self.over then
     self.sold_t = self.sold_t - dt
     if self.sold_t <= 0 then self.sold, self.sold_new = nil, true end

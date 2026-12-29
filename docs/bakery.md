@@ -24,6 +24,9 @@ browser, per address: `localhost:4173` and `127.0.0.1:4173` have separate saves.
   back to the game.
 - `http://localhost:4173/museum` opens the hall alone; the computer is by the guest board.
 
+A new player's first order is a lesson: an arrow points at each step and the clock stands still. The first order with
+toppings teaches those. A save from before the lessons skips them; Pause, then "Show me how" plays them again.
+
 ## Builds
 
 From `apps/visitor-defold`:

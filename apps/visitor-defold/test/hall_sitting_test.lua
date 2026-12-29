@@ -12,7 +12,7 @@ local at = b3.approach
 
 local function visitor(x, y)
   local t = Walk.new(plan)
-  local vw, vh = Camera.view(1366, 768)
+  local vw, vh = Camera.view(1366, 768, 768)
   t:set_view(vh / 768, vw, vh)
   t:reset(x, y)
   return t, { x = 0, y = 0, w = vw, h = vh }

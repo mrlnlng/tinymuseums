@@ -19,7 +19,7 @@ function M.new(room, factory_url) return { room = room, factory = factory_url, a
 local function view_height(self)
   local ww, wh = window.get_size()
   if self.room ~= "hall" then return Camera.frustum_height(ww, wh) end
-  local _, h = HallCamera.view(ww, wh)
+  local _, h = HallCamera.view(ww, wh, wh / window.get_display_scale())
   return h
 end
 

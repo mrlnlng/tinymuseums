@@ -132,7 +132,7 @@ if (parts.includes('people')) {
   await go('fun'); await tapFor('b1', /^TM_GB screen/, 'the guest board opens', 0.5, 0.5, 8000); await wait(1500); await shot('guestboard'); await close()
   await go('fun'); await tapFor('b3', /^TM_PICK computer/, 'the computer opens the games', 0.7, 0.5); await wait(3000); await shot('computer'); await close()
   await go('auction'); await tapFor('sothebys-desk', /^TM_TALK npc sprig/, 'Sothebys answers at the desk', 0.5, 1.15); await wait(1500); await shot('sothebys'); await close()
-  await go('entrance'); await tapFor('hall-christmas-tree', /^TM_PICK hall-christmas-tree/, 'the tree answers', 0.5, 0.6); await wait(1500); await shot('tree'); await close()
+  await go('35.5,6.5'); await tapFor('hall-christmas-tree', /^TM_PICK hall-christmas-tree/, 'the tree answers', 0.5, 0.6); await wait(1500); await shot('tree'); await close()
   // The museum map's own trips, each from the far end of the building.
   for (const spot of ['entrance', 'gallery', 'cafe', 'giftShop', 'odyssey', 'ochre']) {
     await go(spot === 'giftShop' || spot === 'ochre' ? 'entrance' : 'gift')

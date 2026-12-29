@@ -11,7 +11,7 @@ end
 local function walker(place)
   local plan = Plan.new { slots = 26, doors = 0 }
   local t = Walk.new(plan)
-  local vw, vh = Camera.view(1366, 768)
+  local vw, vh = Camera.view(1366, 768, 768)
   t:set_view(vh / 768, vw, vh)
   local p = plan.places[place or "entrance"]
   t:reset(p.x, p.y)

@@ -246,15 +246,16 @@ test("hall plan: the west annex is the doors' rooms, with every stand on its own
   end
 end)
 
-test("hall camera: 12.2 high, or as high as 11 across needs", function()
-  for _, c in ipairs { { 1920, 1080, 21.69, 12.2 }, { 1024, 768, 16.27, 12.2 }, { 768, 1024, 11, 14.67 }, { 390, 844, 11, 23.81 }, { 844, 390, 26.4, 12.2 } } do
-    local vw, vh = Camera.view(c[1], c[2])
+test("hall camera: 12.2 high, or as high as 11 across needs; a phone is closer", function()
+  for _, c in ipairs { { 1920, 1080, 21.69, 12.2 }, { 1024, 768, 16.27, 12.2 }, { 768, 1024, 11, 14.67 }, { 390, 844, 7.92, 17.14 }, { 844, 390, 19.01, 8.784 },
+    { 1170, 2532, 7.92, 17.14, 844 }, { 2532, 1170, 19.01, 8.784, 390 } } do
+    local vw, vh = Camera.view(c[1], c[2], c[5] or c[2])
     near(vw, c[3] * S, 0.01 * S) near(vh, c[4] * S, 0.01 * S)
   end
 end)
 
 test("hall camera: feet 70% down the screen, inside the building's edges, centred when the view is larger", function()
-  local vw, vh = Camera.view(1920, 1080)
+  local vw, vh = Camera.view(1920, 1080, 1080)
   local wx, wy = Plan.world(BASE.places.hero.x, BASE.places.hero.y)
   local cx, cy = Camera.target(BASE, wx, wy, vw, vh)
   near(cx, wx) near((cy + vh / 2 - wy) / vh, 0.7)
@@ -277,7 +278,7 @@ test("hall camera: feet 70% down the screen, inside the building's edges, centre
 end)
 
 test("hall camera: the floor point it is aimed at is the one it was aimed from", function()
-  local vw, vh = Camera.view(844, 390)
+  local vw, vh = Camera.view(844, 390, 390)
   local p = BASE.places.hero
   local wx, wy = Plan.world(p.x, p.y)
   local x, y = Camera.looked_at(select(1, Camera.target(BASE, wx, wy, vw, vh)), select(2, Camera.target(BASE, wx, wy, vw, vh)), vh)
@@ -293,10 +294,10 @@ test("hall camera: following does not depend on the frame rate, and screen point
   for _ = 1, 10 do a = Camera.follow(a, 10, 0.01) end
   near(a, b)
   near(b, 10 * (1 - math.exp(-0.9)))
-  local vw, vh = Camera.view(390, 844)
-  local x, y = Camera.world_point(195, 422, 390, 844, 7, 9)
+  local vw, vh = Camera.view(390, 844, 844)
+  local x, y = Camera.world_point(195, 422, 390, 844, 844, 7, 9)
   near(x, 7) near(y, 9)
-  x, y = Camera.world_point(0, 844, 390, 844, 7, 9)
+  x, y = Camera.world_point(0, 844, 390, 844, 844, 7, 9)
   near(x, 7 - vw / 2) near(y, 9 + vh / 2)
 end)
 

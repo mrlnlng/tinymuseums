@@ -32,7 +32,7 @@ let ready = false
 page.on('console', (m) => {
   const t = m.text()
   if (/TM_READY|TM_HALL_FAIL/.test(t)) ready = true
-  if (/ERROR|TM_HALL_FAIL|traceback/.test(t) && !seen.has(t)) { seen.add(t); console.log(t.trim().slice(0, 400)) }
+  if (process.env.ALL || /ERROR|TM_HALL_FAIL|traceback/.test(t) && !seen.has(t)) { seen.add(t); console.log(t.trim().slice(0, 400)) }
 })
 mkdirSync(out, { recursive: true })
 await page.goto(`${site.base}/museum?nodebug`)

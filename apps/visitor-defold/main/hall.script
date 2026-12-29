@@ -95,7 +95,6 @@ local WHEEL_UP, WHEEL_DOWN = hash("wheel_up"), hash("wheel_down")
 local TAB, ENTER = hash("tab"), hash("enter")
 local UP, DOWN = hash("up"), hash("down")
 -- Where a sprite's picture is packed (lua/hall_scene.lua sheet).
-go.property("atlas_hall", resource.atlas("/assets/hall/hall.atlas"))
 go.property("atlas_booth", resource.atlas("/assets/booth/booth.atlas"))
 go.property("atlas_signs", resource.atlas("/main/signs/signs.atlas"))
 local AUDIO, A11Y_URL, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/a11y#a11y", "bootstrap:/economy#economy"
@@ -136,7 +135,7 @@ local function spawn(self, image, x, y, z, w, h, sheet)
   sprite.set_hflip(url, false)
   go.set(url, "tint", vmath.vector4(1, 1, 1, 1))
   msg.post(id, "enable")
-  go.set(url, "image", self["atlas_" .. (sheet or "hall")])
+  if sheet then go.set(url, "image", self["atlas_" .. sheet]) end -- main/item.go already has the hall's
   go.set(url, "size", vmath.vector3(w, h, 0))
   if image then sprite.play_flipbook(url, image) else msg.post(url, "disable") end
   return id, url
@@ -396,7 +395,6 @@ local function rebuild(self)
   View.scene, View.scene_rev, View.plan = scene, (View.scene_rev or 0) + 1, self.plan
   View.map = { plan = self.plan, doors = h.door_defs } -- main/gui/minimap.gui_script
   local board = scene.by_key.b3
-  View.board = board -- main/gui/guestboard_pins.gui_script
   if board and not self.sit then
     -- The room's one seat, through presence when it offers it (Here.want / Here.blocked).
     self.sit = Sitting.new(board, {

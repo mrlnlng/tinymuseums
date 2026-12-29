@@ -1,8 +1,7 @@
--- The text the web lays over the hall's signs (hall/scene/overlay.ts LobbySigns, lobby-gallery-door.ts):
--- "Visitor Center" on the lobby plaque, "To Exhibition" on the signpost, and each labelled door's name on
--- a plaque over it. In world units; a label's em is the mark's width times the web's font ratio
--- (placeLabel: font-size = width px * ratio), so it holds at any screen size. No Defold calls.
+-- How the hall's signs are drawn (lua/hall_scene.lua says which there are): the board of a door's sign or a
+-- painting's label, its words, and which signs stand near the camera. In world units. No Defold calls.
 local Layers = require "lua.layers"
+local Plan = require "lua.hall_plan"
 
 local M = {}
 
@@ -78,26 +77,8 @@ end
 M.TALL = 0.62 -- a two-line plaque
 M.GLOW = { w = 1.45, h = 3, color = { 1, 0.8, 0.42, 0.85 } } -- in plaque widths and heights
 
-function M.lobby()
-  local S, P = M.SIGN, M.POST
-  local post_h = P.top - P.foot
-  local per = P.width / M.POST_BOX.width
-  local dx, dy = P.x + (M.POST_PANEL.x - M.POST_BOX.width / 2) * per, P.top - M.POST_PANEL.y * (post_h / M.POST_BOX.height)
-  local em = M.POST_PANEL.width * per * 0.136
-  -- .lobby-direction: a column, the words at line-height 1.1, 0.1em apart, the arrow at 1.15em, line-height 0.9.
-  local words_h, gap, arrow_h = 1.1 * em, 0.1 * em, 0.9 * 1.15 * em
-  local total = words_h + gap + arrow_h
-  return {
-    plaques = M.plaque(S.x, S.centerY, S.width, S.height, S.z),
-    labels = {
-      sign_label("Visitor Center", S.x, S.centerY),
-      { text = "To Exhibition", x = dx, y = dy + total / 2 - words_h / 2, em = em, color = M.FLOOR },
-    },
-    -- The arrow as a sprite (Inspiratiq has no U+2192): one em wide, 0.6 em tall.
-    marks = { { image = "arrow", x = dx, y = dy - total / 2 + arrow_h / 2, w = 1.15 * em, h = 0.6 * 1.15 * em, z = M.LABEL_Z } },
-  }
-end
-
+-- The straight hall's door signs: lua/hall.lua door_signs and main/hall.script are the last to use them, and with
+-- them SIGN.x, DOOR_*, LABEL_Z and plaque() can go.
 -- doors: the hall's door definitions (GET /api/bootstrap). A door with a label gets a plaque over its top,
 -- as high above it as the lobby's plaque is above the entrance; one without has none (its name is only
 -- for screen readers on the web).
@@ -125,6 +106,36 @@ function M.doors(doors)
     end
   end
   return { plaques = plaques, labels = labels, marks = {} }
+end
+
+-- The cream label's art (assets/dobo/label_cream.png), nine-sliced (main/signs/plaque.go): one of its pixels is
+-- BOARD_PX units on every board, so all have the same edge and tails whatever their size.
+M.BOARD_PX = 0.0095
+-- Every board, then all their words: two draws.
+M.BOARD_Z, M.WORDS_Z = Plan.Z.label, Plan.Z.label + 0.1
+local TAIL = 16 * M.BOARD_PX -- how far a ribbon tail cuts into each end of a board
+local AIR = 0.08
+
+-- The size of a sign's words, from its longest line's real width in ems: as large as its board holds.
+function M.em(s, longest)
+  if s.kind == "post" then return s.em end
+  local fits = (s.w - 2 * (TAIL + AIR)) / longest
+  if s.kind == "door" then return math.min(s.em, fits) end
+  return math.min(s.h * (#s.lines > 1 and 0.38 or 0.62), fits)
+end
+
+-- The middle of line i.
+function M.line_y(s, i, em)
+  return s.y + ((#s.lines + 1) / 2 - i) * (s.kind == "door" and 1.25 or 1.15) * em
+end
+
+-- Signs are made MARGIN ahead of the view; the set is looked at again once the view has moved STEP or changed size.
+M.MARGIN, M.STEP = 4, 2
+function M.moved(seen, cam)
+  return math.abs(cam.x - seen.x) > M.STEP or math.abs(cam.y - seen.y) > M.STEP or cam.w ~= seen.w or cam.h ~= seen.h
+end
+function M.near(s, cam)
+  return math.abs(s.x - cam.x) <= (s.w + cam.w) / 2 + M.MARGIN and math.abs(s.y - cam.y) <= (s.h + cam.h) / 2 + M.MARGIN
 end
 
 return M

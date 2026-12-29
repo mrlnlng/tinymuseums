@@ -5,8 +5,8 @@
 local M = {}
 
 M.FLIGHT = { seconds = 0.75, arc = 0.16, spin = 1 }   -- config.ts carry
--- config.ts matcha: the cup on the counter (its middle in the counter art's uv) and the cup's facing.
-M.MATCHA = { center = { 0.631, 0.536 }, width = 0.274, facing = 1, aspect = 225 / 155 }
+-- config.ts matcha: the cup on the counter (its middle and width as shares of the counter's art) and the cup's facing.
+M.MATCHA = { center = { 0.631, 0.536 }, width = 0.274 / 4.96, facing = 1, aspect = 225 / 155 }
 
 function M.new(spec)
   return { state = "away", elapsed = 0, spec = spec or M.MATCHA }
@@ -24,7 +24,7 @@ function M.held(c) return c.state == "held" end
 -- The cup's place on the cafe counter { x, y, w, h }.
 function M.home(spec, counter)
   return { x = counter.x + (spec.center[1] - 0.5) * counter.w, y = counter.y + (spec.center[2] - 0.5) * counter.h,
-    width = spec.width, rotation = 0, flip = 1 }
+    width = spec.width * counter.w, rotation = 0, flip = 1 }
 end
 
 -- rig.ts projectAttachment + character.ts attach: from the socket's two points in world space (already

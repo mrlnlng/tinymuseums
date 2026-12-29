@@ -5,9 +5,6 @@ images {
   image: "/assets/hall-fx/tree-glow.png"
 }
 images {
-  image: "/assets/hall-fx/beam.png"
-}
-images {
   image: "/assets/hall-fx/vignette.png"
 }
 images {

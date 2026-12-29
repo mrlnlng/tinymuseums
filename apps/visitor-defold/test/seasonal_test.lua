@@ -1,17 +1,22 @@
 -- lua/seasonal.lua: Wally's hidden winter things. They are world sprites (main/gui/seasonal_world.script)
 -- tucked behind the entrance bay's fixtures, and the hunt starts only when the visitor taps the hall's tree.
 local Seasonal = require "lua.seasonal"
-local Fixture = require "main.fixture"
-local Hall = require "lua.hall"
+-- The hall as lua/hall_scene.lua builds it, with one painting and the two room doors.
+local Plan = require "lua.hall_plan"
+local plan = Plan.new { slots = 1, doors = 0 }
+local scene = require("lua.hall_scene").build { plan = plan, total = 1, member = true, member_sign = { label = "Juniper and Otto's Den" },
+  slots = { { display = { pieceId = "0123456789", title = "Jiji Learns to Fish", canvas = { w = 2.05, h = 2.9 } } } },
+  doors = require("lua.hall_doors").place({ { id = "a", to = "atelier", label = "Costume Atelier" }, { id = "p", to = "pond", style = "forest" } }) }
+local AT = { x = 27.5, y = 8 } -- the lobby's left half
 
 local function fresh() Seasonal.reset() end
 local S = { css_w = 390, css_h = 844 }
 
 test("seasonal: nothing is hidden before the tree is tapped", function()
   fresh()
-  local items = Seasonal.hall_items()
+  local items = Seasonal.hall_items(scene.by_key)
   eq(#Seasonal.active(items), 0, "no things before the hunt")
-  eq(#Seasonal.rects(items, S, { x = 3, y = 1.5 }, 7.8), 0, "and nothing to tap")
+  eq(#Seasonal.rects(items, S, AT, 18.3), 0, "and nothing to tap")
   eq(Seasonal.start(), true, "the first tap starts it")
   eq(Seasonal.start(), false, "later taps do not start it again")
   eq(#Seasonal.active(items), 3, "all three are out once it starts")
@@ -23,11 +28,8 @@ end)
 
 test("seasonal: each thing sits behind a lobby fixture, not over it", function()
   fresh()
-  local tops = {}
-  for _, it in ipairs(Fixture.items) do tops[#tops + 1] = it end
-  local _, gallery = Hall.new({}):build()
-  for _, it in ipairs(gallery) do if it.key == "pl" then tops[#tops + 1] = it end end
-  for _, item in ipairs(Seasonal.hall_items()) do
+  local tops = { scene.by_key["hall-christmas-tree"], scene.by_key.pl }
+  for _, item in ipairs(Seasonal.hall_items(scene.by_key)) do
     local behind = false
     for _, f in ipairs(tops) do
       local overlaps = math.abs(item.x - f.x) < (item.w + f.w) / 2 and math.abs(item.y - f.y) < (item.h + f.h) / 2
@@ -44,8 +46,8 @@ end)
 test("seasonal: taps land on the part that shows, at least 44 css px", function()
   fresh()
   Seasonal.start()
-  local items = Seasonal.hall_items()
-  local rects = Seasonal.rects(items, S, { x = 3, y = 1.5 }, 7.8)
+  local items = Seasonal.hall_items(scene.by_key)
+  local rects = Seasonal.rects(items, S, AT, 18.3)
   eq(#rects, 3)
   for _, r in ipairs(rects) do
     ok(r.w >= 44 and r.h >= 44, r.id .. " is a big enough target")
@@ -58,7 +60,7 @@ end)
 test("seasonal: a found thing stops being a target", function()
   fresh()
   Seasonal.start()
-  local items = Seasonal.hall_items()
+  local items = Seasonal.hall_items(scene.by_key)
   eq(Seasonal.take("star"), true)
   eq(Seasonal.take("star"), false)
   eq(#Seasonal.active(items), 2)
@@ -109,9 +111,6 @@ test("seasonal: a still device only brightens the tree, softly, however often it
 end)
 
 test("seasonal: the gifts under the tree wiggle in turn, rest between, and keep still for reduced motion", function()
-  local tree = { x = 2, y = 1, w = 6.41, h = 8.79 }
-  local box = Seasonal.gift_box(Seasonal.GIFTS[1], tree)
-  near(box.foot, 1 + 8.79 / 2 - 8.13); near(box.w, 1.93)
   local most = { 0, 0 }
   for step = 0, 400 do
     for i = 1, 2 do

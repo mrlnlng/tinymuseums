@@ -12,21 +12,26 @@ M.LABEL = { wreath = "winter wreath", star = "paper star", tree = "little tree" 
 -- The visible part of a thing gets at least this many CSS px to tap on.
 local MIN_TAP = 44
 
--- Entrance-bay world points (main/fixture.lua, lua/hall.lua PILLAR; z larger = nearer the camera): the door
--- z 0.2, the big tree and the book stand z 0.3, the help cat z 0.35, the help booth z 0.4. x, y, w, h = the sprite; z = its depth, set
--- just behind the fixture it hides behind; hit = the world box of the part that shows.
-function M.hall_items()
-  return {
-    -- On the wall just left of the tree's top, the red bow in front of its right side.
-    { id = "wreath", x = 1.3, y = 1.55, w = 0.62, h = 0.62, z = 0.25,
-      hit = { x = 1.2, y = 1.55, w = 0.3, h = 0.4 } },
-    -- On the floor behind the tree skirt's right edge.
-    { id = "star", x = 3.0, y = -0.1, w = 0.5, h = 0.5, z = 0.25,
-      hit = { x = 3.14, y = -0.1, w = 0.25, h = 0.3 } },
-    -- Behind the book stand's right edge, between the stand and the door.
-    { id = "tree", x = -1.55, y = 0.17, w = 0.8, h = 0.8, z = 0.25,
-      hit = { x = -1.4, y = 0.2, w = 0.25, h = 0.5 } },
-  }
+-- by_key: the hall's items (lua/hall_scene.lua). Each thing is tucked just behind a lobby fixture, its place and size
+-- in shares of the fixture's width and height: x, y, w, h = the sprite; hit = the world box of the part that shows.
+local BEHIND = 0.05
+local HIDDEN = {
+  -- On the left of the tree's top, the red bow in front of its right side.
+  { id = "wreath", behind = "hall-christmas-tree", x = -0.32, y = 0.2, size = 0.274, hit = { -0.044, 0, 0.133, 0.177 } },
+  -- On the floor behind the tree skirt's right edge.
+  { id = "star", behind = "hall-christmas-tree", x = 0.434, y = -0.332, size = 0.221, hit = { 0.062, 0, 0.11, 0.133 } },
+  -- Behind the book stand's right edge.
+  { id = "tree", behind = "pl", x = 0.29, y = 0.03, size = 0.8, hit = { 0.15, 0.03, 0.25, 0.5 } },
+}
+function M.hall_items(by_key)
+  local out = {}
+  for i, h in ipairs(HIDDEN) do
+    local f = by_key[h.behind]
+    local x, y, w, hit = f.x + h.x * f.w, f.y + h.y * f.h, h.size * f.w, h.hit
+    out[i] = { id = h.id, x = x, y = y, w = w, h = w, z = f.z - BEHIND,
+      hit = { x = x + hit[1] * f.w, y = y + hit[2] * f.w, w = hit[3] * f.w, h = hit[4] * f.w } }
+  end
+  return out
 end
 -- The Costume Gallery keeps none: its little tree stood openly on the floor.
 M.ATELIER = {}
@@ -81,15 +86,8 @@ function M.tree_step(s, dt, r)
   return s.turn, -r * math.sin(s.turn), r * (math.cos(s.turn) - 1), 0, false
 end
 
--- The two gifts under the tree (tools/split-tree-gifts.mjs): x, y, w, h = each one's box in the tree's 641x879 picture.
-M.GIFTS = { { name = "hall-gift-left", x = 68, y = 628, w = 193, h = 185 }, { name = "hall-gift-right", x = 366, y = 624, w = 201, h = 187 } }
 M.GIFT = { every = 3.6, apart = 1.1, seconds = 0.9, amp = 0.09, shakes = 4 }
--- A gift's box in the world: the centre of its foot, its size. tree = { x, y, w, h } (its centre).
-function M.gift_box(gift, tree)
-  local k = tree.w / 641
-  return { x = tree.x - tree.w / 2 + (gift.x + gift.w / 2) * k, foot = tree.y + tree.h / 2 - (gift.y + gift.h) * k, w = gift.w * k, h = gift.h * k }
-end
--- How far gift i leans about its foot (radians) after `clock` seconds: a short wiggle now and then, one gift after the other.
+-- The two gifts under the tree are items of the hall ("hall-gift-left", "hall-gift-right"): how far gift i leans about its foot (radians) after `clock` seconds: a short wiggle now and then, one gift after the other.
 function M.gift_turn(clock, i, still)
   local G = M.GIFT
   local t = (clock - (i - 1) * G.apart) % G.every

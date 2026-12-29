@@ -399,3 +399,35 @@ test("presence: a change of shoes alone is sent at once", function()
   eq(#h.sock().sent, n + 1); ok(h.sock().sent[n + 1]:find('"shoes":"cowboy-boots"', 1, true))
   h.step(0.01); eq(#h.sock().sent, n + 1, "once")
 end)
+
+test("presence: walking up or down the floor is sent, its stop too, and drawn between updates", function()
+  local h = rig()
+  h.join({ peer({ y = 10 }) })
+  h.self.y, h.self.vy = 5, 0
+  h.step(); eq(#h.sock().sent, 2)
+  ok(h.sock().sent[2]:find('"y":5,"vy":0', 1, true), h.sock().sent[2])
+  h.self.y, h.self.vy = 5.5, 3
+  h.step(0.2); eq(#h.sock().sent, 3)
+  h.self.vy = 0
+  h.step(0.2); eq(#h.sock().sent, 4, "stopping is news")
+  h.step(1); eq(#h.sock().sent, 4)
+
+  local t = Peers.new()
+  t:heard(peer({ y = 0, vy = 5, seq = 1 }), 10)
+  t:heard(peer({ y = 1, vy = 5, seq = 2 }), 10.2)
+  eq(math.floor(t:visitors(10.3)[1].y * 100 + 0.5), 50)
+  t:heard(peer({ seq = 3 }), 10.4)
+  eq(t:visitors(10.7)[1].y, nil, "no y is not y 0")
+  for _, bad in ipairs({ 0 / 0, math.huge, 2e5, "1" }) do eq(Wire.parse(peer({ t = "state", y = bad })), nil) end
+end)
+
+test("presence peers: the nearest by both ways of the floor; without y or off the floor, not shown", function()
+  local list = { { pid = "a", x = 0, y = 40 }, { pid = "b", x = 9, y = 1 }, { pid = "c", x = 0 }, { pid = "d", x = 1, y = 1, hidden = true },
+    { pid = "e", x = 1, y = -5 } }
+  local function floor(_, y) return y >= 0 end
+  local near = Peers.nearest(list, 0, 0, 1, floor)
+  eq(#near, 1); eq(near[1].pid, "b")
+  near = Peers.nearest(list, 0, nil, 8)
+  eq(#near, 4, "a room with one line shows everyone not hidden")
+  eq(near[1].pid, "a"); eq(near[2].pid, "c")
+end)

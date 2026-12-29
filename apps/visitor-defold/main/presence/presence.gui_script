@@ -746,7 +746,7 @@ local function booth_prop(x, y)
   local cam, S = Here.camera, Screen.ui_live()
   if Session.room ~= "hall" or not cam then return false end
   local per = (S.top - S.bottom) / cam.height
-  return Booth.prop_at(cam.x + (x - (S.left + S.right) / 2) / per, cam.y + (y - (S.top + S.bottom) / 2) / per) ~= nil
+  return HallView.scene ~= nil and Booth.prop_at(HallView.scene, cam.x + (x - (S.left + S.right) / 2) / per, cam.y + (y - (S.top + S.bottom) / 2) / per) ~= nil
 end
 
 local function hit_visitor(self, x, y)

@@ -21,6 +21,8 @@ export interface Motion {
   /** World units along the room. */
   x: number
   vx: number
+  y?: number
+  vy?: number
   facing: 1 | -1
   look: Look
   /**
@@ -164,9 +166,11 @@ function parseLook(value: unknown): Look | null {
 const MAX_PROPS = 0xffff
 
 function parseMotion(m: Record<string, unknown>): Motion | null {
-  const { x, vx, facing, seq } = m
+  const { x, vx, y, vy, facing, seq } = m
   if (typeof x !== 'number' || !Number.isFinite(x) || Math.abs(x) > MAX_X) return null
   if (typeof vx !== 'number' || !Number.isFinite(vx) || Math.abs(vx) > MAX_VX) return null
+  if (y !== undefined && (typeof y !== 'number' || !Number.isFinite(y) || Math.abs(y) > MAX_X)) return null
+  if (vy !== undefined && (typeof vy !== 'number' || !Number.isFinite(vy) || Math.abs(vy) > MAX_VX)) return null
   if (facing !== 1 && facing !== -1) return null
   const look = parseLook(m.look)
   if (!look || !isSeq(seq)) return null
@@ -186,9 +190,9 @@ function parseMotion(m: Record<string, unknown>): Motion | null {
   const flip = flag(m.flip)
   if (flip === null || (jump !== undefined && !isSeq(jump))) return null
   const leap = { ...(jump === undefined ? {} : { jump }), ...(flip ? { flip } : {}), ...(props === undefined ? {} : { props }) }
-  if (d === undefined) return { x, vx, facing, look, ...worn, sit, helm, cup, ...leap, seq }
-  if (typeof d !== 'number' || !(d >= 0 && d <= 1)) return null
-  return { x, vx, facing, look, ...worn, sit, helm, cup, d, ...leap, seq }
+  if (d !== undefined && (typeof d !== 'number' || !(d >= 0 && d <= 1))) return null
+  return { x, vx, ...(y === undefined ? {} : { y }), ...(vy === undefined ? {} : { vy }), facing, look, ...worn,
+    sit, helm, cup, ...(d === undefined ? {} : { d }), ...leap, seq }
 }
 
 /** Unknown fields are dropped, so whatever a client adds never reaches other visitors. */

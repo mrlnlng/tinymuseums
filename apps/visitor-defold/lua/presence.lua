@@ -136,7 +136,7 @@ end
 function M:send_state(s, at)
   self.seq = math.max(self.seq + 1, math.floor(self.o.wall()))
   self:send(Wire.state(s, self.seq))
-  self.last_sent = { x = s.x, vx = s.vx, facing = s.facing, d = s.d, look = { kind = s.look.kind, costume = s.look.costume, bow = s.look.bow },
+  self.last_sent = { x = s.x, vx = s.vx, y = s.y, vy = s.vy, facing = s.facing, d = s.d, look = { kind = s.look.kind, costume = s.look.costume, bow = s.look.bow },
     top = s.top, shoes = s.shoes, sit = s.sit, helm = s.helm, cup = s.cup, hidden = s.hidden, jump = s.jump, props = s.props, at = at }
 end
 
@@ -150,8 +150,9 @@ function M:maybe_send(at)
   local since = last and at - last.at or math.huge
   local changed = not last or not same_look(last.look, s.look) or not same_pose(last, s)
   local moved = not last or math.abs(s.x - last.x) > 0.01 or last.facing ~= s.facing
+    or math.abs((s.y or 0) - (last.y or 0)) > 0.01 or (math.abs(s.vy or 0) > MOVING) ~= (math.abs(last.vy or 0) > MOVING)
     or math.abs((s.d or 0) - (last.d or 0)) > 0.005 or (math.abs(s.vx) > MOVING) ~= (math.abs(last.vx) > MOVING)
-  if since >= M.HEARTBEAT or changed or arrived or (company and (moved or math.abs(s.vx) > MOVING) and since >= M.STATE_INTERVAL) then
+  if since >= M.HEARTBEAT or changed or arrived or (company and (moved or math.abs(s.vx) > MOVING or math.abs(s.vy or 0) > MOVING) and since >= M.STATE_INTERVAL) then
     self:send_state(s, at)
   end
 end

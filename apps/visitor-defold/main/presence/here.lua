@@ -2,7 +2,7 @@
 -- after it has moved them ([script] shared_state = 1 shares this table with main/presence/). A room joins
 -- by adding /main/presence/presence.go to its collection, posting it "join" { room = <base> } and keeping
 -- these current:
---   self   = { x, vx, facing (1 or -1), look = { kind, costume, bow }, top, sit, helm, cup,
+--   self   = { x, vx, y, vy (floor units, only where the floor has two directions), facing (1 or -1), look = { kind, costume, bow }, top, sit, helm, cup,
 --              jump (jumps so far), flip (the latest was the somersault, where the room draws it),
 --              d (depth, 0..1, in a room or stretch that has it), props (worn in the hall's booth, lua/booth.lua) }
 --   camera = { x, y, height (the visible world's height) }

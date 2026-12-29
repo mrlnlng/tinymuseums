@@ -237,3 +237,12 @@ test('shoes travel beside the look like a top', () => {
   assert.deepEqual(parseClientMessage(JSON.stringify(state)), state)
   assert.equal(parseClientMessage(JSON.stringify({ ...state, shoes: '<b>' })), null)
 })
+
+test('the second floor coordinate is optional, checked like the first, and missing is not 0', () => {
+  const state = { t: 'state', x: 1, vx: 0, facing: 1, look: { kind: 'bunny', costume: null, bow: null }, top: null, shoes: null, sit: false, helm: false, cup: false, seq: 1 }
+  const read = (over: object) => parseClientMessage(JSON.stringify({ ...state, ...over })) as Record<string, unknown> | null
+  assert.equal('y' in read({})!, false)
+  const both = read({ y: 84.5, vy: -6.9 })!
+  assert.deepEqual([both.y, both.vy], [84.5, -6.9])
+  for (const bad of [{ y: 2e5 }, { y: '1' }, { y: null }, { vy: 101 }]) assert.equal(read(bad), null, JSON.stringify(bad))
+})

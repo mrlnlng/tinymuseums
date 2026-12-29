@@ -22,7 +22,7 @@ function M:clear() self.entries = {}; self.size = 0 end
 function M:heard(peer, now)
   local e = self.entries[peer.pid]
   if e and peer.seq <= e.seq then return end
-  local sample = { at = now, x = peer.x, vx = peer.vx, d = peer.d or self.rest }
+  local sample = { at = now, x = peer.x, vx = peer.vx, d = peer.d or self.rest, y = peer.y, vy = peer.vy or 0 }
   if not e then
     self.arrivals = self.arrivals + 1
     e = { pid = peer.pid, samples = { sample }, n = self.arrivals, leap = Leap.new(), jump = peer.jump or 0 }
@@ -32,7 +32,7 @@ function M:heard(peer, now)
     -- After a quiet spell, they stood where they were until just before this update; without this the
     -- walk would start from a point seconds back and lurch forward.
     local last = e.samples[#e.samples]
-    if now - last.at > QUIET_GAP then e.samples[#e.samples + 1] = { at = now - RESUME, x = last.x, vx = 0, d = last.d } end
+    if now - last.at > QUIET_GAP then e.samples[#e.samples + 1] = { at = now - RESUME, x = last.x, vx = 0, d = last.d, y = last.y, vy = 0 } end
     e.samples[#e.samples + 1] = sample
     while #e.samples > SAMPLES do table.remove(e.samples, 1) end
   end
@@ -68,30 +68,48 @@ function M:expire(now)
   end
 end
 
+-- x, vx, depth, y, vy; y is nil for a visitor who sends none.
 local function position_at(samples, at)
   local first = samples[1]
-  if at <= first.at then return first.x, first.vx, first.d end
+  if at <= first.at then return first.x, first.vx, first.d, first.y, first.vy end
   for i = 2, #samples do
     local a, b = samples[i - 1], samples[i]
     if at <= b.at then
       local t = (at - a.at) / (b.at - a.at)
-      return a.x + (b.x - a.x) * t, a.vx + (b.vx - a.vx) * t, a.d + (b.d - a.d) * t
+      return a.x + (b.x - a.x) * t, a.vx + (b.vx - a.vx) * t, a.d + (b.d - a.d) * t,
+        a.y and b.y and a.y + (b.y - a.y) * t or b.y, a.vy + (b.vy - a.vy) * t
     end
   end
   local last = samples[#samples]
-  return last.x + last.vx * math.min(at - last.at, MAX_EXTRAPOLATION), last.vx, last.d
+  local on = math.min(at - last.at, MAX_EXTRAPOLATION)
+  return last.x + last.vx * on, last.vx, last.d, last.y and last.y + last.vy * on, last.vy
 end
 
 -- Everyone, placed where they stood INTERPOLATION_DELAY ago, in the order they arrived (the web's Map order).
 function M:visitors(now)
   local list = {}
   for _, e in pairs(self.entries) do
-    local x, vx, d = position_at(e.samples, now - M.INTERPOLATION_DELAY)
+    local x, vx, d, y, vy = position_at(e.samples, now - M.INTERPOLATION_DELAY)
     list[#list + 1] = { pid = e.pid, name = e.name, home = e.home, look = e.look, top = e.top, shoes = e.shoes, facing = e.facing,
-      sit = e.sit, helm = e.helm, cup = e.cup, hidden = e.hidden, x = x, vx = vx, d = d, said = e.said, n = e.n, leap = e.leap, verified = e.verified, props = e.props or 0 }
+      sit = e.sit, helm = e.helm, cup = e.cup, hidden = e.hidden, x = x, vx = vx, d = d, y = y, vy = vy, said = e.said, n = e.n, leap = e.leap, verified = e.verified, props = e.props or 0 }
   end
   table.sort(list, function(a, b) return a.n < b.n end)
   return list
+end
+
+-- The `limit` visitors nearest to (x, y), nearest first. y nil: a room with one line to walk. Else a visitor who
+-- sends no y, or stands off the floor (on_floor), is left out: they are on another version's floor.
+function M.nearest(list, x, y, limit, on_floor)
+  local out = {}
+  for _, v in ipairs(list) do
+    if not v.hidden and (not y or v.y and on_floor(v.x, v.y)) then
+      v.away = y and (v.x - x) ^ 2 + (v.y - y) ^ 2 or (v.x - x) ^ 2
+      out[#out + 1] = v
+    end
+  end
+  table.sort(out, function(a, b) if a.away ~= b.away then return a.away < b.away end return a.pid < b.pid end)
+  for i = #out, limit + 1, -1 do out[i] = nil end
+  return out
 end
 
 return M

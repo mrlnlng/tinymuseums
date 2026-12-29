@@ -4,6 +4,7 @@
 -- The doc is the member slot `advent` (packages/core/src/slots/advent.ts):
 --   { started = ms or 0, found = { 1, 5 }, hung = { ["1"] = { v = { x, y } or false (taken down), at = ms } } }
 -- x, y: the treat's centre in thousandths of M.BOX, y down, so a tree looks the same on every screen.
+local Plan = require "lua.hall_plan"
 local M = {}
 
 -- The whole event. false: no treats, and the hall's tree only sways.
@@ -277,22 +278,21 @@ end
 
 -- Hiding spots --------------------------------------------------------------------------------------------
 -- World units, x, y = the picture's centre, s = its longer side. z puts it just behind what it hides behind
--- (main/fixture.lua, lua/layers.lua). hit = the box of the part that shows, when that is not the whole
--- picture. anchor: a place in the hall's layout x counts from (the nth of a list), as the hall's length
--- follows its paintings.
+-- (main/fixture.lua, lua/layers.lua). In the hall: fx, fy = its foot on the floor (lua/hall_plan.lua's units),
+-- up = its centre's height above it; it is drawn by how near its foot is.
 M.MIN_TAP = 44 -- CSS px
 M.SPOTS = {
   hall = {
-    { day = 1, x = -10.42, y = 0.1, s = 0.6, z = 0.19 }, -- behind the member door's right post
-    { day = 11, x = -2.42, y = 0.3, s = 0.6, z = 0.29 }, -- behind the rule book's column
-    { day = 19, x = 0.3, y = 2.6, s = 0.42, z = 0.21 }, -- over the front door's arch
-    { day = 7, x = 3.2, y = 0.02, s = 0.5, z = 0.29 }, -- behind the Christmas tree's presents
-    { day = 17, x = 6.45, y = -0.1, s = 0.5, z = 0.42 }, -- at the foot of the exhibition sign
-    { day = 20, anchor = "pedestalX", nth = 1, x = 0.42, y = 0.1, s = 0.45, z = 0.19 }, -- behind the statue's column
-    { day = 3, anchor = "guestBoardX", x = -1.2, y = 1.2, s = 0.6, z = 0.34, hit = { x = -1.25, y = 1.27, w = 0.5, h = 0.3 } }, -- behind the beanbag
-    { day = 16, anchor = "guestBoardX", x = 1.68, y = 2.6, s = 0.55, z = 0.29 }, -- behind the guest board
-    { day = 13, anchor = "cafeX", x = -2.35, y = 0.1, s = 0.6, z = 0.39, hit = { x = -2.45, y = 0.1, w = 0.3, h = 0.55 } }, -- behind the cafe counter
-    { day = 15, anchor = "giftShopX", x = -1.9, y = 0.15, s = 0.6, z = 0.39, hit = { x = -2.02, y = 0.15, w = 0.3, h = 0.55 } }, -- behind the gift shop
+    { day = 1, fx = 14.4, fy = 14.4, up = 0.42, s = 0.8 }, -- by the wall between the Atelier's door and Your Room
+    { day = 11, fx = 24.6, fy = 9.95, up = 0.42, s = 0.8 }, -- beside the rule book's column
+    { day = 7, fx = 34.65, fy = 8.25, up = 0.4, s = 0.75 }, -- beside the Christmas tree's presents
+    { day = 20, fx = 24.75, fy = 20.3, up = 0.36, s = 0.7 }, -- beside the great hall's plant
+    { day = 13, fx = 16.45, fy = 30.8, up = 0.42, s = 0.8 }, -- beside the cafe counter
+    { day = 3, fx = 62, fy = 30.2, up = 0.4, s = 0.8 }, -- beside the beanbag
+    { day = 16, fx = 58.95, fy = 54.7, up = 0.36, s = 0.75 }, -- in the green gallery's corner, past the paper boat
+    { day = 19, fx = 3.75, fy = 66.75, up = 0.38, s = 0.75 }, -- beside the blue west bay's plant
+    { day = 17, fx = 74.3, fy = 66.75, up = 0.26, s = 0.8 }, -- beside the blue east bay's plant
+    { day = 15, fx = 42.4, fy = 85.95, up = 0.42, s = 0.8 }, -- beside the gift shop
   },
   atelier = {
     { day = 12, x = -0.66, y = 1.12, s = 0.42, z = 0.26 }, -- on the cabinet
@@ -312,21 +312,20 @@ M.SPOTS = {
   },
 }
 
--- The room's treats still to find, placed: { day, id, x, y, w, h, z, hit }. layout: lua/hall.lua's.
-function M.active(doc, room, layout)
+-- The room's treats still to find, placed: { day, id, x, y, w, h, z, hit }. The hall's wait for its plan.
+function M.active(doc, room, plan)
   local out = {}
-  if not M.ON or not doc or doc.started == 0 then return out end
+  if not M.ON or not doc or doc.started == 0 or room == "hall" and not plan then return out end
   for _, s in ipairs(M.SPOTS[room] or {}) do
-    local from = 0
-    if s.anchor then from = layout and layout[s.anchor] end
-    if s.nth then from = type(from) == "table" and from[s.nth] end
-    if type(from) == "number" and not M.is_found(doc, s.day) then
+    if not M.is_found(doc, s.day) then
       local it = M.ITEMS[s.day]
       local k = s.s / math.max(it.w, it.h)
-      local w, h = it.w * k, it.h * k
-      local box = s.hit or { x = s.x, y = s.y, w = w, h = h }
-      out[#out + 1] = { day = s.day, id = it.id, x = from + s.x, y = s.y, w = w, h = h, z = s.z,
-        hit = { x = from + box.x, y = box.y, w = box.w, h = box.h } }
+      local w, h, x, y, z = it.w * k, it.h * k, s.x, s.y, s.z
+      if s.fx then
+        x, y = Plan.world(s.fx, s.fy, s.up)
+        z = Plan.z(s.fy)
+      end
+      out[#out + 1] = { day = s.day, id = it.id, x = x, y = y, w = w, h = h, z = z, hit = { x = x, y = y, w = w, h = h } }
     end
   end
   return out

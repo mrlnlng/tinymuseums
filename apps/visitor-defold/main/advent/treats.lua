@@ -1,10 +1,11 @@
 -- A room's hidden Advent Hunt treats (lua/advent.lua SPOTS) as world sprites, so each draws at its own z
 -- among the room's furniture. The room owns the factory (main/advent/treat.go), calls update every frame
--- (it does nothing until the hunt or the hall's layout changes) and offers every tap to M.tap.
+-- (it does nothing until the hunt or the hall's plan changes) and offers every tap to M.tap.
 local Advent = require "lua.advent"
 local Camera = require "lua.camera"
 local Screen = require "lua.screen"
 local Session = require "main.session"
+local HallCamera = require "lua.hall_camera"
 
 local M = {}
 
@@ -14,20 +15,27 @@ end
 
 function M.new(room, factory_url) return { room = room, factory = factory_url, active = {}, sprites = {} } end
 
+-- How many world units high the room's view is.
+local function view_height(self)
+  local ww, wh = window.get_size()
+  if self.room ~= "hall" then return Camera.frustum_height(ww, wh) end
+  local _, h = HallCamera.view(ww, wh)
+  return h
+end
+
 -- Hooks only (scripts/lab-advent.mjs): where the camera is, when it has moved.
 local function camera_probe(self)
-  local ww, wh = window.get_size()
   local at = go.get_position("camera")
-  local line = ("TM_ADVENT_CAM %.2f %.2f %.3f"):format(at.x, at.y, Camera.frustum_height(ww, wh))
+  local line = ("TM_ADVENT_CAM %.2f %.2f %.3f"):format(at.x, at.y, view_height(self))
   if line ~= self.cam_line then self.cam_line = line; probe(line) end
 end
 
-function M.update(self, layout)
+function M.update(self, plan)
   if Session.hooks then camera_probe(self) end
   local hunt = Session.advent
-  if not hunt or (hunt.rev == self.rev and layout == self.layout) then return end
-  self.rev, self.layout = hunt.rev, layout
-  self.active = Advent.active(hunt.doc, self.room, layout)
+  if not hunt or (hunt.rev == self.rev and plan == self.plan) then return end
+  self.rev, self.plan = hunt.rev, plan
+  self.active = Advent.active(hunt.doc, self.room, plan)
   local keep = {}
   for _, it in ipairs(self.active) do
     keep[it.day] = true
@@ -56,8 +64,8 @@ end
 -- True when the tap at world x, y found a treat.
 function M.tap(self, wx, wy)
   if #self.active == 0 then return false end
-  local ww, wh = window.get_size()
-  local px = wh / Screen.display_scale() / Camera.frustum_height(ww, wh) -- CSS px per world unit
+  local _, wh = window.get_size()
+  local px = wh / Screen.display_scale() / view_height(self) -- CSS px per world unit
   local it = Advent.pick(self.active, wx, wy, px)
   if not it then return false end
   msg.post("bootstrap:/advent#advent", "find", { day = it.day })

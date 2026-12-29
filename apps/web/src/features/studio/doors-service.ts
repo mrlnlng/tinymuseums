@@ -1,4 +1,5 @@
 import {
+  anchorDoors,
   DOOR_ROOMS,
   DOOR_STYLES,
   MAX_DOORS,
@@ -7,6 +8,7 @@ import {
   MAX_GUIDE_LINES,
   MIN_DOOR_SCALE,
   type DoorRoomSpec,
+  type DoorsEdit,
   type DoorStyle,
   type MuseumDoor,
 } from '@tiny/core'
@@ -51,6 +53,8 @@ export interface DoorsEditorData {
   draft: MuseumDoor[]
   published: MuseumDoor[]
   unpublished: boolean
+  /** Sent back with a save, so that a save made from an older draft is refused. */
+  draftRevision: string
   paintings: HallPainting[]
   rooms: DoorRoomSpec[]
   styles: { id: DoorStyle; label: string }[]
@@ -59,9 +63,18 @@ export interface DoorsEditorData {
 
 export interface DoorsService {
   state(): Promise<DoorsEditorData>
-  save(doors: MuseumDoor[] | unknown): Promise<StudioOk | StudioFailure>
-  publish(): Promise<StudioOk>
-  discard(): Promise<StudioOk>
+  save(doors: MuseumDoor[] | unknown, edit?: DoorsEdit): Promise<DoorsOk | StudioFailure>
+  publish(): Promise<DoorsOk>
+  discard(): Promise<DoorsOk>
+}
+
+type DoorsOk = StudioOk<{ draftRevision: string }>
+
+const REFUSED: Record<string, string> = {
+  bad_anchor: 'A door was put at a place the hall does not have',
+  anchor_taken: 'Two doors were put in the same place',
+  wrong_anchor: 'The main Atelier and Lily Pond doors only lead to their own rooms',
+  unknown_format: 'This editor is not known to the server',
 }
 
 /** The hall as visitors walk it: every painting, in order, at the size it hangs. */
@@ -91,11 +104,12 @@ export function createDoorsService(deps: DoorsServiceDeps): DoorsService {
 
   return {
     async state(): Promise<DoorsEditorData> {
-      const [{ draft, published, unpublished }, paintings] = await Promise.all([core.doorsState(), hallPaintings(core)])
+      const [{ draft, published, unpublished, draftRevision }, paintings] = await Promise.all([core.doorsState(), hallPaintings(core)])
       return {
-        draft,
-        published,
+        draft: anchorDoors(draft),
+        published: anchorDoors(published),
         unpublished,
+        draftRevision,
         paintings,
         rooms: DOOR_ROOMS.map((room) => ({ ...room })),
         styles: DOOR_STYLES.map((style) => ({ ...style })),
@@ -110,19 +124,20 @@ export function createDoorsService(deps: DoorsServiceDeps): DoorsService {
       }
     },
 
-    async save(doors: MuseumDoor[] | unknown): Promise<StudioOk | StudioFailure> {
+    async save(doors: MuseumDoor[] | unknown, edit: DoorsEdit = {}): Promise<DoorsOk | StudioFailure> {
       if (!Array.isArray(doors)) return failure(400, 'Send the doors as a list')
-      return (await core.saveDoorsDraft(doors)) ? { ok: true } : failure(400, 'The doors could not be saved')
+      const saved = await core.saveDoorsDraft(doors, { doorFormat: edit.doorFormat, draftRevision: edit.draftRevision })
+      if (saved.ok) return saved
+      if (saved.reason === 'stale') return failure(409, 'The doors were changed somewhere else. Reload to see them; nothing was overwritten.')
+      return failure(400, REFUSED[saved.reason] ?? 'The doors could not be saved')
     },
 
-    async publish(): Promise<StudioOk> {
-      await core.publishDoors()
-      return { ok: true }
+    async publish(): Promise<DoorsOk> {
+      return { ok: true, draftRevision: await core.publishDoors() }
     },
 
-    async discard(): Promise<StudioOk> {
-      await core.discardDoors()
-      return { ok: true }
+    async discard(): Promise<DoorsOk> {
+      return { ok: true, draftRevision: await core.discardDoors() }
     },
   }
 }

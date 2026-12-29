@@ -18,13 +18,14 @@ const STATE: DoorsEditorData = {
   draft: [],
   published: [],
   unpublished: false,
+  draftRevision: 'r1',
   paintings: [],
   rooms: [],
   styles: [],
   limits: { minScale: 0.3, maxScale: 1.6, maxLabel: 40, maxDoors: 24, maxGuideLines: 6, maxGuideLine: 240 },
 }
 
-const ok = async () => ({ ok: true as const })
+const ok = async () => ({ ok: true as const, draftRevision: 'r2' })
 
 function fakeService(overrides: Partial<DoorsService> = {}): DoorsService {
   return {
@@ -94,7 +95,7 @@ test('doors read: the whole editor state, never cached', async () => {
 
 test('doors save: cross-origin and non-JSON writes are refused before the service', async () => {
   let saves = 0
-  const http = make(OWNER, fakeService({ save: async () => (saves++, { ok: true }) }))
+  const http = make(OWNER, fakeService({ save: async () => (saves++, ok()) }))
 
   const crossSite = await http.save(request('PUT', '/api/studio/doors', { doors: [] }, 'https://evil.example'))
   assert.equal(crossSite.status, 403)
@@ -110,17 +111,22 @@ test('doors save: cross-origin and non-JSON writes are refused before the servic
 
 test('doors save: the doors list is handed to the service and a rejected set keeps its 400', async () => {
   let received: unknown = null
+  let format: unknown = null
   const http = make(
     OWNER,
     fakeService({
-      save: async (doors) => {
+      save: async (doors, edit) => {
         received = doors
+        format = [edit?.doorFormat, edit?.draftRevision]
         return { ok: false, status: 400, error: 'The doors could not be saved' }
       },
     }),
   )
   const response = await http.save(request('PUT', '/api/studio/doors', { doors: [{ id: 'hall' }] }))
   assert.deepEqual(received, [{ id: 'hall' }])
+  assert.deepEqual(format, [undefined, undefined])
+  await http.save(request('PUT', '/api/studio/doors', { doors: [], doorFormat: 2, draftRevision: 'r1' }))
+  assert.deepEqual(format, [2, 'r1'])
   assert.equal(response.status, 400)
   assert.deepEqual(await response.json(), { error: 'The doors could not be saved' })
 
@@ -160,11 +166,11 @@ test('doors publish and discard: guarded writes that need no body, and return th
     fakeService({
       publish: async () => {
         published += 1
-        return { ok: true }
+        return ok()
       },
       discard: async () => {
         discarded += 1
-        return { ok: true }
+        return ok()
       },
     }),
   )

@@ -7,7 +7,7 @@ export async function GET(request: Request) {
   return doorsHttp.read(request)
 }
 
-/** Body: `{ "doors": MuseumDoor[] }`, the same whole-set draft save the editor calls. */
+/** Body: `{ doors, doorFormat: 2, draftRevision }`, the same whole-set draft save the editor calls; `{ doors }` from the old editor. */
 export async function PUT(request: Request) {
   return doorsHttp.save(request)
 }

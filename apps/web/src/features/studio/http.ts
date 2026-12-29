@@ -263,7 +263,7 @@ export function createStudioHttp(deps: StudioHttpDeps) {
     if (blocked) return blocked
     const parsed = await body(request)
     if (!parsed.ok) return parsed.response
-    const result = await deps.service.saveDoors(parsed.body.doors)
+    const result = await deps.service.saveDoors(parsed.body.doors, parsed.body)
     return result.ok ? json(result) : failed(result)
   }
 

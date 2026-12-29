@@ -58,9 +58,9 @@ function fakeService(overrides: Partial<StudioService> = {}): StudioService {
     nudgeInRow: ok,
     publishLocation: async () => ({ ok: true, label: 'The Hall' }),
     discardLocation: ok,
-    saveDoors: ok,
-    publishDoors: ok,
-    discardDoors: ok,
+    saveDoors: async () => ({ ok: true, draftRevision: 'r2' }),
+    publishDoors: async () => ({ ok: true, draftRevision: 'r2' }),
+    discardDoors: async () => ({ ok: true, draftRevision: 'r2' }),
     publishAll: ok,
   }
   return { ...service, ...overrides }

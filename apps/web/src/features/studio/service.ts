@@ -1,5 +1,5 @@
-import type { AuthedArtist, GuestNotePageDto, MuseumDoor } from '@tiny/core'
-import { createDoorsService } from './doors-service.ts'
+import type { AuthedArtist, GuestNotePageDto } from '@tiny/core'
+import { createDoorsService, type DoorsService } from './doors-service.ts'
 import { studioGuestNotes } from './guestboard-service.ts'
 
 /**
@@ -156,9 +156,9 @@ export interface StudioService {
   nudgeInRow(location: string, pieceId: string, by: 'up' | 'down'): Promise<StudioOk | StudioFailure>
   publishLocation(location: string): Promise<StudioOk<{ label: string }> | StudioFailure>
   discardLocation(location: string): Promise<StudioOk | StudioFailure>
-  saveDoors(doors: MuseumDoor[] | unknown): Promise<StudioOk | StudioFailure>
-  publishDoors(): Promise<StudioOk>
-  discardDoors(): Promise<StudioOk>
+  saveDoors: DoorsService['save']
+  publishDoors: DoorsService['publish']
+  discardDoors: DoorsService['discard']
   publishAll(): Promise<StudioOk | StudioFailure>
 }
 

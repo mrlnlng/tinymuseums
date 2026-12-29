@@ -38,9 +38,9 @@ function fakeCore(overrides: Partial<Record<keyof Core, unknown>> = {}): Core {
     nudgeInRow: async () => ({ ok: true }),
     publishLocation: async () => true,
     discardLocation: async () => ({ ok: true }),
-    saveDoorsDraft: async () => true,
-    publishDoors: async () => {},
-    discardDoors: async () => {},
+    saveDoorsDraft: async () => ({ ok: true, draftRevision: 'r2' }),
+    publishDoors: async () => 'r3',
+    discardDoors: async () => 'r4',
     doorsState: async () => ({ draft: [], published: [], unpublished: false }),
     getGallery: async () => ({ arranged: [], storage: [] }),
     piecesById: async () => [],
@@ -270,7 +270,7 @@ test('saveDoors refuses a non-list and passes a valid list through', async () =>
     status: 400,
     error: 'Send the doors as a list',
   })
-  assert.deepEqual(await make().saveDoors([]), { ok: true })
+  assert.deepEqual(await make().saveDoors([]), { ok: true, draftRevision: 'r2' })
 })
 
 test('session returns the artist shape the Studio shell reads', () => {

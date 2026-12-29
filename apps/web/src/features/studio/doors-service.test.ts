@@ -21,7 +21,7 @@ const DOOR: MuseumDoor = {
 
 function fakeCore(overrides: Partial<Record<keyof Core, unknown>> = {}): Core {
   const base = {
-    doorsState: async () => ({ draft: [DOOR], published: [DOOR], unpublished: false }),
+    doorsState: async () => ({ draft: [DOOR], published: [DOOR], unpublished: false, draftRevision: 'r1' }),
     ensureEpoch: async () => ({ id: 'epoch-1' }),
     getHallSlice: async () => ({
       slots: [
@@ -29,9 +29,9 @@ function fakeCore(overrides: Partial<Record<keyof Core, unknown>> = {}): Core {
         { display: { title: 'Second', image: { url: '/api/media/pieces/p2/frame.png' }, canvas: { w: 1, h: 2 } } },
       ],
     }),
-    saveDoorsDraft: async () => true,
-    publishDoors: async () => {},
-    discardDoors: async () => {},
+    saveDoorsDraft: async () => ({ ok: true, draftRevision: 'r2' }),
+    publishDoors: async () => 'r3',
+    discardDoors: async () => 'r4',
   }
   return { ...base, ...overrides } as unknown as Core
 }
@@ -39,8 +39,9 @@ function fakeCore(overrides: Partial<Record<keyof Core, unknown>> = {}): Core {
 test('doors state: the draft, the live copy, the hall paintings and the editor metadata', async () => {
   const service = createDoorsService({ core: fakeCore() })
   const state = await service.state()
-  assert.deepEqual(state.draft, [DOOR])
-  assert.deepEqual(state.published, [DOOR])
+  assert.deepEqual(state.draft, [{ ...DOOR, anchorId: 'atelier' }])
+  assert.deepEqual(state.published, [{ ...DOOR, anchorId: 'atelier' }])
+  assert.equal(state.draftRevision, 'r1')
   assert.equal(state.unpublished, false)
   assert.deepEqual(state.paintings, [
     { title: 'First', imageUrl: '/api/media/pieces/p1/frame.png', w: 2, h: 1 },
@@ -78,16 +79,21 @@ test('doors state: a hall with no epoch, or a read that throws, still opens with
 
 test('save doors: the whole set is checked by the core, and a non-list never reaches it', async () => {
   let saved: unknown = null
+  let from: unknown = null
   const service = createDoorsService({
     core: fakeCore({
-      saveDoorsDraft: async (doors: unknown) => {
+      saveDoorsDraft: async (doors: unknown, edit: unknown) => {
         saved = doors
-        return true
+        from = edit
+        return { ok: true, draftRevision: 'r2' }
       },
     }),
   })
-  assert.deepEqual(await service.save([DOOR]), { ok: true })
+  assert.deepEqual(await service.save([DOOR]), { ok: true, draftRevision: 'r2' })
   assert.deepEqual(saved, [DOOR])
+  assert.deepEqual(from, { doorFormat: undefined, draftRevision: undefined })
+  await service.save([DOOR], { doorFormat: 2, draftRevision: 'r1' })
+  assert.deepEqual(from, { doorFormat: 2, draftRevision: 'r1' })
 
   const bad = await service.save({ doors: [DOOR] })
   assert.equal(bad.ok, false)
@@ -98,13 +104,20 @@ test('save doors: the whole set is checked by the core, and a non-list never rea
 })
 
 test('save doors: a set the core rejects comes back as the editor 400', async () => {
-  const service = createDoorsService({ core: fakeCore({ saveDoorsDraft: async () => false }) })
+  const service = createDoorsService({ core: fakeCore({ saveDoorsDraft: async () => ({ ok: false, reason: 'too_close' }) }) })
   const result = await service.save([DOOR])
   assert.equal(result.ok, false)
   if (!result.ok) {
     assert.equal(result.status, 400)
     assert.equal(result.error, 'The doors could not be saved')
   }
+})
+
+test('save doors: a stale editor gets a 409 that asks it to reload, a bad anchor a 400 that says so', async () => {
+  const stale = await createDoorsService({ core: fakeCore({ saveDoorsDraft: async () => ({ ok: false, reason: 'stale' }) }) }).save([DOOR])
+  assert.ok(!stale.ok && stale.status === 409 && /Reload/.test(stale.error))
+  const taken = await createDoorsService({ core: fakeCore({ saveDoorsDraft: async () => ({ ok: false, reason: 'anchor_taken' }) }) }).save([DOOR])
+  assert.ok(!taken.ok && taken.status === 400 && /same place/.test(taken.error))
 })
 
 test('publish and discard call the core copy', async () => {
@@ -114,14 +127,16 @@ test('publish and discard call the core copy', async () => {
     core: fakeCore({
       publishDoors: async () => {
         published += 1
+        return 'r3'
       },
       discardDoors: async () => {
         discarded += 1
+        return 'r4'
       },
     }),
   })
-  assert.deepEqual(await service.publish(), { ok: true })
-  assert.deepEqual(await service.discard(), { ok: true })
+  assert.deepEqual(await service.publish(), { ok: true, draftRevision: 'r3' })
+  assert.deepEqual(await service.discard(), { ok: true, draftRevision: 'r4' })
   assert.equal(published, 1)
   assert.equal(discarded, 1)
 })

@@ -181,12 +181,17 @@ is the web's one; the game sends no Core Web Vitals, so it shows whatever the we
 | Method | Path | Body | Success | Other |
 | --- | --- | --- | --- | --- |
 | `GET` | `/api/studio/doors` | — | `200 DoorsEditorData` | `401`, `403` |
-| `PUT` | `/api/studio/doors` | `{ "doors": MuseumDoor[] }` | `200 { "ok": true }` | `400` the whole set was rejected |
-| `POST` | `/api/studio/doors/publish` | — | `200 { "ok": true }` | `401`, `403` |
-| `POST` | `/api/studio/doors/discard` | — | `200 { "ok": true }` | `401`, `403` |
+| `PUT` | `/api/studio/doors` | `{ "doors": MuseumDoor[], "doorFormat": 2, "draftRevision": string }` | `200 { "ok": true, "draftRevision": string }` | `400` the whole set was rejected, `409` the draft changed since it was read |
+| `POST` | `/api/studio/doors/publish` | — | `200 { "ok": true, "draftRevision": string }` | `401`, `403` |
+| `POST` | `/api/studio/doors/discard` | — | `200 { "ok": true, "draftRevision": string }` | `401`, `403` |
+
+An installed editor that knows nothing of anchors sends only `doors`: its save always wins, any
+`anchorId` in it is ignored, and each stored `anchorId` stays with its door unless the door's
+`room` or `to` changed. Any other `doorFormat` is a `400`.
 
 `DoorsEditorData` is everything the web page renders and the game editor needs:
-`{ draft, published, unpublished, paintings, rooms, styles, limits }`. `paintings` are the
+`{ draft, published, unpublished, draftRevision, paintings, rooms, styles, limits }`. Every hall
+door in `draft` and `published` carries the `anchorId` it stands at. `paintings` are the
 hall's published paintings in walking order (`title`, `imageUrl`, `w`, `h`); `rooms` and
 `styles` are the core's `DOOR_ROOMS` / `DOOR_STYLES`; `limits` carries the scale, label,
 guide and door-count limits. The page and this route read one `doorsService.state()`, so the

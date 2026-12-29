@@ -398,7 +398,7 @@ export {
   type SpotPainting,
   type SpotState,
 } from './domain/locations.ts'
-export { discardDoors, doorsState, publishDoors, publishedDoors, saveDoorsDraft, type DoorsState } from './domain/doors.ts'
+export { discardDoors, doorsState, publishDoors, publishedDoors, saveDoorsDraft, type DoorsEdit, type DoorsSave, type DoorsState } from './domain/doors.ts'
 export type * from './types.ts'
 export { mulberry32 } from './infra/random.ts'
 export * from './domain/paint.ts'

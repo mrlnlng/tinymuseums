@@ -3,6 +3,7 @@
 local Plan = require "lua.hall_plan"
 local Mounts = require "lua.hall_mounts"
 local Doors = require "lua.hall_doors"
+local Camera = require "lua.hall_camera"
 local S, K = Plan.S, Plan.K
 
 -- The manifest's walls: facing, room, line, from, to, height.
@@ -242,4 +243,53 @@ test("hall plan: the west annex is the doors' rooms, with every stand on its own
     local x0, y1 = Plan.from_mock(rect[1], rect[2])
     near(r.x0, x0) near(r.y1, y1)
   end
+end)
+
+test("hall camera: 12.2 high, or as high as 11 across needs", function()
+  for _, c in ipairs { { 1920, 1080, 21.69, 12.2 }, { 1024, 768, 16.27, 12.2 }, { 768, 1024, 11, 14.67 }, { 390, 844, 11, 23.81 }, { 844, 390, 26.4, 12.2 } } do
+    local vw, vh = Camera.view(c[1], c[2])
+    near(vw, c[3] * S, 0.01 * S) near(vh, c[4] * S, 0.01 * S)
+  end
+end)
+
+test("hall camera: feet 70% down the screen, inside the building's edges, centred when the view is larger", function()
+  local vw, vh = Camera.view(1920, 1080)
+  local wx, wy = Plan.world(BASE.places.hero.x, BASE.places.hero.y)
+  local cx, cy = Camera.target(BASE, wx, wy, vw, vh)
+  near(cx, wx) near((cy + vh / 2 - wy) / vh, 0.7)
+  each_size(function(plan)
+    local v = plan.view
+    for _, at in ipairs { { -1e4, -1e4 }, { 1e4, 1e4 } } do
+      local x, y = Camera.target(plan, at[1], at[2], vw, vh)
+      ok(x - vw / 2 >= v.left - 1e-9 and x + vw / 2 <= v.right + 1e-9 and y - vh / 2 >= v.bottom - 1e-9 and y + vh / 2 <= v.top + 1e-9)
+    end
+    local x, y = Camera.target(plan, 5, 5, 1e4, 1e4)
+    near(x, (v.left + v.right) / 2) near(y, (v.bottom + v.top) / 2)
+  end)
+  near(BASE.view.right - BASE.view.left, 54 * S)
+  near(BASE.view.top - BASE.view.bottom, 43.767257 * S, 1e-5)
+end)
+
+test("hall camera: the floor point it is aimed at is the one it was aimed from", function()
+  local vw, vh = Camera.view(844, 390)
+  local p = BASE.places.hero
+  local wx, wy = Plan.world(p.x, p.y)
+  local x, y = Camera.looked_at(select(1, Camera.target(BASE, wx, wy, vw, vh)), select(2, Camera.target(BASE, wx, wy, vw, vh)), vh)
+  near(x, p.x) near(y, p.y)
+  -- Unclamped: off the building it still answers, and aiming there gives the same camera back.
+  x, y = Camera.looked_at(-500, 300, vh)
+  local bx, by = Plan.world(x, y)
+  near(bx, -500) near(by + 0.2 * vh, 300)
+end)
+
+test("hall camera: following does not depend on the frame rate, and screen points land in the world", function()
+  local a, b = 0, Camera.follow(0, 10, 0.1)
+  for _ = 1, 10 do a = Camera.follow(a, 10, 0.01) end
+  near(a, b)
+  near(b, 10 * (1 - math.exp(-0.9)))
+  local vw, vh = Camera.view(390, 844)
+  local x, y = Camera.world_point(195, 422, 390, 844, 7, 9)
+  near(x, 7) near(y, 9)
+  x, y = Camera.world_point(0, 844, 390, 844, 7, 9)
+  near(x, 7 - vw / 2) near(y, 9 + vh / 2)
 end)

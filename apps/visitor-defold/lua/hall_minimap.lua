@@ -1,7 +1,9 @@
--- The map in the top-left corner (rooms/minimap.ts): the museum from above, the hall along the bottom and
--- the fashion area behind it, joined by the passage through their doors; a window onto it that follows
+-- The map in the top-left corner (rooms/minimap.ts). In the hall: its whole floor plan (M.hall). In the
+-- fashion area: the museum from above, joined by the passage through their doors, in a window that follows
 -- the visitor's pin. Map units are CSS pixels. No Defold calls.
 local Atelier = require "lua.atelier"
+local Doors = require "lua.hall_doors"
+local Plan = require "lua.hall_plan"
 local M = {}
 
 M.SCALE, M.DEPTH, M.ROW_GAP, M.PASSAGE, M.WALL = 5, 30, 14, 10, 3
@@ -46,12 +48,6 @@ M.ATELIER_ROOMS = {
 -- core rooms/doors.ts DOOR_ROOMS maxX and the atelier's door back to the hall (DEFAULT_DOORS).
 local MAX_X = { hall = 2000, atelier = 10.6 }
 M.ATELIER_DOORS = { { id = "gallery", x = -3.1, to = "hall" } }
-
--- room.ts mapLabel.
-function M.label(room)
-  if room.kind == "gallery" then return "Gallery " .. room.key:sub(#"gallery-" + 1) end
-  return ({ entrance = "The entrance", cafe = "The café", funZone = "The Fun Zone", giftShop = "The gift shop" })[room.kind]
-end
 
 -- doors.ts doorDefs: { id -> { x, clearX, to } }.
 function M.door_defs(place, doors)
@@ -189,16 +185,47 @@ function M.pan_to(pin, size, start, finish, pad)
   return math.min(pad - start, math.max(size - pad - finish, size / 2 - pin))
 end
 
--- The hall's floors as the map draws them: the hall's own rooms (lua/layout.lua cut_rooms) and the
--- fashion area as the map knows it before a visit.
-function M.floors(hall_rooms, hall_doors)
-  local rooms = {}
-  for i, r in ipairs(hall_rooms) do rooms[i] = { key = r.key, label = M.label(r), tint = r.kind, startX = r.startX, endX = r.endX } end
-  return {
-    hall = { rooms = rooms, doors = M.door_defs("hall", hall_doors) },
-    atelier = { rooms = M.ATELIER_ROOMS, doors = M.door_defs("atelier", M.ATELIER_DOORS) },
-  }
+-- The hall's plan (lua/hall_plan.lua) fitted whole in a window of w x h, room for the pin above its back row.
+-- rects: { x, y, w, h, tint }, y down, joined where a row of annex rooms runs on. marks: the doors' middles.
+M.PIN = 12
+local EDGE = 4
+local TINTS = { lobby = "entrance", cafe = "cafe", fun = "funZone", gift = "giftShop" }
+
+-- The tile a room of the plan is drawn in.
+function M.tint(room) return TINTS[room.id] or "gallery" end
+
+function M.hall(plan, door_defs, w, h)
+  local b = plan.bounds
+  local k = math.min((w - EDGE * 2) / (b.x1 - b.x0), (h - M.PIN - EDGE) / (b.y1 - b.y0))
+  local out = { k = k, left = (w - (b.x1 - b.x0) * k) / 2 - b.x0 * k, top = M.PIN + b.y1 * k, rects = {}, marks = {} }
+  local rows = {}
+  for _, list in ipairs({ plan.rooms, plan.portals }) do
+    for _, r in ipairs(list) do
+      local x, y = M.at(out, r.x0, r.y1)
+      local right, row = x + (r.x1 - r.x0) * k, r.annex and list == plan.rooms and r.annex .. r.y0
+      local o = row and rows[row]
+      if o then
+        right, o.x = math.max(right, o.x + o.w), math.min(x, o.x)
+        o.w = right - o.x
+      else
+        o = { x = x, y = y, w = right - x, h = (r.y1 - r.y0) * k, tint = M.tint(r) }
+        out.rects[#out.rects + 1] = o
+        if row then rows[row] = o end
+      end
+    end
+  end
+  for i, d in ipairs(Doors.place(door_defs)) do
+    local x, y = M.at(out, Plan.from_mock(d.x, d.wall))
+    out.marks[i] = { x = x, y = y }
+  end
+  return out
 end
+
+-- A floor point on a map from M.hall.
+function M.at(map, fx, fy) return map.left + fx * map.k, map.top - fy * map.k end
+
+-- What the map calls a room of the hall's plan.
+function M.name(room) return room.name or room.annex == "art" and "Gallery" or M.PLACES.hall.title end
 
 -- The pin and the plan's slide for a visitor at x in place, in a window of size w x h.
 function M.follow(plan, place, x, w, h)

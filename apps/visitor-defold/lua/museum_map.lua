@@ -21,9 +21,8 @@ M.ALIASES = {
 }
 
 -- The hall's tile in its parts, as the art labels them (x, y, w, h in art px, each the floor above its
--- label): a tap on one goes to the hall and on to that spot in it (main/hall.script map_trip). The fish
--- door is The Odyssey Dash's door beside "Jiji Learns to Fish" (lua/hall.lua odyssey_door). Ochre keeps the gift shop's desk: her
--- spot walks up to her and opens her store.
+-- label): a tap on one goes to the hall and on to that spot in it (main/hall.script map_trip,
+-- lua/hall_plan.lua spot). Ochre keeps the gift shop's desk: her spot walks up to her and opens her store.
 M.SPOTS = {
   entrance = { id = "entrance", label = "Entrance", room = "hall", rect = { 96, 526, 280, 244 } },
   gallery = { id = "gallery", label = "Gallery", room = "hall", rect = { 376, 526, 260, 244 } },

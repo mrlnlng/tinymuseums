@@ -39,7 +39,7 @@ test("hall window: every invalidation trigger is pending until taken", function(
   for _, reason in ipairs({ "page", "epoch", "overlay", "resize", "art", "window" }) do
     Window.invalidate(s, reason)
     ok(Window.pending(s))
-    ok(Window.take(s))
+    Window.clear(s)
     ok(not Window.pending(s))
   end
   -- A painting going placeholder -> preview -> ready is the art trigger even when no bound is crossed.

@@ -137,11 +137,6 @@ function M.puff_step(list, dt)
   end
 end
 
--- The edge shade covers the view, a little larger than it.
-function M.vignette(camera_x, camera_y, view_w, view_h)
-  return { x = camera_x, y = camera_y, w = view_w * M.VIGNETTE.scale, h = view_h * M.VIGNETTE.scale, z = M.VIGNETTE.z }
-end
-
 -- Petals -----------------------------------------------------------------------------------------------
 
 -- door: { x, width, base, height }.

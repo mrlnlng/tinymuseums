@@ -7,8 +7,6 @@ local M = {}
 M.SIGN = { width = 1.977, height = 0.427 } -- config.ts lobby.sign
 M.POST_BOX = { width = 240, height = 233 }
 M.POST_PANEL = { x = 120, y = 88, width = 190 }
-M.INK = { 109 / 255, 64 / 255, 46 / 255 }   -- --ink
-M.FLOOR = { 98 / 255, 51 / 255, 32 / 255 }  -- --floor
 -- A name a member chose (a door's `fit` flag) stays readable on a phone: past FIT_FULL characters (what the
 -- plaque holds at the web's size; the longest fixed sign, "Costume Atelier", has 15) it wraps onto two lines
 -- of a taller plaque, at no less than FIT_MIN of that size, and a line still too long is cut with "...".

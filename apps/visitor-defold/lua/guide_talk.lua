@@ -2,57 +2,16 @@
 -- guide stands, when the "…" shows, what they say (a guest also hears the account invite), the offer to go
 -- through, and the speech card's boxes (museum.css .guide-talk-*), in CSS pixels, y down. No Defold calls.
 local Cast = require "lua.npc_cast"
-local Layout = require "lua.layout"
 
 local M = {}
 
-M.NEAR = 1.6
-M.GUIDE_AT_WALL = -0.08
-M.BODY_HALF = 0.4 -- half the drawn body's width (the cel is 0.91 wide, mostly clear around the figure)
+M.NEAR = 1.6 * require("lua.hall_plan").S
 M.ACCOUNT_INVITE = "Psst, you can have your very own room here! Make an account to open it."
 M.ROOMS = { hall = "the hall", atelier = "the fashion area", pond = "the pond" } -- core rooms/doors.ts ROOM_LABEL
 M.INK, M.ROLE, M.BORDER, M.PINK = 0x6d402e, 0x8b6351, 0x5b3a25, 0xffa1bd
 M.SCRIM = { 30 / 255, 10 / 255, 18 / 255, 0.28 }
 
-local WPP = Cast.WORLD_PER_PX
 local F = Cast.FRAME
-
--- door: { x, under, guide = { npc, lines } }, width: the door's width. Feet just past the right-hand post.
--- The spot keeps the guide and its room so the hall's bubble can use the owner's lines and the pond's
--- own door. A guide with `bubble = true` greets in a Marlow-style bubble and takes a tap straight
--- through, instead of opening the full talk card.
--- avoid: optional wall rects { l, r, b, t } (the painting plaques) the guide's drawn body must stand clear of.
-function M.spot(door, width, avoid)
-  local floor_y = door.under and M.GUIDE_AT_WALL or Layout.HALL_DOOR_FOOT
-  local head = floor_y + F.anchorY * WPP
-  -- Where the guide stands on one side, and how far a plaque pushed them from the door. A plaque they would
-  -- stand in front of moves them along the wall until the body (feet to head, M.BODY_HALF either side) is
-  -- clear of it and of any plaque beyond.
-  local function stand(left)
-    local x = left and door.x - width / 2 - 0.22 or door.x + width / 2 + 0.22
-    local beside = x
-    for _ = 1, #(avoid or {}) do
-      local moved = false
-      for _, r in ipairs(avoid) do
-        if r.t > floor_y and r.b < head and x + M.BODY_HALF > r.l and x - M.BODY_HALF < r.r then
-          x = left and r.l - M.BODY_HALF or r.r + M.BODY_HALF
-          moved = true
-        end
-      end
-      if not moved then break end
-    end
-    return x, math.abs(x - beside)
-  end
-  -- Wade (moss) waits on the left of the pond door; the others on the right. When a plaque would push the
-  -- guide off that side, they take the other side if it keeps them closer to the door.
-  local left = door.guide.side == "left" or door.guide.npc == "moss"
-  local x, pushed = stand(left)
-  if pushed > 0 then
-    local other, other_pushed = stand(not left)
-    if other_pushed < pushed then x = other end
-  end
-  return { npc = door.guide.npc, x = x, floor_y = floor_y, guide = door.guide, to = door.to }
-end
 
 -- The pond's door guide: Wade waits beside the hall door that leads to the water. The hall adds him
 -- to a pond door even when the published door data predates guides, so the passage always has its
@@ -75,16 +34,18 @@ function M.bubble_line(spot, n)
 end
 
 
--- The guide's button: the whole cel, its anchor (feet) at the spot.
+-- The guide's whole cel in the world, its anchor (feet) at the spot, and where the "…" hangs. spot: an item's
+-- `spot` of lua/hall_scene.lua, px the size of one cel pixel.
 function M.box(spot)
   local member = Cast.member(spot.npc) or { anchorX = F.width / 2 }
-  local left, top = spot.x - member.anchorX * WPP, spot.floor_y + F.anchorY * WPP
-  return { x = left + F.width * WPP / 2, y = top - F.height * WPP / 2, w = F.width * WPP, h = F.height * WPP,
-    hint_x = left + F.width * WPP / 2, hint_y = top - 0.08 * F.height * WPP }
+  local px = spot.px
+  local left, top = spot.x - member.anchorX * px, spot.floor_y + F.anchorY * px
+  return { x = left + F.width * px / 2, y = top - F.height * px / 2, w = F.width * px, h = F.height * px,
+    hint_x = left + F.width * px / 2, hint_y = top - 0.08 * F.height * px }
 end
 
-function M.near(spot, player_x) return math.abs(player_x - spot.x) < M.NEAR end
-function M.facing(spot, player_x) return player_x < spot.x and -1 or 1 end
+-- Whether the visitor's feet are near the guide's, on the floor.
+function M.near(spot, x, y) return (x - spot.fx) ^ 2 + (y - spot.fy) ^ 2 < M.NEAR ^ 2 end
 
 -- ask is false while the visitor is still playing the demo before letter 4: the guide keeps its own
 -- lines and the locked door, but does not invite a sign-up yet.

@@ -3447,9 +3447,8 @@
 	     trackpad step from a 600 px flick. This listener accumulates the browser's own deltas on the
 	     canvas, raw as the web reads them (no deltaMode scaling, R6-8); lua/wheel.lua reads and
 	     resets them once a frame with one html5.run:
-	     - __tmWheel: per event, deltaX when its magnitude is larger, else deltaY, exactly as
-	       apps/web/src/features/hall/scene/traversal.ts picks the axis (R6-6). main/hall.script walks by it;
-	     - __tmWheelY: deltaY only, for main/pond/panels.gui_script: the web's panel is a native
+	     - __tmWheelX and __tmWheelY: main/hall.script moves the view by both;
+	     - __tmWheelY alone: for main/pond/panels.gui_script: the web's panel is a native
 	       vertical scroller, which ignores deltaX (R6-7).
 	     main/rooms.script empties both on every room change, so wheel turned where nothing reads it
 	     cannot move the next room (R6-3). Like traversal.ts it calls preventDefault only while the
@@ -3460,7 +3459,7 @@
 	     ============================================================================ -->
 	<script id='tm-wheel' type='text/javascript'>
 		(function () {
-			window.__tmWheel = 0;   // the larger axis per event, CSS px
+			window.__tmWheelX = 0;  // deltaX, CSS px
 			window.__tmWheelY = 0;  // deltaY, CSS px
 			window.__tmWheelSheet = 0; // deltaY for the account sheet
 			window.__tmWheelBackpack = 0;
@@ -3470,7 +3469,7 @@
 			canvas.addEventListener('wheel', function (e) {
 				if (window.__tmWheelLive) e.preventDefault();
 				var dx = e.deltaX || 0, dy = e.deltaY || 0;
-				window.__tmWheel += Math.abs(dx) > Math.abs(dy) ? dx : dy;
+				window.__tmWheelX += dx;
 				window.__tmWheelY += dy;
 				window.__tmWheelSheet += dy;
 				window.__tmWheelBackpack += dy;

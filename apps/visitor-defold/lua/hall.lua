@@ -47,7 +47,6 @@ end
 -- lobby-gallery-door.ts createHallDoors: a published door's label is its sign; when GET /api/bootstrap
 -- omits it (it sends only geometry), the museum-as-built's sign is the fallback, as doorName() would give.
 M.DOOR_LABELS = { atelier = "Costume Atelier" }
-function M.door_label(d) if type(d.label) == "string" and d.label ~= "" then return d.label end return M.DOOR_LABELS[d.to] end
 
 local function spans_of(doors)
   local spans = {}

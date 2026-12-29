@@ -411,6 +411,12 @@ local function rebuild(self)
   msg.post("npcs#npcs", "guides", { spots = spots })
 end
 
+-- A place in the view whose page has not come yet.
+function loading_in_view(self)
+  for _, slot in pairs(self.spawned) do if slot.it.loading then return true end end
+  return false
+end
+
 local function request_page(self)
   if not self.api_base then return end
   -- The live first page must land before any later page, so a bundled epoch never paginates.
@@ -624,7 +630,7 @@ local function refresh_window(self, cx, cy, vw, vh)
     -- Scenery has no urls either; it is page-served from the bundle, so load it once the first page
     -- has answered (or when there is no API to wait for). This is the 404 detour the preview caught.
     local source_ready = not self.api_base or self.first_page == "live" or it.urls ~= nil
-    if not self.spawned[key] and not it.pick_only and it.name ~= "plaque" then -- main/signs/signs.script draws the labels
+    if not self.spawned[key] and not it.pick_only and not (it.name == "plaque" and it.of) then -- main/signs/signs.script draws the labels
       local slot = { it = it }
       if it.placeholder then slot.placeholder_id, slot.placeholder_url = spawn(self, it.placeholder, it.x, it.y, it.z - 0.001, it.w, it.h) end
       slot.id, slot.url = spawn(self, not it.remote and it.name or nil, it.x, it.y, it.z, it.w, it.h, it.sheet)
@@ -939,8 +945,7 @@ end
 -- one it is entering, and the trip starts once the hall is shown and nothing is over it. Near: the visitor
 -- walks there with the camera following, as to a door (the fish door opens its game at the end, as a tap
 -- on it does). Far: the floor dips dark (the room change's cover), the visitor is set down there and the
--- floor lifts. A part of the hall not loaded yet asks for the next pages while dark; if it never comes the
--- visitor is set down at the far end of what has loaded.
+-- floor lifts.
 local TRIP_DARK, TRIP_STALE = 0.5, 30
 local function fresh_map_spot()
   local want = Session.map_spot
@@ -1104,7 +1109,6 @@ local function hall_atmosphere(self, dt, t, cx, vw, fh)
     self.guide_go.frames = self.guide_go.frames - 1
     if self.guide_go.frames < 0 then local to = self.guide_go.to; self.guide_go = nil; leave_door_to(self, to) end
   end
-  View.items = self.items
   local airborne = t:is_airborne()
   if self.was_airborne and not airborne then
     msg.post("hall_fx", "puff", { x = t.x, y = self.bunny.foot + 0.06, z = self.bunny.z })
@@ -1313,6 +1317,7 @@ local function start(self)
   for k, v in pairs(fixture.bunny) do self.bunny[k] = v end
   self.bunny.width, self.bunny.height = self.bunny.width * GROWN, FIGURE
   View.player, View.camera = { x = 0, y = 0 }, { x = 0, y = 0, w = 1, h = 1 }
+  View.tree_turn = 0
   self.booth = { props = 0, inside = false }
   self.booth.worn = {}
   self.rig = Rig.state("right")
@@ -1843,13 +1848,12 @@ function update(self, dt)
   local quiet = Overlays.any()
   if quiet ~= t.suspended then t:set_suspended(quiet) end
   if quiet ~= self.quiet then self.quiet = quiet; invalidate(self, "overlay") end
-  -- TM WHEEL (D2-5/H2-25): this frame's wheel in CSS px, each event's axis picked as traversal.ts picks
-  -- it (R6-6). traversal.ts maps CSS px (worldPerPixel is world/CSS px); t:wheel takes screen pixels, so
+  -- TM WHEEL (D2-5/H2-25): this frame's wheel in CSS px, both ways. traversal.ts maps CSS px (worldPerPixel is world/CSS px); t:wheel takes screen pixels, so
   -- scale by the display ratio exactly as the old wheel action did. Applying the frame's total keeps the
   -- distance. Wheel turned before this room loaded was drained by main/rooms.script (R6-3).
   -- wheel_up/down carry no delta and are ignored on html5 (on_input), so nothing counts twice.
-  local wheel = Wheel.read()
-  if wheel ~= 0 then t:wheel(0, wheel * Screen.display_scale()) end
+  local wheel_x, wheel_y = Wheel.read()
+  if wheel_x ~= 0 or wheel_y ~= 0 then t:wheel(wheel_x * Screen.display_scale(), wheel_y * Screen.display_scale()) end
   -- traversal.ts's wheel handler preventDefaults only when not locked; a wheel event ends the intro
   -- before that test, so only a suspend counts here (M2).
   Wheel.live("hall", not t.suspended)
@@ -1908,7 +1912,8 @@ function update(self, dt)
   end
 
   if self.frames >= 2 then
-    if not self.hall.loading and not self.hall:complete() and self.first_page == "live" and socket.gettime() >= (self.page_retry_at or 0) then request_page(self) end
+    if not self.hall.loading and not self.hall:complete() and self.first_page == "live" and socket.gettime() >= (self.page_retry_at or 0)
+      and (Gate.background_ok(now) or loading_in_view(self)) then request_page(self) end
     sync_window(self, cx, cy, vw, fh)
     if self.opening and not self.opening.done and not self.opening.hold then
       local art = view_art(self, cx, vw, cy, fh)
@@ -2156,6 +2161,9 @@ function on_input(self, action_id, action)
     if action_id == UP and action.pressed then self.up_pressed = true end
   elseif action_id == JUMP then
     if action.pressed then self.jump_pressed = true end
+  elseif action_id == hash("space") then
+    -- Up and W hold the jump action down, so Space on top of them says so itself.
+    if action.pressed and t.keys.up then self.jump_pressed = true end
   elseif action_id == PRESS then
     local slop = TAP_PX * Screen.display_scale()
     if action.pressed then
@@ -2178,10 +2186,10 @@ function on_input(self, action_id, action)
         end
         if Treats.tap(self.treats, wx, wy) then return probe("TM_PICK treat") end
         local item = hit.pick(self.items or {}, wx, wy)
+        if item and item.prop then booth_tap(self, item) return probe("TM_PICK booth prop") end
         -- stage.ts handleClick: a tap on the character itself jumps, ahead of whatever stands behind it
         -- (but not a door's guide: on the web that is a button over the canvas).
         if not (item and item.guide) and Input.under(figure_now(self), wx, wy) and t:jump() then return probe("TM_PICK character") end
-        if item and item.prop then booth_tap(self, item) return probe("TM_PICK booth prop") end
         probe(("TM_TAP %.4f %.4f"):format(wx, wy))
         probe("TM_PICK " .. (item and item.name or "none"))
         -- room.ts tap: a pedestal's helmet onto the head (secret helm), or back onto its stand.

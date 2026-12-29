@@ -68,10 +68,8 @@ end
 
 -- Walk to a point and stay there (no point lets go); the camera comes along when following.
 function M:hold(x, y, follow)
-  if not x then
-    self.held_at, self.following = nil, false
-    return
-  end
+  if not x then return self:stand() end
+  self.nudged = false
   self:clear_jump_chain()
   x, y = Floor.nearest(self.plan, x, y)
   self.held_at, self.following, self.steering = { x = x, y = y }, follow == true, false
@@ -81,7 +79,8 @@ end
 
 -- A tap on the floor.
 function M:go(x, y)
-  if self:locked() or self.held_at then return false end
+  if self:locked() then return false end
+  if self.held_at then self.nudged = true return false end
   self.idle_seconds, self.steering, self.panned = 0, false, false
   self.pan.x, self.pan.y = 0, 0
   route(self, Floor.nearest(self.plan, x, y))
@@ -91,7 +90,7 @@ end
 function M:stand()
   self.held_at, self.following = nil, false
   self.legs, self.walking, self.vx, self.vy = nil, false, 0, 0
-  self.panned = false
+  self.panned, self.nudged = false, false
 end
 
 function M:is_held()
@@ -99,7 +98,6 @@ function M:is_held()
   return h ~= nil and not self.walking
 end
 function M:is_steered() local x, y = self:direction() return x ~= 0 or y ~= 0 end
-function M:keep_in_view() end
 
 function M:play_intro(x, y, to_x, to_y)
   self:reset(x, y)
@@ -120,6 +118,7 @@ function M:press(screen_x, screen_y)
 end
 
 local function shift(self, dx, dy)
+  self.nudged = self.held_at ~= nil -- a seated visitor gets up for it (lua/hall_sitting.lua)
   local b, look = self.plan.bounds, self.look
   if not self.panned then -- from where the camera really is, or a view held at the building's edge would not move at first
     look.x, look.y = Camera.looked_at(self.camera_x, self.camera_y, self.view_height)

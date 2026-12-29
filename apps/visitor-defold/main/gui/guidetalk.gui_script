@@ -353,8 +353,8 @@ function update(self, dt)
   -- `bubble = true` (the pond door's Wade) gets Marlow's short speech bubble instead and a tap that
   -- goes straight through; the "…" stays for every guide that opens the full card.
   local cam, near = View.camera, nil
-  if cam and self.spots and View.player_x and not Overlays.any() then
-    for _, s in ipairs(self.spots) do if G.near(s, View.player_x) then near = s end end
+  if cam and self.spots and View.player and not Overlays.any() then
+    for _, s in ipairs(self.spots) do if G.near(s, View.player.x, View.player.y) then near = s end end
   end
   local bubble = near and G.bubble_guide(near) and near or nil
   if near and not bubble then

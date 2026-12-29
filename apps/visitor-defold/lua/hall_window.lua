@@ -18,11 +18,4 @@ function M.pending(state) return next(state) ~= nil end
 
 function M.clear(state) for k in pairs(state) do state[k] = nil end return state end
 
--- The pending reasons, then clear them: true when anything asked for a refresh.
-function M.take(state)
-  local any = next(state) ~= nil
-  M.clear(state)
-  return any
-end
-
 return M

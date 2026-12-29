@@ -1,0 +1,129 @@
+// A visit round the branching hall in a test-hooks bundle, with the labs' fixture paintings: walks by key, tap and
+// drag, then everything there is to tap, and the doors out and back.
+//   node scripts/lab-hall-tour.mjs <bundle> <outdir> <WIDTHxHEIGHT> [walk,things,doors]
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+import { serve } from './staged-server.mjs'
+import { artistPieces, bootstrap, guestNotes, hallPage } from './fixture-hall.mjs'
+
+const [bundle, out, size, parts = 'walk,things,doors'] = process.argv.slice(2)
+const [W, H] = size.split('x').map(Number)
+const app = fileURLToPath(new URL('..', import.meta.url)), live = mkdtempSync(join(tmpdir(), 'hall-tour-'))
+cpSync(resolve(bundle), live, { recursive: true })
+for (const d of ['assets/pieces', 'out/fixture-media/pieces']) if (existsSync(join(app, d))) cpSync(join(app, d), join(live, 'pieces'), { recursive: true, force: false })
+const site = await serve(live)
+site.api = async (path, req) => {
+  if (path === '/api/bootstrap') return [200, JSON.parse(bootstrap())]
+  if (path === '/api/me') return [200, { member: null }]
+  if (path === '/api/guestboard') return [200, guestNotes()]
+  if (path === '/api/hall') return [200, JSON.parse(hallPage(req.url))]
+  const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
+  return artist ? [200, JSON.parse(artistPieces(artist[1]))] : [404, { error: 'off' }]
+}
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+const phone = Math.min(W, H) < 500
+const context = await browser.newContext({ viewport: { width: W, height: H }, isMobile: phone, hasTouch: phone, deviceScaleFactor: 1 })
+await context.addInitScript(() => { sessionStorage.setItem('tiny-museum:peanut-welcome', '1'); localStorage.setItem('tm.account.nudge', '1') })
+const page = await context.newPage()
+const lines = []
+let failed = 0
+page.on('console', (m) => { const t = m.text().trim(); lines.push(t); if (/ERROR:SCRIPT|TM_HALL_FAIL|traceback/.test(t)) { failed++; console.log('FAIL script error', t.slice(0, 300)) } })
+page.on('pageerror', (e) => { failed++; console.log('FAIL page error', e.message) })
+mkdirSync(out, { recursive: true })
+
+const wait = (ms) => page.waitForTimeout(ms)
+const check = (ok, what) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); return ok }
+const seen = async (re, from, ms = 4000) => { for (const end = Date.now() + ms; ;) { const l = lines.slice(from).find((t) => re.test(t)); if (l || Date.now() > end) return l; await wait(50) } }
+const hook = (h) => page.evaluate((v) => { window.__tmHook = v }, h)
+const shot = (name) => page.screenshot({ path: join(out, `${name}-${size}.png`) })
+async function world() {
+  const from = lines.length
+  await hook('world')
+  if (!await seen(/^TM_WORLD character/, from)) return null
+  const w = { items: {} }
+  for (const l of lines.slice(from)) {
+    const [, kind, ...r] = l.split(' ')
+    if (!l.startsWith('TM_WORLD')) continue
+    if (kind === 'camera') w.camera = r.map(Number)
+    else if (kind === 'character') w.me = { x: +r[0], y: +r[1] }
+    else w.items[r[0]] = { name: r[1], x: +r[2], y: +r[3], w: +r[4], h: +r[5] }
+  }
+  return w
+}
+const go = async (place) => { await hook(`goto:${place}`); await wait(1200) }
+// Taps the item at (u, v) of its art, u from its left and v up from its foot.
+async function tap(key, u = 0.5, v = 0.5) {
+  const w = await world(), it = w?.items[key]
+  if (!it) { check(false, `${key} is on the wall`); return lines.length }
+  const [cx, cy, vw, vh] = w.camera
+  const x = ((it.x + (u - 0.5) * it.w - cx) / vw + 0.5) * W, y = (0.5 - (it.y + (v - 0.5) * it.h - cy) / vh) * H
+  if (x < 0 || x > W || y < 0 || y > H) check(false, `${key} is in view (${x | 0}, ${y | 0})`)
+  const from = lines.length
+  if (phone) await page.touchscreen.tap(x, y); else { await page.mouse.move(x, y); await page.mouse.down(); await wait(60); await page.mouse.up() }
+  return from
+}
+const picked = (from) => lines.slice(from).filter((l) => /^TM_(PICK|TAP|WALK)/.test(l)).join(' ; ') || 'nothing picked'
+async function tapFor(key, re, what, u, v, ms) { const from = await tap(key, u, v); const l = await seen(re, from, ms); check(l, `${what}: ${l ?? picked(from)}`); return !!l }
+
+await page.goto(`${site.base}/museum?nodebug`)
+check(await seen(/^TM_READY/, 0, 60000), 'the hall loads')
+await seen(/^TM_INTRO done/, 0, 15000)
+await wait(1500)
+
+if (parts.includes('walk')) {
+  if (!phone) for (const [key, axis, sign] of [['ArrowUp', 'y', 1], ['ArrowRight', 'x', 1], ['ArrowDown', 'y', -1], ['ArrowLeft', 'x', -1], ['w', 'y', 1], ['d', 'x', 1], ['s', 'y', -1], ['a', 'x', -1]]) {
+    await go('hero'); const a = (await world()).me
+    await page.keyboard.down(key); await wait(500); await page.keyboard.up(key); await wait(300)
+    const b = (await world()).me
+    check((b[axis] - a[axis]) * sign > 1, `${key} walks: ${a.x.toFixed(1)},${a.y.toFixed(1)} to ${b.x.toFixed(1)},${b.y.toFixed(1)}`)
+  }
+  await go('hero'); let a = (await world()).me
+  if (phone) await page.touchscreen.tap(W * 0.75, H * 0.82); else await page.mouse.click(W * 0.3, H * 0.85)
+  await wait(2500); let b = (await world()).me
+  check(Math.hypot(b.x - a.x, b.y - a.y) > 1, `a tap on the floor walks there: ${b.x.toFixed(1)},${b.y.toFixed(1)}`)
+}
+
+if (parts.includes('things')) {
+  await go('cafe')
+  await tapFor('c6', /^TM_PICK cafe-cat/, 'the café cat', 0.5, 0.8)
+  await go('cafe')
+  if (await tapFor('c7', /^TM_CUP held/, 'the matcha comes to the paw')) { await go('cafe'); await tapFor('c7', /^TM_CUP away/, 'and goes home') }
+  await go('fun')
+  if (await tapFor('b3', /^TM_SIT seated/, 'the beanbag seats the visitor', 0.22, 0.3, 6000)) { await shot('seated'); await tapFor('b3', /^TM_SIT standing/, 'and lets them up', 0.22, 0.3) }
+  await go('photo')
+  await tapFor('booth-bow', /^TM_PICK booth prop/, 'a photo booth prop'); await wait(800); await shot('booth')
+  await go('gift')
+  await tapFor('g6', /^TM_PICK gift-shop-button/, 'the gift shop button')
+  await go('hero')
+  await tapFor('p3', /^TM_TAP_ART|^TM_VIEWER/, 'a painting opens large'); await wait(1500); await shot('viewer')
+  await page.keyboard.press('Escape'); await wait(800)
+  await go('hero'); const w = await world()
+  const statue = Object.keys(w.items).find((k) => /^s\d+$/.test(k))
+  if (check(statue, 'a statue stands in the great hall')) await tapFor(statue, /^TM_PICK pedestal/, 'the statue answers', 0.5, 0.75)
+  await go('home')
+  await tapFor('md', /^TM_DOOR home locked/, "a guest finds the member's door locked", 0.5, 0.4, 8000)
+}
+
+if (parts.includes('doors')) {
+  for (const [place, key, re, name] of [['atelier', 'd1', /^TM_DOOR atelier enter/, 'atelier'], ['pond', 'd2', /^TM_DOOR pond enter/, 'pond']]) {
+    await page.keyboard.press('Escape'); await go(place)
+    if (await tapFor(key, re, `the ${name} door opens`, 0.5, 0.4, 8000)) {
+      await wait(6000); await shot(`in-${name}`)
+      const from = lines.length
+      await page.goBack().catch(() => {})
+      check(await seen(/^TM_READY/, from, 25000), `back from the ${name}`); await wait(2500)
+      const w = await world(); if (w) { const door = w.items[key]; check(door && Math.abs(door.x - w.me.x) < 4, `the visitor is at the ${name} door again: ${JSON.stringify(w.me)}`) }
+      await shot(`back-${name}`)
+    }
+  }
+  await go('odyssey')
+  await tapFor('od', /^TM_DOOR odyssey enter|^TM_PICK odyssey-door/, 'The Odyssey Dash door', 0.5, 0.4, 8000)
+}
+await shot('end')
+console.log(failed ? `FAILED ${failed}` : 'PASSED')
+await browser.close()
+rmSync(live, { recursive: true, force: true })
+process.exit(failed ? 1 : 0)

@@ -9,13 +9,10 @@ uniform mediump sampler2D marble;
 uniform mediump sampler2D glow;
 void main()
 {
-    // Sampled outside the branches: mipmaps need the derivatives everywhere.
-    mediump float d = texture(damask, var_uv).r;
-    mediump float m = texture(marble, var_uv).r;
-    mediump float g = texture(glow, var_uv).a;
     mediump vec4 c = var_color;
-    if (var_page > 2.5) c.a *= g;
-    else if (var_page > 1.5) c.rgb *= 1.0 + (m - 0.86) * 0.9;
-    else if (var_page > 0.5) c.rgb *= 1.0 + (0.95 - d) * 1.1;
+    // One texture a pixel: the page is the same all over a triangle, so the mipmaps' derivatives hold in a branch.
+    if (var_page > 2.5) c.a *= texture(glow, var_uv).a;
+    else if (var_page > 1.5) c.rgb *= 1.0 + (texture(marble, var_uv).r - 0.86) * 0.9;
+    else if (var_page > 0.5) c.rgb *= 1.0 + (0.95 - texture(damask, var_uv).r) * 1.1;
     out_fragColor = c;
 }

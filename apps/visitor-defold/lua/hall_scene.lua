@@ -40,7 +40,9 @@ local function scenery(key, name, file, picture, flags)
   return out
 end
 -- `sheet`: the atlas that holds the picture when it is not the hall's. `prop`: what lua/booth.lua calls it.
-local function booth(name, picture, prop) return { name = name, sheet = "booth", art = picture, prop = prop and name or nil } end
+local function booth(name, picture, prop)
+  return { name = name, sheet = "booth", art = picture, prop = prop and name or nil, interactive = prop and true or nil, mask = not prop and nil or false }
+end
 
 -- By the plan's sprite name. Without a key here, the item's key is the plan's id.
 local CAT = art(418, 500, 28, 39, 350, 440)
@@ -437,7 +439,7 @@ local function door_items(add, sign, plan, F, i, place)
   local w, high = Cast.FRAME.width * px, Cast.FRAME.height * px
   add({ key = "gd" .. i, name = "door-guide", x = feet.x - member.anchorX * px + w / 2, y = floor_y + Cast.FRAME.anchorY * px - high / 2,
     w = w, h = high, z = Plan.z(feet.y), interactive = true, guide = d.guide, to = d.to, pick_only = true,
-    spot = { npc = d.guide.npc, x = feet.x, floor_y = floor_y, guide = d.guide, to = d.to, fx = feet.x, fy = feet.y, facing = -1 },
+    spot = { npc = d.guide.npc, x = feet.x, floor_y = floor_y, guide = d.guide, to = d.to, fx = feet.x, fy = feet.y, facing = -1, px = px },
     fx = feet.x, fy = feet.y, room = r and r.id, approach = free(plan, feet.x - S, feet.y - 0.4 * S) })
 end
 

@@ -72,3 +72,12 @@ test("booth: the hall tells its NPCs not to stop there", function()
   ok(Wander.pass_by(info, Booth.X) and Wander.pass_by(info, Booth.X + 2.5))
   for _, p in ipairs(info.places) do ok(not Wander.pass_by(info, p.x), p.kind) end
 end)
+
+test("booth: a tap on each prop picks it", function()
+  local Hit = require "main.hit"
+  local n = 0
+  for _, it in ipairs(scene.items) do
+    if it.prop then n = n + 1; local got = Hit.pick(scene.items, it.x, it.y); ok(got and got.prop, it.key) end
+  end
+  ok(n >= 3)
+end)

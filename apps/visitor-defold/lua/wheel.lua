@@ -3,9 +3,8 @@
 -- Defold's wheel_up/wheel_down actions carry no delta, so a 4 px trackpad step and a 600 px flick are
 -- both one event. web/engine_template.html's TM WHEEL block listens to the canvas's own wheel events and
 -- accumulates, in CSS px and raw as the web reads them:
---   window.__tmWheel   per event, deltaX when its magnitude is larger, else deltaY: the axis apps/web's
---                      traversal.ts wheel handler picks, chosen per event as it does (R6-6);
---   window.__tmWheelY  deltaY only: the web's pond panels are native vertical scrollers (R6-7).
+--   window.__tmWheelX  deltaX;
+--   window.__tmWheelY  deltaY: with X the hall's view, alone the pond panels, for the web's pond panels are native vertical scrollers (R6-7).
 -- This module reads and resets both with one html5.run per frame.
 --
 -- Call read() or read_y() once per frame from the active room's update (main/hall.script,
@@ -17,18 +16,10 @@
 local M = {}
 
 -- One call: both amounts, then reset. The comma keeps it a single html5.run per frame.
-local READ = "var a=window.__tmWheel||0,y=window.__tmWheelY||0;window.__tmWheel=0;window.__tmWheelY=0;a+','+y"
-local DRAIN = "window.__tmWheel=0;window.__tmWheelY=0;window.__tmWheelSheet=0;window.__tmWheelBackpack=0;''"
+local READ = "var a=window.__tmWheelX||0,y=window.__tmWheelY||0;window.__tmWheelX=0;window.__tmWheelY=0;a+','+y"
+local DRAIN = "window.__tmWheelX=0;window.__tmWheelY=0;window.__tmWheelSheet=0;window.__tmWheelBackpack=0;''"
 
--- The signed amount traversal.ts uses for one event: the larger-magnitude axis, so a sideways trackpad
--- gesture walks the hall too. The template applies it per event; kept here as the rule's reference and
--- for test/wheel_test.lua.
-function M.amount(dx, dy)
-  if math.abs(dx) > math.abs(dy) then return dx end
-  return dy
-end
-
--- The two amounts in a raw "<amount>,<deltaY>" answer. Empty/garbled answers read as no wheel, not an
+-- The two amounts in a raw "<deltaX>,<deltaY>" answer. Empty/garbled answers read as no wheel, not an
 -- error: the page can be mid-load when the first frame asks.
 function M.parse(raw)
   if type(raw) ~= "string" then return 0, 0 end
@@ -41,12 +32,8 @@ local function take()
   return M.parse(html5.run(READ))
 end
 
--- The hall's wheel/trackpad distance (CSS px, signed) since the previous call: traversal.ts's per-event
--- axis. Callers apply it with their web mapping (lua/traversal.lua's wheel()).
-function M.read()
-  local amount = take()
-  return amount
-end
+-- The wheel/trackpad distance both ways (CSS px, signed) since the previous call.
+M.read = take
 
 -- The vertical wheel distance (CSS px, signed) since the previous call, for a panel's vertical scroller.
 function M.read_y()

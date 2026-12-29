@@ -92,3 +92,25 @@ test("sitting: the cup sits in the paw on the sitting art (config.ts matcha.held
   local k = 1.455 / 632
   near(c.x, 10 + (455 - 257.5) * k); near(c.y, 0.893 - (405 - 316) * k); near(c.width, 146 * k); eq(c.rotation, -10)
 end)
+
+test("hall sitting: a seated visitor gets up for a drag or a tap on the floor, and can then walk", function()
+  for _, how in ipairs { "drag", "tap" } do
+    local t, view = visitor(at.x, at.y)
+    local s = Sitting.new(b3)
+    ok(s:tap(t, true)); run(t, s, view, 2)
+    eq(s.state, "seated")
+    if how == "tap" then t:go(at.x - 5, at.y) else t:press(300, 300); t:drag(320, 300); t:release() end
+    run(t, s, view, 1)
+    eq(s.state, "free", how)
+    ok(t:go(at.x - 5, at.y), "and the floor answers again")
+  end
+end)
+
+test("hall sitting: a second tap on the way to the beanbag stops the walk", function()
+  local t, view = visitor(at.x - 12, at.y)
+  local s = Sitting.new(b3)
+  s:tap(t, true); run(t, s, view, 0.3); s:tap(t, true)
+  local x = t.x
+  run(t, s, view, 1)
+  near(t.x, x, 0.01); eq(s.state, "free")
+end)

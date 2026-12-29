@@ -1,6 +1,6 @@
 -- The beanbag by the guest board (hall/scene/sitting.ts): a tap walks the visitor to it and hops them on;
--- resting near the board long enough sits them down by themselves; walking, a tap, or the seat going out
--- of view gets them up. The room's one seat is shared (claim/taken). No Defold calls.
+-- resting near the board long enough sits them down by themselves; walking, a tap, moving the view, or the
+-- seat going out of view gets them up. The room's one seat is shared (claim/taken). No Defold calls.
 local Plan = require "lua.hall_plan"
 
 local M = {}
@@ -102,7 +102,7 @@ function M:update(dt, t, view, can_sit)
   if self.state == "seated" then
     self:hop(1, t)
     local seat = self.seat
-    if not can_sit or t:is_steered() or math.abs(view.x - seat.x) > view.w / 2 + self.seat_half_width
+    if not can_sit or t:is_steered() or t.nudged or math.abs(view.x - seat.x) > view.w / 2 + self.seat_half_width
       or math.abs(view.y - seat.y) > (view.h + seat.height) / 2 then
       self.state, self.progress = "leaving", 0
     end

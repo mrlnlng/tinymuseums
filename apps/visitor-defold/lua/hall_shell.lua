@@ -213,6 +213,19 @@ local function wall(out, plan, w)
   end
 end
 
+-- The light on the floor in front of a wall, kept inside the building.
+local function floor_pool(out, plan, l, rx, ry, alpha)
+  local x0, x1
+  for _, w in ipairs(plan.walls) do
+    if w.facing == "S" and math.abs(l.wall - w.y0) < 0.01 and l.x > w.x0 and l.x < w.x1 then
+      local e = 0.05 * S
+      x0 = not floor_at(plan, w.x0 - e, w.y0 - e) and w.x0 or nil
+      x1 = not floor_at(plan, w.x1 + e, w.y0 - e) and w.x1 or nil
+    end
+  end
+  glow(out, l.x, (l.wall - ry) * K, rx, ry * K, alpha, x0, x1)
+end
+
 -- `lights`: { x, wall } for each hung painting, in floor units.
 function M.build(plan, lights)
   local out = {}
@@ -230,8 +243,8 @@ function M.build(plan, lights)
     end
   end
   for _, w in ipairs(plan.walls) do floor_shadow(out, w) end
-  for _, l in ipairs(lights) do glow(out, l.x, (l.wall - 1.5 * S) * K, 1.7 * S, 1.5 * S * K, 0.6) end
-  for _, l in ipairs(plan.sconces) do glow(out, l.x, (l.wall - 1.1 * S) * K, 1.3 * S, 1.1 * S * K, 0.5) end
+  for _, l in ipairs(lights) do floor_pool(out, plan, l, 1.7 * S, 1.5 * S, 0.6) end
+  for _, l in ipairs(plan.sconces) do floor_pool(out, plan, l, 1.3 * S, 1.1 * S, 0.5) end
 
   local walls = {}
   for i, w in ipairs(plan.walls) do

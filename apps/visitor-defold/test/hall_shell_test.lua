@@ -56,3 +56,17 @@ test("hall shell: garlands are whole swags that fill their wall and hang below i
   end
   near(width, 0, 1e-6)
 end)
+
+test("hall shell: a lamp by an outside wall does not light the ground outside", function()
+  -- The cafe's corner lamp, 0.7 tiles from the building's edge.
+  local cafe
+  for _, r in ipairs(plan.rooms) do if r.id == "cafe" then cafe = r end end
+  local seen = 0
+  for _, q in ipairs(Shell.build(plan, {})) do
+    if q.page == Shell.GLOW and q.p[1] < cafe.x0 + S and q.p[2] < cafe.y1 * K and q.p[2] > cafe.y0 * K then
+      seen = seen + 1
+      ok(q.p[1] >= cafe.x0, "light at " .. q.p[1])
+    end
+  end
+  ok(seen > 0, "no lamp found")
+end)

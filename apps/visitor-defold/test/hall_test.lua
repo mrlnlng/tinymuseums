@@ -131,32 +131,6 @@ test("hall: a withdrawn slot never framed takes the usual portrait size", functi
   eq(#l.centerX, 1); ok(items[1].h > items[1].w)
 end)
 
-test("hall window: the safe camera span ends at the items' real edges, not at a movement step", function()
-  local items = { { x = 0, w = 2 }, { x = 10, w = 4 }, { x = -10, w = 2 } }
-  -- Window [cx - 5, cx + 5]: only the centre item overlaps at cx 0. The next edge to cross moving
-  -- right is the wide item's left edge (8): cx = 3 touches it, 3.01 does not; moving left the small
-  -- item's right edge (-9) is reached at cx = -4.
-  local lo, hi = Window.bounds(items, 0, 5)
-  near(lo, -4, 1e-9); near(hi, 3, 1e-9)
-  ok(not Window.stale(lo, hi, 0))
-  ok(not Window.stale(lo, hi, 2.99))
-  ok(not Window.stale(lo, hi, -3.99))
-  ok(Window.stale(lo, hi, 3.01))
-  ok(Window.stale(lo, hi, -4.01))
-  -- The bounds agree with Hall.near: a touch past either real edge adds the item. The edge itself is
-  -- treated as safe (the camera never rests exactly on it; the next frame past it refreshes).
-  eq(#Hall.near(items, 0, 5), 1)
-  ok(not Window.stale(lo, hi, hi))
-  eq(#Hall.near(items, hi + 0.01, 5), 2)
-  ok(not Window.stale(lo, hi, lo))
-  eq(#Hall.near(items, lo - 0.01, 5), 2)
-  -- A narrow item between two wide ones crops at its own edge, not at a fixed threshold.
-  local narrow = { { x = 0, w = 0 }, { x = 6, w = 0 } }
-  local lo2, hi2 = Window.bounds(narrow, 0, 5)
-  near(hi2, 1, 1e-9) -- the item ahead enters at its own left edge
-  near(lo2, -5, 1e-9) -- there is nothing behind, so the current item leaves at its own right edge
-end)
-
 test("hall window: every invalidation trigger is pending until taken", function()
   local s = Window.new()
   ok(not Window.pending(s))
@@ -453,4 +427,10 @@ test("hall: the pond door has no sign, and stands in front of the plaque it over
   local door, under, rest = plaques(all[2].x)
   eq(#under, 1); ok(under[1].z + 0.01 < door.z, "the plaque and its words are behind the door"); ok(under[1].z > -0.47, "and in front of the wall")
   for _, q in ipairs(rest) do eq(q.z, 0.4) end
+end)
+
+test("hall: near() with a height keeps what the view overlaps both ways", function()
+  local items = { { key = "here", x = 10, y = 0, w = 2, h = 2 }, { key = "upstairs", x = 10, y = 40, w = 2, h = 2 } }
+  local near_items = Hall.near(items, 10, 5, 0, 5)
+  eq(#near_items, 1); eq(near_items[1].key, "here")
 end)

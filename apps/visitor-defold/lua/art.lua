@@ -418,8 +418,17 @@ end
 -- Rank: 0 the tapped piece, 1 a painting on screen, 2 scenery on screen, 3 the nearest painting off
 -- screen (the one the visitor is walking to), 4 any other painting, 5 any other scenery. With no view
 -- (a caller that does not say what is on screen) everything counts as on screen.
-local function on_screen(job, cx, half)
-  return math.abs(job.x - cx) - (job.w or 0) / 2 < half
+local function on_screen(job, cx, view)
+  return math.abs(job.x - cx) - (job.w or 0) / 2 < view.half
+    and (not (job.y and view.y) or math.abs(job.y - view.y) - (job.h or 0) / 2 < view.half_y)
+end
+
+-- How far a job is from the middle of the view: along the wall, or over the floor where the caller gives heights.
+local function away(job, cx, view)
+  local dx = math.abs(job.x - cx)
+  if not (job.y and view and view.y) then return dx end
+  local dy = job.y - view.y
+  return math.sqrt(dx * dx + dy * dy)
 end
 
 local function painting(job) return job.kind ~= "scenery" end
@@ -428,14 +437,15 @@ local function rank_all(self, cx, view)
   local half = view and view.half
   local nearest, nd
   for _, job in ipairs(self.jobs) do
+    job.away = away(job, cx, view)
     if job == self.tapped then
       job.rank = 0
-    elseif not half or on_screen(job, cx, half) then
+    elseif not half or on_screen(job, cx, view) then
       job.rank = painting(job) and 1 or 2
     else
       job.rank = painting(job) and 4 or 5
       if painting(job) and not job.displayed and live(job) then
-        local d = math.abs(job.x - cx)
+        local d = job.away
         -- The one ahead wins a tie: it is the one the visitor is walking to.
         if not nd or d < nd or (d == nd and view.dir and (job.x - cx) * view.dir > 0) then nearest, nd = job, d end
       end
@@ -470,20 +480,20 @@ local function may_start(self, job, view)
   return true
 end
 
-local function better(a, b, x)
+local function better(a, b)
   if not b then return true end
   local ra, rb = a.rank or 1, b.rank or 1
   if ra ~= rb then return ra < rb end
-  return math.abs(a.x - x) < math.abs(b.x - x)
+  return a.away < b.away
 end
 
-local function pick(jobs, state, x, oldest, ok)
+local function pick(jobs, state, oldest, ok)
   local best
   for _, job in ipairs(jobs) do
     if job.state == state and (not ok or ok(job)) then
       if oldest then
         if not best or job.added < best.added then best = job end
-      elseif better(job, best, x) then
+      elseif better(job, best) then
         best = job
       end
     end
@@ -501,20 +511,20 @@ end
 -- slot be ready the moment resident bytes fall. `oldest` makes the fairness path serve the slot that
 -- has waited longest instead of the nearest one. `preview_only` is the post-release fling path: the
 -- preview may go, every full-size/upgrade step waits.
-local function step_job(self, x, oldest, preview_only)
+local function step_job(self, oldest, preview_only)
   local ok = preview_only and is_preview or nil
-  local job = pick(self.jobs, "decoded", x, oldest, ok)
+  local job = pick(self.jobs, "decoded", oldest, ok)
   if job and not fits(self, job) then job = nil end
-  if not job then job = pick(self.jobs, "fetched", x, oldest, ok) end
+  if not job then job = pick(self.jobs, "fetched", oldest, ok) end
   return job
 end
 
 -- Only what the visitor can see (or tapped) is sharpened: an upgrade off screen is speculative, and a
 -- 1 MB framed tier for a piece behind them held the one-at-a-time upgrade slot for the painting in front.
-local function nearest_upgrade(jobs, x)
+local function nearest_upgrade(jobs)
   local best
   for _, job in ipairs(jobs) do
-    if upgrade_pending(job) and (job.rank or 1) <= 2 and better(job, best, x) then best = job end
+    if upgrade_pending(job) and (job.rank or 1) <= 2 and better(job, best) then best = job end
   end
   return best
 end
@@ -537,7 +547,7 @@ end
 -- so a long slow drag cannot starve it. Once the finger is up (touch=false) the cheap previews decode at
 -- once even while a fling still runs; full-size work and upgrades keep waiting.
 -- rest (finger up, camera still for a while): a displayed preview queues its target tier.
--- view (optional): { half = half the view's width in world units, dir = -1/1 the way the visitor faces,
+-- view (optional): { half = half the view's width in world units, y and half_y = its middle and half its height where jobs have a y, dir = -1/1 the way the visitor faces,
 -- hold = true while the painting viewer is open over the hall }.
 function Queue:frame(now, camera_x, busy, rest, touch, view)
   if touch == nil then touch = busy end
@@ -578,7 +588,7 @@ function Queue:frame(now, camera_x, busy, rest, touch, view)
   while inflight < self.cfg.max_inflight do
     local best
     for _, job in ipairs(self.jobs) do
-      if job.state == "queued" and may_start(self, job, view) and better(job, best, camera_x) then best = job end
+      if job.state == "queued" and may_start(self, job, view) and better(job, best) then best = job end
     end
     if not best then break end
     local k, url, kind = source_key(best, self.cfg)
@@ -604,7 +614,7 @@ function Queue:frame(now, camera_x, busy, rest, touch, view)
     for _, job in ipairs(self.jobs) do
       if live(job) and (job.round or 1) > 1 and job.state ~= "uploaded" and (job.rank or 1) <= 2 then upgrading = true end
     end
-    local job = not waiting_first and not upgrading and nearest_upgrade(self.jobs, camera_x) or nil
+    local job = not waiting_first and not upgrading and nearest_upgrade(self.jobs) or nil
     if job then
       -- A sharper picture for a piece the visitor has walked away from gives the connection back to the
       -- one in front: it is paused, its preview stays, and it is asked again once on screen. (An older
@@ -640,7 +650,7 @@ function Queue:frame(now, camera_x, busy, rest, touch, view)
   local preview_only = busy and not touch
   if not busy or forced or preview_only then
     for _ = 1, self.cfg.jobs_per_frame do
-      local job = step_job(self, camera_x, forced, preview_only)
+      local job = step_job(self, forced, preview_only)
       if not job then break end
       out.step[#out.step + 1] = job
       job.state = job.state == "decoded" and "uploading" or "decoding"

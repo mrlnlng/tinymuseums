@@ -637,3 +637,11 @@ test("queue: a piece off screen still loading does not hold back the sharp tier 
   q:frame(1, 0, false, true, false, v)
   eq(on.round, 2); eq(on.state, "queued")
 end)
+
+test("queue: a painting right above in another room waits behind the one in view", function()
+  local q = Art.queue(setmetatable({ max_inflight = 1 }, { __index = CFG }))
+  local up = q:add({ name = "up", x = 10, y = 40, w = 2, h = 3, kind = "painting", need_px = 500, aspect = 0.7 }, 0)
+  local here = q:add({ name = "here", x = 12, y = 1, w = 2, h = 3, kind = "painting", need_px = 500, aspect = 0.7 }, 0)
+  local f = q:frame(0, 10, false, false, false, { half = 8, y = 0, half_y = 6, dir = 1 })
+  eq(#f.fetch, 1); eq(f.fetch[1], here); eq(here.rank, 1); eq(up.rank, 3)
+end)

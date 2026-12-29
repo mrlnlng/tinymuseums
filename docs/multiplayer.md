@@ -6,7 +6,7 @@ and its decisions are in `docs/multiplayer-plan.md`; this page is how it works n
 
 ## How it plays
 
-- **Rooms.** The hall (one room per epoch, since each epoch's hall differs) and the atelier.
+- **Rooms.** The hall (`hall-e<n>`, one room per floor plan: `hall-e0` is the old long corridor, `hall-e1` the branching building, so nobody meets a visitor walking another floor) and the atelier.
   A room holds 8 visitors; the 9th starts the next one (`-s1`, `-s2`, …).
 - **Who you see.** The 8 nearest other visitors, behind your own character, each with a cream
   name tag. A visitor standing right behind you has no tag until one of you steps away, so a

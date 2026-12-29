@@ -1,0 +1,316 @@
+local Scene = require "lua.hall_scene"
+local Plan = require "lua.hall_plan"
+local Floor = require "lua.hall_floor"
+local Mounts = require "lua.hall_mounts"
+local Doors = require "lua.hall_doors"
+local Hall = require "lua.hall"
+local Hit = require "main.hit"
+local Fixture = require "main.fixture"
+local Taps = require "lua.hall_taps"
+
+Hit.loader = function(path)
+  local f = assert(io.open("." .. path, "rb"))
+  local data = f:read("*a"); f:close()
+  return data
+end
+
+local S = Plan.S
+local TALL, WIDE = { w = 2.0525, h = 2.9 }, { w = 2.9, h = 2.0525 }
+local MAIN_DOORS = {
+  { id = "atelier", to = "atelier", x = -9.1, style = "gallery", scale = 1, width = 1.958, height = 2.8, under = false },
+  { id = "hall-pond-1", to = "pond", x = 17.3, style = "forest", scale = 0.3, width = 0.643, height = 0.84, under = true },
+}
+
+local function slots_of(n, canvas)
+  local out = {}
+  for i = 0, n - 1 do
+    out[i + 1] = { index = i, display = { pieceId = ("%08d-x"):format(i), title = "Painting " .. i, artistName = "A", slug = "a", artistId = "id",
+      description = "d", canvas = type(canvas) == "function" and canvas(i) or canvas or TALL,
+      image = { preview = { url = "p", width = 320, height = 450 }, pngUrls = { ["640"] = "u" }, variants = { { url = "v", width = 640, height = 900 } } } } }
+  end
+  return out
+end
+
+local plans = {}
+local function build(n, over)
+  local args = { slots = slots_of(n), total = n, member = false, doors = MAIN_DOORS }
+  for k, v in pairs(over or {}) do args[k] = v end
+  local hall = Hall.new(args.doors) -- it gives the doors their labels and Wade his post
+  args.doors = Doors.place(hall.door_defs)
+  local columns = Doors.columns(args.doors)
+  local id = args.total .. "/" .. columns
+  plans[id] = plans[id] or Plan.new { slots = args.total, doors = columns }
+  args.plan = plans[id]
+  return Scene.build(args), args.plan
+end
+
+local function sign(scene, key)
+  for _, s in ipairs(scene.signs) do if s.key == key then return s end end
+end
+local function edges(it) return it.x - it.w / 2, it.y - it.h / 2, it.x + it.w / 2, it.y + it.h / 2 end
+local function overlap(a, b)
+  local ax0, ay0, ax1, ay1 = edges(a)
+  local bx0, by0, bx1, by1 = edges(b)
+  return ax0 < bx1 - 1e-6 and bx0 < ax1 - 1e-6 and ay0 < by1 - 1e-6 and by0 < ay1 - 1e-6
+end
+
+-- Today's build of the same hall, by key, with the entrance's own items (which had only names).
+local function today(slots, total, coin)
+  local h = Hall.new(MAIN_DOORS)
+  h:add_page({ epochId = 1, totalSlots = total, slots = slots, nextIndex = nil })
+  h.coin = coin
+  local _, items = h:build()
+  local by = {}
+  for _, it in ipairs(items) do by[it.key] = it end
+  for _, it in ipairs(Fixture.items) do by[it.name] = it end
+  return by
+end
+
+test("hall scene: every key of today's hall is there, with its name, flags and links", function()
+  local slots = slots_of(12)
+  slots[1].display.pieceId, slots[1].display.title = "af5e9007-78f3-401e-bc52-78dc3e339f50", "Jiji Learns to Fish"
+  slots[4] = { index = 3, withdrawn = true }
+  for _, spot in ipairs { "frame", "pedestal" } do
+    local index, coin, old = 4
+    repeat -- today a coin asked for a pedestal hides behind a frame where no pedestal stands
+      index = index + 1
+      coin = { index = index, spot = spot, side = 1, found = false }
+      old = today(slots, 12, coin)
+    until spot == "frame" or not old.kh
+    local new = build(12, { slots = slots, coin = coin }).by_key
+    -- Where they are and how they are drawn is the new hall's; which statue a place holds is the plan's.
+    local moved = { x = true, y = true, w = true, h = true, z = true, spot = true }
+    local gone = { ["g6.pick_only"] = true }
+    for key, it in pairs(old) do
+      local now = new[key]
+      ok(now, "missing " .. key)
+      local statue = key:match("^s%d+$")
+      for _, pair in ipairs { { it, now }, { now, it } } do
+        for f, v in pairs(pair[1]) do
+          local known = moved[f] or f == "key" or f == "fx" or f == "fy" or f == "room" or f == "approach" or gone[key .. "." .. f]
+            or statue and (f == "name" or f == "voice" or f == "holds_helm")
+          if not known and type(v) ~= "table" and (v or pair[2][f]) then eq(now[f], it[f], key .. "." .. f) end
+        end
+      end
+    end
+  end
+end)
+
+test("hall scene: a painting carries its preview, variants and png links as today", function()
+  local slots = slots_of(2)
+  local old, new = today(slots, 2), build(2, { slots = slots }).by_key
+  eq(new.p1.preview.url, old.p1.preview.url); eq(new.p1.variants[1].bytes, old.p1.variants[1].bytes)
+  eq(new.p1.urls, old.p1.urls)
+  for _, image in ipairs { {}, { preview = { url = "" } }, { preview = { url = "x", width = 0, height = 1 } }, { variants = { { width = 1 } } } } do
+    eq(Scene.preview_of(image), Hall.preview_of(image)); eq(Scene.variants_of(image), Hall.variants_of(image))
+  end
+  eq(Scene.GIFT_SHOP_URL, Hall.GIFT_SHOP_URL); eq(Scene.CAFE_URL, Hall.CAFE_URL)
+  eq(Scene.ODYSSEY_PAINTING.description, Hall.ODYSSEY_PAINTING.description)
+end)
+
+test("hall scene: number 1 hangs beside the Odyssey door and number 3 is the hero wall, whatever they are called", function()
+  local by = build(26, { slots = slots_of(26, function(i) return i == 2 and WIDE or TALL end) }).by_key
+  eq(by.p1.fy, by.od.fy)
+  near(by.p1.fx, 31.2 * S, 1e-9); near(by.od.fx, 34.4 * S, 1e-9); near(by.op.fx, 37.6 * S, 1e-9)
+  near(by.p3.x, 26 * S, 1e-9); near(by.p3.fy, (60 - 37) * S, 1e-9); eq(by.p3.room, "great")
+  near(by.p3.w, 3.603 * S, 0.02); near(by.p2.h, 2.45 * S, 1e-9)
+end)
+
+test("hall scene: slots: missing, withdrawn, past the end, and gaps move nothing", function()
+  local full = build(26).by_key
+  local slots = slots_of(26)
+  slots[5], slots[9] = nil, { index = 8, withdrawn = true, canvas = WIDE }
+  slots[30] = slots_of(30)[30]
+  local s = build(26, { slots = slots })
+  local by = s.by_key
+  ok(by.p5.loading and not by.p5.interactive); eq(by.p5.name, "frame"); eq(by.q5, nil); eq(sign(s, "t5"), nil)
+  ok(by.p9.withdrawn and not by.p9.interactive); eq(by.p9.name, "frame-landscape"); eq(by.q9, nil)
+  eq(Taps.react(by.p9).open, nil)
+  eq(by.p30, nil); eq(by.p27, nil)
+  for i = 1, 26 do near(by["p" .. i].x, full["p" .. i].x, 1e-9) end
+  eq(build(0, { slots = {} }).by_key.p1, nil)
+end)
+
+test("hall scene: 0, 1, 26, 27 and 60 places keep every shop, statue and door where it was", function()
+  local first = build(0).by_key
+  for _, n in ipairs { 1, 26, 27, 60 } do
+    local s = build(n)
+    local count, seen = 0, {}
+    for _, it in ipairs(s.items) do
+      ok(not seen[it.key], "twice " .. it.key); seen[it.key] = true
+      eq(s.by_key[it.key], it)
+      if it.piece_id then count = count + 1 end
+      ok(it.x and it.y and it.w > 0 and it.h > 0 and it.z and it.fx and it.fy and it.room and it.approach.x and it.approach.y, it.key)
+      ok(it.z > -176 and it.z < 23.9, "in the camera's range " .. it.key)
+    end
+    eq(count, n)
+    for key, it in pairs(first) do near(s.by_key[key].x, it.x, 1e-9, key); near(s.by_key[key].y, it.y, 1e-9, key) end
+  end
+end)
+
+local EXTRA = { MAIN_DOORS[1], MAIN_DOORS[2] }
+for i = 1, 5 do EXTRA[#EXTRA + 1] = { id = "x" .. i, to = "atelier", x = i, style = i % 2 == 0 and "forest" or "gallery", scale = i / 2, label = "Extra door " .. i,
+  guide = i > 3 and { npc = "percy", lines = {} } or nil } end
+
+test("hall scene: nothing hung overlaps a door, a sign or another painting, whatever the shapes", function()
+  for _, canvas in ipairs { TALL, WIDE, { w = 5, h = 1 }, { w = 1, h = 4 } } do
+    local s = build(60, { slots = slots_of(60, canvas), doors = EXTRA })
+    local hung = {}
+    for _, it in ipairs(s.items) do
+      if it.piece_id or it.key == "op" or it.key == "od" or it.key == "md" or it.key:match("^d%d+$") or it.of then hung[#hung + 1] = it end
+    end
+    for _, g in ipairs(s.signs) do if g.kind == "door" then hung[#hung + 1] = g end end
+    for i, a in ipairs(hung) do
+      for j = i + 1, #hung do
+        local b = hung[j]
+        -- A door's own clear edge may pass under its own sign.
+        if not (a.key == b.key or a.key == "od" and b.key == "the-odyssey-dash") then ok(not overlap(a, b), a.key .. " over " .. b.key) end
+      end
+    end
+  end
+end)
+
+test("hall scene: a visitor can walk to everything there is to tap", function()
+  local s, plan = build(60, { doors = EXTRA })
+  local from = plan.places.entrance
+  for _, it in ipairs(s.items) do
+    ok(Floor.free(plan, it.approach.x, it.approach.y), "stands in something: " .. it.key)
+    if it.interactive then ok(#Floor.path(plan, from.x, from.y, it.approach.x, it.approach.y) > 0, "no way to " .. it.key) end
+  end
+end)
+
+test("hall scene: the coin is always one, reachable and tappable, wherever it was hidden", function()
+  local from
+  local slots = slots_of(26)
+  slots[9] = { index = 8, withdrawn = true }
+  for index = 0, 25 do
+    for _, spot in ipairs { "frame", "pedestal" } do
+      for _, side in ipairs { -1, 1 } do
+        local coin = { index = index, spot = spot, side = side, found = false }
+        local s, plan = build(26, { slots = slots, coin = coin })
+        from = plan.places.entrance
+        local where, tap = spot .. index .. "/" .. side, nil
+        for _, it in ipairs(s.items) do if it.coin then ok(not tap, "two coins"); tap = it end end
+        ok(tap and tap.interactive, "no coin " .. where)
+        eq(Hit.pick(s.items, tap.x, tap.y).coin, true, where)
+        ok(plan.room_at(tap.fx, tap.fy - 0.01), "outside " .. where)
+        ok(#Floor.path(plan, from.x, from.y, tap.approach.x, tap.approach.y) > 0, "no way to the coin " .. where)
+      end
+    end
+  end
+  local coin = { index = 3, spot = "frame", side = 1, found = true }
+  local by = build(26, { coin = coin }).by_key
+  ok(by.k and not by.kh and not by.k.interactive)
+  coin.spot = "pedestal"; by = build(26, { coin = coin }).by_key
+  ok(by.k and not by.k.coin and not by.k.interactive)
+  coin.gone = true
+  eq(build(26, { coin = coin }).by_key.k, nil)
+  -- Its painting's page has not come yet: no coin, rather than one that moves.
+  local early = slots_of(26); early[4] = nil
+  eq(build(26, { slots = early, coin = { index = 3, spot = "frame", side = 1 } }).by_key.k, nil)
+end)
+
+test("hall scene: what stands behind a counter is behind it, what is on it in front", function()
+  local by = build(26).by_key
+  ok(by["help-cat-1"].z < by["help-center"].z); ok(by["help-cat-1"].fy > by["help-center"].fy)
+  ok(by.c6.z < by.c1.z); ok(by.c7.z > by.c1.z); ok(by.pc.z > by.pl.z)
+  for _, name in ipairs { "party", "glasses", "moustache", "bow" } do ok(by["booth-" .. name].z > by["booth-table"].z, name) end
+  ok(by["booth-santa"].z > by["booth-stage"].z)
+  -- The visitor at the counter stands in front of it all.
+  for _, key in ipairs { "c7", "help-center", "s1" } do ok(Plan.z(by[key].approach.y) > by[key].z, key) end
+  for _, it in pairs(by) do if it.z < 0 and it.key ~= "booth-rug" then ok(it.z >= Plan.Z.wall_art and it.z > Plan.Z.wall, it.key) end end
+  ok(Plan.Z.rug < by["booth-rug"].z and by["booth-rug"].z < Plan.Z.wall)
+end)
+
+test("hall scene: twelve statues in the plan's order, with their voices and helmets", function()
+  local by = build(26).by_key
+  local voices = { ["pedestal-1"] = "owl", ["pedestal-3"] = "harp" }
+  for i = 1, 12 do
+    local s = by["s" .. i]
+    eq(s.stand, i - 1); eq(s.voice, voices[s.name]); eq(s.holds_helm, s.name == "pedestal-4")
+  end
+  eq(by.s13, nil)
+end)
+
+test("hall scene: a picture's painted part has the plan's height and stands on its foot", function()
+  local by = build(26).by_key
+  local wx, wy = Plan.world(by.md.fx, by.md.fy)
+  near(by.md.h * 805 / 813, 2.3 * S, 1e-9)
+  near(by.md.y - by.md.h / 2 + by.md.h * 4 / 813, wy, 1e-9) -- four clear rows at its foot
+  near(by.md.x + by.md.w * (5 + 506 / 2 - 515 / 2) / 515, wx, 1e-9)
+  near(by.g6.h, 0.36 * S, 1e-9); near(by["g6-art"].h * 102 / 105, 0.36 * S, 1e-9)
+end)
+
+test("hall scene: the member's door: locked for a guest, the member's own glowing name for a member", function()
+  local guest = build(1)
+  ok(guest.by_key.mk and guest.by_key.md.locked); eq(guest.by_key.md.title, "Your room (locked)")
+  eq(sign(guest, "md").text, "Your Room"); ok(not sign(guest, "md").glow)
+  local member = build(1, { member = true, member_sign = { label = "Bartholomew's Tiny Room" } })
+  ok(not member.by_key.mk and not member.by_key.md.locked)
+  local s = sign(member, "md")
+  ok(s.glow); eq(#s.lines, 2); eq(s.lines[1], "BARTHOLOMEW'S")
+  eq(#sign(guest, "the-odyssey-dash").lines, 1)
+  eq(sign(build(1, { member = true }), "md").text, "Your Room")
+end)
+
+test("hall scene: doors stand at their anchors with their signs; a guide keeps his door", function()
+  local s, plan = build(1, { doors = EXTRA })
+  local by = s.by_key
+  near(by.d1.fx, 11.6 * S, 1e-9); near(by.d2.fx, 46 * S, 1e-9)
+  near(by.d2.h, 2.6 * S, 1e-9) -- the stored scale and `under` mean nothing at a main anchor
+  eq(sign(s, "d1").text, "Costume Atelier"); eq(sign(s, "d2").text, "Lily Pond"); eq(sign(s, "d4").text, "Extra door 2")
+  eq(by.gd2.fx, plan.people.moss.x); eq(by.gd2.fy, plan.people.moss.y); eq(by.gd2.spot.npc, "moss")
+  for i = 3, 7 do
+    eq(by["d" .. i].room, i == 7 and "doors-1" or i < 6 and "doors-0" or by["d" .. i].room)
+    ok(by["d" .. i].h <= 2.6 * S * 1024 / 837 + 1e-9)
+  end
+  ok(by.gd6 and not by.d6.interactive and by.d3.interactive)
+end)
+
+test("hall scene: titles fit their label: one line, two, then cut", function()
+  local lines = Scene.title_lines("Snoopy!", 2.7); eq(#lines, 1)
+  for _, title in ipairs { "Kiki’s Starry Dreams Over the Rhône", "Princess Mononoke x Monet's Garden", ("long words in a row "):rep(9), ("x"):rep(80), "", "  a  b " } do
+    local got, em = Scene.title_lines(title, 2.7)
+    ok(#got <= 2 and em > 0.2)
+    for _, line in ipairs(got) do ok(#line:gsub("[\128-\191]", "") * em * 0.46 <= 2.7 + 1e-6, line) end
+  end
+  eq(table.concat(Scene.title_lines("Kiki’s Starry Dreams Over the Rhône", 2.75), "|"), "Kiki’s Starry Dreams|Over the Rhône")
+  ok(Scene.title_lines(("word "):rep(40), 2.7)[2]:find("…$"))
+  local s, plan = build(26)
+  for i = 1, 26 do
+    local t, q = sign(s, "t" .. i), s.by_key["q" .. i]
+    eq(t.of, "p" .. i); eq(q.of, "p" .. i); near(t.x, s.by_key["p" .. i].x, 1e-9)
+    ok(t.w <= Mounts.place(i - 1, TALL.w, TALL.h).label_w + 1e-9 and plan)
+    ok(t.y + t.h / 2 < s.by_key["p" .. i].y - s.by_key["p" .. i].h / 2, "under its painting")
+  end
+end)
+
+test("hall scene: the residents, the sample coin and the art that was never drawn are left out", function()
+  for _, it in ipairs(build(26).items) do
+    ok(not it.name:find("npc") and not it.name:find("bench") and not it.name:find("stool") and it.key ~= "coin", it.key)
+  end
+end)
+
+test("hall scene: rebuilding for 60 paintings is quick", function()
+  local args = { plan = Plan.new { slots = 60, doors = 0 }, slots = slots_of(60), total = 60, doors = Doors.place(Hall.new(MAIN_DOORS).door_defs),
+    coin = { index = 4, spot = "frame", side = 1 } }
+  local function time(change)
+    local t = os.clock()
+    for _ = 1, 50 do
+      if change then args.slots = slots_of(60) end
+      Scene.build(args)
+    end
+    return (os.clock() - t) / 50
+  end
+  local t = os.clock()
+  local before = Scene.build(args).by_key
+  local first = os.clock() - t
+  local fresh, again = time(true), time(false)
+  if os.getenv("TM_TIMES") then print(("hall scene: first build %.2f ms, 60 new slots %.3f ms, nothing new %.3f ms"):format(first * 1e3, fresh * 1e3, again * 1e3)) end
+  ok(fresh < 0.02, "a rebuild took " .. fresh .. " s") -- far above what it takes, so a busy machine passes
+  -- A slot fetched again, now withdrawn, is seen; the rest stay the same tables.
+  local kept = Scene.build(args).by_key
+  args.slots[2] = { index = 1, withdrawn = true }
+  local after = Scene.build(args).by_key
+  ok(before.p2.piece_id and after.p2.withdrawn and not after.q2); eq(after.p1, kept.p1)
+end)

@@ -38,6 +38,8 @@ mkdirSync(out, { recursive: true })
 await page.goto(`${site.base}/museum?nodebug`)
 for (let i = 0; i < 240 && !ready; i++) await page.waitForTimeout(250)
 await page.waitForTimeout(4000)
+const turn = page.getByText('Keep playing sideways')
+if (phone && width > height && await turn.isVisible().catch(() => false)) { await turn.tap(); await page.waitForTimeout(1000) }
 for (const place of places.split(',')) {
   await page.evaluate((p) => { window.__tmHook = 'goto:' + p.replace('_', ',') }, place)
   await page.waitForTimeout(3500)

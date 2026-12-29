@@ -4,6 +4,7 @@ local Plan = require "lua.hall_plan"
 local Mounts = require "lua.hall_mounts"
 local Doors = require "lua.hall_doors"
 local Camera = require "lua.hall_camera"
+local Floor = require "lua.hall_floor"
 local S, K = Plan.S, Plan.K
 
 -- The manifest's walls: facing, room, line, from, to, height.
@@ -292,4 +293,212 @@ test("hall camera: following does not depend on the frame rate, and screen point
   near(x, 7) near(y, 9)
   x, y = Camera.world_point(0, 844, 390, 844, 7, 9)
   near(x, 7 - vw / 2) near(y, 9 + vh / 2)
+end)
+
+-- The rule itself, the slow way: every corner of the square in a room or opening, and no box touched.
+local function free_slowly(plan, x, y)
+  local r = Plan.RADIUS - 1e-6
+  for _, cx in ipairs { x - r, x + r } do
+    for _, cy in ipairs { y - r, y + r } do
+      local found = false
+      for _, list in ipairs { plan.rooms, plan.portals } do
+        for _, room in ipairs(list) do
+          if not room.closed and cx >= room.x0 and cx <= room.x1 and cy >= room.y0 and cy <= room.y1 then found = true end
+        end
+      end
+      if not found then return false end
+    end
+  end
+  for _, b in ipairs(plan.boxes) do
+    if x + r > b.x0 and x - r < b.x1 and y + r > b.y0 and y - r < b.y1 then return false end
+  end
+  return true
+end
+
+local function clear_leg(plan, x0, y0, x1, y1, name)
+  local n = math.ceil(math.max(math.abs(x1 - x0), math.abs(y1 - y0)) / 0.05)
+  for i = 0, n do
+    local t = n == 0 and 0 or i / n
+    local x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+    if not Floor.free(plan, x, y) then error(("%s: blocked at tile %.2f, %.2f"):format(name, x / S, 60 - y / S), 2) end
+  end
+end
+
+-- Walks there, checks every leg, and gives the length.
+local function walk(plan, x, y, gx, gy, name)
+  local legs, length = Floor.path(plan, x, y, gx, gy), 0
+  ok(#legs > 0, name .. ": no way")
+  for _, p in ipairs(legs) do
+    clear_leg(plan, x, y, p.x, p.y, name)
+    length = length + math.sqrt((p.x - x) ^ 2 + (p.y - y) ^ 2)
+    x, y = p.x, p.y
+  end
+  eq(x, gx, name) eq(y, gy, name)
+  return length
+end
+
+local function anywhere(plan)
+  local b = plan.bounds
+  return b.x0 - 3 + math.random() * (b.x1 - b.x0 + 6), b.y0 - 3 + math.random() * (b.y1 - b.y0 + 6)
+end
+local function anywhere_free(plan)
+  while true do
+    local x, y = anywhere(plan)
+    if Floor.free(plan, x, y) then return x, y end
+  end
+end
+
+test("hall floor: free is the four corners on the floor and no box touched", function()
+  math.randomseed(1)
+  for _, plan in ipairs { BASE, Plan.new { slots = 60, doors = 8 } } do
+    for _ = 1, 20000 do
+      local x, y = anywhere(plan)
+      eq(Floor.free(plan, x, y), free_slowly(plan, x, y), x .. ", " .. y)
+    end
+    for _, b in ipairs(plan.boxes) do
+      for _ = 1, 100 do
+        local x, y = b.x0 - 1 + math.random() * (b.x1 - b.x0 + 2), b.y0 - 1 + math.random() * (b.y1 - b.y0 + 2)
+        eq(Floor.free(plan, x, y), free_slowly(plan, x, y), b.id)
+      end
+    end
+  end
+end)
+
+test("hall floor: contains is rooms and openings, not the threshold, with slack for other visitors", function()
+  local x, y = Plan.from_mock(26, 58.9)
+  ok(Floor.contains(BASE, x, y))
+  x, y = Plan.from_mock(26, 59.5)
+  ok(not Floor.contains(BASE, x, y) and not Floor.contains(BASE, x, y, 0.4 * S) and Floor.contains(BASE, x, y, 0.6 * S))
+  x, y = Plan.from_mock(52, 12)
+  ok(not Floor.contains(BASE, x, y) and Floor.contains(Plan.new { slots = 27, doors = 0 }, x, y))
+  for _, bad in ipairs { 0 / 0, math.huge, -math.huge, 1e9 } do
+    ok(not Floor.contains(BASE, bad, 30, 1) and not Floor.contains(BASE, 39, bad, 1))
+  end
+end)
+
+test("hall floor: the manifest's checked walks are clear, and no route is longer", function()
+  for _, r in ipairs(ROUTES) do
+    local length, x, y = 0, Plan.from_mock(r[1][1], r[1][2])
+    local sx, sy = x, y
+    for i = 2, #r do
+      local nx, ny = Plan.from_mock(r[i][1], r[i][2])
+      clear_leg(BASE, x, y, nx, ny, r.to)
+      length = length + math.sqrt((nx - x) ^ 2 + (ny - y) ^ 2)
+      x, y = nx, ny
+    end
+    near(x, BASE.places[r.to].x) near(y, BASE.places[r.to].y)
+    ok(walk(BASE, sx, sy, x, y, r.to) <= length + 0.01, r.to .. " is longer than the manifest's walk")
+  end
+end)
+
+test("hall floor: in every size of hall everything can be walked to from the entrance", function()
+  each_size(function(plan, size, name)
+    local e = plan.places.entrance
+    local function to(x, y, what) return walk(plan, e.x, e.y, x, y, name .. ", " .. what) end
+    for id, p in pairs(plan.places) do to(p.x, p.y, id) end
+    for id, p in pairs(plan.people) do
+      local ends = p.walk or { p }
+      for _, at in ipairs(ends) do to(at.x, at.y, id) end
+      if p.walk then clear_leg(plan, ends[1].x, ends[1].y, ends[2].x, ends[2].y, id .. "'s walk") end
+    end
+    for _, s in ipairs(plan.stands) do
+      local x, y = s.x, s.y - 0.35 * S
+      if not s.stand then x, y = Floor.nearest(plan, x, y) end
+      to(x, y, s.id)
+    end
+    for i = 0, size.slots - 1 do
+      local m = Mounts.place(i, 1, 1.4)
+      local x, y = Floor.nearest(plan, m.x, m.wall - 1.6 * S)
+      ok(math.abs(x - m.x) < S and m.wall - y < 3 * S, name .. ", painting " .. i .. " out of reach")
+      to(x, y, "painting " .. i)
+    end
+    for n = 0, size.doors * 3 - 1 do
+      local stand = Doors.at("door-" .. n).stand
+      local x, y = Plan.from_mock(stand.x, stand.y)
+      to(x, y, "door-" .. n)
+    end
+  end)
+end)
+
+test("hall floor: a route between any two free points, clear all the way", function()
+  math.randomseed(2)
+  for _, plan in ipairs { BASE, Plan.new { slots = 60, doors = 8 } } do
+    for i = 1, 400 do
+      local x, y = anywhere_free(plan)
+      local gx, gy = anywhere_free(plan)
+      walk(plan, x, y, gx, gy, ("walk %d from %.3f, %.3f to %.3f, %.3f"):format(i, x, y, gx, gy))
+    end
+  end
+  eq(#Floor.path(BASE, 39, 3.9, -40, 60), 0)
+  local tree = BASE.boxes[1]
+  eq(#Floor.path(BASE, 39, 3.9, tree.x0 + 0.1, tree.y0 + 0.1), 0)
+  eq(#Floor.path(BASE, 39, 3.9, 39, 3.9), 1)
+end)
+
+test("hall floor: sliding never leaves free floor, passes through nothing, and stops against the wall", function()
+  math.randomseed(3)
+  for _, plan in ipairs { BASE, Plan.new { slots = 60, doors = 8 } } do
+    local x, y = plan.places.entrance.x, plan.places.entrance.y
+    for _ = 1, 20000 do
+      local size = math.random() < 0.1 and 60 or 2
+      x, y = Floor.slide(plan, x, y, x + (math.random() - 0.5) * size, y + (math.random() - 0.5) * size)
+      if not free_slowly(plan, x, y) then error("off the floor at " .. x .. ", " .. y) end
+    end
+    for _ = 1, 500 do -- one axis at a time, the whole way must be clear
+      local x0, y0 = anywhere_free(plan)
+      local x1, y1 = Floor.slide(plan, x0, y0, x0 + (math.random() - 0.5) * 200, y0)
+      clear_leg(plan, x0, y0, x1, y1, "across")
+      x1, y1 = Floor.slide(plan, x0, y0, x0, y0 + (math.random() - 0.5) * 200)
+      clear_leg(plan, x0, y0, x1, y1, "along")
+    end
+  end
+  local x, y = Plan.from_mock(26, 40)
+  local nx, ny = Floor.slide(BASE, x, y, x + 1, y + 100)
+  near(nx, x + 1, 1e-6) near(ny, (60 - 37.3) * S, 1e-5)
+  local again = select(2, Floor.slide(BASE, nx, ny, nx, ny + 0.2))
+  near(again, ny, 1e-6)
+  nx, ny = Floor.slide(BASE, x, y, x, y)
+  eq(nx, x) eq(ny, y)
+end)
+
+test("hall floor: the nearest free point is free, and none nearer is", function()
+  math.randomseed(4)
+  for i = 1, 300 do
+    local x, y = anywhere(BASE)
+    if i <= #BASE.boxes then x, y = (BASE.boxes[i].x0 + BASE.boxes[i].x1) / 2, (BASE.boxes[i].y0 + BASE.boxes[i].y1) / 2 end
+    local nx, ny = Floor.nearest(BASE, x, y)
+    ok(free_slowly(BASE, nx, ny), "not free")
+    local d = math.sqrt((nx - x) ^ 2 + (ny - y) ^ 2)
+    for k = 1, 300 do
+      local a, r = k * 2.399963, (d - 0.001) * math.sqrt(k / 300)
+      ok(r <= 0 or not free_slowly(BASE, x + math.cos(a) * r, y + math.sin(a) * r), "nearer: " .. x .. ", " .. y)
+    end
+  end
+end)
+
+test("hall floor: standing and stepping make no garbage, and routes across the largest hall are quick", function()
+  local plan = Plan.new { slots = 60, doors = 8 }
+  local x, y = plan.places.hero.x, plan.places.hero.y
+  Floor.free(plan, x, y)
+  jit.off()
+  collectgarbage() collectgarbage("stop")
+  local before = collectgarbage("count")
+  for i = 1, 2000 do
+    Floor.contains(plan, x, y, 1)
+    Floor.free(plan, x, y)
+    x, y = Floor.slide(plan, x, y, x + (i % 7 - 3) * 0.3, y + (i % 5 - 2) * 0.4)
+  end
+  local made = collectgarbage("count") - before
+  collectgarbage("restart")
+  jit.on()
+  ok(made < 1, made .. " KB")
+
+  math.randomseed(5)
+  local ends = {}
+  for i = 1, 200 do ends[i] = { anywhere_free(plan) } end
+  local fresh = Plan.new { slots = 60, doors = 8 }
+  local start = os.clock()
+  for i = 2, #ends do Floor.path(fresh, ends[i - 1][1], ends[i - 1][2], ends[i][1], ends[i][2]) end
+  local ms = (os.clock() - start) * 1000 / (#ends - 1)
+  ok(ms < 5, "a route takes " .. ms .. " ms")
 end)

@@ -95,6 +95,14 @@ test("guest board: the hall's board carries its notes over its picture, nothing 
   end
 end)
 
+test("guest board: on a wide window its notes still show left and right of the project's own width", function()
+  local cam = { w = 26.7, h = 15 } -- 1366 x 768
+  local half = 26.7 * 844 / 15 / 2
+  ok(G.in_view(-300, 100, 250, 180, cam, 390, 844) and G.in_view(500, 100, 250, 180, cam, 390, 844))
+  ok(not G.in_view(195 - half - 251, 100, 250, 180, cam, 390, 844) and not G.in_view(195 + half + 1, 100, 250, 180, cam, 390, 844))
+  ok(not G.in_view(100, 845, 250, 180, cam, 390, 844) and not G.in_view(100, -181, 250, 180, cam, 390, 844))
+end)
+
 test("guest board: the compose stage rises over a phone keyboard, not over a browser bar (useKeyboardLift.ts)", function()
   eq(G.keyboard_lift(844, 760, 0, 330, 700), 0)
   eq(G.keyboard_lift(844, 500, 0, 330, 700), 265)

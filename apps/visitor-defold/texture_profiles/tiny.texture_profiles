@@ -16,7 +16,7 @@
 # channel of the two wallpapers, and one byte a pixel is as small as a compressed format.
 path_settings { path: "/assets/room/wallpaper-ornate.png" profile: "HallShell" }
 path_settings { path: "/assets/room/wallpaper-plaster.png" profile: "HallShell" }
-path_settings { path: "/assets/hall/garland.atlas" profile: "Garland" }
+path_settings { path: "/assets/hall/garland.png" profile: "Garland" }
 path_settings { path: "/assets/pieces/**" profile: "Lossless" }
 path_settings { path: "/assets/atelier/*painting*.png" profile: "Lossless" }
 path_settings { path: "/main/atelier/atelier.atlas" profile: "Lossless" }

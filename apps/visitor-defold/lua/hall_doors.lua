@@ -7,22 +7,22 @@ M.MAX_SPOTS = 24
 
 -- The two main doors: each belongs to one destination, and `id` names the record that first claims it.
 M.MAIN = {
-  { to = "atelier", id = "atelier", x = 11.6, wall = 50, stand_y = 52.6 },
-  { to = "pond", id = "hall-pond-1", x = 46, wall = 22, stand_y = 24.4 },
+  { to = "atelier", id = "atelier", x = 11.6, wall = 52, stand_y = 54.6 },
+  { to = "pond", id = "hall-pond-1", x = 46, wall = 23, stand_y = 25.4 },
 }
 
 -- The hall's rooms as left, top, right, bottom, for the Studio's floor plan.
 M.PLAN = {
-  { 15, 52, 37, 59 }, { 5, 50, 15, 57 }, { 37, 50, 47, 57 }, { 23, 47, 29, 52 }, { 15, 37, 37, 47 },
-  { 3, 38, 15, 45 }, { 37, 38, 49, 45 }, { 15, 31, 20, 37 }, { 32, 31, 37, 37 }, { 12, 23, 40, 31 },
-  { 0, 22, 12, 29 }, { 40, 22, 52, 29 }, { 23, 17, 29, 23 }, { 12, 8, 40, 17 }, { 1, 9, 12, 16 },
-  { 40, 9, 51, 16 }, { 20, 1, 32, 8 },
+  { 15, 52, 37, 59 }, { 5, 52, 15, 59 }, { 37, 52, 47, 59 }, { 23, 47, 29, 52 }, { 15, 37, 37, 47 },
+  { 3, 37, 15, 47 }, { 37, 37, 49, 47 }, { 15, 31, 20, 37 }, { 32, 31, 37, 37 }, { 12, 23, 40, 31 },
+  { 0, 23, 12, 31 }, { 40, 23, 52, 31 }, { 23, 17, 29, 23 }, { 12, 8, 40, 17 }, { 1, 8, 12, 17 },
+  { 40, 8, 51, 17 }, { 20, 1, 32, 8 },
 }
 
 -- A west annex room, holding door-<3 * column> to door-<3 * column + 2>.
 function M.annex_room(column)
   local left = -13 - 12 * column
-  return { left, 9, left + 12, 16 }
+  return { left, 8, left + 12, 17 }
 end
 
 -- The n of a door-<n> anchor, or nil for any other value.

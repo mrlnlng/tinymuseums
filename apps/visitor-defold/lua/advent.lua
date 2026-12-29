@@ -283,15 +283,15 @@ end
 M.MIN_TAP = 44 -- CSS px
 M.SPOTS = {
   hall = {
-    { day = 1, fx = 14.4, fy = 14.4, up = 0.42, s = 0.8 }, -- by the wall between the Atelier's door and Your Room
+    { day = 1, fx = 14.4, fy = 11.4, up = 0.42, s = 0.8 }, -- by the wall between the Atelier's door and Your Room
     { day = 11, fx = 24.6, fy = 9.95, up = 0.42, s = 0.8 }, -- beside the rule book's column
     { day = 7, fx = 34.65, fy = 8.25, up = 0.4, s = 0.75 }, -- beside the Christmas tree's presents
     { day = 20, fx = 24.75, fy = 20.3, up = 0.36, s = 0.7 }, -- beside the great hall's plant
-    { day = 13, fx = 16.45, fy = 30.8, up = 0.42, s = 0.8 }, -- beside the cafe counter
-    { day = 3, fx = 62, fy = 30.2, up = 0.4, s = 0.8 }, -- beside the beanbag
+    { day = 13, fx = 16.45, fy = 32.3, up = 0.42, s = 0.8 }, -- beside the cafe counter
+    { day = 3, fx = 62, fy = 31.7, up = 0.4, s = 0.8 }, -- beside the beanbag
     { day = 16, fx = 58.95, fy = 54.7, up = 0.36, s = 0.75 }, -- in the green gallery's corner, past the paper boat
-    { day = 19, fx = 3.75, fy = 66.75, up = 0.38, s = 0.75 }, -- beside the blue west bay's plant
-    { day = 17, fx = 74.3, fy = 66.75, up = 0.26, s = 0.8 }, -- beside the blue east bay's plant
+    { day = 19, fx = 3.75, fy = 65.25, up = 0.38, s = 0.75 }, -- beside the blue west bay's plant
+    { day = 17, fx = 74.3, fy = 65.25, up = 0.26, s = 0.8 }, -- beside the blue east bay's plant
     { day = 15, fx = 42.4, fy = 85.95, up = 0.42, s = 0.8 }, -- beside the gift shop
   },
   atelier = {

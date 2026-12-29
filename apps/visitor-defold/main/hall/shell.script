@@ -1,12 +1,13 @@
--- The hall's building: floors, walls and light as one mesh, and the garlands. Message "plan" { slots, doors }
+-- The hall's building: floors, walls and light as one mesh, and the arches. Message "plan" { slots, doors }
 -- builds it, and builds it again when the hall has grown.
 local HallPlan = require "lua.hall_plan"
 local HallMounts = require "lua.hall_mounts"
 local HallShell = require "lua.hall_shell"
+local View = require "lua.hall_view"
 
 local CORNERS = { 1, 2, 3, 1, 3, 4 }
 
-local function fill(quads)
+local function vertices(quads)
   local buf = buffer.create(#quads * 6, {
     { name = hash("position"), type = buffer.VALUE_TYPE_FLOAT32, count = 3 },
     { name = hash("texcoord0"), type = buffer.VALUE_TYPE_FLOAT32, count = 3 },
@@ -26,25 +27,47 @@ local function fill(quads)
       a, b = a + 3, b + 4
     end
   end
-  resource.set_buffer(go.get("#mesh", "vertices"), buf)
+  return buf
 end
 
 local function build(self, slots, doors)
   local plan = HallPlan.new { slots = slots, doors = doors }
   local lights = {}
   for i = 0, slots - 1 do lights[i + 1] = HallMounts.place(i, 1, 1.4) end
-  fill(HallShell.build(plan, lights))
-  for _, id in ipairs(self.garlands) do go.delete(id) end
-  self.garlands = {}
-  for i, s in ipairs(HallShell.swags(plan)) do
-    local id = factory.create("#garland", vmath.vector3(s.x, s.y, HallPlan.Z.wall))
-    go.set(msg.url(nil, id, "sprite"), "size", vmath.vector3(s.w, s.h, 0))
-    self.garlands[i] = id
+  resource.set_buffer(go.get("#mesh", "vertices"), vertices(HallShell.build(plan, lights)))
+  for _, a in ipairs(self.arches) do
+    go.delete(a.id)
+    resource.release(a.buffer)
+  end
+  self.arches = {}
+  self.built = self.built + 1
+  for i, a in ipairs(HallShell.arches(plan)) do
+    local made = resource.create_buffer(("/hall/arch-%d-%d.bufferc"):format(self.built, i), { buffer = vertices(a.quads) })
+    -- As deep as a visitor standing in it: those beyond it pass behind.
+    local id = factory.create("#arch", vmath.vector3(0, 0, HallPlan.z(a.y)))
+    local mesh = msg.url(nil, id, "mesh")
+    go.set(mesh, "vertices", made)
+    self.arches[i] = { id = id, buffer = made, mesh = mesh, arch = a, solid = 1, shown = 0 }
+  end
+end
+
+-- An arch fades while it would hide the player walking behind it.
+local BEHIND, TALL = 0.12, 1.5 * HallPlan.S
+function update(self, dt)
+  local p = View.player
+  for _, a in ipairs(self.arches) do
+    local arch, feet = a.arch, p and p.y * HallPlan.K
+    local hidden = p and p.y > arch.y and p.x > arch.x0 and p.x < arch.x1 and feet < arch.top and feet + TALL > arch.foot
+    a.solid = a.solid + ((hidden and BEHIND or 1) - a.solid) * (1 - math.exp(-12 * dt))
+    if math.abs(a.solid - a.shown) > 0.004 then
+      a.shown = a.solid
+      go.set(a.mesh, "look", vmath.vector4(a.solid, 1, 0, 0))
+    end
   end
 end
 
 function init(self)
-  self.garlands = {}
+  self.arches, self.built = {}, 0
   -- One mesh drawn in list order, so it needs one depth: the floor's, behind everything.
   go.set_position(vmath.vector3(0, 0, HallPlan.Z.floor))
 end

@@ -15,12 +15,6 @@ embedded_components {
   ""
 }
 embedded_components {
-  id: "garland"
-  type: "factory"
-  data: "prototype: \"/main/hall/garland.go\"\n"
-  ""
-}
-embedded_components {
   id: "doll"
   type: "collectionfactory"
   data: "prototype: \"/main/characters/bunny_rig.collection\"\n"

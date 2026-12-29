@@ -21,6 +21,79 @@ LOOK = {
 OCHRE = {"id": "ochre", "x": 26.1, "y": 4, "look": [26.1, 2.81]}
 
 
+# The layout file sets the rooms beside each hall a tile or two forward or back of it, and walls at three heights, so
+# no two walls met in line. Here each row of rooms shares one back wall and one front edge.
+# room: (back wall in the file, back wall here, front edge in the file, front edge here)
+ROWS = {
+    "dressing": (50, 52, 57, 59), "party": (50, 52, 57, 59), "cafe": (38, 37, 45, 47), "fun": (38, 37, 45, 47),
+    "greenbay": (22, 23, 29, 31), "pondbay": (22, 23, 29, 31), "bluewest": (9, 8, 16, 17), "blueeast": (9, 8, 16, 17),
+}
+WALLS = {back: here for back, here, _, _ in ROWS.values()}
+# A wall's top just reaches the front edge of the row behind it, five tiles back for the lobby and six for the rest.
+LOW, HIGH = 3.247, 3.89
+
+
+def align(d):
+    rects = {r["id"]: r["rect"][:] for r in d["rooms"]}
+
+    def moved(x, y):
+        for room, (back, here, front, front_here) in ROWS.items():
+            left, top, right, bottom = rects[room]
+            if left <= x < right and top <= y <= bottom:
+                # What stands along the front edge stays there; the rest keeps its place before the back wall.
+                return round(y + (front_here - front if y > front - 1 else here - back), 3)
+        return y
+
+    for r in d["rooms"]:
+        if r["id"] in ROWS:
+            r["rect"][1], r["rect"][3] = ROWS[r["id"]][1], ROWS[r["id"]][3]
+        r["high"] = LOW if r["high"] == 3.2 else HIGH
+    for item in d["stands"] + d["places"] + [p for p in d["people"] if "y" in p]:
+        item["y"] = moved(item["x"], item["y"])
+    for place, look in LOOK.items():
+        at = WALLS.get(look[1])
+        look[1] = at if at is not None else moved(*look)
+    for p in d["paintings"]:
+        p["wallY"] = WALLS.get(p["wallY"], p["wallY"])
+    for item in d["wallArt"] + d["signs"]:
+        item["wall"] = WALLS.get(item["wall"], item["wall"])
+    for item in d["sconces"]:
+        item[1] = WALLS.get(item[1], item[1])
+    for r in d["rugs"]:
+        left, top, right, bottom = r["rect"]
+        by = moved((left + right) / 2, (top + bottom) / 2) - (top + bottom) / 2
+        r["rect"] = [left, round(top + by, 3), right, round(bottom + by, 3)]
+
+
+GREEN, TEAL, BLUE = "#2f6b56", "#2b6670", "#33527a"
+# One wallpaper and one floor all through, so carpets tell the galleries apart. A runner through each arch shows it is a
+# way on, in the colour of the gallery it leads to.
+CARPETS = [
+    ([16.2, 30.2, 18.8, 38.1], GREEN), ([33.2, 30.2, 35.8, 38.1], GREEN), ([24.4, 16.2, 27.6, 24.1], BLUE),
+    ([14.6, 26.4, 37.4, 29.0], GREEN), ([42.6, 26.4, 49.4, 29.0], TEAL), ([15, 11.6, 37, 14.2], BLUE),
+    ([4.4, 41.3, 12.6, 44.1], "#71824f"), ([39.6, 41.3, 46.4, 44.1], "#4f7f92"),
+]
+
+
+def furnish(d):
+    for r in d["rugs"]:
+        if r["rect"][3] > 59:
+            r["rect"][3] = 63  # out through the front door, past the view's edge
+    d["rugs"] += [{"rect": rect, "colour": colour} for rect, colour in CARPETS]
+    # The great hall's two statues stood in front of its arches' edges: now between its paintings, under the lamps.
+    beside = {20.1: 23.8, 31.9: 28.2}
+    # The cafe's tables, larger and together.
+    tables = {6: 6.9, 11: 10.1}
+    for s in d["stands"]:
+        if s.get("room") == "great" and s.get("sprite", "").startswith("pedestal-"):
+            s["x"] = beside[s["x"]]
+        if s.get("room") == "cafe" and s.get("sprite") == "booth-table":
+            s["x"], s["h"] = tables[s["x"]], 1.0
+    note = next(s for s in d["signs"] if s.get("sprite") == "gift-shop-note")
+    # Larger and nearer the counter, for phones.
+    note.update(x=29.3, w=3.1, h=1.5, z=1.42)
+
+
 def lua(value):
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -48,6 +121,8 @@ def with_ids(items, name):
 
 def main():
     d = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    align(d)
+    furnish(d)
     fern_w, fern_h = d["sizes"]["drawings"]["fern"]
     stands, stand = [], 0
     for s in d["stands"]:
@@ -74,7 +149,6 @@ def main():
         ("wall_art", with_ids(d["wallArt"], lambda a: a["sprite"])),
         ("signs", with_ids(d["signs"], lambda s: s.get("text") or s["sprite"])),
         ("sconces", d["sconces"]),
-        ("garlands", d["garlands"]),
         ("rugs", d["rugs"]),
         ("stands", with_ids(stands, lambda s: "stand-%d" % s["stand"] if "stand" in s else s["sprite"])),
         ("people", [{"id": p["sourceNpcId"], **pick(p, "sprite", "x", "y", "walk", "left", "live")} for p in d["people"]]),
@@ -85,7 +159,8 @@ def main():
         "return {",
         f"  depth_factor = {lua(d['projection']['floorDepthFactor'])},",
         f"  margin = {lua(margin)},",
-        f"  camera = {lua({'high': camera['viewHeight'], 'narrow': camera['narrowestView'], 'feet': camera['playerScreenHeight'], 'rate': camera['followRate']})},",
+        # Closer than the layout file's 12.2 and 11: the owner asked for a larger view.
+        f"  camera = {lua({'high': 10, 'narrow': 9.2, 'feet': camera['playerScreenHeight'], 'rate': camera['followRate']})},",
         f"  radius = {lua(d['movement']['playerRadius'])},",
         f"  kerb = {lua(sizes['kerb'])},",
         f"  label_extra = {lua(sizes['label']['extraWidth'])},",

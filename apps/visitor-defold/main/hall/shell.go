@@ -7,8 +7,8 @@ components {
   component: "/main/hall/shell.mesh"
 }
 embedded_components {
-  id: "garland"
+  id: "arch"
   type: "factory"
-  data: "prototype: \"/main/hall/garland.go\"\n"
+  data: "prototype: \"/main/hall/arch.go\"\n"
   ""
 }

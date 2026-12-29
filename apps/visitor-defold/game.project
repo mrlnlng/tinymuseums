@@ -17,6 +17,7 @@ game_binding = /input/game.input_bindingc
 width = 390
 height = 844
 high_dpi = 1
+samples = 4
 
 [graphics]
 texture_profiles = /texture_profiles/tiny.texture_profiles

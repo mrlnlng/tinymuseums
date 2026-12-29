@@ -48,7 +48,10 @@ local function make(self, s)
     ids[#ids + 1] = id
   end
   local a = s.arrow
-  if a then picture(ids, "#marks", "arrow", a.x, a.y, a.z, a.w, a.h) end
+  if a then
+    picture(ids, "#marks", "arrow", a.x, a.y, a.z, a.w, a.h)
+    if a.up then go.set_rotation(vmath.quat_rotation_z(math.pi / 2), ids[#ids]) end
+  end
   return ids
 end
 

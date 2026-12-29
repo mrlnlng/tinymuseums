@@ -52,7 +52,8 @@ function update(self, dt)
   -- Museum.tsx defers useGuestNotes until the board hangs. In the hall here the board has hung when it
   -- is on screen (or its overlay is open), not when the layout first names it: asking at boot put a
   -- GET /api/guestboard in the first 20 s, where the web makes none (H2-31).
-  local onscreen = x and x < W and x + w > 0 and y < H and y + h > 0
+  -- W is the project's own width, not the window's: a wide window shows more to both its sides.
+  local onscreen = x and G.in_view(x, y, w, h, cam, W, H)
   if (onscreen or open) and not self.fetched then self.fetched = true; fetch(self) end
   local seen = onscreen and #self.notes > 0 or false
   if seen ~= self.seen then self.seen = seen; gui.set_enabled(self.root, seen) end

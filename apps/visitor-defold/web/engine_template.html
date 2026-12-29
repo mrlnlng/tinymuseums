@@ -1166,6 +1166,17 @@
 		<div id="canvas-container" class="canvas-app-canvas-container">
 			<canvas id="canvas" class="canvas-app-canvas" tabindex="1" width="{{display.width}}" height="{{display.height}}"></canvas>
 		</div>
+		<script id='tm-smooth-edges' type='text/javascript'>
+			// The engine asks for smoothed edges (game.project samples). At three pixels to a point or more nobody sees
+			// the difference, and those are phones, so it is not paid for there.
+			if (window.devicePixelRatio >= 3) (function () {
+				var canvas = document.getElementById('canvas'), make = canvas.getContext;
+				canvas.getContext = function (kind, wants) {
+					if (wants) wants.antialias = false;
+					return make.call(canvas, kind, wants);
+				};
+			})();
+		</script>
 		<!--
 			The web player's boot curtain (HallSkeleton.tsx, .hall-skeleton): the room's wall, the two stage
 			drapes and "Opening the doors…". It is HTML, over the canvas, so it is the first thing painted;
@@ -2739,6 +2750,8 @@
 				panelOpen = on === true;
 				store('tm-chat-open', panelOpen ? '1' : '0');
 				if (!panelOpen) { try { input.blur(); } catch (e) {} }
+				// The button that closed the panel would keep the arrow keys from the game.
+				if (!panelOpen) { try { document.getElementById('canvas').focus({ preventScroll: true }); } catch (e) {} }
 				lastLayout = '';
 				layout(true);
 				if (panelOpen && focus && !isGuest() && !input.disabled) {
@@ -2823,7 +2836,11 @@
 				var pillLeft = mailLeft + mailW + 6;
 				var pillHeight = pill.offsetHeight || (small ? Math.round(36 * Number(tbScale)) : (compactChrome ? 36 : 44));
 				var pillTop = (separateMail ? mailTop + mailH / 2 : (mailTop + mailH / 2 > rowMid + 0.5 ? mailTop + mailH / 2 : rowMid)) - pillHeight / 2;
-				var room = (separateMail ? frameRight - inset : br.left - 8) - pillLeft;
+				// The minimized chat's bubble sits beside the toolbar, not under it over the hall's signs and paintings.
+				var bubble = compactChrome ? 44 : 56;
+				var bubbleH = compactChrome ? 44 : Math.round(bubble * 0.92);
+				var beside = !panelOpen && br.left - 8 - bubble > mailLeft + mailW + 6;
+				var room = (separateMail ? frameRight - inset : br.left - 8 - (beside ? bubble + 8 : 0)) - pillLeft;
 				// Beside the mail only when the whole goal fits on one line; otherwise it gets its own row.
 				pill.style.maxWidth = 'none';
 				var pillNatural = pill.offsetWidth;
@@ -2859,13 +2876,11 @@
 				var showPanel = on && panelOpen;
 				chatEl.classList.toggle('tm-on', showPanel);
 				chatEl.setAttribute('aria-hidden', showPanel ? 'false' : 'true');
-				var bubble = compactChrome ? 44 : 64;
-				var bubbleH = compactChrome ? 44 : Math.round(bubble * 0.92);
-				var bubbleTop = (separateMail ? mailTop + mailH : br.bottom) + 8;
+				var bubbleTop = beside ? Math.max(frameTop + 2, rowMid - bubbleH / 2) : (separateMail ? mailTop + mailH : br.bottom) + 8;
 				openEl.style.width = bubble + 'px';
 				openEl.style.height = bubbleH + 'px';
 				openEl.style.top = bubbleTop + 'px';
-				openEl.style.right = Math.max(0, vp.w - br.right + 4) + 'px';
+				openEl.style.right = Math.max(0, vp.w - (beside ? br.left - 8 : br.right - 4)) + 'px';
 				openEl.classList.toggle('tm-on', on && !panelOpen);
 				sync();
 				// The open panel and its tabs reach across the goal pill on narrow frames: hide the pill while they
@@ -2882,10 +2897,11 @@
 				// The top-right corner the bar's controls take (the pill and the chat bubble under it), as
 				// fractions of the frame: left edge / width, bottom edge / height. A scene keeps its own
 				// top-right controls out of it (main/pond/fishing.gui_script via lua/screen.lua).
-				var cornerBottom = showPanel ? top + h : (on ? bubbleTop + bubbleH : br.bottom);
+				var cornerBottom = showPanel ? top + h : (on ? Math.max(br.bottom, bubbleTop + bubbleH) : br.bottom);
+				var cornerLeft = on && beside ? br.left - 8 - bubble : br.left;
 				var shown = window.__tmToolbarOn === true;
 				window.__tmToolbarCorner = shown
-					? ((br.left - r.left) / r.width).toFixed(4) + ' ' + ((cornerBottom - r.top) / r.height).toFixed(4) : '';
+					? ((cornerLeft - r.left) / r.width).toFixed(4) + ' ' + ((cornerBottom - r.top) / r.height).toFixed(4) : '';
 				var headerBottom = Math.max(br.bottom, mailTop + mailH,
 					pill.classList.contains('tm-on') ? pillTop + pillHeight : 0);
 				window.__tmToolbarHeader = shown ? Math.max(0, (headerBottom - r.top) / r.height) : 0;

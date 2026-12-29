@@ -196,18 +196,18 @@ local function wall_sign(key, text, x, wall, bottom, w, h, named)
     x = wx, y = y, w = w, h = h, z = Z.wall_art + ON_WALL, glow = named }
 end
 
--- The signpost's words and the arrow under them, on its panel (lua/signs.lua lobby).
+-- The signpost's words and the arrow under them, pointing on through the arch, on its panel (lua/signs.lua lobby).
 local function post_sign(post, text)
   local per = post.w / Signs.POST_BOX.width
   local x = post.x + (Signs.POST_PANEL.x - Signs.POST_BOX.width / 2) * per
   local y = post.y + post.h / 2 - Signs.POST_PANEL.y * post.h / Signs.POST_BOX.height
   local w = Signs.POST_PANEL.width * per
   local em = w * 0.136
-  local words, arrow = 1.1 * em, 0.9 * 1.15 * em
+  local words, arrow = 1.1 * em, 1.15 * em
   local total = words + 0.1 * em + arrow
   local z = post.z + 0.001
   return { key = "to-exhibition", kind = "post", text = text, lines = { text }, em = em, x = x, y = y + total / 2 - words / 2, w = w, h = words, z = z,
-    arrow = { x = x, y = y - total / 2 + arrow / 2, w = 1.15 * em, h = 0.6 * 1.15 * em, z = z } }
+    arrow = { x = x, y = y - total / 2 + arrow / 2, w = 1.15 * em, h = 0.6 * 1.15 * em, z = z, up = true } }
 end
 
 -- What never changes ----------------------------------------------------------------------------------

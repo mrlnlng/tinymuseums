@@ -4,5 +4,6 @@ textures: "/assets/room/wallpaper-ornate.png"
 textures: "/assets/room/wallpaper-plaster.png"
 textures: "/assets/hall-fx/glow.png"
 textures: "/assets/room/floor-honey.png"
+textures: "/assets/hall/garland.png"
 primitive_type: PRIMITIVE_TRIANGLES
 position_stream: "position"

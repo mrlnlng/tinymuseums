@@ -27,8 +27,8 @@ function M.columns(slots) return math.max(0, math.ceil((slots - MOUNTS) / PER_CO
 function M.annex_mount(index)
   local column, r = math.floor((index - MOUNTS) / PER_COLUMN), (index - MOUNTS) % PER_COLUMN
   local left = 53 + 12 * column
-  if r < 3 then return left + 2 + 4 * r, 9, "annex-" .. column .. "-back" end
-  return left + 2 + 8 * (r - 3), 22, "annex-" .. column .. "-front"
+  if r < 3 then return left + 2 + 4 * r, 8, "annex-" .. column .. "-back" end
+  return left + 2 + 8 * (r - 3), 23, "annex-" .. column .. "-front"
 end
 
 -- The walkable rects in tiles; those that are not rooms have `join`.
@@ -36,21 +36,22 @@ local function outline(slots, doors)
   local out = {}
   for _, r in ipairs(Data.rooms) do out[#out + 1] = { id = r.id, name = r.name, rect = r.rect, theme = r.theme, high = r.high } end
   local function add(id, rect, theme, annex, column, join)
-    out[#out + 1] = { id = id, rect = rect, theme = theme, high = 3.6, annex = annex, column = column, join = join }
+    out[#out + 1] = { id = id, rect = rect, theme = theme, high = 3.89, annex = annex, column = column, join = join }
   end
   local columns = M.columns(slots)
-  if columns > 0 then add("annex-gate", { 51, 11, 53, 14 }, "navy", "art", nil, true) end
+  if columns > 0 then add("annex-gate", { 51, 8, 53, 17 }, "navy", "art", nil, true) end
+  if slots > MOUNTS + 3 then add("annex-bridge", { 52, 23, 53, 31 }, "pond", "art", nil, true) end
   for c = 0, columns - 1 do
     local left = 53 + 12 * c
-    add("annex-" .. c .. "-back", { left, 9, left + 12, 16 }, "navy", "art", c)
+    add("annex-" .. c .. "-back", { left, 8, left + 12, 17 }, "navy", "art", c)
     if slots > MOUNTS + PER_COLUMN * c + 3 then
-      add("annex-" .. c .. "-passage", { left + 4, 16, left + 8, 22 }, "navy", "art", c, true)
-      add("annex-" .. c .. "-front", { left, 22, left + 12, 29 }, "pond", "art", c)
+      add("annex-" .. c .. "-passage", { left + 4, 17, left + 8, 23 }, "navy", "art", c, true)
+      add("annex-" .. c .. "-front", { left, 23, left + 12, 31 }, "pond", "art", c)
     end
   end
-  if doors > 0 then add("doors-gate", { -1, 11, 1, 14 }, "navy", "door", nil, true) end
+  if doors > 0 then add("doors-gate", { -1, 8, 1, 17 }, "navy", "door", nil, true) end
   for c = 0, doors - 1 do add("doors-" .. c, Doors.annex_room(c), "navy", "door", c) end
-  out[#out + 1] = { id = "threshold", rect = Data.doorway, theme = "burgundy", high = 3.2, join = true, closed = true }
+  out[#out + 1] = { id = "threshold", rect = Data.doorway, theme = "burgundy", high = 3.247, join = true, closed = true }
   return out
 end
 
@@ -131,6 +132,97 @@ local function build_walls(rects)
   return walls
 end
 
+-- A back wall beside a passage would end in the open, since the passage's own walls are cut down. An arch carries it on
+-- to the wall across the passage.
+local function build_arches(walls)
+  local from, to = {}, {}
+  for _, w in ipairs(walls) do
+    for _, side in ipairs(walls) do
+      if w.facing == "S" and side.kerb and side.y0 == w.y0 then
+        if side.facing == "E" and side.x0 == w.x1 then from[#from + 1] = w end
+        if side.facing == "W" and side.x0 == w.x0 then to[#to + 1] = w end
+      end
+    end
+  end
+  local arches = {}
+  for _, a in ipairs(from) do
+    local b
+    for _, w in ipairs(to) do
+      if w.x0 > a.x1 and w.x0 - a.x1 <= 8 * S and w.y0 == a.y0 and not (b and b.x0 < w.x0) then b = w end
+    end
+    if b then
+      a.joined1, b.joined0 = true, true
+      arches[#arches + 1] = { x0 = a.x1, x1 = b.x0, y = a.y0, high = a.high }
+    end
+  end
+  return arches
+end
+
+-- Corners are rounded where there is space for it, by `r`: a room's own, and tighter, those of its openings (`out`),
+-- where the floor goes round the wall. `sx`, `sy` point from the corner to the middle of its curve. The two walls that
+-- meet there stop short of it: `r0`, `r1` is how far, at their lower and higher end.
+local ROUND, TIGHT = 1.2 * S, 0.5 * S
+local function round_corners(walls)
+  local corners = {}
+  for _, w in ipairs(walls) do
+    if w.facing == "S" or w.facing == "N" then
+      local back = w.facing == "S"
+      for _, side in ipairs(walls) do
+        local east = side.facing == "E"
+        if east or side.facing == "W" then
+          local start, long, wide = side.x0 == w.x0, side.y1 - side.y0, w.x1 - w.x0
+          local out = start ~= east
+          local high_end = back ~= out -- which end of the side wall is at this corner
+          local joined = w[start and "joined0" or "joined1"] -- an arch goes on from here
+          if not joined and (start or side.x0 == w.x1) and side[high_end and "y1" or "y0"] == w.y0
+            and (not out or math.min(long, wide) >= 2 * TIGHT) and (out or not back or not side.kerb) then
+            local r = out and TIGHT or math.min(ROUND, 0.5 * long, 0.45 * wide)
+            corners[#corners + 1] = { x = side.x0, y = w.y0, sx = start and 1 or -1, sy = high_end and -1 or 1, r = r,
+              out = out, back = back, theme = w.theme, high = w.high }
+            w[start and "r0" or "r1"] = r
+            w[start and "c0" or "c1"] = corners[#corners]
+            side[high_end and "r1" or "r0"] = r
+          end
+        end
+      end
+    end
+  end
+  return corners
+end
+
+-- Tinsel along every back wall: `x0` to `x1` where it is straight, on round the corners `c0` and `c1`. The arches have
+-- their own (lua/hall_shell.lua arches).
+local function garlands(plan)
+  local out = {}
+  for _, w in ipairs(plan.walls) do
+    if w.facing == "S" then
+      local x0, x1, last = w.x0 + (w.r0 or 0), w.x1 - (w.r1 or 0), out[#out]
+      if last and last.wall == w.y0 and last.x1 == x0 then last.x1, last.c1 = x1, w.c1
+      else out[#out + 1] = { x0 = x0, x1 = x1, wall = w.y0, high = w.high, c0 = w.c0, c1 = w.c1 } end
+    end
+  end
+  for i, g in ipairs(out) do g.id = "garland-" .. i end
+  return out
+end
+
+-- An annex room is furnished like the galleries it runs on from: their carpet, a plant where it starts, and a runner
+-- through its passage.
+local BLUE, TEAL = "#33527a", "#2b6670"
+local function furnish(rects)
+  local rugs, plants = {}, {}
+  for _, r in ipairs(rects) do
+    local left, back, right, front = r.rect[1], r.rect[2], r.rect[3], r.rect[4]
+    if r.annex and not r.join then
+      rugs[#rugs + 1] = { rect = { left + (r.annex == "art" and r.column == 0 and 0 or 2.6), back + 3.6, right - 2.6, back + 6.2 }, colour = r.theme == "pond" and TEAL or BLUE }
+      -- The first art rooms start beside a bay that has its own.
+      if not (r.annex == "art" and r.column == 0) then plants[#plants + 1] = { id = r.id .. "-plant", sprite = "prop-plant", x = left + 0.7, y = front - 0.4, h = 1.4, box = { 0.6, 0.4 }, room = r.id } end
+    elseif r.id:find("%-passage$") then
+      rugs[#rugs + 1] = { rect = { left + 0.9, back - 0.8, right - 0.9, front + 1.1 }, colour = BLUE }
+    end
+  end
+  return rugs, plants
+end
+
 local function floor_rect(rect, out)
   out.x0, out.y0 = M.from_mock(rect[1], rect[4])
   out.x1, out.y1 = M.from_mock(rect[3], rect[2])
@@ -149,9 +241,11 @@ local function on_wall(item)
     bottom = item.z * S, w = item.w and item.w * S, h = item.h * S }
 end
 
-local function map(list, f)
+-- f of each item of `list`, then of `more`.
+local function map(list, f, more)
   local out = {}
   for i, item in ipairs(list) do out[i] = f(item, i) end
+  for _, item in ipairs(more or {}) do out[#out + 1] = f(item, #out + 1) end
   return out
 end
 
@@ -173,7 +267,10 @@ function M.new(size)
       annex = r.annex, column = r.column, closed = r.closed })
   end
   plan.walls = build_walls(rects)
+  plan.arches = build_arches(plan.walls)
+  plan.corners = round_corners(plan.walls)
 
+  local rugs, plants = furnish(rects)
   plan.stands = map(Data.stands, function(s)
     local p = point(s.x, s.y)
     if s.box then
@@ -181,7 +278,15 @@ function M.new(size)
     end
     return { id = s.id, sprite = s.sprite, x = p.x, y = p.y, h = s.h * S, lift = (s.lift or 0) * S, flat = s.flat,
       crop = s.crop, text = s.text, room = s.room, stand = s.stand }
-  end)
+  end, plants)
+  -- Nobody stands in the part of a room's corner that its curve took away.
+  for i, c in ipairs(plan.corners) do
+    if not c.out then
+      local x, y = c.x + c.sx * c.r * 0.29, c.y + c.sy * c.r * 0.29
+      plan.boxes[#plan.boxes + 1] = { id = "corner-" .. i, x0 = math.min(c.x, x), y0 = math.min(c.y, y),
+        x1 = math.max(c.x, x), y1 = math.max(c.y, y) }
+    end
+  end
   plan.wall_art = map(Data.wall_art, on_wall)
   plan.signs = map(Data.signs, on_wall)
   plan.fixed_painting = on_wall(Data.fixed_painting)
@@ -189,11 +294,8 @@ function M.new(size)
     local x, wall = M.from_mock(l[1], l[2])
     return { id = "sconce-" .. i, x = x, wall = wall }
   end)
-  plan.garlands = map(Data.garlands, function(g, i)
-    local x0, wall = M.from_mock(g[1], g[3])
-    return { id = "garland-" .. i, x0 = x0, x1 = g[2] * S, wall = wall, high = g[4] * S }
-  end)
-  plan.rugs = map(Data.rugs, function(r, i) return floor_rect(r.rect, { id = "rug-" .. i, colour = r.colour }) end)
+  plan.garlands = garlands(plan)
+  plan.rugs = map(Data.rugs, function(r, i) return floor_rect(r.rect, { id = "rug-" .. i, colour = r.colour }) end, rugs)
   plan.medallion = point(Data.medallion.x, Data.medallion.y)
   plan.medallion.radius = Data.medallion.radius * S
 

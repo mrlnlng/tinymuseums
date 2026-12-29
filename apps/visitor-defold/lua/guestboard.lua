@@ -144,6 +144,12 @@ function M.hall_box(board, camera, W, H)
     board.w * ppu, board.h * ppu
 end
 
+-- Whether any of that box is in the camera's view.
+function M.in_view(x, y, w, h, camera, W, H)
+  local half = camera.w * H / camera.h / 2
+  return x < W / 2 + half and x + w > W / 2 - half and y < H and y + h > 0
+end
+
 -- useGuestNotes: the GET path for the page after cursor (nil for the first).
 local function encode(s) return (s:gsub("[^A-Za-z0-9_.~-]", function(c) return ("%%%02X"):format(c:byte()) end)) end
 function M.page_path(cursor)

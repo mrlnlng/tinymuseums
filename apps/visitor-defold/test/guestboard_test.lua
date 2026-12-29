@@ -83,13 +83,16 @@ test("guestboard: what a failed post says, the carousel's snap and the name's el
   ok(G.can_publish({ message = " hi ", name = "x" })); ok(not G.can_publish({ message = "  ", name = "x" }))
 end)
 
-test("guest board: the hall's board carries its notes over the board, none behind the sit area", function()
-  local b = G.hall_box(100, { x = 100, y = 2, w = 3.6, h = 7.8 }, 390, 844)
-  local ppu = 844 / 7.8
-  near(b.w, 3 * ppu); near(b.x + b.w / 2, 195); near(b.y + b.h / 2, 422 + 0.07 * ppu)
-  local pins = G.pins(b, true)
-  eq(pins[10], false); eq(pins[12], false); eq(pins[13], false); ok(pins[11] and pins[1])
-  ok(G.pins(b)[10])
+test("guest board: the hall's board carries its notes over its picture, nothing standing before them", function()
+  local scene = require("lua.hall_scene").build { plan = require("lua.hall_plan").new { slots = 26, doors = 0 }, slots = {}, doors = {} }
+  local board, sit = scene.by_key.b1, scene.by_key.b3
+  local x, y, w, h = G.hall_box(board, { x = board.x, y = board.y - 1, w = 8, h = 18.3 }, 390, 844)
+  local ppu = 844 / 18.3
+  near(w, board.w * ppu); near(h, board.h * ppu); near(x + w / 2, 195); near(y + h / 2, 422 - ppu)
+  ok(board.x + board.w / 2 < sit.x - sit.w / 2)
+  for _, p in ipairs(G.pins({ x = x, y = y, w = w, h = h })) do
+    ok(p.x >= x and p.y >= y and p.x + p.w <= x + w and p.y + p.h <= y + h)
+  end
 end)
 
 test("guest board: the compose stage rises over a phone keyboard, not over a browser bar (useKeyboardLift.ts)", function()

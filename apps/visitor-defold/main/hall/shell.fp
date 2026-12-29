@@ -16,6 +16,6 @@ void main()
     mediump vec4 c = var_color;
     if (var_page > 2.5) c.a *= g;
     else if (var_page > 1.5) c.rgb *= 1.0 + (m - 0.86) * 0.9;
-    else if (var_page > 0.5) c.rgb *= 1.0 + (0.95 - d) * 1.5;
+    else if (var_page > 0.5) c.rgb *= 1.0 + (0.95 - d) * 1.1;
     out_fragColor = c;
 }

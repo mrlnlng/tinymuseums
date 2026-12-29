@@ -195,7 +195,7 @@ local function wall(out, plan, w)
   local theme = theme_of(plan, w)
   local face, cap = rgb(theme.wall, 0.55), rgb(theme.wall, 0.5)
   if w.kerb then face, cap = rgb(theme.trim, 0.6), rgb(theme.trim, 0.95) end
-  local edge = w.kerb and rgb(theme.trim, 1.45) or cap
+  local edge = w.kerb and rgb(theme.trim, 1.25) or cap
   if w.facing == "E" or w.facing == "W" then
     local x0 = w.facing == "E" and w.x0 - THICK or w.x0
     block(out, x0, w.y0, x0 + THICK, w.y1, w.high, face, cap, edge)

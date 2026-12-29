@@ -310,8 +310,10 @@ function M.nudge(state, id, dir)
 end
 
 function M.slide_by(state, id, field, delta)
+  local other = state.slide and (state.slide.id ~= id or state.slide.field ~= field)
+  local earlier = other and M.commit_slide(state) or nil -- the step before this one, on another number
   local door = M.find(state, id)
-  if not door or Model.is_fixed(door) then return nil end
+  if not door or Model.is_fixed(door) then return earlier end
   local value
   local base = (state.slide and state.slide.id == id and state.slide.field == field) and state.slide.value or door[field]
   if field == "scale" then
@@ -322,11 +324,11 @@ function M.slide_by(state, id, field, delta)
     value = Model.round05(base + delta)
     value = Model.clamp_x(state, door.room, value)
   end
-  if value == door[field] then return nil end
+  if value == door[field] then state.slide = nil return earlier end -- stepped back to where it was
   state.slide = { id = id, field = field, value = value }
   state.slide_due = 0.7
   state.problem = nil
-  return nil
+  return earlier
 end
 
 function M.commit_slide(state)
@@ -530,12 +532,12 @@ function M.act(state, h)
     return pending
   elseif id == "door_scale_down" or id == "door_scale_up" then
     if door and not Model.is_fixed(door) then
-      M.slide_by(state, door.id, "scale", id == "door_scale_up" and 0.05 or -0.05)
+      return M.slide_by(state, door.id, "scale", id == "door_scale_up" and 0.05 or -0.05) or pending
     end
     return pending
   elseif id == "door_x_down" or id == "door_x_up" then
     if door and not Model.is_fixed(door) then
-      M.slide_by(state, door.id, "x", id == "door_x_up" and 0.05 or -0.05)
+      return M.slide_by(state, door.id, "x", id == "door_x_up" and 0.05 or -0.05) or pending
     end
     return pending
   elseif id == "door_guide_prev" or id == "door_guide_next" then
@@ -575,13 +577,15 @@ function M.act(state, h)
   elseif id == "door_remove" then
     return M.remove(state) or pending
   elseif id == "door_publish" then
-    if pending then
+    pending = M.commit_slide(state) or pending
+    if pending or state.resave then
       state.after_save = "publish"
       return pending
     end
     return M.publish(state)
   elseif id == "door_discard" then
-    if pending then
+    pending = M.commit_slide(state) or pending
+    if pending or state.resave then
       state.after_save = "discard"
       return pending
     end

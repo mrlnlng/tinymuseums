@@ -37,6 +37,7 @@ function M:approach(t, follow)
   self.state = "approaching"
   self.share.claim(true)
   t:hold(self.at.x, self.at.y, follow)
+  self.held = t.held_at
 end
 
 function M:stand_up(t)
@@ -88,12 +89,17 @@ function M:update(dt, t, view, can_sit)
     if near and can_sit and t.idle_seconds >= M.SIT.idleSeconds and not taken then self:approach(t, true) end
     return
   end
+  if t.held_at and t.held_at ~= self.held then -- a door or a map trip took the visitor: theirs to finish
+    self.state, self.perch = "free", nil
+    self.share.claim(false)
+    return
+  end
   if taken and self.state ~= "leaving" then
     if self.state == "approaching" then return self:stand_up(t) end
     self.progress = self.state == "rising" and 1 - self.progress or 0
     self.state = "leaving"
   end
-  if self.state == "approaching" and t:is_steered() then return self:stand_up(t) end
+  if self.state == "approaching" and (t:is_steered() or t.nudged) then return self:stand_up(t) end
   local event
   if self.state == "approaching" then
     if not t:is_held() then return end

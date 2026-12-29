@@ -114,3 +114,28 @@ test("hall sitting: a second tap on the way to the beanbag stops the walk", func
   run(t, s, view, 1)
   near(t.x, x, 0.01); eq(s.state, "free")
 end)
+
+test("sitting: a door or map trip chosen from the beanbag, or on the way to it, is walked to its end", function()
+  for _, seconds in ipairs { 4, 0.3 } do
+    local t, view = visitor(at.x - 5, at.y - 2)
+    local s = Sitting.new(b3)
+    s:tap(t, true)
+    run(t, s, view, seconds)
+    local to = plan.places.pond
+    t:hold(to.x, to.y, true)
+    run(t, s, view, 0.1)
+    eq(s.state, "free") eq(s.perch, nil)
+    run(t, s, view, 20, false)
+    near(t.x, to.x) near(t.y, to.y) eq(t:is_held(), true)
+  end
+end)
+
+test("sitting: a wheel or a tap on the floor on the way calls the walk to the beanbag off", function()
+  local t, view = visitor(at.x - 5, at.y - 2)
+  local s = Sitting.new(b3)
+  s:tap(t, true)
+  run(t, s, view, 0.3)
+  t:go(at.x - 8, at.y)
+  run(t, s, view, 0.1)
+  eq(s.state, "free") eq(t.held_at, nil)
+end)

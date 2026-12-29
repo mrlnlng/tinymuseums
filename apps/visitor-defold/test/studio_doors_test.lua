@@ -510,3 +510,19 @@ test("doors plan: when a second save fails the first one stays, not the edit tha
   D.receive(s, "save", 500, {})
   eq(s.doors[1].anchorId, "door-1")
 end)
+
+test("doors plan: publish waits for a step not yet saved, and a step on another number saves the one before", function()
+  local s = anchored()
+  s.selected = "atelier"
+  local function press(id) return D.act(s, { id = id, enabled = true }) end
+  local size = s.doors[1].scale
+  eq(press("door_scale_up"), nil)
+  local req = press("door_publish")
+  eq(req.kind, "save") ok(req.body.doors[1].scale ~= size)
+  eq(D.receive(s, "save", 200, { ok = true, draftRevision = "r2" }).kind, "publish")
+  D.receive(s, "publish", 200, { ok = true })
+  size = s.doors[1].scale
+  press("door_scale_down")
+  req = press("door_x_up")
+  eq(req.kind, "save") ok(req.body.doors[1].scale ~= size)
+end)

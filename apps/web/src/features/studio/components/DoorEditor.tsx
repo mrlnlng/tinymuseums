@@ -77,9 +77,12 @@ export default function DoorEditor({ initial, published, draftRevision, startRoo
   const saved = JSON.stringify(initial)
   const revision = useRef(draftRevision)
   const pending = useRef(0)
+  /** What the server holds: where the screen goes back to when a save fails. */
+  const accepted = useRef<MuseumDoor[]>(initial)
   useEffect(() => {
     if (pending.current > 0) return // the copy of an earlier save; the later ones are on screen
-    setDoors(JSON.parse(saved) as MuseumDoor[])
+    accepted.current = JSON.parse(saved) as MuseumDoor[]
+    setDoors(accepted.current)
     revision.current = draftRevision
   }, [saved, draftRevision])
 
@@ -130,7 +133,7 @@ export default function DoorEditor({ initial, published, draftRevision, startRoo
 
   // One save at a time: each must name the draft the one before it left.
   const lastSave = useRef<Promise<unknown>>(Promise.resolve())
-  async function save(unplaced: MuseumDoor[], before = doors) {
+  async function save(unplaced: MuseumDoor[]) {
     const next = anchorDoors(unplaced)
     setDoors(next)
     pending.current += 1
@@ -139,15 +142,18 @@ export default function DoorEditor({ initial, published, draftRevision, startRoo
       .then(() => saveDoorsAction(next, revision.current))
       .catch(() => ({ ok: false as const, error: 'That change could not be saved. Try again.', stale: false }))
       .then((result) => {
-        if (result.ok) revision.current = result.draftRevision
+        if (result.ok) {
+          revision.current = result.draftRevision
+          accepted.current = next
+        }
         return result
       })
     lastSave.current = saving
     const result = await saving
     pending.current -= 1
     setSaving(pending.current > 0)
+    if (pending.current === 0) setDoors(accepted.current)
     if (!result.ok) {
-      setDoors(before)
       setStale(result.stale)
       setProblem(result.error)
     }

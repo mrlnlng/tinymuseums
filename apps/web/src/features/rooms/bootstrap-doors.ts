@@ -18,6 +18,7 @@ export function bootstrapDoors(doors: readonly MuseumDoor[], room: DoorRoom) {
       width: doorWidth(door),
       height: DOOR_HEIGHT * door.scale,
       label: door.label ?? '',
+      ...(door.anchorId ? { anchorId: door.anchorId } : {}),
       ...(door.guide ? { guide: door.guide } : {}),
     }))
 }

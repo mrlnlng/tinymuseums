@@ -26,3 +26,10 @@ test('bootstrapDoors carries each door\'s sign and guide, so the player needs no
   assert.equal(plain[0].label, '')
   assert.equal('guide' in plain[0], false)
 })
+
+test('bootstrapDoors carries the wall place chosen in the Studio, and leaves it off an old door', () => {
+  const [placed, ...rest] = bootstrapDoors(DEFAULT_DOORS.map((door) => ({ ...door, anchorId: 'door-0' })), 'hall')
+  assert.equal(placed.anchorId, 'door-0')
+  assert.equal(rest.length, 0)
+  assert.equal('anchorId' in bootstrapDoors(DEFAULT_DOORS, 'hall')[0], false)
+})

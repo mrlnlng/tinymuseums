@@ -23,6 +23,8 @@ export interface MuseumDoor {
   under: boolean
   /** A hall door kept by a guide: it does not open by itself; talking to the guide takes the visitor through. */
   guide: DoorGuide | null
+  /** A hall door's named place on the hall's walls; the old strip hall reads x instead. */
+  anchorId?: string
 }
 
 export interface DoorGuide {
@@ -116,7 +118,8 @@ function doorOf(value: unknown): MuseumDoor | null {
   const rawGuide = (value as Record<string, unknown>).guide ?? null
   const guide = rawGuide === null ? null : guideOf(rawGuide)
   if (rawGuide !== null && (!guide || spec.id !== 'hall')) return null
-  return { id, room: spec.id, x, label: label.trim(), style, scale, to: to as DoorRoom, toDoor, under, guide }
+  const { anchorId } = value as { anchorId?: string }
+  return { id, room: spec.id, x, label: label.trim(), style, scale, to: to as DoorRoom, toDoor, under, guide, ...(anchorId === undefined ? {} : { anchorId }) }
 }
 
 function guideOf(value: unknown): DoorGuide | null {
@@ -131,7 +134,7 @@ function guideOf(value: unknown): DoorGuide | null {
 
 export type DoorsCheck = { ok: true; doors: MuseumDoor[] } | { ok: false; reason: string }
 
-/** Parses and checks a whole set: ids unique, pairs pointing at each other, doors not on top of one another. */
+/** Parses and strictly checks a whole set, as it is written (stored sets are read with readDoors): ids unique, pairs pointing at each other, doors not on top of one another. */
 export function checkDoors(raw: unknown): DoorsCheck {
   if (!Array.isArray(raw) || raw.length > MAX_DOORS) return { ok: false, reason: 'not_a_list' }
   const doors: MuseumDoor[] = []
@@ -160,7 +163,150 @@ export function checkDoors(raw: unknown): DoorsCheck {
       if (a !== b && a.room === b.room && tooClose(a, b)) return { ok: false, reason: 'too_close' }
     }
   }
+  const taken = new Set<string>()
+  for (const door of doors) {
+    if (door.anchorId === undefined) continue
+    const reason = taken.has(door.anchorId) ? 'anchor_taken' : anchorProblem(door)
+    if (reason) return { ok: false, reason }
+    taken.add(door.anchorId)
+  }
   return { ok: true, doors }
+}
+
+// Where hall doors stand. apps/visitor-defold/lua/hall_doors.lua gives the same answers; both run
+// apps/visitor-defold/test/hall-doors-cases.json. Positions are in the hall layout's units, y down.
+
+export interface HallPlace {
+  x: number
+  /** The y of the wall's foot. */
+  wall: number
+  /** Where a visitor stands to use the door. */
+  stand: { x: number; y: number }
+}
+
+export type HallDoorRecord = Pick<MuseumDoor, 'id' | 'to' | 'anchorId'>
+
+export interface PlacedDoor<D extends HallDoorRecord = MuseumDoor> extends HallPlace {
+  door: D
+  anchor: string
+}
+
+/** The two main doors: each belongs to one destination, and `id` names the record that first claims it. */
+export const MAIN_ANCHORS: readonly ({ to: DoorRoom; id: string } & HallPlace)[] = [
+  { to: 'atelier', id: 'atelier', x: 11.6, wall: 50, stand: { x: 11.6, y: 52.6 } },
+  { to: 'pond', id: 'hall-pond-1', x: 46, wall: 22, stand: { x: 46, y: 24.4 } },
+]
+
+/** The hall's rooms as [left, top, right, bottom], for the Studio's floor plan. */
+export const HALL_PLAN: readonly (readonly [number, number, number, number])[] = [
+  [15, 52, 37, 59], [5, 50, 15, 57], [37, 50, 47, 57], [23, 47, 29, 52], [15, 37, 37, 47],
+  [3, 38, 15, 45], [37, 38, 49, 45], [15, 31, 20, 37], [32, 31, 37, 37], [12, 23, 40, 31],
+  [0, 22, 12, 29], [40, 22, 52, 29], [23, 17, 29, 23], [12, 8, 40, 17], [1, 9, 12, 16],
+  [40, 9, 51, 16], [20, 1, 32, 8],
+]
+
+/** A west annex room, holding door-<3 * column> to door-<3 * column + 2>. */
+export function annexRoom(column: number): readonly [number, number, number, number] {
+  const left = -13 - 12 * column
+  return [left, 9, left + 12, 16]
+}
+
+/** The n of a door-<n> anchor, or null for any other value. */
+function annexSpot(anchor: unknown): number | null {
+  const match = typeof anchor === 'string' ? /^door-(0|[1-9]\d?)$/.exec(anchor) : null
+  return match && Number(match[1]) < MAX_DOORS ? Number(match[1]) : null
+}
+
+/** Where an anchor is on the hall's walls, or null when there is no such anchor. */
+export function hallPlace(anchor: unknown): HallPlace | null {
+  const main = MAIN_ANCHORS.find((each) => each.to === anchor)
+  if (main) return { x: main.x, wall: main.wall, stand: main.stand }
+  const n = annexSpot(anchor)
+  if (n === null) return null
+  const [left, wall] = annexRoom(Math.floor(n / 3))
+  const x = left + 10 - 4 * (n % 3)
+  return { x, wall, stand: { x, y: wall + 1.6 } }
+}
+
+/** Why a door may not claim the anchor it names, other doors aside. */
+function anchorProblem(door: HallDoorRecord & { room?: string }): 'bad_anchor' | 'wrong_anchor' | null {
+  if ((door.room ?? 'hall') !== 'hall' || !hallPlace(door.anchorId)) return 'bad_anchor'
+  return annexSpot(door.anchorId) === null && door.anchorId !== door.to ? 'wrong_anchor' : null
+}
+
+/** Places hall doors, in the order given. Every door gets a place: one with no usable anchor is placed by its destination. */
+export function placeHallDoors<D extends HallDoorRecord>(doors: readonly D[]): PlacedDoor<D>[] {
+  const byId = [...doors].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+  const taken = new Set<string>()
+  const anchors = new Map<D, string>()
+  const take = (door: D, anchor: string) => {
+    taken.add(anchor)
+    anchors.set(door, anchor)
+  }
+  for (const door of byId) {
+    if (door.anchorId !== undefined && !taken.has(door.anchorId) && !anchorProblem(door)) take(door, door.anchorId)
+  }
+  for (const main of MAIN_ANCHORS) {
+    const waiting = byId.filter((door) => door.to === main.to && !anchors.has(door))
+    const door = waiting.find((each) => each.id === main.id) ?? waiting[0]
+    if (door && !taken.has(main.to)) take(door, main.to)
+  }
+  let n = 0
+  for (const door of byId) {
+    if (anchors.has(door)) continue
+    while (taken.has(`door-${n}`)) n++
+    take(door, `door-${n}`)
+  }
+  return doors.map((door) => {
+    const anchor = anchors.get(door)!
+    return { door, anchor, ...hallPlace(anchor)! }
+  })
+}
+
+/** How many west annex rooms the placed doors need. */
+export function annexColumns(placed: readonly Pick<PlacedDoor, 'anchor'>[]): number {
+  return Math.max(0, ...placed.map(({ anchor }) => Math.floor((annexSpot(anchor) ?? -1) / 3) + 1))
+}
+
+/** The same doors with the anchor each hall door stands at written on it. */
+export function anchorDoors(doors: readonly MuseumDoor[]): MuseumDoor[] {
+  const placed = new Map(placeHallDoors(doors.filter((door) => door.room === 'hall')).map((place) => [place.door, place.anchor]))
+  return doors.map((door) => (placed.has(door) ? { ...door, anchorId: placed.get(door)! } : door))
+}
+
+/** Unchecked doors without their anchors. */
+export function withoutAnchors(raw: unknown): unknown {
+  if (!Array.isArray(raw)) return raw
+  return raw.map((value: unknown) => {
+    if (typeof value !== 'object' || value === null) return value
+    const { anchorId: _anchorId, ...rest } = value as Record<string, unknown>
+    return rest
+  })
+}
+
+export interface RefusedAnchor {
+  id: string
+  anchorId: unknown
+  reason: string
+}
+
+export type DoorsRead = { ok: true; doors: MuseumDoor[]; refused: RefusedAnchor[] } | { ok: false; reason: string }
+
+/** Reads a stored set: a bad anchor is set aside and reported, and never costs the owner a door. */
+export function readDoors(raw: unknown): DoorsRead {
+  const check = checkDoors(withoutAnchors(raw))
+  if (!check.ok) return check
+  const claims = check.doors.map((door, i) => ({ ...door, anchorId: (raw as { anchorId?: string }[])[i].anchorId }))
+  const placed = new Map(placeHallDoors(claims.filter((door) => door.room === 'hall')).map(({ door, anchor }) => [door.id, anchor]))
+  const refused: RefusedAnchor[] = []
+  const doors = check.doors.map((door, i) => {
+    const claim = claims[i]
+    if (claim.anchorId === undefined) return door
+    if (placed.get(door.id) === claim.anchorId) return { ...door, anchorId: claim.anchorId }
+    refused.push({ id: door.id, anchorId: claim.anchorId, reason: anchorProblem(claim) ?? 'anchor_taken' })
+    return door
+  })
+  return { ok: true, doors, refused }
 }
 
 function freshId(doors: readonly MuseumDoor[], base: string): string {
@@ -239,7 +385,7 @@ export function removeDoor(doors: readonly MuseumDoor[], id: string): MuseumDoor
 export function editDoor(
   doors: readonly MuseumDoor[],
   id: string,
-  change: Partial<Pick<MuseumDoor, 'x' | 'label' | 'style' | 'scale' | 'under' | 'guide'>>,
+  change: Partial<Pick<MuseumDoor, 'x' | 'label' | 'style' | 'scale' | 'under' | 'guide' | 'anchorId'>>,
 ): DoorsCheck {
   if (!doors.some((door) => door.id === id)) return { ok: false, reason: 'unknown_door' }
   return checkDoors(doors.map((door) => (door.id === id ? { ...door, ...change } : door)))

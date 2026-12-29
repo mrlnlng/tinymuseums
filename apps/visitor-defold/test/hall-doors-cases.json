@@ -1,0 +1,239 @@
+{
+  "plan": [[15, 52, 37, 59], [5, 50, 15, 57], [37, 50, 47, 57], [23, 47, 29, 52], [15, 37, 37, 47], [3, 38, 15, 45], [37, 38, 49, 45], [15, 31, 20, 37], [32, 31, 37, 37], [12, 23, 40, 31], [0, 22, 12, 29], [40, 22, 52, 29], [23, 17, 29, 23], [12, 8, 40, 17], [1, 9, 12, 16], [40, 9, 51, 16], [20, 1, 32, 8]],
+  "cases": [
+    {
+      "name": "old published records alone",
+      "doors": [
+        {"id": "atelier", "to": "atelier", "x": -9.1},
+        {"id": "hall-pond-1", "to": "pond", "x": 17.3}
+      ],
+      "anchors": ["atelier", "pond"],
+      "columns": 0,
+      "at": [[11.6, 50, 11.6, 52.6], [46, 22, 46, 24.4]]
+    },
+    {
+      "name": "no doors",
+      "doors": [],
+      "anchors": [],
+      "columns": 0
+    },
+    {
+      "name": "no main id: the first by id takes the main anchor",
+      "doors": [
+        {"id": "hall-pond-3", "to": "pond", "x": 0},
+        {"id": "hall-pond-2", "to": "pond", "x": 0},
+        {"id": "z", "to": "atelier", "x": 0},
+        {"id": "b", "to": "atelier", "x": 0}
+      ],
+      "anchors": ["door-0", "pond", "door-1", "atelier"],
+      "columns": 1,
+      "at": [[-3, 9, -3, 10.6], [46, 22, 46, 24.4], [-7, 9, -7, 10.6], [11.6, 50, 11.6, 52.6]]
+    },
+    {
+      "name": "the main id comes before earlier ids",
+      "doors": [
+        {"id": "a", "to": "pond", "x": 0},
+        {"id": "hall-pond-1", "to": "pond", "x": 0},
+        {"id": "a1", "to": "atelier", "x": 0},
+        {"id": "atelier", "to": "atelier", "x": 0}
+      ],
+      "anchors": ["door-0", "pond", "door-1", "atelier"],
+      "columns": 1
+    },
+    {
+      "name": "an old main door whose anchor is held goes to the annex",
+      "doors": [
+        {"id": "hall-pond-1", "to": "pond", "x": 17.3},
+        {"id": "hall-pond-2", "to": "pond", "x": 0, "anchorId": "pond"}
+      ],
+      "anchors": ["door-0", "pond"],
+      "columns": 1,
+      "at": [[-3, 9, -3, 10.6], [46, 22, 46, 24.4]]
+    },
+    {
+      "name": "a main id already placed leaves its anchor to the next door",
+      "doors": [
+        {"id": "hall-pond-1", "to": "pond", "x": 0, "anchorId": "door-0"},
+        {"id": "hall-pond-3", "to": "pond", "x": 0},
+        {"id": "hall-pond-2", "to": "pond", "x": 0}
+      ],
+      "anchors": ["door-0", "door-1", "pond"],
+      "columns": 1
+    },
+    {
+      "name": "a main id going somewhere else does not claim the main anchor",
+      "doors": [
+        {"id": "atelier", "to": "pond", "x": 0},
+        {"id": "hall-pond-1", "to": "pond", "x": 0}
+      ],
+      "anchors": ["door-0", "pond"],
+      "columns": 1
+    },
+    {
+      "name": "old records fill the gaps around chosen spots",
+      "doors": [
+        {"id": "a", "to": "pond", "x": 0, "anchorId": "door-0"},
+        {"id": "b", "to": "pond", "x": 0, "anchorId": "door-2"},
+        {"id": "c", "to": "pond", "x": 0, "anchorId": "pond"},
+        {"id": "d", "to": "pond", "x": 0},
+        {"id": "e", "to": "pond", "x": 0}
+      ],
+      "anchors": ["door-0", "door-2", "pond", "door-1", "door-3"],
+      "columns": 2,
+      "at": [[-3, 9, -3, 10.6], [-11, 9, -11, 10.6], [46, 22, 46, 24.4], [-7, 9, -7, 10.6], [-15, 9, -15, 10.6]]
+    },
+    {
+      "name": "a far spot opens every room up to it",
+      "doors": [
+        {"id": "a", "to": "pond", "x": 0, "anchorId": "door-23"}
+      ],
+      "anchors": ["door-23"],
+      "columns": 8,
+      "at": [[-95, 9, -95, 10.6]]
+    },
+    {
+      "name": "duplicate anchors: the first by id keeps it",
+      "doors": [
+        {"id": "c", "to": "pond", "x": 0, "anchorId": "door-1"},
+        {"id": "b", "to": "pond", "x": 0, "anchorId": "door-1"},
+        {"id": "a", "to": "pond", "x": 0, "anchorId": "pond"}
+      ],
+      "anchors": ["door-0", "door-1", "pond"],
+      "columns": 1,
+      "refused": {"c": "anchor_taken"},
+      "save": "anchor_taken"
+    },
+    {
+      "name": "duplicate main anchor",
+      "doors": [
+        {"id": "hall-pond-2", "to": "pond", "x": 0, "anchorId": "pond"},
+        {"id": "hall-pond-1", "to": "pond", "x": 0, "anchorId": "pond"}
+      ],
+      "anchors": ["door-0", "pond"],
+      "columns": 1,
+      "refused": {"hall-pond-2": "anchor_taken"},
+      "save": "anchor_taken"
+    },
+    {
+      "name": "a main anchor belonging to another room",
+      "doors": [
+        {"id": "atelier", "to": "atelier", "x": 0, "anchorId": "pond"},
+        {"id": "hall-pond-1", "to": "pond", "x": 0}
+      ],
+      "anchors": ["atelier", "pond"],
+      "columns": 0,
+      "refused": {"atelier": "wrong_anchor"},
+      "save": "wrong_anchor"
+    },
+    {
+      "name": "unknown anchor 1",
+      "doors": [
+        {"id": "atelier", "to": "atelier", "x": 0, "anchorId": "odyssey"},
+        {"id": "hall-pond-1", "to": "pond", "x": 0, "anchorId": "pond"}
+      ],
+      "anchors": ["atelier", "pond"],
+      "columns": 0,
+      "refused": {"atelier": "bad_anchor"},
+      "save": "bad_anchor"
+    },
+    {
+      "name": "unknown anchor 2",
+      "doors": [
+        {"id": "atelier", "to": "atelier", "x": 0, "anchorId": "door-24"},
+        {"id": "hall-pond-1", "to": "pond", "x": 0, "anchorId": "pond"}
+      ],
+      "anchors": ["atelier", "pond"],
+      "columns": 0,
+      "refused": {"atelier": "bad_anchor"},
+      "save": "bad_anchor"
+    },
+    {
+      "name": "unknown anchor 3",
+      "doors": [
+        {"id": "atelier", "to": "atelier", "x": 0, "anchorId": "door-01"},
+        {"id": "hall-pond-1", "to": "pond", "x": 0, "anchorId": "pond"}
+      ],
+      "anchors": ["atelier", "pond"],
+      "columns": 0,
+      "refused": {"atelier": "bad_anchor"},
+      "save": "bad_anchor"
+    },
+    {
+      "name": "unknown anchor 4",
+      "doors": [
+        {"id": "atelier", "to": "atelier", "x": 0, "anchorId": "door--1"},
+        {"id": "hall-pond-1", "to": "pond", "x": 0, "anchorId": "pond"}
+      ],
+      "anchors": ["atelier", "pond"],
+      "columns": 0,
+      "refused": {"atelier": "bad_anchor"},
+      "save": "bad_anchor"
+    },
+    {
+      "name": "unknown anchor 5",
+      "doors": [
+        {"id": "atelier", "to": "atelier", "x": 0, "anchorId": "door-1.5"},
+        {"id": "hall-pond-1", "to": "pond", "x": 0, "anchorId": "pond"}
+      ],
+      "anchors": ["atelier", "pond"],
+      "columns": 0,
+      "refused": {"atelier": "bad_anchor"},
+      "save": "bad_anchor"
+    },
+    {
+      "name": "unknown anchor 6",
+      "doors": [
+        {"id": "atelier", "to": "atelier", "x": 0, "anchorId": "Door-0"},
+        {"id": "hall-pond-1", "to": "pond", "x": 0, "anchorId": "pond"}
+      ],
+      "anchors": ["atelier", "pond"],
+      "columns": 0,
+      "refused": {"atelier": "bad_anchor"},
+      "save": "bad_anchor"
+    },
+    {
+      "name": "unknown anchor 7",
+      "doors": [
+        {"id": "atelier", "to": "atelier", "x": 0, "anchorId": ""},
+        {"id": "hall-pond-1", "to": "pond", "x": 0, "anchorId": "pond"}
+      ],
+      "anchors": ["atelier", "pond"],
+      "columns": 0,
+      "refused": {"atelier": "bad_anchor"},
+      "save": "bad_anchor"
+    },
+    {
+      "name": "unknown anchor 8",
+      "doors": [
+        {"id": "atelier", "to": "atelier", "x": 0, "anchorId": 7},
+        {"id": "hall-pond-1", "to": "pond", "x": 0, "anchorId": "pond"}
+      ],
+      "anchors": ["atelier", "pond"],
+      "columns": 0,
+      "refused": {"atelier": "bad_anchor"},
+      "save": "bad_anchor"
+    },
+    {
+      "name": "unknown anchor 9",
+      "doors": [
+        {"id": "atelier", "to": "atelier", "x": 0, "anchorId": false},
+        {"id": "hall-pond-1", "to": "pond", "x": 0, "anchorId": "pond"}
+      ],
+      "anchors": ["atelier", "pond"],
+      "columns": 0,
+      "refused": {"atelier": "bad_anchor"},
+      "save": "bad_anchor"
+    },
+    {
+      "name": "unknown anchor 10",
+      "doors": [
+        {"id": "atelier", "to": "atelier", "x": 0, "anchorId": {"n": 1}},
+        {"id": "hall-pond-1", "to": "pond", "x": 0, "anchorId": "pond"}
+      ],
+      "anchors": ["atelier", "pond"],
+      "columns": 0,
+      "refused": {"atelier": "bad_anchor"},
+      "save": "bad_anchor"
+    }
+  ]
+}

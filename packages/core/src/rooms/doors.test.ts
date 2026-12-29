@@ -1,6 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addPassage, checkDoors, DEFAULT_DOORS, doorName, doorTarget, editDoor, removeDoor } from './doors.ts'
+import { readFileSync } from 'node:fs'
+import {
+  addPassage, anchorDoors, annexColumns, checkDoors, DEFAULT_DOORS, doorName, doorTarget, editDoor, HALL_PLAN, placeHallDoors, readDoors, removeDoor,
+  type HallDoorRecord, type MuseumDoor,
+} from './doors.ts'
 
 test('the museum as built is a valid set of doors', () => {
   assert.equal(checkDoors(DEFAULT_DOORS).ok, true)
@@ -86,4 +90,78 @@ test('a hall door can have a guide, who needs something to say', () => {
   const old = DEFAULT_DOORS.map(({ guide: _guide, ...rest }) => rest)
   const read = checkDoors(old)
   assert.ok(read.ok && read.doors.every((d) => d.guide === null))
+})
+
+// The same cases run in Lua: apps/visitor-defold/test/hall_doors_test.lua.
+const { plan, cases } = JSON.parse(
+  readFileSync(new URL('../../../../apps/visitor-defold/test/hall-doors-cases.json', import.meta.url), 'utf8'),
+) as {
+  plan: number[][]
+  cases: {
+    name: string
+    doors: HallDoorRecord[]
+    anchors: string[]
+    columns: number
+    at?: [number, number, number, number][]
+    refused?: Record<string, string>
+    save?: string
+  }[]
+}
+
+/** A case's bare hall records as whole stored doors, each partnerless and clear of the others. */
+const stored = (doors: HallDoorRecord[]): MuseumDoor[] => [
+  DEFAULT_DOORS.find((d) => d.id === 'hall')!,
+  ...doors.map((d, i): MuseumDoor => ({ room: 'hall', label: '', style: 'gallery', scale: 1, toDoor: null, under: false, guide: null, ...d, x: i * 5 })),
+]
+
+for (const c of cases) {
+  test(`hall anchors: ${c.name}`, () => {
+    const placed = placeHallDoors(c.doors)
+    assert.deepEqual(placed.map((p) => p.door), c.doors)
+    assert.deepEqual(placed.map((p) => p.anchor), c.anchors)
+    assert.equal(annexColumns(placed), c.columns)
+    if (c.at) assert.deepEqual(placed.map((p) => [p.x, p.wall, p.stand.x, p.stand.y]), c.at)
+
+    const raw = stored(c.doors)
+    const before = JSON.stringify(raw)
+    const read = readDoors(raw)
+    assert.ok(read.ok)
+    assert.equal(JSON.stringify(raw), before)
+    assert.deepEqual(read.doors.map((d) => d.id), raw.map((d) => d.id))
+    assert.deepEqual(Object.fromEntries(read.refused.map((r) => [r.id, r.reason])), c.refused ?? {})
+    // Setting a bad anchor aside does not move any door.
+    assert.deepEqual(anchorDoors(read.doors).filter((d) => d.room === 'hall').map((d) => d.anchorId), c.anchors)
+
+    const check = checkDoors(raw)
+    assert.equal(check.ok ? undefined : check.reason, c.save)
+    assert.equal(checkDoors(anchorDoors(read.doors)).ok, true)
+  })
+}
+
+test("the Studio's floor plan is the hall's rooms", () => {
+  assert.deepEqual(HALL_PLAN, plan)
+})
+
+test('only a hall door can name an anchor, and reading sets it aside', () => {
+  const raw = DEFAULT_DOORS.map((d) => (d.id === 'gallery' ? { ...d, anchorId: 'door-0' } : d))
+  assert.deepEqual(checkDoors(raw), { ok: false, reason: 'bad_anchor' })
+  const read = readDoors(raw)
+  assert.ok(read.ok)
+  assert.deepEqual(read.doors, DEFAULT_DOORS)
+  assert.deepEqual(read.refused, [{ id: 'gallery', anchorId: 'door-0', reason: 'bad_anchor' }])
+})
+
+test("a stored set today's checks reject is still refused whole", () => {
+  assert.deepEqual(readDoors(DEFAULT_DOORS.filter((d) => d.id !== 'gallery')), { ok: false, reason: 'unpaired' })
+  assert.deepEqual(readDoors([null]), { ok: false, reason: 'bad_door' })
+  assert.deepEqual(readDoors('no'), { ok: false, reason: 'not_a_list' })
+})
+
+test('moving a door to an anchor leaves its x alone', () => {
+  const moved = editDoor(DEFAULT_DOORS, 'atelier', { anchorId: 'door-4' })
+  assert.ok(moved.ok)
+  const door = moved.doors.find((d) => d.id === 'atelier')!
+  assert.equal(door.anchorId, 'door-4')
+  assert.equal(door.x, -9.1)
+  assert.deepEqual(editDoor(DEFAULT_DOORS, 'atelier', { anchorId: 'pond' }), { ok: false, reason: 'wrong_anchor' })
 })

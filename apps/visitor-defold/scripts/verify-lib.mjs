@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
-import { chromium } from '/home/shan/tiny-museum/node_modules/playwright/index.mjs'
-export const APP = '/home/shan/tiny-museum/.claude/worktrees/p2-b1/apps/visitor-defold'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright'
+export const APP = process.env.TM_APP ?? fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '')
 export const OUT = process.env.OUT ?? (APP + '/out/parity-fix-2/verify/shots')
 export const WEB = 'http://localhost:3000'
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg' }

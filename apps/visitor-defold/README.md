@@ -90,19 +90,19 @@ iOS but plain Lua 5.1 on HTML5: keep `lua/` to the Lua 5.1 language (no `goto`, 
   `tools/lab-odyssey.mjs` screenshots every screen at the phone, tablet and desktop sizes.
 - `main/hall.collection` — the hall room: `hall` (controller script + `items` factory), `camera`
   (orthographic), `bunny`.
-- `main/hall.script` — Defold input through `lua/pointer.lua` to `lua/traversal.lua`, camera from
-  `lua/camera.lua`. Draws the lobby from `main/fixture.lua` and the gallery from `lua/hall.lua`,
-  spawning sprites, art and backdrop tiles only within 15 units of the camera (the web hall's
-  `loadRadiusUnits`), and fetching `GET /api/hall` pages of 6 slots once the camera is within 16
-  units of the known end. The first page and the hall doors are bundled
-  (`assets/hall-pages/epoch-33/`, from `tools/export-hall-pages.mjs`).
-- `lua/hall.lua`, `lua/layout.lua` — the paginated hall and a port of `layout.ts` (rooms, cafe,
-  gift shop, pedestals, doors). `tools/parity.mjs` checks the port on 400 random halls.
-- `lua/pointer.lua`, `lua/clock.lua` — press/drag/tap with resize, focus loss and suspend ending a
-  drag cleanly; a wall clock that never runs backwards.
-- `lua/config.lua` — the slice of the web `config.ts` that movement and the camera use.
-- `lua/art.lua` — streamed paintings: URL, size tier, one-frame atlas data, the art queue and its limits
-  (`Art.CONFIG`).
+- `main/hall.script` — the hall: a building seen from the front with its walls cut away, walked in four
+  directions. It builds the hall when a page of `GET /api/hall` lands, spawns sprites and paintings only near
+  the view, and answers taps.
+- `lua/hall_plan.lua` (numbers in `hall_plan_data.lua`) — rooms, walls, places for paintings and doors, and the
+  extra rooms a longer collection adds. Floor units: x right, y away from the visitor; `Plan.world` turns
+  them into the world. `lua/hall_floor.lua` — where one can stand, and routes. `lua/hall_walk.lua` — keys, joystick,
+  drag, tap. `lua/hall_camera.lua` — the view. `lua/hall_scene.lua` — everything on the walls and floor.
+- `main/hall/shell.script` with `lua/hall_shell.lua` — the building itself, one mesh and one shader.
+  `main/signs` — door signs and painting labels. `main/npcs` with `lua/npc_hall.lua` — its residents.
+- `lua/hall.lua` — the pages, doors and coin. `lua/layout.lua` — the old straight hall, still what installed games
+  show; the door editor keeps a door's `x` valid for them.
+- Check it: `scripts/lab-hall-tour.mjs` (visits and taps everything), `bench/hall-shots.mjs` (pictures),
+  `bench/hall-speed.mjs` (speed of one build).
 - `lua/camera.lua`, `lua/traversal.lua`, `lua/quality.lua` — ports of the web hall's camera, traversal and
   pixel-ratio governor.
 - `input/game.input_binding` — `left`, `right`, `jump` (arrows, A/D, Space/W/Up) and `press`

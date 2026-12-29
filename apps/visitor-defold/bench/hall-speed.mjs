@@ -3,7 +3,7 @@
 //   node bench/hall-speed.mjs <build folder holding index.html> <WIDTHxHEIGHT> [runs=3]
 // Under 900 px wide is a touch phone at DPR 3, otherwise a mouse desktop at DPR 1. Chromium with SwiftShader
 // (software rendering): the numbers compare builds on one machine and say nothing about a phone.
-// TM_GPU=1 uses the graphics card (on WSL: GALLIUM_DRIVER=d3d12, /usr/lib/wsl/lib on LD_LIBRARY_PATH).
+// GZIP=1 also adds up the compressed size (slow). TM_GPU=1 uses the graphics card (on WSL: GALLIUM_DRIVER=d3d12, /usr/lib/wsl/lib on LD_LIBRARY_PATH).
 // The visitor has already had the guide's welcome, so the hall is walkable as soon as it shows. Markers, all in
 // a release build: the page's #tm-boot curtain leaving, TM_CURTAIN open (when drawn), window.__tmWalkable,
 // TM_RIG ready, TM_ART.
@@ -23,7 +23,7 @@ const bundle = resolve(dir), app = fileURLToPath(new URL('..', import.meta.url))
 
 const files = readdirSync(bundle, { recursive: true }).map((f) => join(bundle, f)).filter((f) => statSync(f).isFile())
 const build = { files: files.length, bytes: 0, gzip_bytes: 0 }
-for (const f of files) { const d = readFileSync(f); build.bytes += d.length; build.gzip_bytes += gzipSync(d, { level: 6 }).length }
+for (const f of files) { const d = readFileSync(f); build.bytes += d.length; if (process.env.GZIP) build.gzip_bytes += gzipSync(d, { level: 6 }).length }
 
 // A copy of the bundle with the fixture's paintings beside it, where the page asks for them.
 const live = mkdtempSync(join(tmpdir(), 'hall-speed-'))

@@ -500,3 +500,13 @@ test("doors plan: every place can be reached on a phone, and Tab order stays com
   end
   for _, anchor in ipairs({ "atelier", "pond", "door-0", "door-1", "door-2" }) do ok(seen[anchor], anchor) end
 end)
+
+test("doors plan: when a second save fails the first one stays, not the edit that never landed", function()
+  local s = anchored()
+  D.edit(s, "atelier", { anchorId = "door-1" })
+  eq(D.edit(s, "atelier", { anchorId = "door-2" }), nil)
+  local req = D.receive(s, "save", 200, { ok = true, draftRevision = "r2" })
+  eq(req.body.doors[1].anchorId, "door-2")
+  D.receive(s, "save", 500, {})
+  eq(s.doors[1].anchorId, "door-1")
+end)

@@ -284,7 +284,7 @@ local function send_save(state, next_doors, before)
     state.resave = true
     return nil
   end
-  state.before = before
+  state.before, state.sent = before, Model.clone(state.doors)
   state.saving = true
   return save_request(state)
 end
@@ -637,7 +637,7 @@ function M.receive(state, kind, status, body)
       M.take_revision(state, body)
       if state.resave then
         state.resave, state.saving = false, true
-        state.before = Model.clone(state.doors)
+        state.before, state.sent = state.sent, Model.clone(state.doors) -- what the server holds, to go back to
         return save_request(state)
       end
       local after = state.after_save

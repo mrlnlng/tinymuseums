@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { addPassage, DEFAULT_DOORS, removeDoor, type MuseumDoor } from '../rooms/doors.ts'
+import { addPassage, anchorDoors, DEFAULT_DOORS, removeDoor, type MuseumDoor } from '../rooms/doors.ts'
 import { nextDraft, readDoorsRow } from './doors.ts'
 
 const withPond = addPassage(DEFAULT_DOORS, 'hall', 'pond', 17.3)
@@ -23,8 +23,15 @@ test('an old editor keeps the stored anchors, whatever it sends for them', () =>
   assert.deepEqual(anchorsOf(next), { atelier: 'door-2', 'hall-pond-1': 'pond' })
   assert.equal(next.find((d) => d.id === 'atelier')!.x, 2)
   assert.deepEqual(anchorsOf(saved(nextDraft(ROW, at(PLAIN, { atelier: 'nonsense' }), {}))), { atelier: 'door-2', 'hall-pond-1': 'pond' })
-  // Nothing stored, nothing invented.
-  assert.deepEqual(saved(nextDraft({ draft: PLAIN, published: PLAIN }, PLAIN, {})), PLAIN)
+})
+
+test('an old editor adding or removing a door moves no other door, even before any anchor was saved', () => {
+  const two = addPassage(PLAIN, 'hall', 'pond', 30)
+  assert.ok(two.ok)
+  const row = { draft: two.doors, published: two.doors }
+  const was = anchorsOf(anchorDoors(two.doors))
+  const next = anchorDoors(saved(nextDraft(row, removeDoor(two.doors, 'hall-pond-1'), {})))
+  for (const [id, anchor] of Object.entries(anchorsOf(next))) assert.equal(anchor, was[id], id)
 })
 
 test('an old editor sending a door somewhere else drops that anchor only', () => {

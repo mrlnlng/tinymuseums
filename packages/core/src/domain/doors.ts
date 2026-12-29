@@ -70,7 +70,8 @@ export function nextDraft(row: DoorsRow | null, doors: unknown, edit: DoorsEdit)
   if (edit.doorFormat !== undefined) return { ok: false, reason: 'unknown_format' }
   const check = checkDoors(withoutAnchors(doors))
   if (!check.ok) return check
-  const stored = new Map(readDoorsRow(row).draft.map((door) => [door.id, door]))
+  // Anchored first: doors saved before there were anchors keep the places the hall shows them at.
+  const stored = new Map(anchorDoors(readDoorsRow(row).draft).map((door) => [door.id, door]))
   return checkDoors(check.doors.map((door) => {
     const was = stored.get(door.id)
     return was?.anchorId && was.room === door.room && was.to === door.to ? { ...door, anchorId: was.anchorId } : door

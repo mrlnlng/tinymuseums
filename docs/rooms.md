@@ -127,7 +127,7 @@ style.
 - **`rooms` table** (`schema/rooms.sql`): slug, theme, kind, owner member (personal rooms only),
   visibility (`private` | `link`), share token, draft and published placements, and timestamps.
   Shared rooms are seeded rows (`hall`).
-- **The hall** stays a strip laid out by the existing hall code. Its painting placements give the
+- **The hall** is laid out by the game's own hall code (a branching building in the web game since 2026-12; a strip in installed games). Its painting placements give the
   *order* of the pieces. Publishing the hall seals a new epoch from those placements
   (`sealEpoch` reads them when they exist and otherwise falls back to the studio order), so the
   hall's client code, presence keys and sketch rounds keep working.

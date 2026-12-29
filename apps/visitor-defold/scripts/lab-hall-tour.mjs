@@ -106,6 +106,22 @@ if (parts.includes('things')) {
   await go('46,68'); const w = await world()
   const statue = Object.keys(w.items).find((k) => /^s\d+$/.test(k) && Math.abs(w.items[k].x - w.camera[0] + w.camera[2] * 0.15) < w.camera[2] * 0.3 && Math.abs(w.items[k].y - w.camera[1]) < w.camera[3] * 0.45)
   if (check(statue, 'a statue is in view')) await tapFor(statue, /^TM_PICK pedestal/, 'the statue answers', 0.5, 0.6)
+  // The helmet and the hidden coin, wherever this visit put them ("where" gives world units; the floor in front is lower).
+  const from = lines.length
+  await hook('where'); await seen(/^TM_WHERE character/, from)
+  const spot = (name) => { const l = lines.slice(from).find((t) => t.startsWith(`TM_WHERE ${name} `)); return l && l.split(' ').slice(2).map(Number) }
+  const stand = spot('helm-stand'), coin = spot('coin')
+  if (check(stand, 'a statue place holds the helmet')) {
+    await go(`${stand[0] + 1},${(stand[1] - stand[3] / 2) / 0.6427876 - 1.5}`)
+    const key = Object.entries((await world()).items).find(([, it]) => Math.abs(it.x - stand[0]) < 0.6 && it.name.startsWith('pedestal-4'))?.[0]
+    if (check(key, 'its stand is in view') && await tapFor(key, /^TM_HELM held/, 'the helmet goes on', 0.5, 0.75)) { await wait(500); await shot('helmet'); await tapFor(key, /^TM_HELM away/, 'and goes back', 0.5, 0.6) }
+  }
+  if (check(coin, 'the coin is hidden somewhere')) {
+    await go(`${coin[0]},${(coin[1] - 2.5) / 0.6427876 - 2}`)
+    const w2 = await world(), hit = Object.entries(w2.items).find(([k]) => k === 'kh') ?? Object.entries(w2.items).find(([k]) => k === 'k')
+    if (check(hit, 'the coin is in view')) await tapFor(hit[0], /^TM_(PICK coin|COIN)/, 'the coin is found')
+    await wait(1500); await page.keyboard.press('Escape'); await wait(500)
+  }
   await go('home')
   await tapFor('md', /^TM_DOOR home locked/, "a guest finds the member's door locked", 0.5, 0.4, 8000)
 }

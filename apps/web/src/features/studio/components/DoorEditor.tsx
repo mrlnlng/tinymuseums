@@ -76,7 +76,9 @@ export default function DoorEditor({ initial, published, draftRevision, startRoo
   // Discarding or publishing changes the saved copy under the editor; take it up when it does.
   const saved = JSON.stringify(initial)
   const revision = useRef(draftRevision)
+  const pending = useRef(0)
   useEffect(() => {
+    if (pending.current > 0) return // the copy of an earlier save; the later ones are on screen
     setDoors(JSON.parse(saved) as MuseumDoor[])
     revision.current = draftRevision
   }, [saved, draftRevision])
@@ -131,6 +133,7 @@ export default function DoorEditor({ initial, published, draftRevision, startRoo
   async function save(unplaced: MuseumDoor[], before = doors) {
     const next = anchorDoors(unplaced)
     setDoors(next)
+    pending.current += 1
     setSaving(true)
     const saving = lastSave.current
       .then(() => saveDoorsAction(next, revision.current))
@@ -141,7 +144,8 @@ export default function DoorEditor({ initial, published, draftRevision, startRoo
       })
     lastSave.current = saving
     const result = await saving
-    setSaving(false)
+    pending.current -= 1
+    setSaving(pending.current > 0)
     if (!result.ok) {
       setDoors(before)
       setStale(result.stale)
@@ -241,7 +245,7 @@ export default function DoorEditor({ initial, published, draftRevision, startRoo
       <div className="st-top">
         <div>
           <h1>Doors</h1>
-          <p>Drag a door anywhere along the wall; paintings move aside to make room, or hang higher above a small door. Every door you add gets a way back.</p>
+          <p>In the hall, pick a door&rsquo;s place on the floor plan. In the other rooms, drag it along the wall. Every door you add gets a way back.</p>
         </div>
         <div className="st-actions">
           <form action={discardDoorsAction}><button className="st-btn quiet" type="submit" disabled={!changed || saving}>Discard changes</button></form>

@@ -1,24 +1,26 @@
--- The meet and greet booth's scenery (lua/booth.lua, tools/export-booth.mjs): the stage behind everyone, the table
--- and its props in front. A prop the visitor has on is left as a faint shape where it goes back,
--- except in the photo.
+-- The meet and greet booth's props where they rest (lua/booth.lua): one the visitor has on is left as a faint shape
+-- where it goes back, and not at all in the photo. main/hall.script spawns them (View.spawned[key].url).
+-- main/booth.go also holds the factory for the props as worn (main/booth_worn.lua).
 local Booth = require "lua.booth"
-local Art = require "lua.booth_art"
 local View = require "lua.hall_view"
 
+local TINT = hash("tint.w")
+
 function init(self)
-  self.props, self.worn = {}, 0
-  for name, p in pairs(Art.pieces) do
-    local id = factory.create("#sprite", vmath.vector3(Booth.X + p.x, Booth.FOOT + p.y, Booth.Z[name] or Booth.Z.prop))
-    local url = msg.url(nil, id, "sprite")
-    sprite.play_flipbook(url, name)
-    go.set(url, "size", vmath.vector3(p.w, p.h, 0))
-    self.props[name] = url
-  end
+  self.slot, self.alpha = {}, {} -- by prop: the sprite last seen, and how it was left
 end
 
-function update(self, dt)
-  local worn, away = View.props or 0, View.photo and 0 or 0.3
-  if worn == self.worn and away == self.away then return end
-  self.worn, self.away = worn, away
-  for _, name in ipairs(Booth.PROPS) do go.set(self.props[name], "tint.w", Booth.wears(worn, name) and away or 1) end
+function update(self)
+  local spawned = View.spawned
+  if not spawned then return end
+  local worn, away = View.in_booth and View.props or 0, View.photo and 0 or 0.3
+  for _, name in ipairs(Booth.PROPS) do
+    local slot = spawned[Booth.KEYS[name]]
+    if slot ~= self.slot[name] then self.slot[name], self.alpha[name] = slot, 1 end
+    local alpha = Booth.wears(worn, name) and away or 1
+    if slot and alpha ~= self.alpha[name] then
+      self.alpha[name] = alpha
+      go.set(slot.url, TINT, alpha)
+    end
+  end
 end

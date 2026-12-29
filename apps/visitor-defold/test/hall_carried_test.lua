@@ -4,7 +4,7 @@ local Sockets = require "lua.hall_sockets"
 test("carried: a tap takes the cup from the counter, it flies 0.75 s into the paw, a second tap sends it home", function()
   local c = Carried.new()
   local home = Carried.home(Carried.MATCHA, { x = 10, y = 0.77, w = 4.96, h = 2.3 })
-  near(home.x, 10 + 0.131 * 4.96); near(home.y, 0.77 + 0.036 * 2.3); eq(home.width, 0.274)
+  near(home.x, 10 + 0.131 * 4.96); near(home.y, 0.77 + 0.036 * 2.3); near(home.width, 0.274)
   local paw = { x = 8, y = 0.5, width = 0.2, rotation = -20, flip = 1 }
   eq(Carried.update(c, 0.1, paw, home, 7.8), nil)
   eq(Carried.toggle(c), true)

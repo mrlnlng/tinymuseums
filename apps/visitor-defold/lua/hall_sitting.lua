@@ -1,20 +1,26 @@
 -- The beanbag by the guest board (hall/scene/sitting.ts): a tap walks the visitor to it and hops them on;
 -- resting near the board long enough sits them down by themselves; walking, a tap, or the seat going out
 -- of view gets them up. The room's one seat is shared (claim/taken). No Defold calls.
-local C = require "lua.config"
+local Plan = require "lua.hall_plan"
 
 local M = {}
 M.__index = M
 
-M.SIT = { hopSeconds = 0.45, hopLift = 0.35, idleSeconds = 10, nearDistance = 13.5 } -- config.ts sit
-M.SEAT = { dx = -1.119, centerY = 0.893, height = 1.455 }                           -- config.ts guestBoard.seat
+M.SIT = { hopSeconds = 0.45, hopLift = 0.35 * Plan.S, idleSeconds = 10, nearDistance = 13.5 } -- config.ts sit
+M.SEAT = { u = 0.228, v = 0.5, height = 0.589 } -- the seated visitor on the sit area's art: middle, and share of its height
+M.STAND_H = 1.5 * Plan.S -- the visitor on their feet
 M.ART = { w = 515, h = 632 }                                                       -- bunny-sit.png
 M.BEANBAG = { u = { 0, 0.44 }, v = { 0.029, 0.608 }, occupiedTop = 0.804 }         -- config.ts guestBoard.sitArea.beanbag
 
--- board_x: the guest board's x. share: { taken = fn() -> bool, claim = fn(on) } (always ours without one).
-function M.new(board_x, share)
-  local self = setmetatable({ state = "free", progress = 0, board_x = board_x,
-    seat = { x = board_x + M.SEAT.dx, y = M.SEAT.centerY, height = M.SEAT.height },
+-- item: the sit area (lua/hall_scene.lua "b3").
+function M.seat(item)
+  return { x = item.x + (M.SEAT.u - 0.5) * item.w, y = item.y + (M.SEAT.v - 0.5) * item.h, height = M.SEAT.height * item.h,
+    z = item.z + 0.01 }
+end
+
+-- share: { taken = fn() -> bool, claim = fn(on) } (always ours without one).
+function M.new(item, share)
+  local self = setmetatable({ state = "free", progress = 0, seat = M.seat(item), at = item.approach,
     share = share or { taken = function() return false end, claim = function() end } }, M)
   self.seat_half_width = self.seat.height * M.ART.w / M.ART.h / 2
   return self
@@ -30,7 +36,7 @@ end
 function M:approach(t, follow)
   self.state = "approaching"
   self.share.claim(true)
-  t:hold(self.seat.x, follow)
+  t:hold(self.at.x, self.at.y, follow)
 end
 
 function M:stand_up(t)
@@ -40,17 +46,17 @@ function M:stand_up(t)
   t:hold(nil)
 end
 
--- What the character draws while perched: { x, y, height, seated } (nil standing); the image is the idle
--- frame on the way up and the sitting art once over halfway.
-function M:hop(p)
+-- What the character draws while perched, in world units: { x, y, height, z, seated } (nil standing); the image is
+-- the idle frame on the way up and the sitting art once over halfway.
+function M:hop(p, t)
   local eased = p < 0.5 and 2 * p * p or 1 - (-2 * p + 2) ^ 2 / 2
-  local stand = C.character
-  self.perch = {
-    x = self.seat.x,
-    y = stand.centerY + (self.seat.y - stand.centerY) * eased + M.SIT.hopLift * 4 * p * (1 - p),
-    height = stand.height + (self.seat.height - stand.height) * eased,
-    seated = p >= 0.5,
-  }
+  local x, y = Plan.world(t.x, t.y, M.STAND_H / 2)
+  local seat, perch = self.seat, self.perch or {}
+  perch.x = x + (seat.x - x) * eased
+  perch.y = y + (seat.y - y) * eased + M.SIT.hopLift * 4 * p * (1 - p)
+  perch.height = M.STAND_H + (seat.height - M.STAND_H) * eased
+  perch.z, perch.seated = seat.z, p >= 0.5
+  self.perch = perch
 end
 
 -- character.ts attach on the sitting art: the cup in the paw (config.ts matcha.held.sit), in hall_carried's
@@ -74,11 +80,11 @@ function M:tap(t, can_sit)
   return true
 end
 
--- Returns "hop" on the frame the visitor hops up (the jump sound).
-function M:update(dt, t, camera_x, half_view_width, can_sit)
+-- t: lua/hall_walk.lua; view: the camera { x, y, w, h }. Returns "hop" on the frame the visitor hops up (the jump sound).
+function M:update(dt, t, view, can_sit)
   local taken = self.share.taken()
   if self.state == "free" then
-    local near = math.abs(t.x - self.board_x) <= M.SIT.nearDistance
+    local near = (t.x - self.at.x) ^ 2 + (t.y - self.at.y) ^ 2 <= M.SIT.nearDistance ^ 2
     if near and can_sit and t.idle_seconds >= M.SIT.idleSeconds and not taken then self:approach(t, true) end
     return
   end
@@ -94,14 +100,16 @@ function M:update(dt, t, camera_x, half_view_width, can_sit)
     self.state, self.progress, event = "rising", 0, "hop"
   end
   if self.state == "seated" then
-    self:hop(1)
-    if not can_sit or t:is_steered() or math.abs(camera_x - self.seat.x) > half_view_width + self.seat_half_width then
+    self:hop(1, t)
+    local seat = self.seat
+    if not can_sit or t:is_steered() or math.abs(view.x - seat.x) > view.w / 2 + self.seat_half_width
+      or math.abs(view.y - seat.y) > (view.h + seat.height) / 2 then
       self.state, self.progress = "leaving", 0
     end
     return
   end
   self.progress = math.min(1, self.progress + dt / M.SIT.hopSeconds)
-  self:hop(self.state == "rising" and self.progress or 1 - self.progress)
+  self:hop(self.state == "rising" and self.progress or 1 - self.progress, t)
   if self.progress < 1 then return event end
   if self.state == "rising" then self.state = "seated" else self:stand_up(t) end
   return event

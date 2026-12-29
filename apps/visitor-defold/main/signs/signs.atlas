@@ -5,13 +5,7 @@ images {
   image: "/assets/signs/arrow.png"
 }
 images {
-  image: "/assets/signs/plaque-l.png"
-}
-images {
-  image: "/assets/signs/plaque-m.png"
-}
-images {
-  image: "/assets/signs/plaque-r.png"
+  image: "/assets/dobo/label_cream.png"
 }
 images {
   image: "/assets/hall-fx/glow.png"

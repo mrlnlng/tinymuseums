@@ -407,3 +407,9 @@ test("?play= names a game over the hall, and nothing else", function()
   eq(Route.game_of("/museum/r/r-cozy", "?play=bakery"), nil)
   eq(Route.game_of("/", "?play=bakery"), nil) -- the landing page
 end)
+
+test("a stale hall door keeps its URL but has no return target", function()
+  local place = Route.parse("/museum", "?from=removed-door")
+  eq(Route.path_for(place), "/museum?from=removed-door")
+  eq(Route.from_room(place.room, place.from), nil)
+end)

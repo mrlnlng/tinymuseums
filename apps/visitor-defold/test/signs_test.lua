@@ -26,7 +26,7 @@ test("signs: every sign's words stay on its board, clear of the ribbon's tails, 
     if s.kind ~= "post" then
       for _, wide in ipairs({ 4, 9, 20 }) do
         local em = Signs.em(s, wide)
-        ok(em > 0 and em * wide <= s.w - 0.3, s.key .. " across")
+        ok(em > 0 and em * wide <= s.w - 30 * Plan.U, s.key .. " across")
         local top, foot = Signs.line_y(s, 1, em) + em / 2, Signs.line_y(s, #s.lines, em) - em / 2
         ok(top < s.y + s.h / 2 and foot > s.y - s.h / 2, s.key .. " up and down")
         near((top + foot) / 2, s.y)
@@ -48,8 +48,8 @@ test("signs: those near the view exist, made before they come into it", function
   local cam = { x = 0, y = 0, w = 20, h = 18 }
   ok(Signs.near(s, cam))
   ok(not Signs.near(s, { x = 40, y = 0, w = 20, h = 18 })); ok(not Signs.near(s, { x = 0, y = 40, w = 20, h = 18 }))
-  ok(not Signs.moved(cam, { x = 1, y = -1, w = 20, h = 18 }), "a small step changes nothing")
+  ok(not Signs.moved(cam, { x = 0.5, y = -0.5, w = 20, h = 18 }), "a small step changes nothing")
   ok(Signs.moved(cam, { x = 0, y = 3, w = 20, h = 18 })); ok(Signs.moved(cam, { x = 0, y = 0, w = 11, h = 18 }))
-  -- Just out of view after the longest unnoticed walk: already there.
-  ok(Signs.STEP < Signs.MARGIN)
+  -- Just out of view after the longest unnoticed walk, or in the next panel (about 638 room units on): already there.
+  ok(Signs.STEP < Signs.MARGIN and Signs.MARGIN > 638 * Plan.U)
 end)

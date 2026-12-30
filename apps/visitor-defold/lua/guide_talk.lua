@@ -2,10 +2,11 @@
 -- guide stands, when the "…" shows, what they say (a guest also hears the account invite), the offer to go
 -- through, and the speech card's boxes (museum.css .guide-talk-*), in CSS pixels, y down. No Defold calls.
 local Cast = require "lua.npc_cast"
+local Floor = require "lua.hall_floor"
 
 local M = {}
 
-M.NEAR = 1.6 * require("lua.hall_plan").S
+M.NEAR = 175 * require("lua.hall_plan").U
 M.ACCOUNT_INVITE = "Psst, you can have your very own room here! Make an account to open it."
 M.ROOMS = { hall = "the hall", atelier = "the fashion area", pond = "the pond" } -- core rooms/doors.ts ROOM_LABEL
 M.INK, M.ROLE, M.BORDER, M.PINK = 0x6d402e, 0x8b6351, 0x5b3a25, 0xffa1bd
@@ -44,8 +45,11 @@ function M.box(spot)
     hint_x = left + F.width * px / 2, hint_y = top - 0.08 * F.height * px }
 end
 
--- Whether the visitor's feet are near the guide's, on the floor.
-function M.near(spot, x, y) return (x - spot.fx) ^ 2 + (y - spot.fy) ^ 2 < M.NEAR ^ 2 end
+-- Whether the visitor is near the guide on foot, not just above or below.
+function M.near(plan, spot, x, y)
+  local walk = Floor.reach(plan, x, y, spot.fx, spot.fy)
+  return walk ~= nil and walk < M.NEAR
+end
 
 -- ask is false while the visitor is still playing the demo before letter 4: the guide keeps its own
 -- lines and the locked door, but does not invite a sign-up yet.

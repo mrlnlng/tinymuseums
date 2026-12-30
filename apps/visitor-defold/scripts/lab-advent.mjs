@@ -7,7 +7,7 @@ import { readFile, mkdir } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { bootstrap, hallPage, pieceFile, guestNotes } from './fixture-hall.mjs'
+import { bootstrap, hallPage, hallPlace, pieceFile, guestNotes, HALL_UNIT } from './fixture-hall.mjs'
 import { advent } from '../../../packages/core/src/slots/advent.ts'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
@@ -69,6 +69,7 @@ async function session(vp, state, room) {
   const s = { page, lines, vp, state }
   s.load = async (r = room) => {
     s.from = lines.length
+    s.room = r || 'hall'
     await page.goto(srv.base + (r && r !== 'hall' ? `museum/${r}` : '') + '?tm=1', { waitUntil: 'domcontentloaded' })
     if (!await s.wait(/^TM_ADVENT_CAM/, s.from, 30000)) throw new Error(`${r}: no camera. ` + lines.slice(s.from).slice(-8).join(' | '))
     await s.wait(/^TM_ADVENT state=(ready|guest)/, s.from, 15000)
@@ -85,7 +86,8 @@ async function session(vp, state, room) {
   }
   s.last = (re) => { for (let i = lines.length - 1; i >= 0; i--) { const m = re.exec(lines[i]); if (m) return m } return null }
   s.shot = (name) => page.screenshot({ path: join(out, `${name}.png`) })
-  s.goto = async (x) => { await page.evaluate((h) => { window.__tmHook = h }, `goto:${x}`); await page.waitForTimeout(1200) }
+  // On the hall's ground floor, x in world units (or a place's name).
+  s.goto = async (x) => { await page.evaluate((h) => { window.__tmHook = h }, `goto:${Number.isNaN(+x) ? x : `${x},0`}`); await page.waitForTimeout(1200) }
   s.tap = async (x, y) => { await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(90); await page.mouse.up(); await page.waitForTimeout(500) }
   s.drag = async (a, b) => {
     await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.waitForTimeout(90)
@@ -96,15 +98,30 @@ async function session(vp, state, room) {
   s.scale = () => page.evaluate(() => { const r = document.getElementById('canvas').getBoundingClientRect(); const l = window.__tmLayout ?? { w: r.width }; return { x: r.x, y: r.y, k: r.width / l.w } })
   s.stop = async (id) => { const m = s.last(new RegExp(`^TM_ADVENT_UI stop ${id} (\\S+) (\\S+)`)); if (!m) return null; const f = await s.scale(); return { x: f.x + m[1] * f.k, y: f.y + m[2] * f.k } }
   s.onTree = async (x, y) => { const m = s.last(/^TM_ADVENT_UI view \w+ tree (\S+) (\S+) (\S+) (\S+)/); const f = await s.scale(); return { x: f.x + (+m[1] + x / 1000 * m[3]) * f.k, y: f.y + (+m[2] + y / 1000 * m[4]) * f.k } }
-  // World point -> page, from the room's own camera line.
-  s.world = (x, y) => { const m = s.last(/^TM_ADVENT_CAM (\S+) (\S+) (\S+)/); return { x: vp.w / 2 + (x - m[1]) * vp.h / m[3], y: vp.h / 2 - (y - m[2]) * vp.h / m[3] } }
+  // World point -> page, from the room's own camera line; the hall's rooms are framed each its own way, so it is asked.
+  s.world = async (x, y) => {
+    let m = s.last(/^TM_ADVENT_CAM (\S+) (\S+) (\S+)/)
+    if (s.room === 'hall') {
+      const from = lines.length
+      await page.evaluate(() => { window.__tmHook = 'world' })
+      const line = await s.wait(/^TM_WORLD camera /, from)
+      if (line) { const [cx, cy, , h] = line.split(' ').slice(2); m = [0, cx, cy, h] }
+    }
+    const c = await page.evaluate(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, h: r.height } })
+    return { x: c.x + (x - m[1]) * c.h / m[3], y: c.y - (y - m[2]) * c.h / m[3] }
+  }
   s.close = async () => { await ctx.close(); srv.close() }
   await s.load()
   return s
 }
 const fresh = (over = {}) => ({ member: '11111111-1111-4111-8111-111111111111', doc: null, puts: 0, fail: 0, bad: [], ...over })
 const DESK = { w: 1366, h: 768 }
-const tree = async (s) => { await s.goto(0.6); const p = s.world(2.02, 1.3); await s.tap(p.x, p.y) }
+// The Christmas tree in the foyer, from beside it.
+const tree = async (s) => {
+  await s.goto(+hallPlace('foyer', 2170).split(',')[0])
+  const p = await s.world(...hallPlace('foyer', 2340, 150).split(',').map(Number))
+  await s.tap(p.x, p.y)
+}
 const fullDoc = (n, hung = n) => ({ started: 5, found: ITEMS.slice(0, n).map((_, i) => i + 1),
   hung: Object.fromEntries(ITEMS.slice(0, hung).map((it, i) => [i + 1, { v: { x: it.x, y: it.y }, at: 10 + i }])) })
 
@@ -138,10 +155,16 @@ async function flow() {
     const t = s.lines.map((l) => /^TM_ADVENT_TREAT (\w+) (\d+) (\S+) (\S+)/.exec(l)).filter((m) => m && m[1] === room).at(-1)
     if (!t) { check(false, `${room}: a treat is out`); continue }
     const before = st.doc.found.length
-    if (room === 'hall') { st.fail = 1; await s.goto(t[3]) }
-    else await s.page.waitForTimeout(500)
-    let at = s.world(+t[3], +t[4])
-    for (let i = 0; i < 40 && (at.x < 60 || at.x > DESK.w - 60); i++) { await s.page.keyboard.down(at.x < 60 ? 'ArrowLeft' : 'ArrowRight'); await s.page.waitForTimeout(400); await s.page.keyboard.up(at.x < 60 ? 'ArrowLeft' : 'ArrowRight'); await s.page.waitForTimeout(500); at = s.world(+t[3], +t[4]) }
+    if (room === 'hall') {
+      // Seen from too far, a treat is only walked to.
+      await s.goto(+t[3] + 450 * HALL_UNIT)
+      const far = await s.world(+t[3], +t[4])
+      await s.tap(far.x, far.y); await s.page.waitForTimeout(400)
+      check(st.doc.found.length === before, `hall: treat ${t[2]} is not taken from across the room`)
+      st.fail = 1; await s.goto(+t[3] + 100 * HALL_UNIT)
+    } else await s.page.waitForTimeout(500)
+    let at = await s.world(+t[3], +t[4])
+    for (let i = 0; i < 40 && (at.x < 60 || at.x > DESK.w - 60); i++) { await s.page.keyboard.down(at.x < 60 ? 'ArrowLeft' : 'ArrowRight'); await s.page.waitForTimeout(400); await s.page.keyboard.up(at.x < 60 ? 'ArrowLeft' : 'ArrowRight'); await s.page.waitForTimeout(500); at = await s.world(+t[3], +t[4]) }
     await s.tap(at.x, at.y)
     check(await s.wait(/hint You found/, 0, 3000), `${room}: treat ${t[2]} is found with a line`)
     await s.shot(`flow-found-${room}`)
@@ -186,26 +209,24 @@ async function all() {
   await Promise.all(['hall', 'atelier', 'pond'].map(async (room) => {
     const st = fresh({ doc: { started: 5, found: [], hung: {} } })
     const s = await session(DESK, st, room)
-    // The gift shop stands at the hall's end once every painting has loaded, which walking there does.
-    if (room === 'hall') for (let x = 40; x < 400 && !s.last(/^TM_ADVENT_TREAT hall 15 /); x += 12) await s.goto(x)
     const seen = new Map()
     for (const l of s.lines) { const m = /^TM_ADVENT_TREAT (\w+) (\d+) (\S+) (\S+)/.exec(l); if (m && m[1] === room) seen.set(m[2], [+m[3], +m[4]]) }
     for (const [day] of [...seen].sort((a, b) => a[1][0] - b[1][0])) {
       const place = () => { const m = s.last(new RegExp(`^TM_ADVENT_TREAT ${room} ${day} (\\S+) (\\S+)`)); return [+m[1], +m[2]] }
       for (let go = 0; go < 10 && !st.doc.found.includes(+day); go++) {
-        if (room === 'hall') { await s.goto(place()[0] + 1.5 + (go % 4) * 0.4); await s.page.waitForTimeout(500) }
-        let at = s.world(...place())
+        if (room === 'hall') { await s.goto(place()[0] + (100 + (go % 4) * 50) * HALL_UNIT); await s.page.waitForTimeout(500) }
+        let at = await s.world(...place())
         for (let i = 0; i < 25 && room !== 'hall' && (at.x < 60 || at.x > 960); i++) {
           const key = at.x < 60 ? 'ArrowLeft' : 'ArrowRight'
           await s.page.keyboard.down(key); await s.page.waitForTimeout(500); await s.page.keyboard.up(key); await s.page.waitForTimeout(400)
-          at = s.world(...place())
+          at = await s.world(...place())
         }
         if (go === 0 && day === '15') await s.shot('all-gift-shop')
         await s.tap(at.x, at.y)
         // A character standing there answers first: close its talk and let it walk on.
         if (!st.doc.found.includes(+day)) { await s.page.keyboard.press('Escape'); await s.page.waitForTimeout(1500) }
-              }
-      if (!st.doc.found.includes(+day)) { await s.shot(`all-missed-${day}`); console.log(room, day, place(), s.world(...place()), s.lines.slice(-6).join(' | ')) }
+      }
+      if (!st.doc.found.includes(+day)) { await s.shot(`all-missed-${day}`); console.log(room, day, place(), await s.world(...place()), s.lines.slice(-6).join(' | ')) }
       check(st.doc.found.includes(+day), `${room}: treat ${day} can be tapped`)
     }
     if (room === 'hall') check(seen.size === 10 || st.doc.found.length === 10, `the hall holds 10 (${st.doc.found.length})`)
@@ -232,10 +253,10 @@ async function sizes() {
 
 // Every room from end to end, with all treats out (NONE=1: with none, to choose spots).
 async function spots() {
-  await Promise.all([['hall', -6, 48, 9], ['atelier', -4, 22, 9], ['pond', -7, 14, 9]].map(async ([room, from, to, step]) => {
+  await Promise.all(['hall', 'atelier', 'pond'].map(async (room) => {
     const s = await session(DESK, fresh({ doc: process.env.NONE ? null : { started: 5, found: [], hung: {} } }), room)
     let n = 0
-    if (room === 'hall') for (let x = from; x <= to; x += step) { await s.goto(x); await s.page.waitForTimeout(1500); await s.shot(`spots-${room}-${n++}`) }
+    if (room === 'hall') for (const [r, rx] of Object.entries({ foyer: 800, green: 1260, pond: 1514, bluewest: 828, blueeast: 1200, cafe: 748, fun: 707, gift: 872 })) { await s.goto(+hallPlace(r, rx).split(',')[0]); await s.page.waitForTimeout(1500); await s.shot(`spots-${room}-${n++}`) }
     else {
       await s.shot(`spots-${room}-${n++}`)
       for (let i = 0; i < 3; i++) { await s.page.keyboard.down('ArrowRight'); await s.page.waitForTimeout(room === 'pond' ? 1900 : 2300); await s.page.keyboard.up('ArrowRight'); await s.page.waitForTimeout(900); await s.shot(`spots-${room}-${n++}`) }

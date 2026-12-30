@@ -3,13 +3,12 @@
 import { anchorLabel, annexColumns, annexRoom, doorName, HALL_PLAN, hallPlace, placeHallDoors, planAnchors, type MuseumDoor } from '@tiny/core/rooms'
 import { doorArtUrl } from '@/features/rooms/door-art'
 
-/** Pixels per unit across and down; the annex places are 4 units apart, wide enough here to tap. */
-const ACROSS = 9
-const DOWN = 6
-const SPOT = 34
-const BOTTOM = 60
+const SPOT = 44
+const ROOM = 184
+const names = ['Gift shop', 'Photo booth', 'Fun Zone', 'Museum café', 'Foyer', 'Great hall',
+  'Green gallery', 'Pond bay', 'West bay', 'Blue west bay', 'Blue gallery', 'Blue east bay']
 
-/** The hall from above: choose a door, then a free place for it. */
+/** Choose a door or a free place along the hall. */
 export default function HallPlan({ doors, selected, saving, onPick, onPlace }: {
   doors: MuseumDoor[]
   selected: string | null
@@ -21,9 +20,12 @@ export default function HallPlan({ doors, selected, saving, onPick, onPlace }: {
   const anchors = planAnchors(placed)
   const chosen = doors.find((door) => door.id === selected)
   const annex = Array.from({ length: annexColumns(anchors.map((anchor) => ({ anchor }))) }, (_, column) => annexRoom(column))
-  const left = annex[annex.length - 1][0] - 1
-  const right = Math.max(...HALL_PLAN.map((room) => room[2])) + 1
-  const at = (x: number, y: number) => ({ left: (x - left) * ACROSS, top: y * DOWN })
+  const rooms = [...annex.reverse(), ...HALL_PLAN]
+  const position = (x: number) => {
+    const i = rooms.findIndex(([left, , right]) => x >= left && x <= right)
+    const [left, , right] = rooms[i]
+    return (i + (x - left) / (right - left)) * ROOM
+  }
   return (
     <section className="st-card" style={{ marginBottom: 18 }}>
       <h2>Where doors stand in the hall</h2>
@@ -31,15 +33,15 @@ export default function HallPlan({ doors, selected, saving, onPick, onPlace }: {
         {chosen ? `Choose a free place (+) for “${doorName(chosen)}”, or another door to move that one.` : 'Choose a door, then a free place (+) for it.'}
       </p>
       <div style={{ overflowX: 'auto' }}>
-        <div style={{ position: 'relative', width: (right - left) * ACROSS, height: BOTTOM * DOWN + 20 }}>
-          {[...annex, ...HALL_PLAN].map(([l, t, r, b]) => (
-            <span
-              key={`${l},${t}`}
-              aria-hidden="true"
-              style={{ position: 'absolute', ...at(l, t), width: (r - l) * ACROSS, height: (b - t) * DOWN, background: '#f3e2c0', border: `1px ${l < 0 && r < 0 ? 'dashed' : 'solid'} #d9bd8a` }}
-            />
+        <div style={{ position: 'relative', width: rooms.length * ROOM, height: 96 }}>
+          {rooms.map(([left], i) => (
+            <span key={left} className="st-small" style={{
+              position: 'absolute', left: i * ROOM, top: 0, width: ROOM - 4, height: 86, textAlign: 'center',
+              paddingTop: 6, background: i === annex.length + 6 ? '#d3e6c1' : '#f3e2c0', border: '1px solid #d9bd8a',
+            }}>
+              {i < annex.length ? `Annex ${annex.length - i}` : names[i - annex.length]}
+            </span>
           ))}
-          <span className="st-small st-muted" aria-hidden="true" style={{ position: 'absolute', ...at(26, 59), translate: '-50% 0' }}>Entrance</span>
           {anchors.map((anchor) => {
             const place = hallPlace(anchor)!
             const door = placed.find((each) => each.anchor === anchor)?.door
@@ -54,7 +56,7 @@ export default function HallPlan({ doors, selected, saving, onPick, onPlace }: {
                 disabled={!door && (!chosen || saving)}
                 onClick={() => (door ? onPick(door.id) : onPlace(anchor))}
                 style={{
-                  position: 'absolute', ...at(place.x, place.wall), translate: '-50% 0', width: SPOT, height: SPOT, padding: 2, borderRadius: 8, cursor: 'pointer',
+                  position: 'absolute', left: position(place.x), top: 32, translate: '-50% 0', width: SPOT, height: SPOT, padding: 2, borderRadius: 8, cursor: 'pointer',
                   border: door ? '2px solid #6d402e' : '2px dashed #6d402e',
                   background: door?.id === selected ? '#ffef83' : '#fffaf0',
                 }}

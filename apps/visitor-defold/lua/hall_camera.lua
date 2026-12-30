@@ -1,49 +1,74 @@
--- Where the hall's camera looks, in world units, y up. It never turns or zooms while walking. No Defold calls.
-local Plan = require "lua.hall_plan"
-local Data = require "lua.hall_plan_data".camera
+-- Fixed compositions in world units. A room change or resize can change scale, walking cannot.
+local U = require "lua.hall_plan".U
 local M = {}
+local HEIGHT, WIDTH = 1000 * U, 660 * U
+local ABOVE = 150 * U -- the most a taller view shows above the ceiling, for the toolbar; the floor fills the rest
 
-local HIGH, NARROW = Data.high * Plan.S, Data.narrow * Plan.S
--- How far below the middle of the view the feet stay, of its height. A phone held sideways sees the least of a wall, so
--- there they are lower.
-local RISE, RISE_SIDEWAYS = Data.feet - 0.5, 0.3
-local function rise(vh) return vh < 0.99 * HIGH and RISE_SIDEWAYS or RISE end
-
--- A phone sees this much of what a larger screen would, so all of it is larger. Sideways, any closer cuts paintings off.
-local PHONE, SIDEWAYS = 0.72, 0.8
-
--- Visible width and height for a window this many pixels wide and high, `css_h` CSS pixels high.
-function M.view(ww, wh, css_h)
-  local vh = math.max(HIGH, NARROW * wh / ww)
-  if css_h * math.min(1, ww / wh) < 500 then vh = vh * (ww > wh and SIDEWAYS or PHONE) end
-  return vh * ww / wh, vh
+-- `clear`: the share of the width, from the left, that no open panel covers. The room is framed in that part.
+function M.view(ww, wh, css_h, room, clear)
+  local full = ww / wh
+  local aspect = full * (clear or 1)
+  local width = room and room.x1 - room.x0 or 1700 * U
+  local vh = math.max(HEIGHT, width / aspect)
+  if HEIGHT / vh < 0.65 then
+    vh = math.max(HEIGHT, WIDTH / aspect)
+  end
+  return vh * full, vh
 end
 
-local function bounded(c, size, lo, hi)
-  if size >= hi - lo then return (lo + hi) / 2 end
-  return math.max(lo + size / 2, math.min(hi - size / 2, c))
+function M.panels(plan, room, vw, vh, clear)
+  local panels, covered = {}, vw * (1 - (clear or 1))
+  vw = vw - covered
+  local cy = 900 * U + math.min((vh - HEIGHT) / 2, ABOVE) - vh / 2
+  local function add(cx)
+    panels[#panels + 1] = { cx = cx + covered / 2, mid = cx, cy = cy, x0 = cx - vw / 2, x1 = cx + vw / 2 }
+  end
+  if room.x1 - room.x0 <= vw + 1e-6 then
+    add((room.x0 + room.x1) / 2)
+    return panels
+  end
+
+  -- Anchor cuts around viewing spots. The two end panels of Great already frame
+  -- Meadow and Ponyo; the middle one is the whole stair with the passage at its top.
+  local first, last = room.x0 + vw / 2, room.x1 - vw / 2
+  local centers = { first, last }
+  if room.id == "great" then
+    if vw < 800 * U then centers[#centers + 1] = room.x0 + 870 * U end
+  else
+    for _, s in pairs(plan.stances) do
+      if s.x > first + 48 * U and s.x < last - 48 * U then centers[#centers + 1] = s.x end
+    end
+    -- A level half landing is the centre of the two flights.
+    for _, surface in ipairs(plan.surfaces) do
+      if surface.stair and surface.y0 == surface.y1 then
+        local x = (surface.x0 + surface.x1) / 2
+        if x > first + 48 * U and x < last - 48 * U then centers[#centers + 1] = x end
+      end
+    end
+  end
+  table.sort(centers)
+  add(first)
+  for i = 2, #centers do
+    local from, gap = centers[i - 1], centers[i] - centers[i - 1]
+    local n = math.ceil(gap / (vw - 116 * U))
+    for j = 1, n do add(from + gap * j / n) end
+  end
+  return panels
 end
 
--- How far past the building's right edge the view may go: on a desktop the open chat panel covers the right
--- of the screen, and Sothebys' desk stood behind it with no way to bring it out.
-function M.beyond(ww, wh, css_h, vw) return ww > wh and css_h >= 600 and vw * 0.22 or 0 end
-
--- The camera's centre for a visitor whose feet are at this world point, kept inside the building. The building's edges
--- are the same from every room: with limits for each row of rooms, walking up moved the view sideways.
-function M.target(plan, wx, wy_feet, vw, vh, beyond)
-  local v = plan.view
-  return bounded(wx, vw, v.left, v.right + (beyond or 0)), bounded(wy_feet + rise(vh) * vh, vh, v.bottom, v.top)
+function M.pick(panels, x, y, current)
+  local best = 1
+  for i = 2, #panels do
+    if math.abs(x - panels[i].mid) < math.abs(x - panels[best].mid) then best = i end
+  end
+  local p = panels[current]
+  if p and math.abs(x - p.mid) <= math.abs(x - panels[best].mid) + 32 * U then return current end
+  return best
 end
 
--- The floor point a camera centred here keeps where the feet belong.
-function M.looked_at(cx, cy, vh) return Plan.unworld(cx, cy - rise(vh) * vh) end
-
-function M.follow(c, t, dt) return c + (t - c) * (1 - math.exp(-Data.rate * dt)) end
-
--- A screen point (pixels, origin bottom left) in world units.
-function M.world_point(sx, sy, ww, wh, css_h, cx, cy)
-  local _, vh = M.view(ww, wh, css_h)
-  local per_px = vh / wh
+-- Use the height actually rendered so picking also works in rooms of different widths.
+function M.world_point(sx, sy, ww, wh, css_h, cx, cy, view_height)
+  local per_px = (view_height or select(2, M.view(ww, wh, css_h))) / wh
   return cx + (sx - ww / 2) * per_px, cy + (sy - wh / 2) * per_px
 end
 

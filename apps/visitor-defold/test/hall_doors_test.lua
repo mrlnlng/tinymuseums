@@ -29,7 +29,39 @@ end
 
 test("the Studio's floor plan is the hall's rooms", function()
   eq(#HallDoors.PLAN, #shared.plan)
+  eq(#shared.annexX, HallDoors.MAX_SPOTS)
+  for i, x in ipairs(shared.annexX) do
+    local place = HallDoors.at("door-" .. (i - 1))
+    eq(place.x, x)
+    eq(place.wall, 0)
+    eq(place.stand.x, x)
+    eq(place.stand.y, 0)
+  end
   for i, rect in ipairs(shared.plan) do
     for j = 1, 4 do eq(HallDoors.PLAN[i][j], rect[j]) end
+  end
+end)
+
+test("door positions match the live plan, including the reserved west columns", function()
+  local Plan = require "lua.hall_plan"
+  for _, slots in ipairs({ 0, 26, 66 }) do
+    local plan = Plan.new { slots = slots, doors = 8 }
+    for _, rect in ipairs(HallDoors.PLAN) do
+      local room = plan.room_at((rect[1] + rect[3]) / 2 * Plan.U, 0)
+      near(room.x0, rect[1] * Plan.U)
+      near(room.x1, rect[3] * Plan.U)
+    end
+    for _, key in ipairs({ "atelier", "pond" }) do
+      local x, y = HallDoors.world(plan, HallDoors.at(key))
+      near(x, plan.places[key].x)
+      near(y, plan.places[key].y)
+    end
+    for n = 0, 23 do
+      local x, y = HallDoors.world(plan, HallDoors.at("door-" .. n))
+      local room = plan.room_at(x, y)
+      eq(room.annex, "door")
+      eq(room.column, math.floor(n / 3))
+      ok(plan.surface_at(x, y))
+    end
   end
 end)

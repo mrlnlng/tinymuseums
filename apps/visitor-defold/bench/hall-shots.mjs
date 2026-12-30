@@ -1,13 +1,13 @@
 // Pictures of the hall's places in a test-hooks bundle, with the labs' fixture paintings:
-//   node bench/hall-shots.mjs <bundle> <outdir> <WIDTHxHEIGHT> <place|x_y>[,...]
-// A place is a key of lua/hall_plan.lua places, or a floor point as x_y. Prints the page's errors.
+//   node bench/hall-shots.mjs <bundle> <outdir> <WIDTHxHEIGHT> <place|room_x_up>[,...]
+// A place is a key of lua/hall_plan.lua places, or a point in a room's own units: great_829_140 is the half landing. Prints the page's errors.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { serve } from '../scripts/staged-server.mjs'
-import { artistPieces, bootstrap, guestNotes, hallPage } from '../scripts/fixture-hall.mjs'
+import { artistPieces, bootstrap, guestNotes, hallPage, hallPlace } from '../scripts/fixture-hall.mjs'
 
 const [bundle, out, size, places = 'entrance'] = process.argv.slice(2)
 const [width, height] = size.split('x').map(Number)
@@ -41,7 +41,7 @@ await page.waitForTimeout(4000)
 const turn = page.getByText('Keep playing sideways')
 if (phone && width > height && await turn.isVisible().catch(() => false)) { await turn.tap(); await page.waitForTimeout(1000) }
 for (const place of places.split(',')) {
-  await page.evaluate((p) => { window.__tmHook = 'goto:' + p.replace('_', ',') }, place)
+  await page.evaluate((p) => { window.__tmHook = 'goto:' + p }, place.includes('_') ? hallPlace(...place.split('_').map((v, i) => i ? Number(v) : v)) : place)
   await page.waitForTimeout(3500)
   await page.screenshot({ path: join(out, `${place}-${size}.png`) })
 }

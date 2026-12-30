@@ -4,6 +4,7 @@ local Plan = require "lua.hall_plan"
 local Floor = require "lua.hall_floor"
 local NpcHit = require "lua.npc_hit"
 
+local U = Plan.U
 local CLOCK = 1795000000000
 local plan = Plan.new { slots = 26, doors = 0 }
 local door = plan.places.entrance
@@ -32,7 +33,7 @@ test("npc hall: two devices compute the same faces and places from one clock", f
     local pa = by_id(a:update(0.33, i * 330, clock, door.x, door.y))
     -- The second device opens the hall afresh each time, somewhere else.
     b = cast(function() return 0.99 end)
-    local pb = by_id(b:update(0.016, 5, clock, 20, 60))
+    local pb = by_id(b:update(0.016, 5, clock, plan.places.gift.x, 0))
     for _, id in ipairs(SHARED) do
       local e, o = pa[id], pb[id]
       if o then
@@ -71,64 +72,127 @@ test("npc hall: the pairs take turns; one whose shift ends stays put; at most ei
   eq(most, 8)
 end)
 
-test("npc hall: Opal walks straight up and down and keeps her side", function()
-  local c, up, down = cast(), false, false
-  local y
+test("npc hall: Opal strolls to and fro, facing the way she goes", function()
+  local c, right, left = cast(), false, false
+  local x
   for i = 0, 20 * 60 * 4 do
     local e = by_id(c:update(0.25, i * 250, CLOCK + i * 250, door.x, door.y)).opal
     if e and c.people.opal.on then
-      eq(e.facing, 1)
-      if y and e.sheet == "walk" then up, down = up or e.y > y, down or e.y < y end
-      y = e.y
+      if x and e.sheet == "walk" and math.abs(e.x - x) > 0.1 then
+        right, left = right or e.x > x and e.facing == 1, left or e.x < x and e.facing == -1
+      end
+      x = e.x
     end
   end
-  ok(up and down)
+  ok(right and left)
 end)
 
-test("npc hall: every post and every step of a walk is on the floor", function()
+-- Where each of them may stand still: their post, or the two ends of their stroll.
+local function stops(p)
+  local out = {}
+  for id, who in pairs(p.people) do
+    for i, at in ipairs(who.walk or { who }) do out[#out + 1] = { name = id .. " " .. i, x = at.x, y = at.y } end
+  end
+  return out
+end
+
+test("npc hall: every post and stroll is on one surface", function()
   for _, size in ipairs({ { slots = 26, doors = 0 }, { slots = 45, doors = 2 } }) do
     local p = Plan.new(size)
+    for _, at in ipairs(stops(p)) do ok(p.surface_at(at.x, at.y), at.name) end
     for id, who in pairs(p.people) do
-      for k = 0, 40 do
-        local a, b = who.walk and who.walk[1] or who, who.walk and who.walk[2] or who
-        ok(Floor.free(p, a.x + (b.x - a.x) * k / 40, a.y + (b.y - a.y) * k / 40), id .. " at " .. k)
+      if who.walk then
+        local a, b = who.walk[1], who.walk[2]
+        eq(p.surface_at(a.x, a.y), p.surface_at(b.x, b.y), id)
+        near(Floor.reach(p, a.x, a.y, b.x, b.y), math.abs(b.x - a.x), 1e-6, id)
       end
     end
   end
 end)
 
-test("npc hall: the local face starts beside the visitor, reaches its stroll over free floor and never jumps", function()
-  for n, at in ipairs({ door, plan.places.gift, plan.places.bluewest }) do
+test("npc hall: nobody stops in front of a plaque, a door, a way through or a stair's foot", function()
+  local doors = require("lua.hall_doors").place({ { id = "a", to = "atelier", label = "Costume Atelier" }, { id = "p", to = "pond", style = "forest" } })
+  local slots = {}
+  for i = 1, 26 do slots[i] = { display = { pieceId = "0123456789", title = "Jiji Learns to Fish by the Old Lily Pond", canvas = { w = 2.05, h = 2.9 } } } end
+  local scene = require("lua.hall_scene").build { plan = plan, slots = slots, total = 26, member = true, doors = doors }
+  local HALF, HIGH = 35 * U, 112 * U
+  for _, at in ipairs(stops(plan)) do
+    for _, it in ipairs(scene.items) do
+      if it.portal or it.to and not it.guide or it.name == "plaque" or it.key == "door" then
+        ok(math.abs(it.x - at.x) >= it.w / 2 + HALF or it.y - it.h / 2 >= at.y + HIGH or it.y + it.h / 2 <= at.y, at.name .. " hides " .. it.key)
+      end
+    end
+    for _, s in ipairs(plan.surfaces) do
+      ok(not s.stair or math.abs(s.x0 - at.x) > HALF or s.y0 ~= at.y, at.name .. " blocks the stair")
+    end
+  end
+end)
+
+test("npc hall: the local face starts beside the visitor, walks to its stroll and never jumps but through a doorway", function()
+  for n, at in ipairs({ plan.places.entrance, plan.stances[7], plan.places.bluewest }) do
     local c = cast(function() return (n - 1) / 3 end)
     local id = ({ "pip", "bram", "button" })[n]
     local e = by_id(c:update(0, 0, CLOCK, at.x, at.y))[id]
     ok(e, id .. " came")
-    ok(math.abs(e.x - at.x) >= 0.8 and math.abs(e.x - at.x) <= 2.01, "beside the visitor"); eq(e.y, at.y)
-    local x, y = e.x, e.y
-    for i = 1, 6000 do
-      c:update(1 / 30, i * 1000 / 30, CLOCK, -100, -100)
-      ok(Floor.free(plan, e.x, e.y), id .. " off the floor")
-      ok(math.abs(e.x - x) + math.abs(e.y - y) < 0.06, id .. " jumped")
+    ok(math.abs(e.x - at.x) > 60 * U and math.abs(e.x - at.x) < 147 * U, "beside the visitor"); eq(e.y, at.y)
+    local x, y, through, i = e.x, e.y, 0, 0
+    while e.t == 0 and i < 30 * 300 do
+      i = i + 1
+      c:update(1 / 30, i * 1000 / 30, CLOCK, plan.places.gift.x, 0)
+      ok(Floor.contains(plan, e.x, e.y), id .. " off the floor")
+      if math.abs(e.x - x) + math.abs(e.y - y) > 0.06 then
+        through = through + 1
+        local arrived
+        for _, p in ipairs(plan.portals) do
+          if p.arrive.x == e.x and p.arrive.y == e.y then
+            for _, q in ipairs(plan.portals) do arrived = arrived or q.id == p.to and math.abs(q.x - x) + math.abs(q.y - y) < 0.06 end
+          end
+        end
+        ok(arrived, id .. " jumped")
+      end
       x, y = e.x, e.y
     end
-    ok(e.t > 0, id .. " reached the stroll")
+    ok(e.t > 0, id .. " reached the stroll"); ok(through > 0, id .. " came through a doorway")
   end
 end)
 
-test("npc hall: near is measured over the floor, and talking holds a face turned to the visitor", function()
+test("npc hall: near is measured on foot, and talking holds a face turned to the visitor", function()
   local c = cast()
   local p = plan.people.percy
-  eq(by_id(c:update(0.1, 0, CLOCK, p.x, p.y - 4)).percy.emote, nil) -- same x, further down the floor
-  local percy = by_id(c:update(0.1, 100, CLOCK, p.x + 1, p.y - 1)).percy
-  eq(percy.emote, "👋"); eq(percy.facing, 1)
+  eq(by_id(c:update(0.1, 0, CLOCK, p.x + 400 * U, p.y)).percy.emote, nil)
+  eq(c.posts[1].talks, false, "too far off to talk")
+  local percy = by_id(c:update(0.1, 100, CLOCK, p.x + 90 * U, p.y)).percy
+  eq(percy.emote, "👋"); eq(percy.facing, 1); eq(percy.talks, true)
   eq(by_id(c:update(0.1, 3000, CLOCK, p.x + 9, p.y)).percy.facing, -1, "turns back to the door")
 
   local e
   for _, id in ipairs({ "opal", "sorrel" }) do if c.people[id] then e = c.people[id] end end
   local x, y = e.x, e.y
   for i = 1, 20 do
-    c:update(0.1, 4000 + i * 100, CLOCK + i * 100, e.x - 3, e.y, e.id)
+    c:update(0.1, 4000 + i * 100, CLOCK + i * 100, e.x - 1, e.y, e.id)
     eq(e.x, x); eq(e.y, y); eq(e.facing, -1); eq(e.sheet, "idle"); eq(e.emote, nil)
+  end
+end)
+
+test("npc hall: someone on the deck and a visitor on the floor right below do not meet, and are drawn apart", function()
+  local deck = plan.stances[7]
+  ok(Floor.contains(plan, deck.x, 0), "there is floor below")
+  local function percy_seen_from(y)
+    local above = setmetatable({ people = setmetatable({ percy = { x = deck.x, y = deck.y } }, { __index = plan.people }) }, { __index = plan })
+    local c = HallCast.new(function() return 0 end)
+    c:set_plan(above)
+    c.taken = { pip = true, bram = true, button = true }
+    return by_id(c:update(0.1, 0, CLOCK, deck.x, y)).percy
+  end
+  -- Reach further than the deck is high, so that only the way there tells them apart.
+  ok(HallCast.TALK_NEAR > deck.y)
+  local below = percy_seen_from(0)
+  eq(below.talks, false); eq(below.emote, nil)
+  local beside = percy_seen_from(deck.y)
+  eq(beside.talks, true); eq(beside.emote, "👋")
+  ok(beside.z > Plan.Z.stair and beside.z < Plan.Z.rail, "behind the rail")
+  for _, e in ipairs(cast():update(0.1, 0, CLOCK, door.x, door.y)) do
+    if not e.behind_desk then ok(e.z > Plan.Z.rail and e.z < Plan.Z.lower, e.id .. " is in front of the stair, behind the visitor") end
   end
 end)
 
@@ -137,10 +201,10 @@ test("npc hall: Ochre and Sothebys stand behind their desks, and only show above
   for id, desk in pairs({ bun = "gift-shop", sprig = "sothebys-desk" }) do
     local e = got[id]
     for _, s in ipairs(plan.stands) do
-      if s.id == desk then ok(Plan.z(e.y) < Plan.z(s.y), id .. " in front of the desk") end
+      if s.id == desk then ok(e.z < s.z and e.z > Plan.Z.label, id .. " in front of the desk") end
     end
     local _, feet = Plan.world(e.x, e.y, e.lift)
-    ok(feet < e.counter_top and feet + e.scale * 0.68 > e.counter_top + 0.5, id .. " shows above the counter")
+    ok(feet < e.counter_top and feet + e.scale * 0.68 > e.counter_top + 36 * U, id .. " shows above the counter")
     ok(e.hide_shadow)
   end
 end)

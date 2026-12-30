@@ -1,28 +1,27 @@
 -- Where the hall's doors stand: each at a named place on a wall (docs in packages/core/src/rooms/doors.ts,
--- its twin; both run test/hall-doors-cases.json). Plain Lua, no Defold calls. Positions are in the
--- hall layout's units, y down.
+-- its twin; both run test/hall-doors-cases.json). Plain Lua, no Defold calls. Coordinates are in room
+-- units before scaling by Plan.U. Display order follows the arches, independently of world x.
 local M = {}
 
 M.MAX_SPOTS = 24
-
--- The two main doors: each belongs to one destination, and `id` names the record that first claims it.
 M.MAIN = {
-  { to = "atelier", id = "atelier", x = 11.6, wall = 52, stand_y = 54.6 },
-  { to = "pond", id = "hall-pond-1", x = 46, wall = 23, stand_y = 25.4 },
+  { to = "atelier", id = "atelier", x = 750 },
+  { to = "pond", id = "hall-pond-1", x = 13780 },
 }
 
--- The hall's rooms as left, top, right, bottom, for the Studio's floor plan.
+local function rect(i, width)
+  local left = 4000 * i
+  return { left, 0, left + width, 1000 }
+end
+
 M.PLAN = {
-  { 15, 52, 37, 59 }, { 5, 52, 15, 59 }, { 37, 52, 47, 59 }, { 23, 47, 29, 52 }, { 15, 37, 37, 47 },
-  { 3, 37, 15, 47 }, { 37, 37, 49, 47 }, { 15, 31, 20, 37 }, { 32, 31, 37, 37 }, { 12, 23, 40, 31 },
-  { 0, 23, 12, 31 }, { 40, 23, 52, 31 }, { 23, 17, 29, 23 }, { 12, 8, 40, 17 }, { 1, 8, 12, 17 },
-  { 40, 8, 51, 17 }, { 20, 1, 32, 8 },
+  rect(11, 1500), rect(10, 1620), rect(9, 1920), rect(8, 2350),
+  rect(0, 3210), rect(1, 1700), rect(2, 1950), rect(3, 2740),
+  rect(4, 2080), rect(5, 2100), rect(6, 2200), rect(7, 1680),
 }
 
--- A west annex room, holding door-<3 * column> to door-<3 * column + 2>.
 function M.annex_room(column)
-  local left = -13 - 12 * column
-  return { left, 8, left + 12, 17 }
+  return rect(#M.PLAN + column, 1700)
 end
 
 -- The n of a door-<n> anchor, or nil for any other value.
@@ -35,14 +34,22 @@ end
 
 -- Where an anchor is on the hall's walls: { x, wall, stand = { x, y } }, or nil when there is no such anchor.
 function M.at(anchor)
+  local x
   for _, main in ipairs(M.MAIN) do
-    if main.to == anchor then return { x = main.x, wall = main.wall, stand = { x = main.x, y = main.stand_y } } end
+    if main.to == anchor then x = main.x end
   end
-  local n = annex_spot(anchor)
-  if not n then return nil end
-  local room = M.annex_room(math.floor(n / 3))
-  local x = room[1] + 10 - 4 * (n % 3)
-  return { x = x, wall = room[2], stand = { x = x, y = room[2] + 1.6 } }
+  if not x then
+    local n = annex_spot(anchor)
+    if not n then return nil end
+    x = M.annex_room(math.floor(n / 3))[1] + 425 * (3 - n % 3)
+  end
+  return { x = x, wall = 0, stand = { x = x, y = 0 } }
+end
+
+-- The eight west annex columns have reserved world indices, independent of art expansion.
+function M.world(plan, place)
+  local x = place.x * require("lua.hall_plan").U
+  if plan.room_at(x, 0) then return x, 0 end
 end
 
 -- Why a door may not claim the anchor it names, other doors aside; nil when it may.

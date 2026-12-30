@@ -698,8 +698,10 @@ local function room_colors(state, C)
   return C.atelier, C.hall_ink
 end
 
--- The hall from above: the chosen door moves to a free place, and a taken place chooses its door.
-local PLAN_ACROSS, PLAN_DOWN, PLAN_SPOT = 9, 6, 34
+-- The side-on hall: the chosen door moves to a free place, and a taken place chooses its door.
+local ROOM_W, PLAN_SPOT = 184, 44
+local ROOM_NAMES = { "Gift shop", "Photo booth", "Fun Zone", "Museum café", "Foyer", "Great hall",
+  "Green gallery", "Pond bay", "West bay", "Blue west bay", "Blue gallery", "Blue east bay" }
 
 local function plan_layout(state, x0, y, w, measure, C, ops, hits)
   local placed = Model.place_hall(state.doors)
@@ -708,13 +710,9 @@ local function plan_layout(state, x0, y, w, measure, C, ops, hits)
   for _, place in ipairs(placed) do door_at[place.anchor] = place.door end
   for i, anchor in ipairs(anchors) do offered[i] = { anchor = anchor } end
   local chosen = M.selected_door(state)
-  local rooms = {}
-  for column = 0, HallDoors.columns(offered) - 1 do rooms[#rooms + 1] = HallDoors.annex_room(column) end
-  local left, right = rooms[#rooms][1] - 1, 0
-  for _, room in ipairs(HallDoors.PLAN) do
-    rooms[#rooms + 1] = room
-    right = math.max(right, room[3] + 1)
-  end
+  local rooms, columns = {}, HallDoors.columns(offered)
+  for c = columns - 1, 0, -1 do rooms[#rooms + 1] = HallDoors.annex_room(c) end
+  for _, room in ipairs(HallDoors.PLAN) do rooms[#rooms + 1] = room end
 
   local pad, pan_w = 16, 44
   local note = chosen and ("Choose a free place (+) for “" .. Model.door_name(chosen, state) .. "”, or another door to move that one.")
@@ -724,40 +722,45 @@ local function plan_layout(state, x0, y, w, measure, C, ops, hits)
     if place.door == chosen then at = "Now: " .. Model.anchor_label(state, place.anchor) .. "." end
   end
   local note_lines = wrap(measure, "body", note .. " " .. at, 14, w - pad * 2)
-  local map = { x = x0 + pad, y = y + 58 + #note_lines * 19 + 10, w = w - pad * 2, h = 60 * PLAN_DOWN + 16 }
+  local map = { x = x0 + pad, y = y + 58 + #note_lines * 19 + 10, w = w - pad * 2, h = 86 }
   local r = { x = x0, y = y, w = w, h = map.y - y + map.h + pad }
-  local over = math.max(0, (right - left) * PLAN_ACROSS - map.w)
+  local over = math.max(0, #rooms * ROOM_W - map.w)
   state.plan_scroll = math.max(0, math.min(over, state.plan_scroll or 0))
   card(ops, r, C)
   heading(ops, x0 + pad, y + 12, crop(measure, "title", "Places in the hall", 24, w - pad * 2 - pan_w * 2 - 16), 24, C)
   text_op(ops, x0 + pad, y + 58, joined(note_lines), "body", 14, C.soft)
   if over > 0 then
-    button(measure, ops, hits, x0 + w - pad - pan_w * 2 - 6, y + 10, pan_w, 40, "<", "dark", "door_plan_scroll", "left", true, C)
-    button(measure, ops, hits, x0 + w - pad - pan_w, y + 10, pan_w, 40, ">", "dark", "door_plan_scroll", "right", true, C)
+    button(measure, ops, hits, x0 + w - pad - pan_w * 2 - 6, y + 10, pan_w, 44, "<", "dark", "door_plan_scroll", "left", true, C)
+    button(measure, ops, hits, x0 + w - pad - pan_w, y + 10, pan_w, 44, ">", "dark", "door_plan_scroll", "right", true, C)
   end
-  local function px(x) return map.x + (x - left) * PLAN_ACROSS - state.plan_scroll end
-  for _, room in ipairs(rooms) do
-    local l, rr = math.max(map.x, px(room[1])), math.min(map.x + map.w, px(room[3]))
-    if rr - l > 2 then
-      local h = (room[4] - room[2]) * PLAN_DOWN
-      box_op(ops, { x = l, y = map.y + room[2] * PLAN_DOWN, w = rr - l, h = h }, C.border, 2)
-      box_op(ops, { x = l + 1, y = map.y + room[2] * PLAN_DOWN + 1, w = rr - l - 2, h = h - 2 }, C.wall, 2)
+  local function px(x)
+    for i, room in ipairs(rooms) do
+      if x >= room[1] and x <= room[3] then
+        return map.x + (i - 1 + (x - room[1]) / (room[3] - room[1])) * ROOM_W - state.plan_scroll
+      end
     end
   end
-  local entrance = px(26)
-  if entrance - 30 > map.x and entrance + 30 < map.x + map.w then
-    text_op(ops, entrance, map.y + 59 * PLAN_DOWN + 10, "Entrance", "ui", 11, C.soft, "c")
+  for i, room in ipairs(rooms) do
+    local l, rr = math.max(map.x, px(room[1])), math.min(map.x + map.w, px(room[3]) - 4)
+    if rr - l > 2 then
+      box_op(ops, { x = l, y = map.y, w = rr - l, h = map.h }, C.border, 2)
+      box_op(ops, { x = l + 1, y = map.y + 1, w = rr - l - 2, h = map.h - 2 }, C.wall, 2)
+      local name = ROOM_NAMES[i - columns] or "Annex " .. (columns - i + 1)
+      if rr - l >= measure("ui", name, 14) + 8 then
+        text_op(ops, (l + rr) / 2, map.y + 16, name, "ui", 14, C.ink, "c")
+      end
+    end
   end
   for _, anchor in ipairs(anchors) do
     local place, door = HallDoors.at(anchor), door_at[anchor]
-    local box = { x = px(place.x) - PLAN_SPOT / 2, y = map.y + place.wall * PLAN_DOWN, w = PLAN_SPOT, h = PLAN_SPOT }
+    local box = { x = px(place.x) - PLAN_SPOT / 2, y = map.y + 32, w = PLAN_SPOT, h = PLAN_SPOT }
     if box.x >= map.x and box.x + box.w <= map.x + map.w then
       box_op(ops, box, C.ink, 8)
       box_op(ops, { x = box.x + 2, y = box.y + 2, w = box.w - 4, h = box.h - 4 }, door and door.id == state.selected and C.pill or C.card, 6)
       if door then
         local colors = DOOR_COLORS[door.style] or DOOR_COLORS.gallery
-        box_op(ops, { x = box.x + 10, y = box.y + 6, w = 14, h = 22 }, colors.body, 4)
-        box_op(ops, { x = box.x + 12, y = box.y + 9, w = 10, h = 3 }, colors.trim, 1)
+        box_op(ops, { x = box.x + 15, y = box.y + 11, w = 14, h = 22 }, colors.body, 4)
+        box_op(ops, { x = box.x + 17, y = box.y + 14, w = 10, h = 3 }, colors.trim, 1)
       else
         text_op(ops, box.x + box.w / 2, box.y + box.h / 2 + 1, "+", "ui", 18, C.ink, "c")
       end

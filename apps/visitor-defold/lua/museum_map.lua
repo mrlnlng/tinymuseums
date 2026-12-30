@@ -16,7 +16,7 @@ M.ORDER = { "hall", "atelier", "pond", "personal" }
 
 -- The hall's sub-areas are one place on the map: a tap anywhere in the hall's tile goes to the hall.
 M.ALIASES = {
-  hall = "hall", entrance = "hall", gallery = "hall", cafe = "hall", giftShop = "hall", ochre = "hall",
+  hall = "hall", entrance = "hall", gallery = "hall", odyssey = "hall", cafe = "hall", giftShop = "hall", ochre = "hall",
   atelier = "atelier", pond = "pond", personal = "personal",
 }
 
@@ -32,6 +32,16 @@ M.SPOTS = {
   ochre = { id = "ochre", label = "Ochre's Art Store", room = "hall", rect = { 1080, 526, 164, 244 } },
 }
 M.SPOT_ORDER = { "entrance", "gallery", "odyssey", "cafe", "giftShop", "ochre" }
+
+-- A missing map intent is ordinary play. A requested stop that expired or disappeared
+-- during a room load must never open the old stop's interaction.
+function M.destination(plan, intent, now)
+  if intent == nil then return nil end
+  if type(intent) ~= "table" or not M.SPOTS[intent.spot] or not tonumber(intent.at)
+      or now - tonumber(intent.at) > 30 then return "entrance" end
+  local place = require("lua.hall_plan").spot(intent.spot)
+  return plan.places[place] and intent.spot or "entrance"
+end
 
 -- The room a session room names, or nil when the screen has no pin on this map (the landing page, the
 -- Studio).

@@ -4,7 +4,12 @@ test("guide talk: the guide by the door, the invite a guest hears, the offer (do
   local s = { npc = "percy", x = 10, floor_y = 5, fx = 10, fy = 8, px = 0.008 }
   local b = G.box(s)
   near(b.w, 256 * 0.008); ok(b.hint_y < b.y + b.h / 2 and b.hint_y > b.y); ok(b.y > 5)
-  eq(G.near(s, 9, 7), true); eq(G.near(s, 10, 11), false, "in the room behind"); eq(G.near(s, 7, 8), false)
+  local Plan = require "lua.hall_plan"
+  local plan = Plan.new { slots = 26, doors = 0 }
+  local deck = plan.stances[7]
+  local up = { fx = deck.x, fy = deck.y }
+  eq(G.near(plan, up, deck.x - 100 * Plan.U, deck.y), true); eq(G.near(plan, up, deck.x, 0), false, "right below")
+  eq(G.near(plan, up, deck.x + 180 * Plan.U, deck.y), false); eq(G.near(plan, up, plan.places.green.x, 0), false, "in another room")
   local lines = G.lines({ lines = { "Hi." } }, false)
   eq(#lines, 2); eq(lines[2], G.ACCOUNT_INVITE)
   eq(#G.lines({ lines = { "Hi." } }, true), 1)

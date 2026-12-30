@@ -80,6 +80,15 @@ test("sitting: resting far away does not; the seat going out of view gets the vi
   eq(s.state, "leaving")
 end)
 
+test("sitting: resting in the room behind the wall does not sit down, and the seat is on a surface", function()
+  ok(plan.surface_at(at.x, at.y))
+  local cafe = plan.places.cafe
+  local t, view = visitor(cafe.x, cafe.y)
+  local s = Sitting.new(b3)
+  run(t, s, view, 12)
+  eq(s.state, "free")
+end)
+
 test("sitting: someone else on the seat keeps the visitor off it; the beanbag's art (guestboard.ts)", function()
   local t = visitor(at.x, at.y)
   local s = Sitting.new(b3, { taken = function() return true end, claim = function() end })
@@ -125,7 +134,7 @@ test("sitting: a door or map trip chosen from the beanbag, or on the way to it, 
     t:hold(to.x, to.y, true)
     run(t, s, view, 0.1)
     eq(s.state, "free") eq(s.perch, nil)
-    run(t, s, view, 20, false)
+    run(t, s, view, 60, false)
     near(t.x, to.x) near(t.y, to.y) eq(t:is_held(), true)
   end
 end)

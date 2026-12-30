@@ -29,7 +29,7 @@ const W = 390
 const H = 844
 const SECRET = 'lab-presence-secret'
 const ROOM_PORT = Number(process.env.ROOM_PORT ?? 8797)
-const ROOM = 'hall-e1'
+const ROOM = 'hall-e2'
 mkdirSync(out, { recursive: true })
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
@@ -114,7 +114,7 @@ async function badges(visitor, waitFor) {
       setTimeout(() => reject(new Error('no welcome')), 10_000)
     })
     if (welcome.peers[0]?.verified !== true) failures.push(`${size}: the room did not pass the badge on`)
-    const beat = () => ws.send(JSON.stringify({ t: 'state', x: (welcome.peers[0]?.x ?? 0) + 1, vx: 0, facing: -1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false, seq: Date.now() }))
+    const beat = () => ws.send(JSON.stringify({ t: 'state', x: (welcome.peers[0]?.x ?? 0) + 1, vx: 0, y: welcome.peers[0]?.y ?? 0, vy: 0, facing: -1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false, seq: Date.now() }))
     beat()
     const timer = setInterval(beat, 3000)
     await waitFor(v, /^TM_PRESENCE tag peer .+ verified$/)
@@ -197,9 +197,9 @@ try {
     bot.onerror = () => reject(new Error('bot socket failed'))
     setTimeout(() => reject(new Error('bot got no welcome')), 10_000)
   })
-  const xs = welcome.peers.map((p) => p.x).sort((p, q) => p - q)
-  const botX = (xs[0] ?? 0) - 0.9
-  botState = { t: 'state', x: botX, vx: 0, y: welcome.peers[0]?.y ?? 6, vy: 0, facing: 1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false }
+  const leftmost = welcome.peers.toSorted((a, b) => a.x - b.x)[0]
+  const botX = (leftmost?.x ?? 0) - 0.9
+  botState = { t: 'state', x: botX, vx: 0, y: leftmost?.y ?? 0, vy: 0, facing: 1, look: { kind: 'cat', costume: null, bow: null }, sit: false, helm: false, cup: false }
   const beat = () => bot.send(JSON.stringify({ ...botState, seq: Date.now() }))
   beat()
   // A heartbeat, as presence.ts keeps one (the room forgets a visitor silent for 12 s).

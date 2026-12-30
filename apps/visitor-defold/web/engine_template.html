@@ -2898,7 +2898,7 @@
 				// fractions of the frame: left edge / width, bottom edge / height. A scene keeps its own
 				// top-right controls out of it (main/pond/fishing.gui_script via lua/screen.lua).
 				var cornerBottom = showPanel ? top + h : (on ? Math.max(br.bottom, bubbleTop + bubbleH) : br.bottom);
-				var cornerLeft = on && beside ? br.left - 8 - bubble : br.left;
+				var cornerLeft = showPanel ? Math.min(br.left, br.right - w) : on && beside ? br.left - 8 - bubble : br.left;
 				var shown = window.__tmToolbarOn === true;
 				window.__tmToolbarCorner = shown
 					? ((cornerLeft - r.left) / r.width).toFixed(4) + ' ' + ((cornerBottom - r.top) / r.height).toFixed(4) : '';

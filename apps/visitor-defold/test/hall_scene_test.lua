@@ -13,7 +13,7 @@ Hit.loader = function(path)
   return data
 end
 
-local S = Plan.S
+local U = Plan.U
 local TALL, WIDE = { w = 2.0525, h = 2.9 }, { w = 2.9, h = 2.0525 }
 local MAIN_DOORS = {
   { id = "atelier", to = "atelier", x = -9.1, style = "gallery", scale = 1, width = 1.958, height = 2.8, under = false },
@@ -133,10 +133,46 @@ end)
 
 test("hall scene: number 1 hangs beside the Odyssey door and number 3 is the hero wall, whatever they are called", function()
   local by = build(26, { slots = slots_of(26, function(i) return i == 2 and WIDE or TALL end) }).by_key
-  eq(by.p1.fy, by.od.fy)
-  near(by.p1.fx, 31.2 * S, 1e-9); near(by.od.fx, 34.4 * S, 1e-9); near(by.op.fx, 37.6 * S, 1e-9)
-  near(by.p3.x, 26 * S, 1e-9); near(by.p3.fy, (60 - 37) * S, 1e-9); eq(by.p3.room, "great")
-  near(by.p3.w, 3.603 * S, 0.02); near(by.p2.h, 2.45 * S, 1e-9)
+  eq(by.p1.room, "pond"); eq(by.od.room, "pond"); eq(by.op.room, "pond")
+  ok(by.p1.x < by.od.x and by.od.x < by.op.x)
+  -- Meadow's frame in the drawing: its corner at (40, 232), 580 by 410.5.
+  local x, y = Plan.from_room({ x0 = 4000 * U }, 330, 437.25)
+  eq(by.p3.room, "great"); near(by.p3.x, x, 1e-9); near(by.p3.y, y, 1e-9)
+  near(by.p3.w, 580 * U, 0.02); near(by.p2.h, 400 * U, 1e-9)
+end)
+
+test("hall scene: a painting's visitor stands at its own place, upstairs for the one over the deck", function()
+  local s, plan = build(26)
+  for i = 0, 25 do
+    local it, at = s.by_key["p" .. i + 1], plan.stances[i]
+    eq(it.approach.x, at.x); eq(it.approach.y, at.y)
+  end
+  near(s.by_key.p8.approach.y, 280 * U, 1e-9)
+  near(s.by_key.p3.approach.y, 0, 1e-9)
+end)
+
+test("hall scene: every way through has its label and a box to tap; an arch shows a painting of the next room", function()
+  local slots = slots_of(26)
+  slots[23] = nil -- the one beyond the green arch
+  local s, plan = build(26, { slots = slots })
+  for _, p in ipairs(plan.portals) do
+    local way, words = s.by_key["way-" .. p.id], sign(s, "to-" .. p.id)
+    eq(way.portal, p.id); ok(way.interactive and way.pick_only); near(way.approach.y, p.y, 1e-9)
+    eq(words.text, p.label)
+    local r = plan.room_at(p.x, p.y)
+    ok(words.x - words.w / 2 >= r.x0 and words.x + words.w / 2 <= r.x1, "inside the room " .. p.id)
+    local seen = s.by_key["glimpse-" .. p.id]
+    if p.side == "back" then eq(seen, nil) end
+    if seen then
+      ok(not seen.interactive and not seen.piece_id)
+      ok(seen.y + seen.h / 2 < p.y + p.h and math.abs(seen.x - p.x) + seen.w / 2 < p.w / 2, "inside the opening")
+    end
+  end
+  eq(s.by_key["glimpse-great-arch"].name, "frame")
+  eq(build(26).by_key["glimpse-great-arch"].name, build(26).by_key.p23.name)
+  -- Under the green room's landing, whose board hangs down to 243.
+  local low = sign(s, "to-green-east")
+  ok(low.y + low.h / 2 <= 243 * U)
 end)
 
 test("hall scene: slots: missing, withdrawn, past the end, and gaps move nothing", function()
@@ -197,7 +233,7 @@ test("hall scene: a visitor can walk to everything there is to tap", function()
   local s, plan = build(60, { doors = EXTRA })
   local from = plan.places.entrance
   for _, it in ipairs(s.items) do
-    ok(Floor.free(plan, it.approach.x, it.approach.y), "stands in something: " .. it.key)
+    ok(Floor.contains(plan, it.approach.x, it.approach.y, 1e-6), "off the floor: " .. it.key)
     if it.interactive then ok(#Floor.path(plan, from.x, from.y, it.approach.x, it.approach.y) > 0, "no way to " .. it.key) end
   end
 end)
@@ -216,7 +252,7 @@ test("hall scene: the coin is always one, reachable and tappable, wherever it wa
         for _, it in ipairs(s.items) do if it.coin then ok(not tap, "two coins"); tap = it end end
         ok(tap and tap.interactive, "no coin " .. where)
         eq(Hit.pick(s.items, tap.x, tap.y).coin, true, where)
-        ok(plan.room_at(tap.fx, tap.fy - 0.01), "outside " .. where)
+        ok(plan.room_at(tap.x, tap.y), "outside " .. where)
         ok(#Floor.path(plan, from.x, from.y, tap.approach.x, tap.approach.y) > 0, "no way to the coin " .. where)
       end
     end
@@ -235,14 +271,15 @@ end)
 
 test("hall scene: what stands behind a counter is behind it, what is on it in front", function()
   local by = build(26).by_key
-  ok(by["help-cat-1"].z < by["help-center"].z); ok(by["help-cat-1"].fy > by["help-center"].fy)
+  ok(by["help-cat-1"].z < by["help-center"].z)
   ok(by.c6.z < by.c1.z); ok(by.c7.z > by.c1.z); ok(by.pc.z > by.pl.z)
   for _, name in ipairs { "party", "glasses", "moustache", "bow" } do ok(by["booth-" .. name].z > by["booth-table"].z, name) end
   ok(by["booth-santa"].z > by["booth-stage"].z)
   -- The visitor at the counter stands in front of it all.
   for _, key in ipairs { "c7", "help-center", "s1" } do ok(Plan.z(by[key].approach.y) > by[key].z, key) end
-  for _, it in pairs(by) do if it.z < 0 and it.key ~= "booth-rug" then ok(it.z >= Plan.Z.wall_art and it.z > Plan.Z.wall, it.key) end end
-  ok(Plan.Z.rug < by["booth-rug"].z and by["booth-rug"].z < Plan.Z.wall)
+  -- And everyone, up on the stairs too, in front of all that stands or hangs.
+  for _, it in pairs(by) do ok(it.guide or it.z > Plan.Z.floor and it.z < Plan.Z.stair, it.key) end
+  ok(by["booth-rug"].z < by["booth-stage"].z)
 end)
 
 test("hall scene: twelve statues in the plan's order, with their voices and helmets", function()
@@ -257,11 +294,11 @@ end)
 
 test("hall scene: a picture's painted part has the plan's height and stands on its foot", function()
   local by = build(26).by_key
-  local wx, wy = Plan.world(by.md.fx, by.md.fy)
-  near(by.md.h * 805 / 813, 2.3 * S, 1e-9)
+  local wx, wy = by.md.fx, by.md.fy
+  near(by.md.h * 805 / 813, 251 * U, 1e-9)
   near(by.md.y - by.md.h / 2 + by.md.h * 4 / 813, wy, 1e-9) -- four clear rows at its foot
   near(by.md.x + by.md.w * (5 + 506 / 2 - 515 / 2) / 515, wx, 1e-9)
-  near(by.g6.h, 0.36 * S, 1e-9); near(by["g6-art"].h * 102 / 105, 0.36 * S, 1e-9)
+  near(by.g6.h, 39 * U, 1e-9); near(by["g6-art"].h * 102 / 105, 39 * U, 1e-9)
 end)
 
 test("hall scene: the member's door: locked for a guest, the member's own glowing name for a member", function()
@@ -279,30 +316,31 @@ end)
 test("hall scene: doors stand at their anchors with their signs; a guide keeps his door", function()
   local s, plan = build(1, { doors = EXTRA })
   local by = s.by_key
-  near(by.d1.fx, 11.6 * S, 1e-9); near(by.d2.fx, 46 * S, 1e-9)
-  near(by.d2.h, 2.6 * S, 1e-9) -- the stored scale and `under` mean nothing at a main anchor
+  near(by.d1.fx, plan.places.atelier.x, 1e-9); near(by.d2.fx, plan.places.pond.x, 1e-9)
+  near(by.d2.h, 284 * U, 1e-9) -- the stored scale and `under` mean nothing at a main anchor
   eq(sign(s, "d1").text, "Costume Atelier"); eq(sign(s, "d2").text, "Lily Pond"); eq(sign(s, "d4").text, "Extra door 2")
   eq(by.gd2.fx, plan.people.moss.x); eq(by.gd2.fy, plan.people.moss.y); eq(by.gd2.spot.npc, "moss")
   for i = 3, 7 do
     eq(by["d" .. i].room, i == 7 and "doors-1" or i < 6 and "doors-0" or by["d" .. i].room)
-    ok(by["d" .. i].h <= 2.6 * S * 1024 / 837 + 1e-9)
+    ok(by["d" .. i].h <= 284.3 * U * 1024 / 837 + 1e-9)
   end
   ok(by.gd6 and not by.d6.interactive and by.d3.interactive)
 end)
 
+local WIDE_LABEL = 197 * U
 test("hall scene: titles fit their label: one line, two, then cut", function()
-  local lines = Scene.title_lines("Snoopy!", 2.7); eq(#lines, 1)
+  local lines = Scene.title_lines("Snoopy!", WIDE_LABEL); eq(#lines, 1)
   for _, title in ipairs { "Kiki’s Starry Dreams Over the Rhône", "Princess Mononoke x Monet's Garden", ("long words in a row "):rep(9), ("x"):rep(80), "", "  a  b " } do
-    local got, em = Scene.title_lines(title, 2.7)
-    ok(#got <= 2 and em > 0.2)
-    for _, line in ipairs(got) do ok(#line:gsub("[\128-\191]", "") * em * 0.46 <= 2.7 + 1e-6, line) end
+    local got, em = Scene.title_lines(title, WIDE_LABEL)
+    ok(#got <= 2 and em > 15 * U)
+    for _, line in ipairs(got) do ok(#line:gsub("[\128-\191]", "") * em * 0.46 <= WIDE_LABEL + 1e-6, line) end
   end
-  eq(table.concat(Scene.title_lines("Kiki’s Starry Dreams Over the Rhône", 2.75), "|"), "Kiki’s Starry Dreams|Over the Rhône")
-  ok(Scene.title_lines(("word "):rep(40), 2.7)[2]:find("…$"))
+  eq(table.concat(Scene.title_lines("Kiki’s Starry Dreams Over the Rhône", 200 * U), "|"), "Kiki’s Starry Dreams|Over the Rhône")
+  ok(Scene.title_lines(("word "):rep(40), WIDE_LABEL)[2]:find("…$"))
   local s, plan = build(26)
   for i = 1, 26 do
     local t, q = sign(s, "t" .. i), s.by_key["q" .. i]
-    eq(t.of, "p" .. i); eq(q.of, "p" .. i); near(t.x, s.by_key["p" .. i].x, 1e-9)
+    eq(t.of, "p" .. i); eq(q.of, "p" .. i); near(t.x, Mounts.place(i - 1, TALL.w, TALL.h).label_x, 1e-9)
     ok(t.w <= Mounts.place(i - 1, TALL.w, TALL.h).label_w + 1e-9 and plan)
     ok(t.y + t.h / 2 < s.by_key["p" .. i].y - s.by_key["p" .. i].h / 2, "under its painting")
   end

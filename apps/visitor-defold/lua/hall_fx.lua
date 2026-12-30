@@ -7,7 +7,7 @@ local Plan = require "lua.hall_plan"
 local M = {}
 
 local TAU = math.pi * 2
-local U = 1.5 * Plan.S / 1.36 -- the web's sizes are for a visitor 1.36 high
+local U = 164 * Plan.U / 1.36 -- the web's sizes are for a visitor 1.36 high
 
 -- config.ts ambience / coin / pedestal.notes / lobby.treeLights
 M.DUST = { count = 14, minSize = 0.02 * U, maxSize = 0.05 * U, margin = 1,
@@ -16,10 +16,10 @@ M.DUST = { count = 14, minSize = 0.02 * U, maxSize = 0.05 * U, margin = 1,
 M.PUFF = { blobs = 4, capacity = 18, offset = 0.3 * U, speedMin = 0.9 * U, speedMax = 2.2 * U, rise = 0.14 * U,
   startSize = 0.1 * U, endSize = 0.26 * U,
   seconds = 0.5, startOpacity = 0.38, color = { 0xf0 / 255, 0xd6 / 255, 0xbe / 255 } }
--- Over everything that stands (lua/hall_plan.lua z stays under 12).
+-- Over everything that stands (lua/hall_plan.lua Z ends at 0).
 M.VIGNETTE = { scale = 1.04, z = 13 }
 M.PETAL = { count = 7, z = Plan.Z.wall_art + 1, fall_margin = 0.35 * U, opacity = 0.92 }
-M.SHADOW_Z = Plan.Z.rug + 0.6 -- on the photo booth's rug, under the walls' art
+M.SHADOW_Z = Plan.Z.prop - 1 -- on the floor, over the rugs and the walls' art and under everything that stands
 M.TREE = { topper = { 0.49, 0.063 }, glow = 0.2, min = 0.22, max = 0.34, color = { 0xff / 255, 0xd8 / 255, 0xa0 / 255 } }
 M.NOTES = { width = 0.594, aspect = 288 / 214, offsetX = 0.297, offsetY = 0.477, rise = 0.271, z = 0.06, seconds = 3.2 }
 M.COIN = { wiggleEvery = 3.2, vanishSeconds = 0.35 }
@@ -183,9 +183,8 @@ function M.shadow_for(it)
   local share = SHADOW[it.name]
   if not share then return nil end
   local w = it.w * share
-  local _, foot = Plan.world(0, it.fy)
   local up = it.name == "hall-christmas-tree" and it.h * 0.05 or 0.05
-  return { x = it.x, y = foot + up, w = w, h = math.max(0.07 * U, w * 0.2), z = M.SHADOW_Z }
+  return { x = it.x, y = it.fy + up, w = w, h = math.max(0.07 * U, w * 0.2), z = M.SHADOW_Z }
 end
 
 -- The tree -------------------------------------------------------------------------------------------

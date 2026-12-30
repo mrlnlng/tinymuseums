@@ -53,18 +53,16 @@ test("advent: every hall treat stands on the floor in view, near where a visitor
   local placed = Doors.place({ { id = "atelier", to = "atelier", x = 0, style = "gallery" }, { id = "hall-pond-1", to = "pond", x = 1, style = "forest" } })
   local scene = Scene.build { plan = plan, slots = {}, total = 26, doors = placed }
   local start, rooms, count = plan.places.entrance, {}, 0
-  local spot = {}
-  for _, s in ipairs(A.SPOTS.hall) do spot[s.day] = s end
   for _, it in ipairs(A.active(A.start(A.empty(), 5), "hall", plan)) do
-    local s, name = spot[it.day], "treat " .. it.day
-    local room = plan.room_at(s.fx, s.fy)
-    ok(room and s.fx - it.w / 2 > room.x0 and s.fx + it.w / 2 < room.x1, name .. " is clear of the side walls")
-    ok(it.y - it.h / 2 >= room.y0 * Plan.K + 0.3, name .. " is above the front kerb")
+    local name = "treat " .. it.day
+    local room = plan.room_at(it.x, it.y)
+    ok(room and it.x - it.w / 2 > room.x0 and it.x + it.w / 2 < room.x1, name .. " is clear of the side walls")
+    ok(math.abs(it.y - it.h / 2 - it.at.y) < 10 * Plan.U, name .. " stands on what the visitor walks on")
     if not rooms[room.id] then rooms[room.id], count = true, count + 1 end
-    local x, y = Floor.nearest(plan, s.fx, s.fy)
-    ok(math.sqrt((x - s.fx) ^ 2 + (y - s.fy) ^ 2) < Plan.S, name .. " has floor beside it")
-    ok(#Floor.path(plan, start.x, start.y, x, y) > 0, name .. " can be walked to")
-    local tap = A.MIN_TAP / (390 / (12.2 * Plan.S)) / 2 -- a sideways phone, where the 44 px box is widest
+    ok(plan.surface_at(it.at.x, it.at.y), name .. " is on a surface"); near(it.at.x, it.x)
+    ok(#Floor.path(plan, start.x, start.y, it.at.x, it.at.y) > 0, name .. " can be walked to")
+    ok(A.in_reach(plan, it, it.at.x, it.at.y), name .. " can be taken there")
+    local tap = A.MIN_TAP / (390 / (1000 * Plan.U)) / 2 -- a sideways phone, where the 44 px box is widest
     for _, o in ipairs(scene.items) do
       if o.z > it.z then
         local w = math.min(it.x + it.w / 2, o.x + o.w / 2) - math.max(it.x - it.w / 2, o.x - o.w / 2)
@@ -74,7 +72,16 @@ test("advent: every hall treat stands on the floor in view, near where a visitor
       ok(not o.interactive or math.abs(o.x - it.x) > tap or math.abs(o.y - it.y) > tap, name .. " leaves " .. o.key .. " its tap")
     end
   end
-  ok(count >= 9, "spread through the building")
+  ok(count >= 8, "spread through the building")
+end)
+
+test("advent: a treat on the deck is not taken from the floor right below it, nor one from another room", function()
+  local plan = Plan.new { slots = 26, doors = 0 }
+  local deck, other = plan.stances[7], plan.places.green
+  local treat = { at = { x = deck.x, y = deck.y } }
+  ok(A.REACH > deck.y and Floor.contains(plan, deck.x, 0))
+  ok(not A.in_reach(plan, treat, deck.x, 0)); ok(not A.in_reach(plan, treat, other.x, other.y))
+  ok(A.in_reach(plan, treat, deck.x - 100 * Plan.U, deck.y))
 end)
 
 test("advent: a small treat still has a 44 px tap box", function()

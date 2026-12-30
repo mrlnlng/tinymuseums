@@ -1,7 +1,7 @@
 -- The museum's NPCs (features/npcs/npc-layer.ts): lua/npc_layer.lua (in the hall lua/npc_hall.lua) decides who stands where on which cel;
 -- this streams each one's walk and idle sheets (assets/pieces/npc-<id>-*.png, as the scenery is) the
 -- first time it comes within a screen of the view, and draws it, its floor shadow and its emote badge,
--- in front of the scenery and behind the visitor; the hall sorts them by their feet. The hall sends its plan ("layout").
+-- in front of the scenery and behind the visitor; the hall says each one's depth. The hall sends its plan ("layout").
 local Cast = require "lua.npc_cast"
 local Layer = require "lua.npc_layer"
 local HallCast = require "lua.npc_hall"
@@ -37,7 +37,6 @@ local CEL_W, CEL_H = Cast.FRAME.width * WPP, Cast.FRAME.height * WPP
 local FLOOR_Y = 0.12 - 1.36 / 2 -- config.ts character.centerY - height / 2: where the visitor's feet stand
 local Z = Layers.NPC -- the visitor stands at Layers.PLAYER
 local BADGE_PAD = 10 -- emotes.lua: the badge image's shadow margin, CSS px
-local HALL_SHADOW = Plan.Z.label + 1 -- on the hall's floor, behind everything that stands on it
 
 local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -144,9 +143,9 @@ local function relayer(self)
   end
 end
 
--- d.y: the feet on the hall's floor; the other rooms have none, and see their whole height.
+-- d.y: the height of the surface under the feet in the hall; the other rooms have none, and see their whole height.
 local function draw(self, d, cam_x, cam_y, vw, ppu, S, vh)
-  local floor = d.y and d.y * Plan.K + (d.lift or 0) or (d.floor_y or FLOOR_Y) + (d.lift or 0)
+  local floor = d.y and d.y + (d.lift or 0) or (d.floor_y or FLOOR_Y) + (d.lift or 0)
   local scale = d.scale or 1
   local cel_w, cel_h = CEL_W * scale, CEL_H * scale
   local anchor_dx = (Cast.FRAME.width / 2 - Cast.member(d.id).anchorX) * WPP * scale
@@ -204,8 +203,7 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S, vh)
   if d.counter_top then z_body = Layers.COUNTER_KEEPER end
   local z_badge = d.front and Layers.NPC_FRONT.badge or z.badge
   if d.y then
-    z_body, z_shadow = Plan.z(d.y), HALL_SHADOW
-    z_badge = z_body + 0.01
+    z_body, z_shadow, z_badge = d.z, d.z - 0.0005, d.z + 0.0005
   end
   local body_y = floor + (Cast.FRAME.height / 2 - (Cast.FRAME.height - Cast.FRAME.anchorY)) * WPP * scale
   go.set_position(vec(d.x + d.facing * anchor_dx, body_y, z_body), v.body.id)
@@ -213,7 +211,7 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S, vh)
   local tap_top = body_y + cel_h / 2
   local tap_bottom = math.max(body_y - cel_h / 2, d.counter_top or -math.huge)
   if d.y then
-    NpcHit.add(d.id, d.x + d.facing * anchor_dx, (tap_top + tap_bottom) / 2, cel_w, tap_top - tap_bottom, d.guide, z_body)
+    if d.talks then NpcHit.add(d.id, d.x + d.facing * anchor_dx, (tap_top + tap_bottom) / 2, cel_w, tap_top - tap_bottom, d.guide, z_body) end
   elseif not d.builder then
     local ppu_css = ppu * S.css_w / (S.w / S.dpr)
     NpcHit.add(d.id, S.css_w / 2 + (d.x + d.facing * anchor_dx - cam_x) * ppu_css,
@@ -389,8 +387,8 @@ end
 -- their tap boxes stand in the very view that is drawn.
 function late_update(self, dt)
   local cam, p = View.camera, View.player
-  -- The visitor's first real place: their feet are never on the threshold line itself.
-  if not self.hall or self.cleared or not cam or not p or p.y <= 0 then return end
+  -- At 0 until the visitor is first put down: their feet never come to a room's very end.
+  if not self.hall or self.cleared or not cam or not p or p.x == 0 then return end
   NpcHit.begin(cam)
   local now = socket.gettime() * 1000
   if now >= (self.second_at or 0) then

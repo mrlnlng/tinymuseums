@@ -48,11 +48,11 @@ M.GLOW = { w = 1.45, h = 3, color = { 1, 0.8, 0.42, 0.85 } } -- in plaque widths
 
 -- The cream label's art (assets/dobo/label_cream.png), nine-sliced (main/signs/plaque.go): one of its pixels is
 -- BOARD_PX units on every board, so all have the same edge and tails whatever their size.
-M.BOARD_PX = 0.0095
+M.BOARD_PX = 0.7 * Plan.U
 -- Every board, then all their words: two draws.
 M.BOARD_Z, M.WORDS_Z = Plan.Z.label, Plan.Z.label + 0.1
 local TAIL = 16 * M.BOARD_PX -- how far a ribbon tail cuts into each end of a board
-local AIR = 0.08
+local AIR = 6 * Plan.U
 
 -- The size of a sign's words, from its longest line's real width in ems: as large as its board holds.
 function M.em(s, longest)
@@ -67,8 +67,9 @@ function M.line_y(s, i, em)
   return s.y + ((#s.lines + 1) / 2 - i) * (s.kind == "door" and 1.25 or 1.15) * em
 end
 
--- Signs are made MARGIN ahead of the view; the set is looked at again once the view has moved STEP or changed size.
-M.MARGIN, M.STEP = 4, 2
+-- Signs are made MARGIN ahead of the view, which is further than it jumps from one fixed panel to the next; the set is
+-- looked at again once the view has moved STEP or changed size.
+M.MARGIN, M.STEP = 700 * Plan.U, 100 * Plan.U
 function M.moved(seen, cam)
   return math.abs(cam.x - seen.x) > M.STEP or math.abs(cam.y - seen.y) > M.STEP or cam.w ~= seen.w or cam.h ~= seen.h
 end

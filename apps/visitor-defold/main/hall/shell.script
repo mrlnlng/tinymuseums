@@ -1,5 +1,5 @@
--- The hall's building: floors, walls and light as one mesh, and the arches. Message "plan" { slots, doors }
--- builds it, and builds it again when the hall has grown.
+-- The hall's building: each room's walls, floor and light as one mesh, shown while the camera is there, and the two
+-- stairs. Message "plan" { slots, doors } builds it, and builds it again when the hall has grown.
 local HallPlan = require "lua.hall_plan"
 local HallMounts = require "lua.hall_mounts"
 local HallShell = require "lua.hall_shell"
@@ -30,46 +30,68 @@ local function vertices(quads)
   return buf
 end
 
+-- A mesh of its own at depth `z`, off until the camera comes.
+local function mesh(self, quads, z)
+  self.made = self.made + 1
+  local made = resource.create_buffer(("/hall/room-%d.bufferc"):format(self.made), { buffer = vertices(quads) })
+  local id = factory.create("#room", vmath.vector3(0, 0, z))
+  local url = msg.url(nil, id, "mesh")
+  go.set(url, "vertices", made)
+  msg.post(url, "disable")
+  return { id = id, buffer = made, url = url }
+end
+
+local function stair(self, s, image, z)
+  local id = factory.create("#stair", vmath.vector3(s.x, s.y, z))
+  local url = msg.url(nil, id, "sprite")
+  sprite.play_flipbook(url, image)
+  go.set(url, "size", vmath.vector3(s.w, s.h, 0))
+  self.stairs[#self.stairs + 1] = id
+end
+
+local function clear(self)
+  for _, r in ipairs(self.rooms) do
+    for _, m in ipairs(r.meshes) do
+      go.delete(m.id)
+      resource.release(m.buffer)
+    end
+  end
+  for _, id in ipairs(self.stairs) do go.delete(id) end
+  self.rooms, self.stairs = {}, {}
+end
+
 local function build(self, slots, doors)
   local plan = HallPlan.new { slots = slots, doors = doors }
-  local lights = {}
+  local lights, Z = {}, HallPlan.Z
   for i = 0, slots - 1 do lights[i + 1] = HallMounts.place(i, 1, 1.4) end
-  resource.set_buffer(go.get("#mesh", "vertices"), vertices(HallShell.build(plan, lights)))
-  for _, a in ipairs(self.arches) do
-    go.delete(a.id)
-    resource.release(a.buffer)
+  clear(self)
+  for i, r in ipairs(HallShell.build(plan, lights)) do
+    -- A mesh is drawn in list order, so it needs one depth: the floor's, behind everything.
+    local meshes = { mesh(self, r.quads, Z.floor) }
+    if r.front then meshes[2] = mesh(self, r.front, (Z.rail + Z.lower) / 2) end
+    self.rooms[i] = { x0 = r.x0, x1 = r.x1, meshes = meshes, shown = false }
   end
-  self.arches = {}
-  self.built = self.built + 1
-  for i, a in ipairs(HallShell.arches(plan)) do
-    local made = resource.create_buffer(("/hall/arch-%d-%d.bufferc"):format(self.built, i), { buffer = vertices(a.quads) })
-    -- As deep as a visitor standing in it: those beyond it pass behind.
-    local id = factory.create("#arch", vmath.vector3(0, 0, HallPlan.z(a.y)))
-    local mesh = msg.url(nil, id, "mesh")
-    go.set(mesh, "vertices", made)
-    self.arches[i] = { id = id, buffer = made, mesh = mesh, arch = a, solid = 1, shown = 0 }
+  for _, s in ipairs(HallShell.stairs(plan)) do
+    stair(self, s, "loft-body", Z.stair)
+    stair(self, s, "loft-rail", Z.rail)
   end
 end
 
--- An arch fades while it would hide the player walking behind it.
-local BEHIND, TALL = 0.12, 1.5 * HallPlan.S
-function update(self, dt)
-  local p = View.player
-  for _, a in ipairs(self.arches) do
-    local arch, feet = a.arch, p and p.y * HallPlan.K
-    local hidden = p and p.y > arch.y and p.x > arch.x0 and p.x < arch.x1 and feet < arch.top and feet + TALL > arch.foot
-    a.solid = a.solid + ((hidden and BEHIND or 1) - a.solid) * (1 - math.exp(-12 * dt))
-    if math.abs(a.solid - a.shown) > 0.004 then
-      a.shown = a.solid
-      go.set(a.mesh, "look", vmath.vector4(a.solid, 1, 0, 0))
+-- Rooms stand far apart, so the camera sees one, or none of the others' walls.
+function update(self)
+  local cam = View.camera
+  if not cam then return end
+  for _, r in ipairs(self.rooms) do
+    local shown = cam.x + cam.w / 2 > r.x0 and cam.x - cam.w / 2 < r.x1
+    if shown ~= r.shown then
+      r.shown = shown
+      for _, m in ipairs(r.meshes) do msg.post(m.url, shown and "enable" or "disable") end
     end
   end
 end
 
 function init(self)
-  self.arches, self.built = {}, 0
-  -- One mesh drawn in list order, so it needs one depth: the floor's, behind everything.
-  go.set_position(vmath.vector3(0, 0, HallPlan.Z.floor))
+  self.rooms, self.stairs, self.made = {}, {}, 0
 end
 
 function on_message(self, message_id, message)

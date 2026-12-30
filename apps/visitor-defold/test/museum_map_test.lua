@@ -143,7 +143,18 @@ test("museum map: every spot in the hall is a place on its plan that a visitor c
   eq(#Map.SPOT_ORDER, 6)
   for _, id in ipairs(Map.SPOT_ORDER) do
     local at = plan.places[Plan.spot(id)]
-    ok(Floor.free(plan, at.x, at.y), id)
+    ok(Floor.contains(plan, at.x, at.y), id)
     ok(#Floor.path(plan, from.x, from.y, at.x, at.y) > 0 or at == from, id)
   end
+end)
+
+test("museum map: stale or missing destinations return to the entrance", function()
+  local Plan = require "lua.hall_plan"
+  local plan = Plan.new { slots = 26, doors = 0 }
+  eq(Map.destination(plan, nil, 60), nil)
+  eq(Map.destination(plan, { spot = "ochre", at = 59 }, 60), "ochre")
+  eq(Map.destination(plan, { spot = "ochre", at = 29 }, 60), "entrance")
+  eq(Map.destination(plan, { spot = "removed", at = 59 }, 60), "entrance")
+  plan.places[Plan.spot("ochre")] = nil
+  eq(Map.destination(plan, { spot = "ochre", at = 59 }, 60), "entrance")
 end)

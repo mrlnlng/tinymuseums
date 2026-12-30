@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  addPassage, anchorDoors, annexColumns, checkDoors, DEFAULT_DOORS, doorName, doorTarget, editDoor, HALL_PLAN, placeHallDoors, planAnchors, readDoors, removeDoor,
+  addPassage, anchorDoors, annexColumns, checkDoors, DEFAULT_DOORS, doorName, doorTarget, editDoor, HALL_PLAN, hallPlace, placeHallDoors, planAnchors, readDoors, removeDoor,
   type HallDoorRecord, type MuseumDoor,
 } from './doors.ts'
 
@@ -93,10 +93,11 @@ test('a hall door can have a guide, who needs something to say', () => {
 })
 
 // The same cases run in Lua: apps/visitor-defold/test/hall_doors_test.lua.
-const { plan, cases } = JSON.parse(
+const { plan, annexX, cases } = JSON.parse(
   readFileSync(new URL('../../../../apps/visitor-defold/test/hall-doors-cases.json', import.meta.url), 'utf8'),
 ) as {
   plan: number[][]
+  annexX: number[]
   cases: {
     name: string
     doors: HallDoorRecord[]
@@ -140,6 +141,10 @@ for (const c of cases) {
 
 test("the Studio's floor plan is the hall's rooms", () => {
   assert.deepEqual(HALL_PLAN, plan)
+  assert.equal(annexX.length, 24)
+  annexX.forEach((x, n) => {
+    assert.deepEqual(hallPlace(`door-${n}`), { x, wall: 0, stand: { x, y: 0 } })
+  })
 })
 
 test('only a hall door can name an anchor, and reading sets it aside', () => {

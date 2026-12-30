@@ -2,13 +2,14 @@
 -- resting near the board long enough sits them down by themselves; walking, a tap, moving the view, or the
 -- seat going out of view gets them up. The room's one seat is shared (claim/taken). No Defold calls.
 local Plan = require "lua.hall_plan"
+local Floor = require "lua.hall_floor"
 
 local M = {}
 M.__index = M
 
-M.SIT = { hopSeconds = 0.45, hopLift = 0.35 * Plan.S, idleSeconds = 10, nearDistance = 13.5 } -- config.ts sit
+M.SIT = { hopSeconds = 0.45, hopLift = 38 * Plan.U, idleSeconds = 10, nearDistance = 984 * Plan.U } -- config.ts sit
 M.SEAT = { u = 0.228, v = 0.5, height = 0.589 } -- the seated visitor on the sit area's art: middle, and share of its height
-M.STAND_H = 1.5 * Plan.S -- the visitor on their feet
+M.STAND_H = 164 * Plan.U -- the visitor on their feet
 M.ART = { w = 515, h = 632 }                                                       -- bunny-sit.png
 M.BEANBAG = { u = { 0, 0.44 }, v = { 0.029, 0.608 }, occupiedTop = 0.804 }         -- config.ts guestBoard.sitArea.beanbag
 
@@ -38,6 +39,13 @@ function M:approach(t, follow)
   self.share.claim(true)
   t:hold(self.at.x, self.at.y, follow)
   self.held = t.held_at
+end
+
+-- Something else took the visitor (a door, a map trip): the seat is free, the walk theirs.
+function M:let_go()
+  if self.state == "free" then return end
+  self.state, self.perch = "free", nil
+  self.share.claim(false)
 end
 
 function M:stand_up(t)
@@ -85,14 +93,14 @@ end
 function M:update(dt, t, view, can_sit)
   local taken = self.share.taken()
   if self.state == "free" then
-    local near = (t.x - self.at.x) ^ 2 + (t.y - self.at.y) ^ 2 <= M.SIT.nearDistance ^ 2
-    if near and can_sit and t.idle_seconds >= M.SIT.idleSeconds and not taken then self:approach(t, true) end
+    if can_sit and t.idle_seconds >= M.SIT.idleSeconds and not taken then
+      local walk = Floor.reach(t.plan, t.x, t.y, self.at.x, self.at.y)
+      if walk and walk <= M.SIT.nearDistance then self:approach(t, true) end
+    end
     return
   end
   if t.held_at and t.held_at ~= self.held then -- a door or a map trip took the visitor: theirs to finish
-    self.state, self.perch = "free", nil
-    self.share.claim(false)
-    return
+    return self:let_go()
   end
   if taken and self.state ~= "leaving" then
     if self.state == "approaching" then return self:stand_up(t) end

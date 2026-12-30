@@ -1,124 +1,44 @@
--- Where a visitor may stand and walk on a plan's floor (lua/hall_plan.lua), in floor units. A visitor is a square
--- reaching RADIUS each way from their feet. What depends on the plan alone is worked out once per plan. No Defold calls.
+-- Walking on a plan's surfaces (lua/hall_plan.lua), in world units. A room has one level floor, and may have one stair
+-- up from somewhere along it to the end of a deck. No Defold calls.
 local Plan = require "lua.hall_plan"
 local M = {}
 
-local S, RADIUS = Plan.S, Plan.RADIUS
-local floor, abs, min, max = math.floor, math.abs, math.min, math.max
--- Standing against a wall is free, to within TOUCH. Routes keep KEEP further off, so rounding never blocks one.
-local TOUCH, KEEP = 1e-6, 1e-4
-local REACH, ROOMY = RADIUS - TOUCH, RADIUS + KEEP
-local STEP = RADIUS * 2 -- less than the thinnest thing a visitor could pass through
-local ROW = 1000        -- tile keys: column + ROW * row; wider than any hall
+local U = Plan.U
+local abs, min, max, sqrt = math.abs, math.min, math.max, math.sqrt
+local ON = 0.02         -- feet this near a surface are on it
+local GRAB = 90 * U     -- up or down alone finds a stair's end from this far along the floor
+local DELIBERATE = 0.38 -- a stick this much more sideways than up walks past the stair
+local BOARD, STEP = 37 * U, 30 * U -- how far below and above a step's walking line a tap is still on it
 
 local caches = setmetatable({}, { __mode = "k" })
 
-local function inside(r, x, y) return x >= r.x0 and x <= r.x1 and y >= r.y0 and y <= r.y1 end
-
--- Does the straight line from a to b pass through this rect? Along its edge does not count.
-local function hits(r, ax, ay, bx, by)
-  local t0, t1 = 0, 1
-  local dx, dy = bx - ax, by - ay
-  if dx == 0 then
-    if ax <= r.x0 or ax >= r.x1 then return false end
-  else
-    local a, b = (r.x0 - ax) / dx, (r.x1 - ax) / dx
-    if a > b then a, b = b, a end
-    t0, t1 = max(t0, a), min(t1, b)
-  end
-  if dy == 0 then
-    if ay <= r.y0 or ay >= r.y1 then return false end
-  else
-    local a, b = (r.y0 - ay) / dy, (r.y1 - ay) / dy
-    if a > b then a, b = b, a end
-    t0, t1 = max(t0, a), min(t1, b)
-  end
-  return t1 - t0 > 1e-9
-end
-
-local function blocked(region, x, y)
-  for _, b in ipairs(region.boxes) do
-    if x > b.x0 and x < b.x1 and y > b.y0 and y < b.y1 then return true end
-  end
-  return false
-end
-
-local function open_line(region, ax, ay, bx, by)
-  for _, b in ipairs(region.boxes) do
-    if hits(b, ax, ay, bx, by) then return false end
-  end
-  return true
-end
-
--- The feet may be anywhere in a union of rects, `regions`: each room less a margin, and one across each opening.
--- `nodes` are the points a shortest walk can turn at: the ends of openings and the corners of boxes.
+-- Per room: its level surfaces, and its stair as one line `length` long, going up to the `side`.
 local function build(plan)
-  local c = { tiles = {}, boxes = {}, regions = {}, nodes = {} }
-  local rects = {}
-  for _, list in ipairs { plan.rooms, plan.portals } do
-    for _, r in ipairs(list) do if not r.closed then rects[#rects + 1] = r end end
-  end
-  local solid = {}
-  for i, b in ipairs(plan.boxes) do
-    solid[i] = { x0 = b.x0 - ROOMY, y0 = b.y0 - ROOMY, x1 = b.x1 + ROOMY, y1 = b.y1 + ROOMY }
-    for tx = floor((b.x0 - RADIUS) / S), floor((b.x1 + RADIUS) / S) do
-      for ty = floor((b.y0 - RADIUS) / S), floor((b.y1 + RADIUS) / S) do
-        local key = tx + ROW * ty
-        c.boxes[key] = c.boxes[key] or {}
-        table.insert(c.boxes[key], b)
-      end
+  local c = { rooms = {}, portals = {} }
+  for _, r in ipairs(plan.rooms) do c.rooms[r.id] = { room = r, flats = {}, portals = {} } end
+  for _, s in ipairs(plan.surfaces) do
+    local room = c.rooms[s.room]
+    if s.stair then
+      local stair = room.stair or { room = room, length = 0 }
+      room.stair = stair
+      s = { x0 = s.x0, y0 = s.y0, x1 = s.x1, y1 = s.y1, from = stair.length, long = sqrt((s.x1 - s.x0) ^ 2 + (s.y1 - s.y0) ^ 2) }
+      stair[#stair + 1], stair.length = s, stair.length + s.long
+    else
+      room.flats[#room.flats + 1] = s
     end
   end
-  local function region(x0, y0, x1, y1)
-    local r = { x0 = x0, y0 = y0, x1 = x1, y1 = y1, boxes = {}, next = {}, nodes = {} }
-    for _, b in ipairs(solid) do
-      if b.x0 < x1 and b.x1 > x0 and b.y0 < y1 and b.y1 > y0 then r.boxes[#r.boxes + 1] = b end
-    end
-    c.regions[#c.regions + 1] = r
-    return r
-  end
-  local function node(x, y, a, b)
-    if not inside(a, x, y) or blocked(a, x, y) or b and blocked(b, x, y) then return end
-    local n = { x = x, y = y, a, b }
-    c.nodes[#c.nodes + 1] = n
-    for _, r in ipairs(n) do r.nodes[#r.nodes + 1] = n end
-  end
-
-  local rooms = {}
-  for i, r in ipairs(rects) do
-    rooms[i] = region(r.x0 + ROOMY, r.y0 + ROOMY, r.x1 - ROOMY, r.y1 - ROOMY)
-    for tx = floor(r.x0 / S + 0.5), floor(r.x1 / S + 0.5) - 1 do
-      for ty = floor(r.y0 / S + 0.5), floor(r.y1 / S + 0.5) - 1 do c.tiles[tx + ROW * ty] = rooms[i] end
+  for _, room in pairs(c.rooms) do
+    local st = room.stair
+    if st then
+      st.foot_x, st.top_x = st[1].x0, st[#st].x1
+      st.floor, st.deck = room.flats[1], room.flats[2]
     end
   end
-  for i, a in ipairs(rects) do
-    for j, b in ipairs(rects) do
-      local x0, x1, y0, y1 = max(a.x0, b.x0), min(a.x1, b.x1), max(a.y0, b.y0), min(a.y1, b.y1)
-      local gap
-      if a.x1 == b.x0 and y1 > y0 then
-        gap = region(a.x1 - ROOMY, y0 + ROOMY, a.x1 + ROOMY, y1 - ROOMY)
-        for _, y in ipairs { gap.y0, (y0 + y1) / 2, gap.y1 } do
-          node(gap.x0, y, gap, rooms[i])
-          node(gap.x1, y, gap, rooms[j])
-        end
-      elseif a.y1 == b.y0 and x1 > x0 then
-        gap = region(x0 + ROOMY, a.y1 - ROOMY, x1 - ROOMY, a.y1 + ROOMY)
-        for _, x in ipairs { gap.x0, (x0 + x1) / 2, gap.x1 } do
-          node(x, gap.y0, gap, rooms[i])
-          node(x, gap.y1, gap, rooms[j])
-        end
-      end
-      if gap then
-        gap.next = { rooms[i], rooms[j] }
-        table.insert(rooms[i].next, gap)
-        table.insert(rooms[j].next, gap)
-      end
-    end
-  end
-  for _, r in ipairs(c.regions) do
-    for _, b in ipairs(r.boxes) do
-      node(b.x0, b.y0, r) node(b.x1, b.y0, r) node(b.x0, b.y1, r) node(b.x1, b.y1, r)
-    end
+  for i, p in ipairs(plan.portals) do
+    c.portals[p.id] = p
+    p = { id = p.id, x = p.x, y = p.y, to = p.to, n = i }
+    c.portals[i] = p
+    table.insert(c.rooms[plan.portals[i].room].portals, p)
   end
   return c
 end
@@ -132,222 +52,229 @@ local function cache(plan)
   return c
 end
 
-local function on_floor(c, x, y) return c.tiles[floor(x / S) + ROW * floor(y / S)] ~= nil end
-
-local function free(c, x, y)
-  if not (on_floor(c, x - REACH, y - REACH) and on_floor(c, x + REACH, y - REACH)
-    and on_floor(c, x - REACH, y + REACH) and on_floor(c, x + REACH, y + REACH)) then return false end
-  local near = c.boxes[floor(x / S) + ROW * floor(y / S)]
-  if near then
-    for i = 1, #near do
-      local b = near[i]
-      if x + REACH > b.x0 and x - REACH < b.x1 and y + REACH > b.y0 and y - REACH < b.y1 then return false end
-    end
+-- The room a point is in, or the one whose floor is nearest.
+local function room_of(c, plan, x)
+  local best, least = nil, math.huge
+  local r = plan.room_at(x, 0)
+  if r then return c.rooms[r.id] end
+  for _, room in ipairs(plan.rooms) do
+    local d = max(room.x0 - x, x - room.x1)
+    if d < least then best, least = room, d end
   end
-  return true
+  return best and c.rooms[best.id]
 end
 
--- Is this point on the floor, or within `slack` of it (sideways and in depth each)?
-function M.contains(plan, x, y, slack)
-  local b, c = plan.bounds, cache(plan)
-  slack = slack or 0
-  if not (x >= b.x0 - slack and x <= b.x1 + slack and y >= b.y0 - slack and y <= b.y1 + slack) then return false end
-  for tx = floor((x - slack) / S), floor((x + slack) / S) do
-    for ty = floor((y - slack) / S), floor((y + slack) / S) do
-      if c.tiles[tx + ROW * ty] then return true end
+local function stair_point(st, along)
+  for i = 1, #st do
+    local s = st[i]
+    if along <= s.from + s.long or i == #st then
+      local t = min(1, (along - s.from) / s.long)
+      return s.x0 + (s.x1 - s.x0) * t, s.y0 + (s.y1 - s.y0) * t
     end
   end
-  return false
 end
 
--- May a visitor stand here?
-function M.free(plan, x, y) return free(cache(plan), x, y) end
-
--- The nearest point routes may use.
-local function snap(c, x, y)
-  local best, bx, by = math.huge, x, y
-  local function try(r, px, py)
+-- The nearest place to walk in the point's room: x, y, how far off, and where that is: a level surface, or the stair
+-- and how far up it. Where the two meet it is the level one.
+local function snap(c, plan, x, y)
+  local room = room_of(c, plan, x)
+  if not room then return x, y, math.huge end
+  local bx, by, least, flat, stair, along = x, y, math.huge, nil, nil, nil
+  for i = 1, #room.flats do
+    local f = room.flats[i]
+    local px = max(f.x0, min(f.x1, x))
+    local d = (px - x) ^ 2 + (f.y0 - y) ^ 2
+    if d < least then bx, by, least, flat = px, f.y0, d, f end
+  end
+  local st = room.stair
+  for i = 1, st and #st or 0 do
+    local s = st[i]
+    local dx, dy = s.x1 - s.x0, s.y1 - s.y0
+    local t = max(0, min(1, ((x - s.x0) * dx + (y - s.y0) * dy) / (s.long * s.long)))
+    local px, py = s.x0 + dx * t, s.y0 + dy * t
     local d = (px - x) ^ 2 + (py - y) ^ 2
-    if d < best and not blocked(r, px, py) then best, bx, by = d, px, py end
+    if d < least - 1e-14 then bx, by, least, flat, stair, along = px, py, d, nil, st, s.from + s.long * t end
   end
-  for _, r in ipairs(c.regions) do try(r, max(r.x0, min(r.x1, x)), max(r.y0, min(r.y1, y))) end
-  if best == 0 then return bx, by end
-  -- Inside a box: beside it, level with the point or with the edge of the next box.
-  for _, r in ipairs(c.regions) do
-    local qx, qy = max(r.x0, min(r.x1, x)), max(r.y0, min(r.y1, y))
-    if (qx - x) ^ 2 + (qy - y) ^ 2 < best and blocked(r, qx, qy) then
-      local xs, ys = { qx }, { qy }
-      for _, b in ipairs(r.boxes) do
-        if b.x0 >= r.x0 then xs[#xs + 1] = b.x0 end
-        if b.x1 <= r.x1 then xs[#xs + 1] = b.x1 end
-        if b.y0 >= r.y0 then ys[#ys + 1] = b.y0 end
-        if b.y1 <= r.y1 then ys[#ys + 1] = b.y1 end
-      end
-      for _, px in ipairs(xs) do for _, py in ipairs(ys) do try(r, px, py) end end
-    end
-  end
-  return bx, by
+  return bx, by, sqrt(least), flat, stair, along
 end
 
 function M.nearest(plan, x, y)
-  local c = cache(plan)
-  if free(c, x, y) then return x, y end
-  return snap(c, x, y)
+  local nx, ny = snap(cache(plan), plan, x, y)
+  return nx, ny
 end
 
--- How far from x, y a visitor gets on the way dx, dy (one of them 0): 0 to 1.
-local function reach(c, x, y, dx, dy)
-  if free(c, x + dx, y + dy) then return 1 end
-  local lo, hi = 0, 1
-  for _ = 1, 20 do
-    local t = (lo + hi) / 2
-    if free(c, x + dx * t, y + dy * t) then lo = t else hi = t end
-  end
-  return lo
+-- Is this point on a surface, or within `slack` of one?
+function M.contains(plan, x, y, slack)
+  if x ~= x or y ~= y then return false end
+  local _, _, off = snap(cache(plan), plan, x, y)
+  return off <= max(slack or 0, ON)
 end
 
--- Move toward nx, ny, sliding along whatever is in the way.
-function M.slide(plan, x, y, nx, ny)
-  local c = cache(plan)
-  if not free(c, x, y) then x, y = snap(c, x, y) end
-  local dx, dy = nx - x, ny - y
-  local n = math.ceil(max(abs(dx), abs(dy)) / STEP)
-  dx, dy = dx / n, dy / n
-  for _ = 1, n do
-    if dx ~= 0 then x = x + dx * reach(c, x, y, dx, 0) end
-    if dy ~= 0 then y = y + dy * reach(c, x, y, 0, dy) end
-  end
-  return x, y
+-- Which way along a stair a direction leads: up (1), down (-1) or neither. Up and down outweigh left and right.
+local function climb(st, dir_x, dir_y)
+  local along = (st.top_x > st.foot_x and dir_x or -dir_x) + dir_y
+  if abs(along) < 1e-6 then along = dir_y end
+  return along > 1e-6 and 1 or along < -1e-6 and -1 or 0
 end
 
--- The regions a point stands in.
-local function regions_at(c, x, y)
-  local out, home = {}, c.tiles[floor(x / S) + ROW * floor(y / S)]
-  if not home then return out end
-  if inside(home, x, y) then out[1] = home end
-  for _, r in ipairs(home.next) do if inside(r, x, y) then out[#out + 1] = r end end
-  return out
-end
-
--- How much of the line from a to b is done when it leaves this region.
-local function exit_at(r, ax, ay, dx, dy)
-  local t = math.huge
-  if dx ~= 0 then t = ((dx > 0 and r.x1 or r.x0) - ax) / dx end
-  if dy ~= 0 then t = min(t, ((dy > 0 and r.y1 or r.y0) - ay) / dy) end
-  return t
-end
-
--- Is the straight walk from a to b clear? Goes from region to region along it.
-local function sees(c, ax, ay, bx, by)
-  local dx, dy = bx - ax, by - ay
-  local options, t = regions_at(c, ax, ay), 0
-  while true do
-    local go, far = nil, t
-    local px, py = ax + dx * t, ay + dy * t
-    for _, r in ipairs(options) do
-      if px > r.x0 - 1e-7 and px < r.x1 + 1e-7 and py > r.y0 - 1e-7 and py < r.y1 + 1e-7 then
-        local e = exit_at(r, ax, ay, dx, dy)
-        if e > far + 1e-9 then go, far = r, e end
-      end
-    end
-    if not go or not open_line(go, ax, ay, bx, by) then return false end
-    if far >= 1 - 1e-9 then return true end
-    options, t = go.next, far
-  end
-end
-
-local function distance(ax, ay, bx, by) return math.sqrt((ax - bx) ^ 2 + (ay - by) ^ 2) end
-
--- The nodes a straight walk away from this one, in its own regions; worked out when first needed.
-local function links(n)
-  if not n.links then
-    n.links = {}
-    for _, r in ipairs(n) do
-      for _, m in ipairs(r.nodes) do
-        if m ~= n and open_line(r, n.x, n.y, m.x, m.y) then
-          n.links[#n.links + 1] = { node = m, d = distance(n.x, n.y, m.x, m.y) }
-        end
-      end
-    end
-  end
-  return n.links
-end
-
--- A* over the nodes, from the visitor to the goal: the points between, or nil.
-local function search(c, sx, sy, gx, gy)
-  local cost, from, open, done = {}, {}, {}, {}
-  local goal = { x = gx, y = gy }
-  local goal_regions = {}
-  for _, r in ipairs(regions_at(c, gx, gy)) do goal_regions[r] = true end
-  local function relax(m, d, n)
-    if done[m] or cost[m] and cost[m] <= d then return end
-    if not cost[m] then open[#open + 1] = m end
-    cost[m], from[m] = d, n
-  end
-  for _, r in ipairs(regions_at(c, sx, sy)) do
-    for _, m in ipairs(r.nodes) do
-      if open_line(r, sx, sy, m.x, m.y) then relax(m, distance(sx, sy, m.x, m.y)) end
-    end
-  end
-  local left = {} -- each open node's straight line to the goal
-  while #open > 0 do
-    local at, least = 1, math.huge
-    for i = 1, #open do
-      local n = open[i]
-      local h = left[n]
-      if not h then
-        h = distance(n.x, n.y, gx, gy)
-        left[n] = h
-      end
-      if cost[n] + h < least then at, least = i, cost[n] + h end
-    end
-    local n = open[at]
-    open[at] = open[#open]
-    open[#open] = nil
-    if n == goal then
-      local back = {}
-      n = from[n]
-      while n do
-        table.insert(back, 1, n)
-        n = from[n]
-      end
-      return back
-    end
-    done[n] = true
-    for _, l in ipairs(links(n)) do relax(l.node, cost[n] + l.d, n) end
-    for _, r in ipairs(n) do
-      if goal_regions[r] and open_line(r, n.x, n.y, gx, gy) then relax(goal, cost[n] + distance(n.x, n.y, gx, gy), n) end
-    end
-  end
+-- Does this direction mean to take the stair from its foot (way 1) or its top (way -1), from the level at x?
+-- Returns how far off that end is.
+local function to_stair(st, way, x, dir_x, dir_y)
+  local off = (way == 1 and st.foot_x or st.top_x) - x
+  if dir_x == 0 then return dir_y * way > 0 and abs(off) <= GRAB and off or nil end
+  if off * dir_x < 0 then return nil end
+  if dir_y * way > DELIBERATE * abs(dir_x) and climb(st, dir_x, dir_y) == way
+    and dir_x * way * (st.top_x - st.foot_x) >= 0 then return off end
   return nil
 end
 
--- The way to walk from x, y to gx, gy as the points to go straight to in turn, the goal last; {} when there is
--- none or either end is not free.
-function M.path(plan, x, y, gx, gy)
-  local c = cache(plan)
-  if not free(c, x, y) or not free(c, gx, gy) then return {} end
-  local sx, sy = snap(c, x, y)
-  local ex, ey = snap(c, gx, gy)
-  -- Free, yet in a crack too narrow for a route.
-  if max(abs(sx - x), abs(sy - y), abs(ex - gx), abs(ey - gy)) > 2 * KEEP then return {} end
-  if sx == ex and sy == ey or sees(c, sx, sy, ex, ey) then return { { x = gx, y = gy } } end
-  local way = search(c, sx, sy, ex, ey)
-  if not way then return {} end
-  way[#way + 1] = { x = ex, y = ey }
-  -- Cut the corners: skip every point that can be walked straight past.
-  local out, px, py = {}, sx, sy
-  local i = 1
-  while i < #way do
-    while i < #way and sees(c, px, py, way[i + 1].x, way[i + 1].y) do i = i + 1 end
-    if i < #way then
-      px, py = way[i].x, way[i].y
-      out[#out + 1] = { x = px, y = py }
-      i = i + 1
+-- Walk `distance` the way of dir_x, dir_y (y up) along connected surfaces. Returns x, y and how far it went.
+function M.advance(plan, x, y, dir_x, dir_y, distance)
+  local nx, ny, _, flat, st, along = snap(cache(plan), plan, x, y)
+  local rest = distance
+  x, y = nx, ny
+  if abs(dir_x) < 1e-6 then dir_x = 0 end
+  while rest > 0 do
+    if st then
+      local way = climb(st, dir_x, dir_y)
+      if way == 0 then break end
+      local go = min(rest, way == 1 and st.length - along or along)
+      along, rest = along + way * go, rest - go
+      if rest <= 0 and along > 0 and along < st.length then break end
+      if way == 1 then flat, x = st.deck, st.top_x else flat, x = st.floor, st.foot_x end
+      y, st = flat.y0, nil
+    else
+      local stair = cache(plan).rooms[flat.room].stair
+      local off, way
+      if stair then
+        way = flat == stair.floor and 1 or -1
+        off = to_stair(stair, way, x, dir_x, dir_y)
+      end
+      if off and abs(off) <= rest then
+        rest, st, along = rest - abs(off), stair, way == 1 and 0 or stair.length
+        if rest <= 0 then x, st = x + off, nil end
+      elseif off and dir_x == 0 then
+        x, rest = x + (off > 0 and rest or -rest), 0
+      elseif dir_x == 0 then break
+      else
+        local go = min(rest, dir_x > 0 and flat.x1 - x or x - flat.x0)
+        x, rest = x + (dir_x > 0 and go or -go), rest - go
+        if rest <= 0 then break end
+        -- The end of a deck is the top of its stair: walking on goes down it.
+        if not (stair and flat == stair.deck and abs(x - stair.top_x) < 1e-6 and climb(stair, dir_x, dir_y) == -1) then break end
+        x, st, along = stair.top_x, stair, stair.length
+      end
     end
   end
-  out[#out + 1] = { x = gx, y = gy }
-  return out
+  if st then x, y = stair_point(st, along) end
+  return x, y, distance - rest
+end
+
+-- Where a place is for measuring a walk in its room: how far up the stair's line, and how far from that line along the
+-- floor or the deck. Without a stair in the room only the second counts.
+local function measure(c, plan, x, y)
+  local px, _, off, flat, stair, along = snap(c, plan, x, y)
+  if off > ON then return nil end
+  if stair then return stair.room, nil, px, along, 0 end
+  local room = c.rooms[flat.room]
+  local st = room.stair
+  if not st then return room, flat, px, 0, 0 end
+  if flat == st.floor then return room, flat, px, 0, abs(px - st.foot_x) end
+  return room, flat, px, st.length, abs(px - st.top_x)
+end
+
+local function walk(c, plan, x, y, gx, gy)
+  local room, flat, ax, along, beside = measure(c, plan, x, y)
+  local goal, goal_flat, bx, goal_along, goal_beside = measure(c, plan, gx, gy)
+  if not room or room ~= goal then return nil end
+  if flat and flat == goal_flat then return abs(ax - bx) end
+  return beside + abs(along - goal_along) + goal_beside
+end
+
+-- How far the walk is between two places of one room; nil when only a portal joins them.
+function M.reach(plan, x, y, gx, gy) return walk(cache(plan), plan, x, y, gx, gy) end
+
+-- Adds the straight legs of a walk inside one room, the goal last.
+local function add_legs(c, plan, legs, x, y, gx, gy, portal)
+  local room, flat, _, along = measure(c, plan, x, y)
+  local _, goal_flat, _, goal_along = measure(c, plan, gx, gy)
+  local st = room.stair
+  if st and (not flat or flat ~= goal_flat) then
+    local up = goal_along > along
+    for i = 0, #st do
+      local k = up and i or #st - i
+      local at = k == 0 and 0 or st[k].from + st[k].long
+      local px, py = st[1].x0, st[1].y0
+      if k > 0 then px, py = st[k].x1, st[k].y1 end
+      -- Both ends count when the walk goes on along the floor or the deck.
+      local first, last = min(along, goal_along), max(along, goal_along)
+      if at >= first - 1e-9 and at <= last + 1e-9 and abs(px - x) + abs(py - y) > 1e-9 and abs(px - gx) + abs(py - gy) > 1e-9 then
+        legs[#legs + 1] = { x = px, y = py }
+      end
+    end
+  end
+  legs[#legs + 1] = { x = gx, y = gy, portal = portal }
+end
+
+-- The shortest way from x, y to gx, gy as the points to go straight to in turn, the goal last. After one with a
+-- `portal` the walker is at that portal's partner's `arrive`. {} when there is none or an end is off the surfaces.
+function M.path(plan, x, y, gx, gy)
+  local c = cache(plan)
+  local room, goal = measure(c, plan, x, y), measure(c, plan, gx, gy)
+  if not room or not goal then return {} end
+  x, y = M.nearest(plan, x, y)
+  gx, gy = M.nearest(plan, gx, gy)
+  local best, last = walk(c, plan, x, y, gx, gy) or math.huge, nil
+  local cost, from, done = {}, {}, {}
+  for _, p in ipairs(room.portals) do cost[p.n] = walk(c, plan, x, y, p.x, p.y) end
+  while true do
+    local n, least = nil, best
+    for i = 1, #c.portals do
+      if cost[i] and not done[i] and cost[i] < least then n, least = i, cost[i] end
+    end
+    if not n then break end
+    done[n] = true
+    local out = c.portals[c.portals[n].to]
+    local at, there = out.arrive, c.rooms[out.room]
+    if there == goal then
+      local d = least + (walk(c, plan, at.x, at.y, gx, gy) or math.huge)
+      if d < best then best, last = d, n end
+    end
+    for _, p in ipairs(there.portals) do
+      local d = least + walk(c, plan, at.x, at.y, p.x, p.y)
+      if not cost[p.n] or d < cost[p.n] then cost[p.n], from[p.n] = d, n end
+    end
+  end
+  if best == math.huge then return {} end
+  local way, legs = {}, {}
+  while last do
+    table.insert(way, 1, c.portals[last])
+    last = from[last]
+  end
+  for _, p in ipairs(way) do
+    add_legs(c, plan, legs, x, y, p.x, p.y, p.id)
+    local at = c.portals[p.to].arrive
+    x, y = at.x, at.y
+  end
+  add_legs(c, plan, legs, x, y, gx, gy)
+  return legs
+end
+
+-- Where a tap at world point x, y in this room (its id) sends the visitor: up on the stair or the deck only when the tap
+-- is on a step or the deck itself, otherwise along the floor.
+function M.tap(plan, room, x, y)
+  local r = cache(plan).rooms[room]
+  if y > 0 then
+    for i = 1, 1 + (r.stair and #r.stair or 0) do
+      local s = i == 1 and r.flats[2] or r.stair and r.stair[i - 1]
+      if s and x >= s.x0 and x <= s.x1 then
+        local at = s.y0 + (s.y1 - s.y0) * (x - s.x0) / (s.x1 - s.x0)
+        if y >= at - BOARD and y <= at + STEP then return x, at end
+      end
+    end
+  end
+  local f = r.flats[1]
+  return max(f.x0, min(f.x1, x)), f.y0
 end
 
 return M

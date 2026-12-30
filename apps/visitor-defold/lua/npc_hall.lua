@@ -9,12 +9,14 @@ local Layer = require "lua.npc_layer"
 local Schedule = require "lua.npc_schedule"
 local M = {}
 
-local S = Plan.S
-local HIGH = 1.02 * S
+local U = Plan.U
+local HIGH = 111.5 * U
 local FIGURE = 192 * Cast.WORLD_PER_PX -- the painted figure's height at scale 1
-local SPEED, REST = 0.75 * S, 2.5      -- floor units a second; seconds at each end of a stroll
-local START_GAP = 2                    -- how far beside the visitor the local face starts
-local WAVE_NEAR, GREET_NEAR, WAVE_SECONDS, COOLDOWN = 1.5 * S, 1.2 * S, 2.5, 25
+local SPEED, REST = 82 * U, 2.5        -- a second; seconds at each end of a stroll
+local START_GAP = 146 * U              -- how far beside the visitor the local face starts
+local WAVE_NEAR, GREET_NEAR, WAVE_SECONDS, COOLDOWN = 164 * U, 131 * U, 2.5, 25
+M.TALK_NEAR = 300 * U -- a tap from further off is a tap on the floor
+local BEHIND = 0.05
 local MAX_DT = 0.25                    -- a tab back from the background moves on by one step
 -- Besides the four at their posts: the two on shift, one local face, and room for one who stayed on.
 M.MOST = 4
@@ -51,13 +53,14 @@ function M:set_plan(plan)
   for _, s in ipairs(plan.stands) do stands[s.id] = s end
   for _, k in ipairs(DESKS) do
     local s, desk = stands[k.stand], stands[k.desk]
-    local e = face(k.id, s.x, s.y, -1, s.h)
+    local e = face(k.id, s.x, desk.y, -1, s.h)
     local top = desk.h * k.top
-    e.lift, e.hide_shadow = s.lift, true
+    e.behind_desk = true
+    e.lift, e.hide_shadow = s.y - desk.y, true
     _, e.counter_top = Plan.world(0, desk.y, top)
     if s.crop then
-      -- The plan crops Ochre in front of the counter; one step behind it, the counter hides the same part.
-      e.y, e.lift = desk.y + 0.02, top - (1 - s.crop) * s.h
+      -- The plan crops Ochre at the counter's top: the counter hides that part of him.
+      e.lift = top - (1 - s.crop) * s.h
     end
     self.posts[#self.posts + 1] = e
   end
@@ -73,13 +76,14 @@ function M:set_guides(spots)
   end
 end
 
--- Is the visitor within `reach` along the floor?
-local function near(e, px, py, reach)
+-- Is the visitor within `reach` on foot? Someone right above or below is not. Most are too far off to ask the floor.
+local function near(plan, e, px, py, reach)
   local dx, dy = px - e.x, py - e.y
-  return dx * dx + dy * dy <= reach * reach
+  if dx * dx + dy * dy > reach * reach then return false end
+  local walk = Floor.reach(plan, px, py, e.x, e.y)
+  return walk ~= nil and walk <= reach
 end
 
--- One who walks straight up or down keeps the side they last faced.
 local function turn(e, dx)
   if math.abs(dx) > 1e-6 then e.facing = dx > 0 and 1 or -1 end
 end
@@ -108,8 +112,8 @@ local function local_face(self, px, py)
   local id = free[math.floor(self.rand() * #free) + 1]
   local plan, first = self.plan, self.strolls[id].a
   local x, y = Floor.nearest(plan, px, py)
-  local rx, ry = Floor.slide(plan, x, y, x + START_GAP, y)
-  local lx, ly = Floor.slide(plan, x, y, x - START_GAP, y)
+  local rx, ry = Floor.advance(plan, x, y, 1, 0, START_GAP)
+  local lx, ly = Floor.advance(plan, x, y, -1, 0, START_GAP)
   if x - lx > rx - x then rx, ry = lx, ly end
   local route = Floor.path(plan, rx, ry, first.x, first.y)
   if #route == 0 then rx, ry = first.x, first.y end
@@ -119,8 +123,12 @@ local function local_face(self, px, py)
   return e
 end
 
--- The local face's next step: its route, then its stroll by its own clock.
-local function wander(e, w, dt)
+local function portal(plan, id)
+  for _, p in ipairs(plan.portals) do if p.id == id then return p end end
+end
+
+-- The local face's next step: its route, through doorways too, then its stroll by its own clock.
+local function wander(plan, e, w, dt)
   local to = e.route[e.leg]
   if not to then
     e.t = e.t + dt
@@ -131,7 +139,12 @@ local function wander(e, w, dt)
   e.gone = e.gone + SPEED * dt
   turn(e, dx)
   if e.gone >= length then
-    e.x, e.y, e.from_x, e.from_y = to.x, to.y, to.x, to.y
+    e.x, e.y = to.x, to.y
+    if to.portal then
+      local at = portal(plan, portal(plan, to.portal).to).arrive
+      e.x, e.y, e.facing = at.x, at.y, at.facing
+    end
+    e.from_x, e.from_y = e.x, e.y
     e.leg, e.gone = e.leg + 1, 0
   else
     e.x, e.y = e.from_x + dx * e.gone / length, e.from_y + dy * e.gone / length
@@ -164,8 +177,8 @@ local function shift_step(self, clock)
 end
 
 -- dt in seconds; now (any steady clock) and clock (the wall's, shared) in ms; px, py the visitor's feet; talk the id
--- being talked to. Returns the faces to draw, the same tables every time: { id, x, y (floor), facing, sheet, cel,
--- emote, scale, lift, hide_shadow, counter_top (world y), guide }.
+-- being talked to. Returns the faces to draw, the same tables every time: { id, x, y (lua/hall_plan.lua), z, facing,
+-- sheet, cel, emote, scale, lift, hide_shadow, counter_top (world y), guide, talks (near enough to talk to) }.
 function M:update(dt, now, clock, px, py, talk, still)
   local out, n = self.out, 0
   local seconds = now / 1000
@@ -173,7 +186,7 @@ function M:update(dt, now, clock, px, py, talk, still)
     if not self.taken[e.id] then
       n = n + 1
       out[n] = e
-      local waves = e.id ~= talk and near(e, px, py, WAVE_NEAR)
+      local waves = e.id ~= talk and near(self.plan, e, px, py, WAVE_NEAR)
       if waves and not e.was_near and seconds >= e.wave_ready then
         e.wave_until, e.wave_ready = seconds + WAVE_SECONDS, seconds + COOLDOWN
       end
@@ -206,7 +219,7 @@ function M:update(dt, now, clock, px, py, talk, still)
         local walk = nil
         -- One whose shift ends stays where they are.
         if e.on then walk = stroll(e, self.strolls[id], clock / 1000) end
-        local close = near(e, px, py, WAVE_NEAR)
+        local close = near(self.plan, e, px, py, WAVE_NEAR)
         if close and not walk and not e.was_near and seconds >= e.wave_ready then
           e.wave_until, e.wave_ready = seconds + WAVE_SECONDS, seconds + COOLDOWN
         end
@@ -231,7 +244,7 @@ function M:update(dt, now, clock, px, py, talk, still)
   if e and n < most then
     n = n + 1
     out[n] = e
-    local close = near(e, px, py, GREET_NEAR)
+    local close = near(self.plan, e, px, py, GREET_NEAR)
     if close and not e.was_near and e.id ~= talk and seconds >= e.wave_ready then
       e.wave_until, e.wave_ready = seconds + WAVE_SECONDS, seconds + COOLDOWN
     end
@@ -241,12 +254,17 @@ function M:update(dt, now, clock, px, py, talk, still)
       stand(e, px, now, still)
       e.emote = "👋"
     else
-      local walk = wander(e, self.strolls[e.id], math.min(dt, MAX_DT))
+      local walk = wander(self.plan, e, self.strolls[e.id], math.min(dt, MAX_DT))
       e.emote = not walk and Cast.JOBS[e.id].emote or nil
       pose(e, walk, now, still)
     end
   end
   for i = #out, n + 1, -1 do out[i] = nil end
+  for i, e in ipairs(out) do
+    -- Behind the visitor, who shares their surface, and each at a depth of their own.
+    e.z = (e.behind_desk and Plan.Z.prop or Plan.z(e.y)) - BEHIND - 0.001 * i
+    e.talks = near(self.plan, e, px, py, M.TALK_NEAR)
+  end
   return out
 end
 

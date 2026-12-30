@@ -5,6 +5,7 @@
 --   { started = ms or 0, found = { 1, 5 }, hung = { ["1"] = { v = { x, y } or false (taken down), at = ms } } }
 -- x, y: the treat's centre in thousandths of M.BOX, y down, so a tree looks the same on every screen.
 local Plan = require "lua.hall_plan"
+local Floor = require "lua.hall_floor"
 local M = {}
 
 -- The whole event. false: no treats, and the hall's tree only sways.
@@ -278,21 +279,21 @@ end
 
 -- Hiding spots --------------------------------------------------------------------------------------------
 -- World units, x, y = the picture's centre, s = its longer side. z puts it just behind what it hides behind
--- (main/fixture.lua, lua/layers.lua). In the hall: fx, fy = its foot on the floor (lua/hall_plan.lua's units),
--- up = its centre's height above it; it is drawn by how near its foot is.
+-- (main/fixture.lua, lua/layers.lua). In the hall: the room and its place there in room units (lua/hall_plan.lua
+-- from_room), s too; the visitor walks to right under it.
 M.MIN_TAP = 44 -- CSS px
 M.SPOTS = {
   hall = {
-    { day = 1, fx = 14.4, fy = 11.4, up = 0.42, s = 0.8 }, -- by the wall between the Atelier's door and Your Room
-    { day = 11, fx = 24.6, fy = 9.95, up = 0.42, s = 0.8 }, -- beside the rule book's column
-    { day = 7, fx = 34.65, fy = 8.25, up = 0.4, s = 0.75 }, -- beside the Christmas tree's presents
-    { day = 20, fx = 24.75, fy = 20.3, up = 0.36, s = 0.7 }, -- beside the great hall's plant
-    { day = 13, fx = 16.45, fy = 32.3, up = 0.42, s = 0.8 }, -- beside the cafe counter
-    { day = 3, fx = 62, fy = 31.7, up = 0.4, s = 0.8 }, -- beside the beanbag
-    { day = 16, fx = 58.95, fy = 54.7, up = 0.36, s = 0.75 }, -- in the green gallery's corner, past the paper boat
-    { day = 19, fx = 3.75, fy = 65.25, up = 0.38, s = 0.75 }, -- beside the blue west bay's plant
-    { day = 17, fx = 74.3, fy = 65.25, up = 0.26, s = 0.8 }, -- beside the blue east bay's plant
-    { day = 15, fx = 42.4, fy = 85.95, up = 0.42, s = 0.8 }, -- beside the gift shop
+    { day = 1, room = "foyer", rx = 606, ry = 869, s = 58 }, -- between Your Room and the Atelier's door
+    { day = 11, room = "foyer", rx = 1004, ry = 869, s = 58 }, -- beside the rule book's column
+    { day = 7, room = "foyer", rx = 2508, ry = 871, s = 55 }, -- beside the Christmas tree's presents
+    { day = 20, room = "green", rx = 1260, ry = 874, s = 51 }, -- beside the green gallery's plant
+    { day = 13, room = "cafe", rx = 748, ry = 869, s = 58 }, -- beside the cafe counter
+    { day = 3, room = "fun", rx = 707, ry = 871, s = 58 }, -- beside the beanbag
+    { day = 16, room = "pond", rx = 1514, ry = 874, s = 55 }, -- beside the pond bay's plant, past the paper boat
+    { day = 19, room = "bluewest", rx = 828, ry = 872, s = 55 }, -- beside the blue west bay's plant
+    { day = 17, room = "blueeast", rx = 1284, ry = 881, s = 58 }, -- beside the blue east bay's plant
+    { day = 15, room = "gift", rx = 872, ry = 869, s = 58 }, -- beside the gift shop
   },
   atelier = {
     { day = 12, x = -0.66, y = 1.12, s = 0.42, z = 0.26 }, -- on the cabinet
@@ -312,7 +313,8 @@ M.SPOTS = {
   },
 }
 
--- The room's treats still to find, placed: { day, id, x, y, w, h, z, hit }. The hall's wait for its plan.
+-- The room's treats still to find, placed: { day, id, x, y, w, h, z, hit }. The hall's wait for its plan, and have
+-- `at`, where the visitor stands to take them.
 function M.active(doc, room, plan)
   local out = {}
   if not M.ON or not doc or doc.started == 0 or room == "hall" and not plan then return out end
@@ -321,11 +323,15 @@ function M.active(doc, room, plan)
       local it = M.ITEMS[s.day]
       local k = s.s / math.max(it.w, it.h)
       local w, h, x, y, z = it.w * k, it.h * k, s.x, s.y, s.z
-      if s.fx then
-        x, y = Plan.world(s.fx, s.fy, s.up)
-        z = Plan.z(s.fy)
+      local at
+      if s.room then
+        w, h = w * Plan.U, h * Plan.U
+        for _, r in ipairs(plan.rooms) do if r.id == s.room then x, y = Plan.from_room(r, s.rx, s.ry) end end
+        z = Plan.Z.prop - 0.02
+        local ax, ay = Floor.nearest(plan, x, y - h / 2)
+        at = { x = ax, y = ay }
       end
-      out[#out + 1] = { day = s.day, id = it.id, x = x, y = y, w = w, h = h, z = z, hit = { x = x, y = y, w = w, h = h } }
+      out[#out + 1] = { day = s.day, id = it.id, x = x, y = y, w = w, h = h, z = z, at = at, hit = { x = x, y = y, w = w, h = h } }
     end
   end
   return out
@@ -339,6 +345,13 @@ function M.pick(active, wx, wy, px)
     if math.abs(wx - b.x) <= math.max(b.w, min) / 2 and math.abs(wy - b.y) <= math.max(b.h, min) / 2 then return active[i] end
   end
   return nil
+end
+
+-- In the hall a treat is taken by a visitor who has walked up to it, not from another level.
+M.REACH = 300 * Plan.U
+function M.in_reach(plan, treat, x, y)
+  local walk = Floor.reach(plan, x, y, treat.at.x, treat.at.y)
+  return walk ~= nil and walk <= M.REACH
 end
 
 return M

@@ -6,6 +6,7 @@ local Camera = require "lua.camera"
 local Screen = require "lua.screen"
 local Session = require "main.session"
 local HallCamera = require "lua.hall_camera"
+local View = require "lua.hall_view"
 
 local M = {}
 
@@ -19,8 +20,7 @@ function M.new(room, factory_url) return { room = room, factory = factory_url, a
 local function view_height(self)
   local ww, wh = window.get_size()
   if self.room ~= "hall" then return Camera.frustum_height(ww, wh) end
-  local _, h = HallCamera.view(ww, wh, wh / window.get_display_scale())
-  return h
+  return View.camera and View.camera.h or select(2, HallCamera.view(ww, wh, wh / window.get_display_scale()))
 end
 
 -- Hooks only (scripts/lab-advent.mjs): where the camera is, when it has moved.
@@ -61,13 +61,13 @@ function M.update(self, plan)
   end
 end
 
--- True when the tap at world x, y found a treat.
+-- True when the tap at world x, y found a treat. One too far off in the hall leaves the tap to walk the visitor there.
 function M.tap(self, wx, wy)
   if #self.active == 0 then return false end
   local _, wh = window.get_size()
   local px = wh / Screen.display_scale() / view_height(self) -- CSS px per world unit
   local it = Advent.pick(self.active, wx, wy, px)
-  if not it then return false end
+  if not it or self.plan and not Advent.in_reach(self.plan, it, View.player.x, View.player.y) then return false end
   msg.post("bootstrap:/advent#advent", "find", { day = it.day })
   return true
 end

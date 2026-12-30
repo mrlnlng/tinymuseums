@@ -95,8 +95,34 @@ local function forget(self, pid)
   self.shown[pid] = nil
 end
 
--- A little slack: a visitor drawn between two updates may cut a corner.
-local function on_hall_floor(x, y) return Floor.contains(View.plan, x, y, 0.5) end
+-- Keep interpolation within one gallery, even when several packets arrived in one poll.
+-- Drop only motion history, preserving chat, jump and sequence state across the portal.
+local function cut_crossings(peers)
+  local pitch = 4000 * Plan.U
+  for _, entry in pairs(peers.entries) do
+    local samples = entry.samples
+    for i = #samples, 2, -1 do
+      if math.floor(samples[i].x / pitch) ~= math.floor(samples[i - 1].x / pitch) then
+        for _ = 1, i - 1 do table.remove(samples, 1) end
+        break
+      end
+    end
+  end
+end
+
+-- Keep prediction inside the last confirmed room. Snap small interpolation errors at stair bends
+-- back to the walking surface, and hold the last good sample if prediction runs past a wall.
+local function on_surface(v, last)
+  local plan = View.plan
+  local room = last.y and plan.room_at(last.x, last.y)
+  if not room or not Floor.contains(plan, last.x, last.y, 0.5) then v.y = nil return end
+  if not v.y or plan.room_at(v.x, v.y) ~= room
+      or not Floor.contains(plan, v.x, v.y, 0.5) then
+    v.x, v.y, v.vx, v.vy = last.x, last.y, 0, 0
+  end
+end
+
+local function on_hall_floor(x, y) return View.plan.room_at(x, y) ~= nil end
 
 function init(self)
   self.shown, self.clock, self.t0 = {}, 0, socket.gettime()
@@ -243,13 +269,20 @@ function update(self, dt)
     end)
   end
   local me, b = Here.self, Here.figure
+  local hall = Session.room == "hall" and View.plan ~= nil
+  if hall then cut_crossings(p.peers) end
   local all = p:visitors()
+  if hall then
+    for _, v in ipairs(all) do
+      local samples = p.peers.entries[v.pid].samples
+      on_surface(v, samples[#samples])
+    end
+  end
   Here.here = #all + 1
   local people = {}
   -- kind and home feed the chat panel's Online tab (its avatar and the house that asks to visit).
   for i, v in ipairs(all) do people[i] = { pid = v.pid, name = v.name, kind = v.look and v.look.kind, home = v.home, verified = v.verified } end
   Here.people = people
-  local hall = Session.room == "hall" and View.plan ~= nil
   local nearest, keep = Peers.nearest(all, me and me.x or 0, hall and (me and me.y or 0) or nil, MAX_SHOWN, on_hall_floor), {}
   for _, v in ipairs(nearest) do keep[v.pid] = true end
   local heard = PresenceChat.arrivals(self.arrivals, #nearest, self.clock)
@@ -286,8 +319,9 @@ function update(self, dt)
       if hall and v.sit and seat then
         vb, z, v.x = { height = seat.height, centerY = seat.y }, seat.z, seat.x
       elseif hall then
-        -- Their own feet say who stands in front; the hall's stepping sideways or up is all one walk.
-        vb, z = { height = b.height, centerY = v.y * Plan.K + b.height / 2 }, Plan.z(v.y) - Z_STEP * i / MAX_SHOWN
+        -- The displayed feet determine which side of the rail the visitor stands on.
+        v.x, v.y = Floor.nearest(View.plan, v.x, v.y)
+        vb, z = { height = b.height, centerY = v.y + b.height / 2 }, Plan.z(v.y) - Z_STEP * i / MAX_SHOWN
         v.vx = v.facing * math.sqrt(v.vx * v.vx + v.vy * v.vy)
       elseif Here.place then
         local lift, scale = Here.place(v.d or 0, v.x)

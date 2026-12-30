@@ -1,5 +1,7 @@
 -- The hall's meet and greet booth: the props a visitor tries on there and the photo of it all. The booth stands
 -- where lua/hall_scene.lua puts it, its items under "booth-" keys. No Defold calls.
+local Plan = require "lua.hall_plan"
+
 local M = {}
 
 M.X = -4.4 -- in the straight hall; only lua/npc_places.lua still reads it
@@ -36,7 +38,7 @@ end
 -- The prop under a tap where it rests (on the table, and the red hat on its portrait); the nearest when two overlap.
 M.KEYS = {}
 for _, name in ipairs(M.PROPS) do M.KEYS[name] = "booth-" .. name end
-local REACH = 0.12
+local REACH = 9 * Plan.U
 function M.prop_at(scene, wx, wy)
   local best, distance
   for _, name in ipairs(M.PROPS) do
@@ -50,7 +52,7 @@ end
 -- The camera for a photo of the whole booth on a w x h window: its middle and size in world units, and the booth's
 -- own rectangle in that view (left, top, width, height as shares of it).
 local SHOWN = { "booth-stage", "booth-rug", "booth-table", "booth-balloon-pink", "booth-balloon-yellow" }
-local EDGE = 0.25
+local EDGE = 18 * Plan.U
 function M.photo(scene, w, h)
   local left, right, bottom, top = math.huge, -math.huge, math.huge, -math.huge
   for _, key in ipairs(SHOWN) do

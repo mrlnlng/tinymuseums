@@ -75,3 +75,60 @@ test("presence script: an account change reconnects once, with a fresh ticket", 
     eq(reconnects, 2, "signing out asks for a guest ticket")
   end)
 end)
+
+test("hall presence: walk smoothly, snap across a portal and stop at the wall", function()
+  with_presence(function(env, account)
+    local Plan = require "lua.hall_plan"
+    local view = require "lua.hall_view"
+    local before = view.plan
+    local plan = Plan.new { slots = 26, doors = 0 }
+    view.plan = plan
+    local here = require "main.presence.here"
+    local figure = require "main.presence.figure"
+    local peers = require("lua.presence_peers").new()
+    local now, pose = 0, nil
+    local self = {}
+    env.init(self)
+    require("main.session").room = "hall"
+    here.self, here.figure = { x = 0, y = 0 }, { height = 1.36, z = Plan.z(0) }
+    figure.new = function() return {} end
+    figure.dress = function() end
+    figure.delete = function() end
+    figure.pose = function(_, _, v, b, z)
+      pose = { x = v.x, y = b.centerY - b.height / 2, z = z }
+      return true
+    end
+    self.account_version = account.version
+    self.presence = { status = "open", peers = peers, tick = function() end,
+      visitors = function() return peers:visitors(now) end }
+    local function send(seq, x, y, vx)
+      peers:heard({ pid = "visitor", seq = seq, x = x, y = y, vx = vx or 0, facing = 1,
+        name = "Guest", look = { kind = "bunny" } }, now)
+    end
+    local function draw(t)
+      now, pose = t, nil
+      env.update(self, 1 / 60)
+      return assert(pose)
+    end
+    local great, green = plan.rooms[2], plan.rooms[3]
+    send(1, great.x0 + 2, 0)
+    now = 0.2
+    send(2, great.x0 + 3, 0)
+    near(draw(0.3).x, great.x0 + 2.5)
+    send(3, green.x0 + 3, 0)
+    near(draw(0.31).x, green.x0 + 3)
+    local at = plan.stances[7]
+    send(4, at.x, at.y)
+    local loft = draw(0.32)
+    near(loft.y, at.y)
+    ok(math.abs(loft.z - Plan.z(at.y)) < 0.03)
+    peers:clear()
+    send(1, at.x, 0)
+    local below = draw(0.33)
+    near(below.y, 0)
+    ok(below.z > loft.z)
+    send(2, green.x1 - 0.5, 0, 8)
+    ok(draw(1).x <= green.x1)
+    view.plan = before
+  end)
+end)

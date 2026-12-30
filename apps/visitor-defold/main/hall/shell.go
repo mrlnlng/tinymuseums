@@ -2,13 +2,15 @@ components {
   id: "shell"
   component: "/main/hall/shell.script"
 }
-components {
-  id: "mesh"
-  component: "/main/hall/shell.mesh"
+embedded_components {
+  id: "room"
+  type: "factory"
+  data: "prototype: \"/main/hall/room.go\"\n"
+  ""
 }
 embedded_components {
-  id: "arch"
+  id: "stair"
   type: "factory"
-  data: "prototype: \"/main/hall/arch.go\"\n"
+  data: "prototype: \"/main/hall/stair.go\"\n"
   ""
 }

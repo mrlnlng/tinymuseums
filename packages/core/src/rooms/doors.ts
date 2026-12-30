@@ -174,7 +174,7 @@ export function checkDoors(raw: unknown): DoorsCheck {
 }
 
 // Where hall doors stand. apps/visitor-defold/lua/hall_doors.lua gives the same answers; both run
-// apps/visitor-defold/test/hall-doors-cases.json. Positions are in the hall layout's units, y down.
+// apps/visitor-defold/test/hall-doors-cases.json. Coordinates are in room units before scaling by Plan.U.
 
 export interface HallPlace {
   x: number
@@ -193,22 +193,24 @@ export interface PlacedDoor<D extends HallDoorRecord = MuseumDoor> extends HallP
 
 /** The two main doors: each belongs to one destination, and `id` names the record that first claims it. */
 export const MAIN_ANCHORS: readonly ({ to: DoorRoom; id: string } & HallPlace)[] = [
-  { to: 'atelier', id: 'atelier', x: 11.6, wall: 52, stand: { x: 11.6, y: 54.6 } },
-  { to: 'pond', id: 'hall-pond-1', x: 46, wall: 23, stand: { x: 46, y: 25.4 } },
+  { to: 'atelier', id: 'atelier', x: 750, wall: 0, stand: { x: 750, y: 0 } },
+  { to: 'pond', id: 'hall-pond-1', x: 13780, wall: 0, stand: { x: 13780, y: 0 } },
 ]
 
-/** The hall's rooms as [left, top, right, bottom], for the Studio's floor plan. */
-export const HALL_PLAN: readonly (readonly [number, number, number, number])[] = [
-  [15, 52, 37, 59], [5, 52, 15, 59], [37, 52, 47, 59], [23, 47, 29, 52], [15, 37, 37, 47],
-  [3, 37, 15, 47], [37, 37, 49, 47], [15, 31, 20, 37], [32, 31, 37, 37], [12, 23, 40, 31],
-  [0, 23, 12, 31], [40, 23, 52, 31], [23, 17, 29, 23], [12, 8, 40, 17], [1, 8, 12, 17],
-  [40, 8, 51, 17], [20, 1, 32, 8],
-]
+function roomRect(index: number, width: number): readonly [number, number, number, number] {
+  const left = index * 4000
+  return [left, 0, left + width, 1000]
+}
 
-/** A west annex room, holding door-<3 * column> to door-<3 * column + 2>. */
+/** West to east along the arches. World indices stay fixed when the hall expands. */
+export const HALL_PLAN = [
+  roomRect(11, 1500), roomRect(10, 1620), roomRect(9, 1920), roomRect(8, 2350),
+  roomRect(0, 3210), roomRect(1, 1700), roomRect(2, 1950), roomRect(3, 2740),
+  roomRect(4, 2080), roomRect(5, 2100), roomRect(6, 2200), roomRect(7, 1680),
+] as const
+
 export function annexRoom(column: number): readonly [number, number, number, number] {
-  const left = -13 - 12 * column
-  return [left, 8, left + 12, 17]
+  return roomRect(HALL_PLAN.length + column, 1700)
 }
 
 /** The n of a door-<n> anchor, or null for any other value. */
@@ -224,8 +226,8 @@ export function hallPlace(anchor: unknown): HallPlace | null {
   const n = annexSpot(anchor)
   if (n === null) return null
   const [left, wall] = annexRoom(Math.floor(n / 3))
-  const x = left + 10 - 4 * (n % 3)
-  return { x, wall, stand: { x, y: wall + 1.6 } }
+  const x = left + 425 * (3 - n % 3)
+  return { x, wall, stand: { x, y: 0 } }
 }
 
 /** Why a door may not claim the anchor it names, other doors aside. */

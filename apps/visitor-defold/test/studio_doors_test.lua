@@ -416,6 +416,7 @@ test("doors plan: a free place moves the chosen door and leaves its x; a taken p
   eq(s.draft_revision, "r2")
   eq(D.changed(s), true)
 
+  s.plan_scroll = 800
   eq(D.act(s, find_hit(layout(s), "door_spot", "pond")), nil)
   eq(s.selected, "hall-pond-1")
   eq(D.act(s, find_hit(layout(s), "door_spot", "atelier")), nil)
@@ -487,7 +488,7 @@ test("doors plan: every place can be reached on a phone, and Tab order stays com
   local Focus = require "lua.studio_focus"
   local s = anchored()
   local seen = {}
-  for _ = 1, 4 do
+  for _ = 1, #require("lua.hall_doors").PLAN + 2 do
     local L = Studio.layout({ view = "doors", section = "doors", overview = { waiting = { total = 0, locations = {} } }, doors = s }, 390, 844, measure)
     eq(table.concat(Focus.audit(L, "doors"), "; "), "")
     for _, h in ipairs(L.content.hits) do

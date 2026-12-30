@@ -56,7 +56,8 @@ test("hall fx: contact shadows lie at the feet of what stands, under it and over
   local p = scene.by_key.s1
   local s = Fx.shadow_for(p)
   near(s.w, p.w * 0.85); near(s.h, s.w * 0.2)
-  near(s.y, p.fy * Plan.K + 0.05); ok(s.z > Plan.Z.rug and s.z < Plan.Z.wall)
+  near(s.y, p.fy + 0.05)
+  ok(s.z > scene.by_key["booth-rug"].z and s.z > Plan.Z.label and s.z < Plan.Z.prop)
   for _, key in ipairs({ "c1", "g1", "help-center", "hall-christmas-tree" }) do ok(Fx.shadow_for(scene.by_key[key]), key) end
   for _, key in ipairs({ "p1", "d1", "door", "booth-rug", "c2" }) do eq(Fx.shadow_for(scene.by_key[key]), nil) end
 end)

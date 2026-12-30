@@ -1,565 +1,199 @@
--- The map in the hall's top-left corner (rooms/minimap.ts, museum.css .minimap.is-hall): the plan from
--- lua/hall_minimap.lua with the visitor's pin on it, the place's name and the room they are
--- in; a tap on the heading folds it away (kept under the web's localStorage key). Reads the hall's plan
--- and doors from lua/hall_view.lua (View.map), the visitor's floor point from View.player.
--- Laid out from the visible window's top-left corner in the web's CSS px (lua/screen.lua): 10 px in,
--- 44 % of the screen wide clamped to 168..250, 90 px tall map well. Input rect maths uses Screen.press,
--- never the stretched action.x/y; only the heading eats a press, so a drag from the body still pans
--- the hall as the web's pointer-events: none does (D2-7).
+-- Hall strip below the toolbar. The toolbar's museum card still owns travel to other rooms.
+local Plan = require "lua.hall_plan"
 local Map = require "lua.hall_minimap"
+local Museum = require "lua.museum_map"
 local View = require "lua.hall_view"
-local Config = require "lua.config"
-local Overlays = require "lua.overlays"
 local Screen = require "lua.screen"
 local Session = require "main.session"
+local Overlays = require "lua.overlays"
 local Cursor = require "lua.cursor"
-
 local OWNER = "minimap"
-local TAB, ENTER, JUMP = hash("tab"), hash("enter"), hash("jump")
-local KEY = "tiny-museum:minimap-collapsed"
-local MARGIN = 40 -- map-board.png's shadow margin
-local TILE = { entrance = 0xf9cfdb, gallery = 0xfff3d6, cafe = 0xd3e6c1, funZone = 0xfbe3b0, giftShop = 0xeadaf3, atelierEntrance = 0x6e1616, collection = 0x962531 }
-local WALL, DOOR, DOOR_EDGE = 0xd9a441, 0xf39bb3, 0xfff1d2
-local ICON = { hall = { 0x6d402e, 0.85, 0xe2557f }, atelier = { 0xfbd99a, 0.75, 0xfff4dc } }
-local INK, TITLE = 0xfdebc8, 0xf3d9a4
+local PRESS = hash("press")
 
-local function rgb(hex, a) return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1) end
+local ink = vmath.vector4(0.32, 0.16, 0.13, 1)
+local paper = vmath.vector4(1, 0.94, 0.81, 1)
+local sage = vmath.vector4(0.78, 0.88, 0.72, 1)
+local gold = vmath.vector4(1, 0.79, 0.4, 1)
+local rose = vmath.vector4(0.66, 0.18, 0.32, 1)
 
-local function probe(line)
-  if not Session.hooks then return end
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
-
-local function save_path() return sys.get_save_file("TinyMuseums", "minimap") end
-
--- The visitor's fold choice: true/false when they have made one, nil when never set (so a sideways
--- phone can start folded without writing a preference the visitor did not choose).
-local function read_collapsed()
-  if html5 then
-    local v = html5.run("(function(){try{return localStorage.getItem('" .. KEY .. "')||''}catch(e){return ''}})()")
-    if v == "1" then return true end
-    if v == "0" then return false end
-    return nil
-  end
-  local ok, t = pcall(sys.load, save_path())
-  if ok and t then return t.collapsed == true end
-  return nil
-end
-
-local function write_collapsed(on)
-  if html5 then
-    html5.run("(function(){try{localStorage.setItem('" .. KEY .. "','" .. (on and "1" or "0") .. "')}catch(e){}})()")
-  else
-    pcall(sys.save, save_path(), { collapsed = on })
-  end
-end
-
--- A node at a CSS box (x, y from the top-left of its parent, or of the screen), pivot top-left.
-local function rect(parent, x, y, w, h, color)
+local function box(parent, x, y, w, h, color)
   local n = gui.new_box_node(vmath.vector3(x, -y, 0), vmath.vector3(w, h, 0))
   gui.set_pivot(n, gui.PIVOT_NW)
-  if color then gui.set_color(n, color) end
+  gui.set_color(n, color)
   if parent then gui.set_parent(n, parent) end
   return n
 end
 
--- An atlas image drawn at a third of its pixels (or cs/3 for a node outside the plan layer).
-local function image(parent, anim, slice, scale)
-  local s = scale or 1 / 3
-  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
-  gui.set_texture(n, "map")
-  gui.play_flipbook(n, anim)
-  if slice then gui.set_slice9(n, vmath.vector4(slice * 3, slice * 3, slice * 3, slice * 3)) end
-  gui.set_scale(n, vmath.vector3(s, s, 1))
-  if parent then gui.set_parent(n, parent) end
+local function label(parent, x, y, value, color, width)
+  local n = gui.new_text_node(vmath.vector3(x, -y, 0), value)
+  gui.set_parent(n, parent)
+  gui.set_font(n, "ui")
+  gui.set_color(n, color)
+  local metrics = resource.get_text_metrics(gui.get_font_resource("ui"), value, { leading = 1 })
+  local scale = math.min(14 / 32, width / math.max(metrics.width, 1))
+  gui.set_scale(n, vmath.vector3(scale, scale, 1))
   return n
 end
 
--- A CSS box (from the screen's top-left) on the visible window, art at 3x.
-local function screen(c, n, x, y, w, h)
-  gui.set_position(n, vmath.vector3(c.S.left + (x + w / 2) * c.cs, c.S.top - (y + h / 2) * c.cs, 0))
-  gui.set_size(n, vmath.vector3(w * 3, h * 3, 0))
+local function draw_room(layer, r)
+  local x, w = r.x, r.w
+  box(layer, x, 0, w, 84, r.room.id == "green" and sage or paper)
+  label(layer, x + w / 2, 13, r.room.name or "Gallery", ink, w - 10)
+  for _, line in ipairs(r.lines) do
+    local dx, dy = line.dx, line.dy
+    local n = box(layer, line.x, line.y, math.sqrt(dx * dx + dy * dy), 3, ink)
+    gui.set_euler(n, vmath.vector3(0, 0, -math.deg(math.atan2(dy, dx))))
+  end
+  for _, door in ipairs(r.marks) do
+    box(layer, door.x - 6, Map.FLOOR - 18, 12, 18, door.to == "pond" and sage or rose)
+    box(layer, door.x + 2, Map.FLOOR - 9, 2, 2, gold)
+  end
+  for i, stop in ipairs(r.stops) do
+    local step = w / #r.stops
+    local left = x + (i - 1) * step
+    box(layer, left + 1, 88, step - 2, 44, gold)
+    label(layer, left + step / 2, 110, stop.label, ink, step - 10)
+  end
 end
 
-local function text(font, color)
-  local n = gui.new_text_node(vmath.vector3(), "")
-  gui.set_font(n, font)
-  gui.set_pivot(n, gui.PIVOT_W)
-  gui.set_color(n, rgb(color))
-  gui.set_shadow(n, vmath.vector4(0, 0, 0, 0))
-  gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
-  return n
-end
-
--- The heading's :focus-visible outline (D2-10): 2 px in the place's title colour, 1 px out. The
--- bootstrap GUI draws the same ring for every owner, but with the computer card open it drops to
--- render order 0, the minimap's own order, and draws under this panel: a folded header is narrower
--- than its board, so the ring disappeared. Draw it here, above the panel, so the card's scrim dims
--- it exactly as the web's z-6 map (under .sketch-guess z 40) does.
-local function draw_ring(self)
-  local f = Cursor.focused()
-  local r = f and f.owner == OWNER and Cursor.ring() or nil
-  if not self.ring then
-    if not r then return end
-    self.ring = {}
-    for i = 1, 4 do
-      local n = gui.new_box_node(vmath.vector3(), vmath.vector3())
-      gui.set_pivot(n, gui.PIVOT_NW)
-      self.ring[i] = n
+-- Only allocate nodes for rooms in the window. Expansion doesn't consume the GUI node budget.
+local function scroll(self, offset)
+  local map = self.map
+  self.offset = Map.pan(map, offset)
+  local first, last
+  for i, r in ipairs(map.rects) do
+    if r.x + r.w >= self.offset and r.x <= self.offset + map.width then
+      first, last = first or i, i
     end
   end
-  for _, n in ipairs(self.ring) do gui.set_enabled(n, r ~= nil) end
-  if not r then
-    if self.ring_sig ~= "none" then self.ring_sig = "none"; probe("TM_MAP ring none") end
-    return
-  end
-  local S = Screen.ui_live()
-  local c = rgb(tonumber(r.color, 16))
-  local x, y, w, h, t = S.left + r.x * S.css, S.top - r.y * S.css, r.w * S.css, r.h * S.css, r.width * S.css
-  local sides = { { x, y, w, t }, { x, y - h + t, w, t }, { x, y, t, h }, { x + w - t, y, t, h } }
-  for i, b in ipairs(sides) do
-    gui.set_position(self.ring[i], vmath.vector3(b[1], b[2], 0))
-    gui.set_size(self.ring[i], vmath.vector3(b[3], b[4], 0))
-    gui.set_color(self.ring[i], c)
-  end
-  local sig = ("%.1f %.1f %.1f %.1f %d %s"):format(r.x, r.y, r.w, r.h, r.width, r.color)
-  if sig ~= self.ring_sig then self.ring_sig = sig; probe("TM_MAP ring " .. sig) end
-end
-
-local function layout(self)
-  local S = Screen.ui_live()
-  self.S, self.cs = S, S.css
-  local cs = S.css
-  local folded = self.collapsed
-  local safe_l = (S.safe and S.safe.left) or 0
-  local safe_t = (S.safe and S.safe.top) or 0
-  local B = Map.board(S.css_w, S.css_h, S.mode == "phone_landscape", folded)
-  local bw, bh, head_h, well_h, well_y = B.w, B.h, B.head, B.well, B.well_y
-  gui.set_scale(self.board, vmath.vector3(cs / 3, cs / 3, 1))
-  screen(self, self.board, safe_l + 10 - MARGIN, safe_t + 10 - MARGIN, bw + 2 * MARGIN, bh + 2 * MARGIN)
-  local inner = bw - 18 -- .minimap-window: the 1.5 px border plus the 8 px padding on each side
-  self.head = { x = 19, y = 13, w = inner, h = head_h }
-  self.head_hit = { x = S.left + (safe_l + 19) * cs, y = S.top - (safe_t + 13 + head_h) * cs, w = inner * cs, h = head_h * cs }
-  gui.set_scale(self.title, vmath.vector3(14 * cs / 48, 14 * cs / 48, 1))
-  gui.set_scale(self.here, vmath.vector3(9.5 * cs / 32, 9.5 * cs / 32, 1))
-  gui.set_position(self.title, vmath.vector3(S.left + (safe_l + 21) * cs, S.top - (safe_t + 17 + 15.39 / 2) * cs, 0))
-  gui.set_position(self.here, vmath.vector3(S.left + (safe_l + 21) * cs, S.top - (safe_t + 33.39 + 10.44 / 2) * cs, 0))
-  -- .minimap-place is a flex row: the names on the left, then the 12 px chevron 8 px after them at
-  -- the row's right padding edge. The chevron's right edge is 11 px in from the panel border (2 px
-  -- heading padding + the 1.5 px border and 8 px window padding), so it never touches the title.
-  local fx = 19 + inner - 14
-  gui.set_scale(self.fold, vmath.vector3(cs / 3, cs / 3, 1))
-  gui.set_size(self.fold, vmath.vector3(36, 36, 0))
-  gui.set_position(self.fold, vmath.vector3(S.left + (safe_l + fx + 6) * cs, S.top - (safe_t + 13 + head_h / 2) * cs, 0))
-  self.win = { x = 19, y = well_y, w = inner, h = well_h }
-  gui.set_scale(self.well, vmath.vector3(cs / 3, cs / 3, 1))
-  screen(self, self.well, safe_l + self.win.x, safe_t + self.win.y, self.win.w, self.win.h)
-  gui.set_position(self.window, vmath.vector3(S.left + (safe_l + self.win.x) * cs, S.top - (safe_t + self.win.y) * cs, 0))
-  gui.set_size(self.window, vmath.vector3(self.win.w * cs, self.win.h * cs, 0))
-  gui.set_scale(self.layer, vmath.vector3(cs, cs, 1))
-  if self.place == "atelier" then gui.set_scale(self.pin, vmath.vector3(cs / 3, cs / 3, 1)) end
-  self.hall_plan = nil -- it is fitted to the window: update draws it again
-  gui.set_size(self.pin, vmath.vector3(54, 54, 0))
-  -- Under the atelier's blurred close-up the map is drawn (blurred) rather than hidden.
-  local shown = not self.covered or self.covered_blur
-  gui.set_enabled(self.well, not folded and shown)
-  gui.set_enabled(self.window, not folded and shown)
-  local sig = ("%.1f %.1f %.2f %s"):format(S.css_w, S.css_h, cs, tostring(folded))
-  if sig ~= self.rect_sig then
-    self.rect_sig = sig
-    probe(("TM_MAP rect board %.1f %.1f %.1f %.1f head %.1f %.1f %.1f %.1f fold %.1f %.1f"):format(
-      10, 10, bw, bh, 19, 13, inner, head_h, bw - 13, 13))
-    probe(("TM_MAP box panel %.1f %.1f %.1f %.1f title %.1f %.1f %.1f %.1f fold %.1f %.1f %.1f %.1f well %.1f %.1f %.1f %.1f"):format(
-      10, 10, bw, bh, 21, 17, 0, 15.39, fx, 13 + head_h / 2, 12, 12, 19, well_y, inner, well_h))
-    local place = Map.PLACES[self.place]
-    local m = resource.get_text_metrics(gui.get_font_resource("title"), place and place.title or "", { leading = 1 })
-    probe(("TM_MAP text title %.2f"):format(m.width * 14 / 48))
-  end
-  -- The map's heading is a button on the web (.minimap-place, aria-expanded): pointer and one focus
-  -- stop, its 2 px outline 1 px out in the place's title colour. The web's .minimap sits before the
-  -- stage's door cues in the document, so its rank is below the hall's (10): Tab reaches it first.
-  if self.covered then
-    Cursor.stops(OWNER, nil, nil)
-  else
-    local color = self.place == "atelier" and "fbd99a" or "f3d9a4"
-    Cursor.stops(OWNER, 5, { { id = "fold", kind = "button", x = safe_l + 19, y = safe_t + 13, w = inner, h = head_h,
-      ring = { width = 2, offset = 1, color = color } } })
-  end
-end
-
--- rooms/minimap.ts: the hall as the fashion area's map sketches it.
-local function hall_floor(map)
-  return { rooms = {
-    { key = "entrance", label = "The entrance", tint = "entrance", startX = Config.lobby.minX, endX = Config.lobby.length },
-    { key = "beyond", tint = "gallery", startX = Config.lobby.length,
-      endX = Config.lobby.length + Config.galleryRoom.maxWidth, unknown = true },
-  }, doors = map and Map.door_defs("hall", map.doors) or {} }
-end
-
-local function atelier_floors()
-  local map = View.map
-  return {
-    hall = hall_floor(map),
-    atelier = { rooms = Map.ATELIER_ROOMS, doors = Map.door_defs("atelier", Map.ATELIER_DOORS) },
-  }
-end
-
-local function clear(self)
-  for _, n in ipairs(self.drawn or {}) do gui.delete_node(n) end
-  self.drawn, self.lit = nil, nil
-end
-
--- The hall's plan, once for each plan, set of doors or size of the window: every rect's gold edge first, then
--- the floors over them, so joined rooms have no line between them.
-local OUTLINE, DOOR_W, DOOR_H = 1, 4, 2
-local function draw_hall(self, map)
-  clear(self)
-  self.hall_plan, self.hall_doors, self.current, self.at_x = map.plan, map.doors, nil, nil
-  local view, L, drawn = Map.hall(map.plan, map.doors, self.win.w, self.win.h), self.layer, {}
-  local function add(...) local n = rect(L, ...); drawn[#drawn + 1] = n; return n end
-  local wall = rgb(WALL)
-  for _, r in ipairs(view.rects) do add(r.x - OUTLINE, r.y - OUTLINE, r.w + 2 * OUTLINE, r.h + 2 * OUTLINE, wall) end
-  for _, r in ipairs(view.rects) do add(r.x, r.y, r.w, r.h, rgb(TILE[r.tint])) end
-  self.lit = add(0, 0, 0, 0) -- the room the visitor is in
-  for _, m in ipairs(view.marks) do add(m.x - DOOR_W / 2, m.y - DOOR_H / 2, DOOR_W, DOOR_H, rgb(DOOR)) end
-  self.drawn, self.view = drawn, view
-  gui.set_position(L, vmath.vector3())
-  local s = Map.PIN * self.cs / 54
-  gui.set_scale(self.pin, vmath.vector3(s, s, 1))
-  -- The engine bobs the pin on its spot (minimap-bob: 0 -> -2px -> 0); walking moves only the spot.
-  local foot = Map.PIN / 2 * self.cs
-  gui.cancel_animations(self.pin, "position.y")
-  gui.set_position(self.pin, vmath.vector3(0, foot, 0))
-  if not self.still then gui.animate(self.pin, "position.y", foot + 2 * self.cs, gui.EASING_INOUTSINE, 1.4, 0, nil, gui.PLAYBACK_LOOP_PINGPONG) end
-  probe(("TM_MAP drawn rooms=%d doors=%d nodes=%d place=hall"):format(#map.plan.rooms, #view.marks, #drawn))
-end
-
-local function in_room(r, x, y) return r and x >= r.x0 and x <= r.x1 and y >= r.y0 and y <= r.y1 end
-
-local function update_hall(self)
-  local map, p = View.map, View.player
-  if not map or not p then return end
-  if map.plan ~= self.hall_plan or map.doors ~= self.hall_doors then draw_hall(self, map) end
-  if p.x == self.at_x and p.y == self.at_y then return end
-  self.at_x, self.at_y = p.x, p.y
-  local x, y = Map.at(self.view, p.x, p.y)
-  self.spot_at.x, self.spot_at.y = x * self.cs, -y * self.cs
-  gui.set_position(self.spot, self.spot_at)
-  if in_room(self.current, p.x, p.y) then return end
-  local room = map.plan.room_at(p.x, p.y)
-  if not room then return end -- between two rooms: still the last one
-  self.current = room
-  local k = self.view.k
-  local rx, ry = Map.at(self.view, room.x0, room.y1)
-  gui.set_position(self.lit, vmath.vector3(rx, -ry, 0))
-  gui.set_size(self.lit, vmath.vector3((room.x1 - room.x0) * k, (room.y1 - room.y0) * k, 0))
-  local c = rgb(TILE[Map.tint(room)])
-  c.x, c.y, c.z = Map.brighter(c.x, c.y, c.z)
-  gui.set_color(self.lit, c)
-  local label = Map.name(room)
-  gui.set_text(self.here, (label:upper():gsub("é", "É")))
-  probe(("TM_MAP here %s %s pin %.1f %.1f"):format(room.id, label, self.win.x + x, self.win.y + y))
-end
-
-local function draw(self)
-  clear(self)
-  local drawn, nodes = {}, {}
-  local function add(n) drawn[#drawn + 1] = n; return n end
-  local plan = Map.plan(atelier_floors())
-  self.unknown = nil
-  for _, r in ipairs(plan.rooms) do if r.unknown then self.unknown = r; break end end
-  local L = self.layer
-  local function theme(r) return Map.PLACES[r.place].theme end
-  -- .map-wall is a solid fill for a known room but a 1.5 px 3/2.5 dashed stroke, no fill, for an
-  -- unknown one; a filled wall behind the 35 % unknown floor would make it cream.
-  local function dashes(r)
-    local t, d, g, c = 1.5, 2.5, 2.5, rgb(WALL, 0.5)
-    local function run(x, y, w, h)
-      local span, at = math.max(w, h), 0
-      while at < span do
-        local len = math.min(d, span - at)
-        add(w > h and rect(L, x + at, y, len, t, c) or rect(L, x, y + at, t, len, c))
-        at = at + d + g
+  if self.first ~= first or self.last ~= last then
+    self.first, self.last = first, last
+    if self.layer then gui.delete_node(self.layer) end
+    local layer = box(self.window, 0, 0, 0, 0, ink)
+    self.layer = layer
+    for i = first, last do draw_room(layer, map.rects[i]) end
+    for _, l in ipairs(map.links) do
+      if l.x + l.w >= self.offset and l.x <= self.offset + map.width then
+        box(layer, l.x, l.y - 2, l.w, 4, l.upper and rose or gold)
+        for _, x in ipairs({ l.x, l.x + l.w }) do box(layer, x - 3, l.y - 5, 6, 9, rose) end
       end
     end
-    run(r.x, r.y - t / 2, r.w, t)
-    run(r.x, r.y + r.h - t / 2, r.w, t)
-    run(r.x - t / 2, r.y, t, r.h)
-    run(r.x + r.w - t / 2, r.y, t, r.h)
+    self.pin = box(layer, 0, 0, 17, 17, vmath.vector4(1))
+    gui.set_texture(self.pin, "map")
+    gui.play_flipbook(self.pin, "map-pin")
+    gui.set_pivot(self.pin, gui.PIVOT_S)
   end
-  for _, r in ipairs(plan.rooms) do
-    if r.unknown then dashes(r)
-    else add(rect(L, r.x - 1.5, r.y - 1.5, r.w + 3, r.h + 3, rgb(WALL))) end
-  end
-  for _, p in ipairs(plan.passages) do add(rect(L, p.x - Map.PASSAGE / 2 - 1.5, p.y - Map.WALL - 1.5, Map.PASSAGE + 3, p.h + Map.WALL * 2 + 3, rgb(WALL))) end
-  for _, r in ipairs(plan.rooms) do
-    -- museum.css .map-room.is-unknown .map-floor: the tile at 35%, so the board shows through.
-    local tile = rgb(TILE[r.tint] or TILE.gallery)
-    if r.unknown then tile.w = 0.35 end
-    local floor = add(rect(L, r.x + 1.5, r.y + 1.5, r.w - 3, r.h - 3, tile))
-    local icon
-    if not r.unknown and r.w >= 14 and TILE[r.tint] then
-      local c = ICON[theme(r)]
-      icon = add(image(L, "map-" .. r.tint))
-      gui.set_pivot(icon, gui.PIVOT_CENTER)
-      gui.set_position(icon, vmath.vector3(r.x + r.w / 2, -(r.y + r.h / 2), 0))
-      gui.set_size(icon, vmath.vector3(36, 36, 0))
-      gui.set_color(icon, rgb(c[1], c[2]))
-      probe(("TM_MAP icon %s %.2f %.2f"):format(r.tint, r.x + r.w / 2, r.y + r.h / 2))
-    end
-    local last = r.keys[#r.keys]
-    for _, key in ipairs(r.keys) do
-      nodes[r.place .. ":" .. key] = { floor = floor, icon = icon, tint = r.tint, theme = theme(r), key = key, last = last }
-    end
-  end
-  for _, o in ipairs(plan.openings) do
-    local half = Map.WALL / 2 + 0.5
-    add(rect(L, o.x - half, o.y, half, o.h, rgb(TILE[o.left.tint] or TILE.gallery)))
-    local right = o.right.unknown and o.left or o.right
-    add(rect(L, o.x, o.y, half, o.h, rgb(TILE[right.tint] or TILE.gallery)))
-  end
-  for _, p in ipairs(plan.passages) do
-    local inner = Map.PASSAGE - Map.WALL * 2 + 1
-    add(rect(L, p.x - inner / 2, p.y - Map.WALL, inner, p.h + Map.WALL * 2, rgb(TILE[p.from.tint] or TILE.gallery)))
-    add(rect(L, p.x - Map.PASSAGE / 2 - 0.5 - 0.375, p.y + p.h / 2 - 1.25 - 0.375, Map.PASSAGE + 1 + 0.75, 2.5 + 0.75, rgb(DOOR_EDGE)))
-    add(rect(L, p.x - Map.PASSAGE / 2 - 0.5 + 0.375, p.y + p.h / 2 - 1.25 + 0.375, Map.PASSAGE + 1 - 0.75, 2.5 - 0.75, rgb(DOOR)))
-  end
-  self.drawn, self.nodes, self.plan, self.current = drawn, nodes, plan, nil
-  probe(("TM_MAP drawn rooms=%d passages=%d place=%s"):format(#plan.rooms, #plan.passages, self.place or "hall"))
-  for _, r in ipairs(plan.rooms) do
-    probe(("TM_MAP room %s %s %s %.2f %.2f %.2f %.2f %s %d"):format(r.place, r.tint, r.key, r.x, r.y, r.w, r.h,
-      tostring(r.unknown), #r.keys))
-  end
-end
-
--- museum.css .map-room.is-current: the current floor is brighter and its icon pink. A joined map room
--- has one group per floor key but the web toggles every key in order, so the last key's toggle decides:
--- only the last gallery of a merged run is ever highlighted. Mirror that so the bar and icon match.
-local function mark(self, key, on)
-  local n = key and self.nodes[key]
-  if not n then return end
-  if on and n.key ~= n.last then on = false end
-  local c = rgb(TILE[n.tint] or TILE.gallery)
-  if on then c.x, c.y, c.z = Map.brighter(c.x, c.y, c.z) end
-  gui.set_color(n.floor, c)
-  local i = ICON[n.theme]
-  local ic = on and rgb(i[3]) or rgb(i[1], i[2])
-  if n.icon then gui.set_color(n.icon, ic) end
-  probe(("TM_MAP mark %s %d %.4f %.4f %.4f %.4f %.4f %.4f"):format(key, on and 1 or 0, c.x, c.y, c.z, ic.x, ic.y, ic.z))
-end
-
-local function fold(self, collapsed)
-  self.collapsed = collapsed
-  layout(self)
-  gui.animate(self.fold, "euler.z", collapsed and 90 or 0, gui.EASING_OUTQUAD, 0.2)
+  gui.set_position(self.layer, vmath.vector3(-self.offset, 0, 0))
+  gui.set_position(self.pin, vmath.vector3(self.px, -self.py, 0))
 end
 
 function init(self)
-  self.board = image(nil, "map-board")
-  -- map-board.png's border and shadow sit 120 art px (40 CSS px at its 3x scale) in from its
-  -- edges. Slice there: a wide window then stretches only the panel's middle, keeping the
-  -- web's border-box at 10..10+bw instead of pulling the panel's edges in (D2-6).
-  gui.set_slice9(self.board, vmath.vector4(120, 120, 122, 121))
-  self.title = text("title", TITLE)
-  gui.set_text(self.title, Map.PLACES.hall.title)
-  self.here = text("ui", INK)
-  gui.set_tracking(self.here, 0.06)
-  self.fold = image(nil, "map-fold")
-  gui.set_pivot(self.fold, gui.PIVOT_CENTER)
-  self.well = image(nil, "map-well", 7)
-  self.window = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
-  gui.set_pivot(self.window, gui.PIVOT_NW)
+  self.root = box(nil, 0, 0, 0, 0, ink)
+  gui.set_enabled(self.root, false)
+  self.header = box(self.root, 0, 0, 174, 44, ink)
+  self.title = label(self.header, 87, 22, "", paper, 164)
+  self.window = box(self.root, 0, 44, 1, Map.HEIGHT, ink)
   gui.set_clipping_mode(self.window, gui.CLIPPING_MODE_STENCIL)
-  gui.set_clipping_visible(self.window, false)
-  self.layer = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
-  gui.set_parent(self.layer, self.window)
-  self.pin = image(nil, "map-pin")
-  self.spot, self.spot_at = gui.new_box_node(vmath.vector3(), vmath.vector3()), vmath.vector3()
-  gui.set_parent(self.spot, self.window)
-  gui.set_parent(self.pin, self.spot)
-  self.covered, self.covered_blur = false, false
-  self.pin_y = 0
-  self.still = html5 and html5.run("matchMedia('(prefers-reduced-motion: reduce)').matches") == "true"
-  self.age = 0
-  -- On a sideways phone the expanded map took a third of the width and height (the owner's "the mini
-  -- map is too big"): start folded there. A saved choice always wins.
-  local pref = read_collapsed()
-  self.collapsed = pref
-  if pref == nil then self.collapsed = Screen.live().mode == "phone_landscape" end
-  self.place = "hall"
-  gui.set_euler(self.fold, vmath.vector3(0, 0, self.collapsed and 90 or 0))
-  layout(self)
-  -- The toolbar's map button and Percy's mail own this corner on the web AND in the native app
-  -- (the owner retired the minimap); on a native build the GUI must not draw or take taps either.
-  self.retired = true
-  msg.post("#", "cover", { on = true })
+  gui.set_clipping_visible(self.window, true)
+  gui.set_enabled(self.window, false)
+  -- The toolbar's map button and Percy's mail own this corner (the owner retired the minimap).
+  self.covered = true
+end
+
+local function toggle(self)
+  self.open = not self.open
+  self.px = nil
+  gui.set_enabled(self.window, self.open)
+end
+
+local function register(self, x, y, width)
+  if self.hit_x == x and self.hit_y == y and self.hit_w == width and self.hit_open == self.open then return end
+  self.hit_x, self.hit_y, self.hit_w, self.hit_open = x, y, width, self.open
+  Cursor.stops(OWNER, 5, {
+    { id = "hall-map", kind = "button", x = x, y = y, w = self.open and width or 174,
+      h = self.open and 44 + Map.HEIGHT or 44 },
+  })
 end
 
 function update(self, dt)
-  if not self.focused then msg.post(".", "acquire_input_focus"); self.focused = true end -- after the hall's own
-  draw_ring(self)
-  if self.covered then
-    Cursor.release(OWNER)
-    Cursor.stops(OWNER, nil, nil)
-    if not self.covered_blur then return end -- nothing of it shows, and uncovering lays it out
+  local source, p = View.map, View.player
+  self.visible = Session.room == "hall" and not self.atelier and not self.covered and not Overlays.any()
+    and source ~= nil and p ~= nil
+  gui.set_enabled(self.root, self.visible)
+  if not self.visible then
+    if self.hit_x then Cursor.stops(OWNER, nil, nil) end
+    self.drag, self.hit_x = nil, nil
+    return
   end
-  -- Re-place the map when the window (or the quality governor's CSS size) changes; it is laid out
-  -- from the visible edges in CSS px now, not from the design column's fixed coordinates.
-  local now = Screen.ui_live()
-  local was = self.S
-  if now.css_w ~= was.css_w or now.css_h ~= was.css_h or now.css ~= was.css then layout(self) end
-  if self.covered then return end
-  local entered = Cursor.poll(OWNER)
-  if entered then
-    local f = Cursor.focused()
-    if f and f.owner == OWNER then fold(self, not self.collapsed); write_collapsed(self.collapsed); probe("TM_MAP " .. (self.collapsed and "folded" or "open")) end
+  if not self.focus then msg.post(".", "acquire_input_focus"); self.focus = true end
+  local s = Screen.ui_live()
+  local safe = s.safe or {}
+  local width = math.min(700, s.css_w - (safe.left or 0) - (safe.right or 0) - 20)
+  if Cursor.poll(OWNER) then toggle(self) end
+  register(self, (safe.left or 0) + 10, (safe.top or 0) + 76, width)
+  self.cs = s.css
+  self.left, self.top = s.left + ((safe.left or 0) + 10) * s.css, s.top - ((safe.top or 0) + 76) * s.css
+  gui.set_position(self.root, vmath.vector3(self.left, self.top, 0))
+  gui.set_scale(self.root, vmath.vector3(s.css, s.css, 1))
+  local level = p.y <= 0.02 and "Floor" or p.y >= 280 * Plan.U - 0.01 and "Loft" or "Stairs"
+  local title = (self.open and "Close" or "Map") .. " · " .. level .. (self.open and "  −" or "  +")
+  if self.caption ~= title then self.caption = title; gui.set_text(self.title, title) end
+  if not self.open then return end
+  if not self.map or self.map.plan ~= source.plan or self.defs ~= source.doors or self.map.width ~= width then
+    self.map, self.defs = Map.hall(source.plan, source.doors, width), source.doors
+    self.first, self.px, self.drag = nil, nil, nil
+    gui.set_size(self.window, vmath.vector3(width, Map.HEIGHT, 0))
   end
-  if self.place ~= "atelier" then return update_hall(self) end
-  if self.pin_x == nil then return end
-  if not self.plan then draw(self) end
-  local x = self.pin_x
-  local f = Map.follow(self.plan, self.place, x, self.win.w, self.win.h)
-  if not f then return end
-  local cs = self.cs
-  gui.set_position(self.layer, vmath.vector3(f.pan_x * cs, -f.pan_y * cs, 0))
-  self.age = self.age + dt
-  local bob = self.still and 0 or -(1 - math.cos(self.age / 1.4 * 2 * math.pi)) -- minimap-bob: 0 -> -2px -> 0
-  -- The pin's tip is its map position: the 54 px art is drawn 18 CSS px, so a centre-pivot node sits
-  -- 9 px above the point (GUI y up), as .minimap-you::before tips on the point (left:-5px top:-13px).
-  gui.set_position(self.pin, vmath.vector3(f.pin_x * cs, -(f.pin_y - 9 + bob) * cs, 0))
-  local psig = ("%.1f %.1f %.1f %.1f"):format(f.pin_x, f.pin_y, f.pan_x, f.pan_y)
-  if psig ~= self.pin_sig then
-    self.pin_sig = psig
-    if Session.hooks then
-      probe(("TM_MAP pin %.1f %.1f"):format(self.win.x + f.pin_x, self.win.y + f.pin_y))
-      probe(("TM_MAP view %.1f %.1f %.1f %.1f %.1f %.1f"):format(f.pan_x, f.pan_y, self.win.x, self.win.y, self.win.w, self.win.h))
-      local p, s, sz = gui.get_position(self.pin), gui.get_scale(self.pin), gui.get_size(self.pin)
-      probe(("TM_MAP pintip %.1f %.1f"):format(self.win.x + p.x / cs,
-        self.win.y + (-p.y + sz.y * s.y / 2) / cs))
-      if self.unknown then
-        local u = self.unknown
-        local ux = self.win.x + (u.x + math.min(u.w / 2, 10) + f.pan_x) * cs
-        local uy = self.win.y + (u.y + u.h / 2 - f.pan_y) * cs
-        probe(("TM_MAP unknown %.1f %.1f"):format(ux, uy))
-      end
-    end
-  end
-  local room = Map.room_at(Map.ATELIER_ROOMS, x)
-  local key = room and (self.place .. ":" .. room.key)
-  if key ~= self.current then
-    mark(self, self.current, false)
-    mark(self, key, true)
-    self.current = key
-    local label = room and room.label or ""
-    gui.set_text(self.here, (label:upper():gsub("é", "É")))
-    probe("TM_MAP here " .. label)
-    probe("TM_MAP herekey " .. tostring(key))
-    if Session.hooks and room then
-      probe(("TM_MAP room %.3f %.3f %.3f %s"):format(x, room.startX, room.endX, room.key))
-    end
+  local px, py = Map.at(self.map, p.x, p.y)
+  if not px then return end
+  if px ~= self.px or py ~= self.py then
+    self.px, self.py = px, py
+    scroll(self, self.drag and self.offset or Map.follow(self.map, px))
   end
 end
 
--- The atelier mounts this same map: its room posts "place" once (this script may not be ready then,
--- so it repeats) and its visitor's x as "pin" each frame. Without a place it is the hall's map.
-function on_message(self, message_id, message)
-  if message_id == hash("place") then
-    local place = message.place or "hall"
-    if not Map.PLACES[place] then place = "hall" end
-    if place ~= self.place then
-      self.place = place
-      self.plan, self.current = nil, nil
-      gui.cancel_animations(self.pin, "position.y")
-      gui.set_position(self.spot, vmath.vector3())
-      layout(self)
-      gui.set_text(self.title, Map.PLACES[place].title)
-      probe("TM_MAP place " .. place)
-      probe("TM_MAP title " .. Map.PLACES[place].title)
-    end
-  elseif message_id == hash("pin") then
-    self.pin_x = message.x
-  elseif message_id == hash("cover") then
-    -- The atelier's close-ups cover the room. The closet's blurred backdrop keeps the map drawn
-    -- under it (the web's .minimap sits behind .closet-view); the mirror, which has no blur, hides
-    -- it behind the dim as before. Neither takes taps.
-    self.covered = message.on == true or self.retired == true
-    self.covered_blur = self.covered and message.blur == true
-    local shown = not self.covered or self.covered_blur
-    for _, n in ipairs({ self.board, self.title, self.here, self.fold }) do gui.set_enabled(n, shown) end
-    layout(self)
-  end
+function on_message(self, id, m)
+  if id == hash("place") then self.atelier = m.place == "atelier" end
 end
 
-local function inside(r, x, y)
-  return r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
-end
-
--- Test builds: the focused stop, for scripts/lab-cursor-world.mjs (owner, id, ring box).
-local function focus_probe()
-  if not Session.hooks then return end
-  local f = Cursor.focused()
-  if not f then return probe("TM_FOCUS none") end
-  local r = Cursor.ring()
-  probe(("TM_FOCUS %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(f.owner, f.id, f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color))
-end
-
-function on_input(self, action_id, action)
-  if self.covered then return false end
-  if action_id == TAB and action.pressed then
-    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
-    Cursor.tab(back)
-    focus_probe()
-    return true
-  end
+function on_input(self, id, action)
+  if not self.visible or Overlays.any() then return false end
+  if self.open and id == hash("back") and action.pressed then toggle(self); return true end
   local focused = Cursor.focused()
   if focused and focused.owner == OWNER then
-    if action_id == ENTER and action.pressed then
-      fold(self, not self.collapsed); write_collapsed(self.collapsed); probe("TM_MAP " .. (self.collapsed and "folded" or "open"))
-      return true
-    end
-    if action_id == JUMP then
-      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then
-        fold(self, not self.collapsed); write_collapsed(self.collapsed); probe("TM_MAP " .. (self.collapsed and "folded" or "open"))
-      end
+    if id == hash("enter") and action.pressed then toggle(self); return true end
+    if self.open and self.px and (id == hash("left") or id == hash("right")) then
+      if action.pressed or action.repeated then scroll(self, self.offset + (id == hash("left") and -150 or 150)) end
       return true
     end
   end
-  if action_id == nil and action.screen_x then
-    local gx, gy = Screen.press(action)
-    Cursor.over(OWNER, inside(self.head_hit, gx, gy), Cursor.P.hud, false)
-  end
-  if action_id ~= hash("press") then
-    -- A drag that started on the map stays the map's: the hall's camera must not move (D2-7).
-    if self.press then
-      if action_id == nil then return true end
-      return false
-    end
-    return false
-  end
-  if Overlays.any() then return self.press == true end
+  if id ~= PRESS then return self.drag ~= nil and id == nil end
   local gx, gy = Screen.press(action)
-  if action.pressed then
-    -- Only the heading is a control on the web: .minimap has pointer-events: none and only
-    -- .minimap-place turns them back on. A press on the body reaches the hall's canvas and pans
-    -- it exactly like a drag with the map closed; consuming the body was the D2-7 bug.
-    if not inside(self.head_hit, gx, gy) then return false end
-    self.press = true
-    return true
+  local x, y = (gx - self.left) / self.cs, (self.top - gy) / self.cs
+  local head = x >= 0 and x <= 174 and y >= 0 and y < 44
+  local body = self.open and self.px and x >= 0 and x <= self.map.width and y >= 44 and y <= 44 + Map.HEIGHT
+  if action.pressed and (head or body) then self.drag = { x = x, y = y, head = head, offset = self.offset } end
+  local d = self.drag
+  if not d then return false end
+  if math.abs(x - d.x) > 6 or math.abs(y - d.y) > 6 then d.moved = true end
+  if d.moved and not d.head then scroll(self, d.offset + d.x - x) end
+  if action.released then
+    self.drag = nil
+    if not d.moved and head and d.head then toggle(self)
+    elseif not d.moved and body and not d.head then
+      local stop = Map.shortcut(self.map, x + self.offset, y - 44)
+      if stop then
+        local intent = { spot = stop.id, at = socket.gettime() }
+        intent.spot = Museum.destination(View.map.plan, intent, intent.at)
+        Session.map_spot = intent
+        require("lua.visit").track("map_trip")
+        toggle(self)
+      end
+    end
   end
-  -- Holding the finger still keeps sending press frames; they are the map's until the release.
-  if not action.released then return self.press == true end
-  local was = self.press
-  self.press = nil
-  if was and inside(self.head_hit, gx, gy) then
-    fold(self, not self.collapsed)
-    write_collapsed(self.collapsed)
-    probe("TM_MAP " .. (self.collapsed and "folded" or "open"))
-    return true
-  end
-  return was == true
+  return true
 end
 
 function final(self)
-  Cursor.release(OWNER)
   Cursor.stops(OWNER, nil, nil)
 end

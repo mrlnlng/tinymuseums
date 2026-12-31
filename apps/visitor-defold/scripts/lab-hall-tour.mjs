@@ -140,7 +140,7 @@ const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touch
 async function tapAt(x, y) {
   if (phone) { await touch('touchStart', x, y); await wait(90); await touch('touchEnd') } else { await page.mouse.move(x, y); await page.mouse.down(); await wait(90); await page.mouse.up() }
 }
-// Drags the view by this share of it, y down: the visitor goes the other way.
+// Drags the view by this share of it, y down: the visitor walks after it.
 async function swipe(dx, dy) {
   const { c } = await world(), at = (i) => [c.x + c.w * (0.5 - dx / 2 + dx * i / 10), c.y + c.h * (0.45 - dy / 2 + dy * i / 10)]
   await touch('touchStart', ...at(0))
@@ -165,7 +165,7 @@ async function tap(key, u, v) {
 async function tapFor(key, re, what, u, v, ms) { const from = await tap(key, u, v), l = await seen(re, from, ms); return check(l, `${what}: ${l ?? picked(from)}`) }
 async function settle(ms = 9000) {
   let last = await world()
-  for (const end = Date.now() + ms; Date.now() < end;) { await wait(150); const w = await world(); if (same(last, w) && !w.over.length) return w; last = w }
+  for (const end = Date.now() + ms; Date.now() < end;) { await wait(150); const w = await world(); if (same(last, w) && Math.abs(w.camera[0] - last.camera[0]) < 0.5 * U && !w.over.length) return w; last = w }
   return last
 }
 // Along the floor to world x, by keys.
@@ -222,11 +222,17 @@ function wayOf(a, b) {
   return { name: p.id, link: [p.id, q.id].sort().join(' '), kind: p.kind, key: { back: 'ArrowUp', front: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[p.side], side: p.side,
     from: a.room, to: b.room, x: p.x, y: p.y, end: q.arrive, mark: p.kind === 'arch' ? [p.x, p.y + 0.55 * p.h] : [p.x, p.y - 18 * U] }
 }
-// Between two frames nothing on the screen goes further than a walk of that time: not the visitor, nor any room.
-function smooth(film, what) {
+// Between two frames nothing on the screen goes further than a walk of that time: not the visitor, nor any room. With
+// `swiped` a finger moved the view: then the visitor goes no further than that through the hall, whenever they show.
+function smooth(film, what, swiped) {
   const bad = []
   film.slice(1).forEach((b, i) => {
     const a = film[i], ms = Math.max(b.at - a.at, a.at - (film[i - 1]?.at ?? a.at)), most = 0.3 * ms * 1.5 + 15
+    if (swiped) {
+      const shown = [a, b].every((w) => Math.abs(w.x - w.camera[0]) < w.camera[2] / 2), far = (b.x - a.x) / U
+      if (shown && a.room === b.room && Math.abs(far) > most) bad.push(`the visitor by ${far.toFixed(0)} in ${ms.toFixed(0)} ms at ${say(b)}`)
+      return
+    }
     const dx = ((b.x - b.camera[0]) - (a.x - a.camera[0])) / U, dy = ((b.foot - b.camera[1]) - (a.foot - a.camera[1])) / U
     if (!(Math.abs(dx) <= most && Math.abs(dy) <= most)) bad.push(`the visitor by ${dx.toFixed(0)},${dy.toFixed(0)} in ${ms.toFixed(0)} ms at ${say(b)}`)
     for (const s of b.strips) {
@@ -275,7 +281,7 @@ async function cross(a, b, n = 0, slow = 1) {
     // Until the way is on view (or, side to side, until past the join) view by view: swipes and taps in turn.
     const dir = way.side === 'left' || way.side === 'right' ? Math.sign(inside) : 0;
     [film] = await filmed(async () => {
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 16; i++) {
         const w = await world()
         if (dir ? there(w) : (await bare([screen(w, ...way.mark)].filter((p) => p.seen && p.x > w.c.x + 14 && p.x < w.c.x + w.c.w - 14)))) break
         if (w.room !== way.from) break
@@ -283,19 +289,19 @@ async function cross(a, b, n = 0, slow = 1) {
       }
     })
     if (!dir) {
-      if (film.length > 3) smooth(film, `${what}, on the way`); // else the way was on view from the start
+      if (film.length > 3) smooth(film, `${what}, on the way`, true); // else the way was on view from the start
       [film] = await filmed(async () => {
         const at = screen(await world(), ...way.mark), from = lines.length
         await tapAt(at.x, at.y)
         for (const t = Date.now() + 12000; Date.now() < t;) { const w = await world(); if (there(w) && !w.over.length) return }
-        console.log(`     ${picked(from)}`)
+        console.log(`     ${picked(from)} at ${at.x.toFixed(0)},${at.y.toFixed(0)}: ${lines.slice(from).filter((l) => !/^TM_(NPC|ART|IN|PIECE|ADVENT_CAM|STATS|PLACARD)/.test(l)).slice(0, 12).join(' ; ')}`)
       })
     }
     end = await settle()
   }
   const slack = way.kind === 'side' ? 700 : 70
   const ok = check(there(end) && Math.abs(end.x - way.end.x) <= slack * U, `${what}: there: ${say(end)}`)
-  smooth(film, what)
+  smooth(film, what, phone && way.kind === 'side')
   const across = film.findIndex((w) => w.room === way.to)
   if (way.from !== way.to && way.kind !== 'side') {
     const ms = fades(film, way, slow)
@@ -420,14 +426,14 @@ async function walk() {
     const right = !wall || wall.side === 'right', far = wall ? wall.x : x + 200 * U, dir = right ? 1 : -1
     await goTo(x - dir * 230 * U, y)
     let trace
-    if (phone) { trace = (await filmed(async () => { for (let i = 0; i < 3 && dir * (far - (await world()).x) > 25 * U; i++) { await swipe(-0.6 * dir, 0); await settle() } }))[0] } else trace = await hold([right ? 'ArrowRight' : 'ArrowLeft'], (n) => dir * (n.x - far) > -8 * U, 4000)
-    check(trace.every((n) => n.room === r.id && Math.abs(n.y - y) < U) && dir * (trace.at(-1).x - far) > -26 * U, `sideways past the ${end} of stair ${s.n} stays on the floor: ${say(trace.at(-1))}`)
+    if (phone) { trace = (await filmed(async () => { for (let i = 0; i < 2; i++) { await swipe(-0.6 * dir, 0); await settle() } }))[0] } else trace = await hold([right ? 'ArrowRight' : 'ArrowLeft'], (n) => dir * (n.x - far) > -8 * U, 4000)
+    check(trace.every((n) => n.room === r.id && Math.abs(n.y - y) < U) && (phone ? dir * (trace.at(-1).x - trace[0].x) > 100 * U : dir * (trace.at(-1).x - far) > -26 * U), `sideways past the ${end} of stair ${s.n} stays on the floor: ${say(trace.at(-1))}`)
   }
   // Closed walls: the visitor stops with the whole body on view, however long they push.
   for (const e of ends()) {
     const dir = e.side === 'right' ? 1 : -1
     await goTo(e.x - dir * 200 * U, e.y)
-    if (phone) for (let i = 0; i < 2; i++) { await swipe(-0.7 * dir, 0); await settle(3000) } else await hold([dir > 0 ? 'ArrowRight' : 'ArrowLeft'], null, 1300)
+    if (phone) { await swipe(-0.7 * dir, 0); await settle(); await onward(dir, false) } else await hold([dir > 0 ? 'ArrowRight' : 'ArrowLeft'], null, 1300)
     const n = await settle(3000), side = screen(n, n.x + dir * 45 * U, n.y + 80 * U)
     check(n.room === e.r.id && Math.abs(n.y - e.y) < U && Math.abs(n.x - e.x) < 6 * U && side.x >= n.c.x && side.x <= n.c.x + n.c.w, `the ${e.side} wall of ${e.r.id}${e.y > e.r.y0 ? "'s balcony" : ''} is closed: ${say(n)}`)
   }

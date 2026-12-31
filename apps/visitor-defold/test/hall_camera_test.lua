@@ -38,7 +38,7 @@ test("hall camera: along a whole floor the view moves the way the visitor walks,
       local last
       for x = d.x0, d.x1, 2 * U do
         local cx = Camera.target(plan, x, d.y, w, h)
-        if last then ok(cx - last >= -1e-9 and cx - last <= 4 * U + 1e-9, ("%s: %.1f U for 2"):format(d.id, (cx - last) / U)) end
+        if last then ok(cx - last >= -1e-9 and cx - last <= 2 * U + 1e-9, ("%s: %.1f U for 2"):format(d.id, (cx - last) / U)) end
         last = cx
         local left, right = cx - w / 2, cx - w / 2 + w
         ok(x >= left - 1e-9 and x <= right + 1e-9, "the visitor is out of view")
@@ -57,7 +57,7 @@ test("hall camera: the view runs on into a joined room without a seam", function
   end
 end)
 
-test("hall camera: every painting is in view from its viewing spot, but for the great hall's tight corners on a phone", function()
+test("hall camera: every painting is in view from its viewing spot, whole but on a phone", function()
   for _, size in ipairs(SIZES) do
     local w, h = view(size)
     for index = 0, 26 do
@@ -68,9 +68,6 @@ test("hall camera: every painting is in view from its viewing spot, but for the 
       if w >= 660 * U then ok(math.abs(m.x - cx) + m.w / 2 <= w / 2 + 1e-9, ("slot %d at %dx%d"):format(index, size[1], size[2])) end
     end
   end
-  local w, h = view { 390, 844 }
-  local s = plan.stances[7]
-  ok(Camera.target(plan, s.x, s.y, w, h) > s.x + 40 * U, "leans toward the painting")
 end)
 
 test("hall camera: a point of the screen in the world", function()

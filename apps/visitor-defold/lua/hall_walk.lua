@@ -1,10 +1,12 @@
 -- Walking the hall: left and right along its floors (lua/hall_floor.lua), a little back and forward on them, up and down
--- its stairs, and through its arches, with the view following. Traversal owns jumps and locks.
+-- its stairs, and through its arches, with the view following. A swipe moves the view, and the visitor walks after it.
+-- Traversal owns jumps and locks.
 local C = require "lua.config"
 local Traversal = require "lua.traversal"
 local Plan = require "lua.hall_plan"
 local Floor = require "lua.hall_floor"
 local Camera = require "lua.hall_camera"
+local Join = require "lua.hall_join"
 
 local M = setmetatable({}, { __index = Traversal })
 M.__index = M
@@ -16,6 +18,7 @@ local REACH = 90 * U          -- a tapped arch is taken from this near
 local HOLD_SECONDS = 0.13     -- a push this long at an arch takes it
 local DEPTH_SPEED = 0.6 * M.SPEED
 local BEHIND = 30 * U         -- this far back is behind the plants
+local OUT = 70 * U            -- this far past the view's edge nothing of the visitor shows
 local EASE = 200 * U          -- how much walking it takes the view to come most of the way back to its place
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
@@ -38,7 +41,8 @@ function M.new(plan)
   t.y, t.vx, t.vy, t.analog_y = 0, 0, 0, 0
   t.depth, t.behind, t.pushed, t.pace = 0, false, 0, 0
   t.facing = Traversal.FIRST_FACING
-  t.pan = { x = 0, y = 0 }           -- unspent drag distance
+  t.panned, t.trailing = false, false -- the view was swiped off the visitor; they are walking after it
+  t.dragged = 0                      -- how far the finger took the view since the last step
   t.camera_x, t.camera_y = 0, 0      -- world
   t.view_width, t.view_height = Camera.view(1366, 768, 768)
   return t
@@ -67,7 +71,8 @@ end
 function M:set_suspended(suspended)
   Traversal.set_suspended(self, suspended)
   if suspended then
-    self.vx, self.vy, self.pan.x, self.pan.y = 0, 0, 0, 0
+    self.vx, self.vy = 0, 0
+    self:cancel_drag()
     if not self.held_at then self.legs, self.walking = nil, false end
   end
 end
@@ -75,12 +80,12 @@ end
 -- Puts the visitor down, the camera on them at once.
 function M:reset(x, y)
   Traversal.reset(self, x)
-  self.panned, self.spent, self.step, self.crossing, self.room = false, {}, nil, nil, nil
+  self.spent, self.step, self.crossing, self.room = {}, nil, nil, nil
   self.depth, self.behind, self.pushed, self.pace = 0, false, 0, 0
   self:cancel_drag()
   self.x, self.y = Floor.nearest(self.plan, x, y)
   self.last_foot_x, self.last_foot_y = self.x, self.y
-  self.vx, self.vy, self.analog_y, self.pan.x, self.pan.y = 0, 0, 0, 0, 0
+  self.vx, self.vy, self.analog_y = 0, 0, 0
   self.legs = nil
   self:aim()
 end
@@ -110,8 +115,8 @@ function M:go(x, y)
   if self:locked() then return false end
   if self.held_at then self.nudged = true return false end
   if self.on_cancel then self.on_cancel() end
-  self.idle_seconds, self.steering, self.panned = 0, false, false
-  self.pan.x, self.pan.y = 0, 0
+  self.idle_seconds, self.steering = 0, false
+  self:cancel_drag()
   route(self, Floor.nearest(self.plan, x, y))
   return self.walking
 end
@@ -119,7 +124,8 @@ end
 function M:stand()
   self.held_at, self.following = nil, false
   self.legs, self.walking, self.vx, self.vy = nil, false, 0, 0
-  self.panned, self.nudged = false, false
+  self.nudged = false
+  self:cancel_drag()
 end
 
 function M:is_held()
@@ -141,7 +147,7 @@ function M:press(screen_x, screen_y)
   self.following = false
   self.dragging = true
   self.last_pointer_x, self.last_pointer_y = screen_x, screen_y
-  self.pan.x, self.pan.y = 0, 0
+  self.velocity, self.drag_velocity, self.dragged = 0, 0, 0
 end
 
 local function cancel_route(self)
@@ -154,41 +160,46 @@ function M:key(name, down)
   self.spent[name] = nil
   if down and not self.suspended then
     cancel_route(self)
-    if not self.held_at then self.steering, self.panned = true, false end
-    self.pan.x, self.pan.y = 0, 0
+    if not self.held_at then self.steering = true end
+    self:cancel_drag()
   end
 end
 
--- Accumulate a drag in world units. Spend it at walking speed, even if the
--- platform reports the entire gesture in one event.
-local function shift(self, dx, dy)
+-- Moves the view along the floor the visitor is on, as far as its ends; returns how far it went.
+local function look(self, dx)
+  local x0, x1 = Join.span(self.plan, self.room, Join.floor(self.room, self.y))
+  local half, was = self.view_width / 2, self.camera_x
+  if x1 - x0 > self.view_width then self.camera_x = clamp(was + dx, math.min(was, x0 + half), math.max(was, x1 - half)) end
+  return self.camera_x - was
+end
+
+-- The visitor swiped or scrolled the view by dx. Inside an arch and on a stair the view stays with them.
+local function shift(self, dx)
+  if self.step or not self.room or self.y > 0 and self.y < UP then return 0 end
   cancel_route(self)
-  if self.held_at then self.nudged = true return end
-  self.panned = true
-  local room = self.plan.room_at(self.x)
-  local limit = room.x1 - room.x0
-  self.pan.x = clamp(self.pan.x + dx, -limit, limit)
-  self.pan.y = clamp(self.pan.y + dy, -limit, limit)
+  if self.held_at then self.nudged = true return 0 end
+  self.steering = false
+  local moved = look(self, dx)
+  if moved ~= 0 then self.panned = true end
+  return moved
 end
 
 function M:drag(screen_x, screen_y)
   if not self.dragging then return end
   local dx = -(screen_x - self.last_pointer_x) * self.world_per_pixel
-  local dy = -(screen_y - self.last_pointer_y) * self.world_per_pixel
   self.last_pointer_x, self.last_pointer_y = screen_x, screen_y
-  if dx == 0 and dy == 0 then return end
-  self.steering = false
-  shift(self, dx, dy)
+  if dx ~= 0 then self.dragged = self.dragged + shift(self, dx) end
 end
 
 function M:release()
   if not self.dragging then return end
   self.dragging = false
+  self.velocity = self.panned and clamp(self.drag_velocity, -C.move.maxScrollSpeed, C.move.maxScrollSpeed) or 0
 end
 
 function M:cancel_drag()
-  self.dragging, self.panned = false, false
-  self.pan.x, self.pan.y = 0, 0
+  self.dragging, self.panned, self.trailing = false, false, false
+  self.velocity, self.drag_velocity, self.dragged = 0, 0, 0
 end
 
 function M:rescale_pointer(fx, fy)
@@ -196,16 +207,18 @@ function M:rescale_pointer(fx, fy)
   if self.dragging and self.last_pointer_y then self.last_pointer_y = self.last_pointer_y * (fy or fx) end
 end
 
--- The wheel's x and y in screen pixels, y down the page.
+-- The wheel's x and y in screen pixels, y down the page: the larger one moves the view, down to the right.
 function M:wheel(dx, dy)
   self.idle_seconds, self.introducing = 0, false
   if self:locked() then return end
-  self.following, self.steering = false, false
-  local k = self.world_per_pixel * C.move.wheelFactor
-  shift(self, dx * k, -(dy or 0) * k)
+  self.following = false
+  dy = dy or 0
+  local step = (math.abs(dx) > math.abs(dy) and dx or dy) * self.world_per_pixel * C.move.wheelFactor
+  if shift(self, step) ~= 0 then self.velocity = clamp(self.velocity + step * 8, -C.move.maxScrollSpeed, C.move.maxScrollSpeed) end
 end
 
--- Where the keys, the joystick or a sideways flick send the visitor: at most 1 long, so diagonals are no faster.
+-- Which way the keys, the joystick or a sideways flick send the visitor, 1 long: they walk at one speed however far the
+-- stick is pushed.
 function M:direction()
   local k, spent = self.keys, self.spent
   local function on(name) return k[name] and not spent[name] and 1 or 0 end
@@ -215,7 +228,7 @@ function M:direction()
     if x * x + y * y < 0.0004 then x, y = self.hop_direction, 0 end
   end
   local len = math.sqrt(x * x + y * y)
-  if len > 1 then x, y = x / len, y / len end
+  if len > 0 then x, y = x / len, y / len end
   return x, y
 end
 function M:key_input_down()
@@ -228,7 +241,7 @@ local function spend(self, along)
   for name, down in pairs(self.keys) do
     if down and (not along or name == "up" or name == "down") then self.spent[name] = true end
   end
-  if along then self.spent.stick_y, self.pan.y = self.analog_y ~= 0, 0
+  if along then self.spent.stick_y = self.analog_y ~= 0
   else
     self.spent.stick = self.analog_x ~= 0 or self.analog_y ~= 0
     self.hop_direction, self.jump_queued = 0, false
@@ -328,7 +341,7 @@ local function follow_legs(self, dt, speed)
   if not self.step and not (self.legs and self.legs[1]) then self.legs, self.walking = nil, false end
 end
 
--- A push of this length and direction, over `dt` seconds.
+-- A push of this length and direction (1 long), over `dt` seconds.
 local function push(self, x, y, length, dt)
   local plan, room, was = self.plan, self.room, self.y
   local clear = math.abs(y) > math.abs(x)
@@ -339,6 +352,8 @@ local function push(self, x, y, length, dt)
     local p = clear and portal_at(self, REACH, y > 0 and "arch" or "runner")
     self.pushed = p and self.pushed + dt or 0
     if self.pushed >= HOLD_SECONDS - 1e-9 then return cross(self, p) end
+    -- A slant along the floor is as fast along it as going straight.
+    if not clear then length = length / math.abs(x) end
   end
   local nx, ny = Floor.advance(plan, self.x, self.y, x, y, length)
   self.y = ny
@@ -361,13 +376,13 @@ local function on_stair(self)
   end
 end
 
--- The view moves only while the visitor walks, the way they walk, and never so fast that they slip back across it. Where
+-- Unless it was swiped away, the view moves only while the visitor walks, the way they walk, and never so fast that they slip back across it. Where
 -- it is off its place, as it can be past an arch, it eases back over the next steps. A new view is framed at once.
 function M:aim()
   local want, cy = Camera.target(self.plan, self.x, self.y, self.view_width, self.view_height)
   if not self.room then
     self.room, self.camera_x = self.plan.room_at(self.x), want
-  elseif not self.step then
+  elseif not self.step and not self.panned then
     local walked = self.x - self.last_foot_x
     local far = math.abs(walked)
     if far > 1e-9 then
@@ -379,6 +394,36 @@ function M:aim()
   end
   self.want_x, self.camera_y = want, cy
   self.at_portal = not self.step and portal_at(self, REACH) or nil
+end
+
+-- The view glides on after a swipe, and the visitor walks after it at their own speed.
+local function trail(self, dt, speed)
+  if self.dragging then
+    if dt > 0 then self.drag_velocity = self.drag_velocity + (self.dragged / dt - self.drag_velocity) * math.min(1, 20 * dt) end
+    self.dragged = 0
+  elseif self.velocity ~= 0 then
+    self.velocity = self.velocity * math.exp(-C.move.damping * dt)
+    if math.abs(self.velocity) < 0.02 or look(self, self.velocity * dt) == 0 then self.velocity = 0 end
+  end
+  local gap = self.camera_x - self.x
+  local way = gap < 0 and -1 or 1
+  -- Left far behind, they wait just out of view.
+  local lost = math.abs(gap) - self.view_width / 2 - OUT
+  if lost > 0 then
+    local step = self.x - self.last_foot_x
+    while lost > 0 do
+      push(self, way, 0, math.min(lost, 500 * U), 0)
+      lost = lost - 500 * U
+    end
+    self.last_foot_x = self.x - step
+    gap = self.camera_x - self.x
+  end
+  if math.abs(gap) > C.character.followStartDistance then self.trailing = true end
+  if self.trailing then
+    push(self, way, 0, math.min(math.abs(gap), speed * dt), dt)
+    self.trailing = math.abs(gap) > speed * dt
+  end
+  self.panned = self.trailing or self.dragging or self.velocity ~= 0
 end
 
 function M:update(dt)
@@ -397,21 +442,13 @@ function M:update(dt)
   if self.step then follow_legs(self, dt, speed)
   elseif manual and (x ~= 0 or y ~= 0) then
     if not self.steering or self.walking then cancel_route(self) end
-    self.steering, self.panned, pushing = true, false, true
-    self.pan.x, self.pan.y = 0, 0
-    push(self, x, y, speed * dt * math.sqrt(x * x + y * y), dt)
+    if self.panned then self:cancel_drag() end
+    self.steering, pushing = true, true
+    push(self, x, y, speed * dt, dt)
   elseif manual and self.panned then
-    local dx, dy = self.pan.x, self.pan.y
-    local d = math.sqrt(dx * dx + dy * dy)
-    if d > 0 then
-      local move = math.min(d, speed * dt)
-      self.pan.x, self.pan.y = dx * (1 - move / d), dy * (1 - move / d)
-      pushing = true
-      push(self, dx / d, dy / d, move, dt)
-    end
-    self.panned = d > speed * dt and not self.step
+    trail(self, dt, speed)
   elseif not self.suspended then
-    self.steering, self.panned = false, false
+    self.steering = false
     follow_legs(self, dt, speed)
   end
   if not pushing then self.pushed = 0 end
@@ -432,11 +469,11 @@ function M:update(dt)
   self.behind = self.depth > BEHIND and not arch and not self.crossing
   if self.introducing and not self.walking then self.introducing = false end
   local resting = not self:locked() and not self.dragging and not self.walking and not self.step and not self:key_input_down()
-    and self.hop_direction == 0 and self.height == 0 and self.pan.x == 0 and self.pan.y == 0 and self.vx == 0 and self.vy == 0
+    and self.hop_direction == 0 and self.height == 0 and not self.panned and self.vx == 0 and self.vy == 0
   self.idle_seconds = resting and self.idle_seconds + dt or 0
 end
 
--- Remaining drag for callers waiting for the view to rest.
-function M:gliding() return math.max(math.abs(self.pan.x), math.abs(self.pan.y)) end
+-- How fast the view glides after a swipe, for callers waiting for it to rest.
+function M:gliding() return math.abs(self.velocity) end
 
 return M

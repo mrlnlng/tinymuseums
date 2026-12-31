@@ -233,28 +233,89 @@ test("hall walk: an arch takes 0.7 s, and twice that with reduced motion", funct
   end
 end)
 
-test("hall walk: the stick, a swipe and the wheel take arches and stairs too, once each", function()
-  local function swipe(t, dy) t:press(100, 500) t:drag(100, 500 + dy) t:release() end
+test("hall walk: the stick takes arches and stairs too, once each", function()
+  local entered = 0
+  local t = in_room("cafe", 2260)
+  t.on_enter = function() entered = entered + 1 end
+  t.analog_y = -1 run(t, 3)
+  eq(entered, 1) eq(plan.room_at(t.x).id, "gift") eq(t.depth, 0)
+  t = in_room("great", 1454)
+  t.analog_y = -1 run(t, 0.4)
+  ok(t.y > 60 * U, "climbs")
+end)
+
+-- Swipes the view by dx pixels in one go (the finger the other way), and lets go.
+local function swipe(t, dx, dy) t:press(300, 300) t:drag(300 - dx, 300 + (dy or 0)) t:release() end
+
+test("hall walk: a swipe moves the view under the finger at once, and the visitor walks after it at one speed", function()
+  for _, size in ipairs(SCREENS) do
+    for _, way in ipairs { -1, 1 } do
+      local t = in_room("foyer", 1700, 0, size)
+      local x, cx = t.x, t.camera_x
+      swipe(t, way * 180)
+      near(t.camera_x - cx, way * 180 * t.world_per_pixel, 1e-9) eq(t.x, x)
+      local goal, frames = t.camera_x, 0
+      while t.panned do
+        local was = t.x
+        t:update(1 / 60)
+        frames = frames + 1
+        eq(t.camera_x, goal, "the view stays where it was put")
+        if t.panned then near(t.x - was, way * Walk.SPEED / 60, 1e-9, "one speed") end
+        ok(frames < 600)
+      end
+      near(t.x, goal, 1e-9) still(t, 0.3)
+    end
+  end
+end)
+
+test("hall walk: a flick glides on and rests; a visitor left far behind waits just out of view", function()
+  local t = in_room("foyer", 1000, 0, SCREENS[1])
+  t:press(300, 300)
+  for i = 1, 12 do t:drag(300 - 20 * i, 300) t:update(1 / 60) end
+  local cx = t.camera_x
+  t:release() ok(t:gliding() > 1)
+  for _ = 1, 240 do
+    t:update(1 / 60)
+    ok(math.abs(t.x - t.camera_x) <= t.view_width / 2 + 70 * U + 1e-9, "too far behind")
+    ok(math.abs(t.vx) <= Walk.SPEED + 1e-9, "never seen to run")
+  end
+  ok(t.camera_x > cx + 20 * U) eq(t:gliding(), 0) near(t.x, t.camera_x, 1e-9)
+  -- On through a side doorway, and no further than the floor's end.
+  local first = plan.room_at(t.x).id
+  for _ = 1, 60 do swipe(t, 300) for _ = 1, 30 do t:update(1 / 60) end end
+  for _ = 1, 300 do t:update(1 / 60) end
+  ok(plan.room_at(t.x).id ~= first) eq(dark(t), 0) near(t.x, t.camera_x, 1e-9)
+end)
+
+test("hall walk: the wheel moves the view too; up and down swipes, and any inside an arch or on a stair, do nothing", function()
+  local t = in_room("foyer", 1000)
+  local cx = t.camera_x
+  t:wheel(0, 200) ok(t.camera_x > cx) for _ = 1, 240 do t:update(1 / 60) end
+  ok(t.x > R.foyer.x0 + 1050 * U) near(t.x, t.camera_x, 0.7)
+  t = in_room("cafe", 2260) swipe(t, 0, -200) still(t, 1)
+  t = in_room("foyer", 490) t:use_portal("foyer-cafe") run(t, 0.2) swipe(t, 200) run(t, 1)
+  eq(plan.room_at(t.x).id, "cafe") near(t.x, portals["cafe-foyer"].x, 1e-9)
+  t = in_room("great", 1454) t:go(R.great.x0 + 1000 * U, UP) run(t, 1)
+  ok(t.y > 0 and t.y < UP) swipe(t, 200) ok(t.walking) run(t, 5) eq(t.y, UP)
+end)
+
+test("hall walk: one speed along the floor, by a key, a slant or a stick however far it is pushed, and the hall slides by at it", function()
   local ways = {
-    function(t) t.analog_y = -1 end,
-    function(t) swipe(t, -200) end,
-    function(t) for _ = 1, 4 do t:wheel(0, -100) end end,
+    function(t) t:key("right", true) end,
+    function(t) t:key("right", true) t:key("down", true) end,
+    function(t) t:analog(0.3) end,
+    function(t) t:analog(1) t.analog_y = 0.4 end,
+    function(t) t:go(R.foyer.x0 + 2900 * U, 0) end,
   }
   for i, act in ipairs(ways) do
-    local entered = 0
-    local t = in_room("cafe", 2260)
-    t.on_enter = function() entered = entered + 1 end
-    act(t) run(t, 3)
-    eq(entered, 1, "way " .. i) eq(plan.room_at(t.x).id, "gift") eq(t.depth, 0)
-    t = in_room("great", 1454)
-    act(t) run(t, 0.4)
-    ok(t.y > 60 * U, "climbs, way " .. i)
+    local t = in_room("foyer", 900, 0, SCREENS[1])
+    act(t)
+    for _ = 1, 300 do
+      local x, cx = t.x, t.camera_x
+      frame(t)
+      near(t.x - x, Walk.SPEED / 60, 1e-9, "way " .. i) near(t.camera_x - cx, t.x - x, 1e-9, "the hall, way " .. i)
+    end
   end
-  local t = in_room("foyer", 1000)
-  t:press(500, 100) t:drag(300, 100) run(t, 1)
-  near(t.x, R.foyer.x0 + 1000 * U + 200 * t.world_per_pixel, 1e-6)
-  t:release() t:wheel(200, 0) run(t, 1)
-  ok(t.x > R.foyer.x0 + 1050 * U)
 end)
 
 test("hall walk: a stick held through an arch must come back to the middle", function()
@@ -280,11 +341,11 @@ test("hall walk: stick, drag and a quick key press cancel a pending tap; so does
     t.on_cancel = function() pending = false end
     assert(t:go(R.great.x0 + 300 * U, 0))
     if mode == "stick" then t.analog_y = -1
-    elseif mode == "drag" then t:press(100, 300) t:drag(100, 200) t:release()
+    elseif mode == "drag" then t:press(300, 300) t:drag(500, 300) t:release()
     else t:key("left", true) t:key("left", false) end
-    run(t, 0.2)
+    for _ = 1, 12 do t:update(1 / 60) end
     assert(not pending and not t.walking)
-    if mode == "key" then near(t.x, R.great.x0 + 1454 * U) else assert(t.y > 0) end
+    if mode == "key" then near(t.x, R.great.x0 + 1454 * U) elseif mode == "drag" then assert(t.x < R.great.x0 + 1454 * U) else assert(t.y > 0) end
   end
   local t = in_room("foyer", 490)
   t:go(R.cafe.x0 + 1500 * U, 0) run(t, 0.2)

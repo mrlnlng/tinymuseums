@@ -115,7 +115,7 @@ const server = createServer(async (req, res) => {
     for await (const c of req) body += c
     return res.writeHead(200, { 'content-type': 'application/json' }).end(body)
   }
-  if (path === '/api/events' || path === '/api/visit') return res.writeHead(204).end()
+  if (path === '/api/events' || path === '/api/visit' || path === '/api/ping') return res.writeHead(204).end()
   if (path === '/api/guestboard') return res.writeHead(200, { 'content-type': 'application/json' }).end('{"notes":[],"nextCursor":null}')
   // The hall arranger asks whether this visitor may arrange the hall (main/room/arranger.gui_script).
   if (path === '/api/rooms/hall') return res.writeHead(200, { 'content-type': 'application/json' }).end('{"slug":"hall","kind":"hall","published":[],"canEdit":false,"open":true}')
@@ -318,6 +318,7 @@ passed = check(await waitFor(() => landing.filter((l) => l === 'TM_LANDING start
 await page.waitForTimeout(4500)
 camera = null
 
+await page.evaluate(() => document.getElementById('tm-chat-min').click()) // open from the start on a computer, over the booth and the painting
 await walkTo(points.cat.stand)
 await page.screenshot({ path: `${out}/html5-portrait-walked.png` })
 // The hall's residents stream their sheets once they come within a screen of the view (main/npcs).
@@ -334,7 +335,6 @@ passed = (await tap('booth painted over the cat', points.booth)) && passed
 
 // On into the great hall, whose painting is tapped once it has arrived. The tap opens the painting viewer on that piece,
 // then the artist's wall fills its arrows.
-await page.evaluate(() => document.getElementById('tm-chat-min').click()) // open from the start on a computer, over the painting
 await walkTo(points.first.stand)
 passed = check(await waitFor(() => points.first.name in art, artWait), `TM_ART ${points.first.name} ${art[points.first.name] ?? '(none)'} ms`) && passed
 passed = (await tap(`painting ${points.first.name}`, points.first)) && passed

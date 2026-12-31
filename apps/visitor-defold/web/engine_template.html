@@ -93,12 +93,12 @@
 					});
 				}).catch(function () {});
 			}
-			function ask(url) { return fetch(url, { headers: { accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }); }
+			function ask(url, member) { return fetch(url, { headers: member ? { accept: 'application/json', 'X-TM-Member': member } : { accept: 'application/json' } }).then(function (r) { return r.ok ? r.json() : null; }); }
 			if (look && look.kind) bring(look);
 			if (/^http/.test(window.location.protocol)) ask('/api/me').then(function (me) {
 				if (!me) return;
 				if (me.member === null) { if (!record) window.__tmGuest = true; return; }
-				return ask('/api/me/slots').then(function (body) {
+				return ask('/api/me/slots', me.member.id).then(function (body) {
 					var saved = body && body.slots && body.slots.outfit;
 					if (!saved || saved.version !== 4 || !saved.doc) return; // an older save is the game's to read (lua/outfit.lua)
 					var now = {};

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { AuthedArtist, MemberContact } from '@tiny/core'
-import { contactsCsv, createContactsDownload, metricRange, metricSection, metricValue } from './metrics-service.ts'
+import { contactsCsv, createContactsDownload, memberMatches, metricRange, metricSection, metricValue } from './metrics-service.ts'
 
 const OWNER: AuthedArtist = { id: 'a', slug: 'owner', displayName: 'Owner', email: 'owner@example.test', status: 'live' }
 const member = (o: Partial<MemberContact> = {}): MemberContact =>
@@ -28,6 +28,23 @@ test('a name cannot break the file or run as a formula', () => {
   assert.ok(lines[1].includes(`"'=HYPERLINK(""x"")"`))
   assert.ok(lines[2].includes('"A, ""B""","2026-12-01","yes","yes","bounced"'))
   assert.ok(lines[3].startsWith(`"'+1@example.test"`))
+})
+
+test('member filters narrow together', () => {
+  const people = [
+    { name: 'Ann', email: 'ann@example.test', verified: true, news: true, confirmed: true },
+    { name: 'Bo', email: 'bo@example.test', verified: false, news: true, confirmed: false },
+    { name: 'Cy', email: 'cy@example.test', verified: false, news: false, confirmed: true },
+  ]
+  const names = (by: Partial<Parameters<typeof memberMatches>[1]>) =>
+    people.filter((m) => memberMatches(m, { text: '', verified: false, news: null, confirmed: null, ...by })).map((m) => m.name)
+  assert.deepEqual(names({}), ['Ann', 'Bo', 'Cy'])
+  assert.deepEqual(names({ news: true }), ['Ann', 'Bo'])
+  assert.deepEqual(names({ news: false }), ['Cy'])
+  assert.deepEqual(names({ news: true, confirmed: true }), ['Ann'])
+  assert.deepEqual(names({ confirmed: false }), ['Bo'])
+  assert.deepEqual(names({ verified: true }), ['Ann'])
+  assert.deepEqual(names({ news: true, text: ' BO@ ' }), ['Bo'])
 })
 
 test('ranges, sections and values', () => {

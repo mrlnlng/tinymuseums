@@ -16,6 +16,8 @@ export interface MemberListRow {
   lastActive: Date
   confirmed: boolean
   verified: boolean
+  news: boolean
+  status: string | null
   stamps: number
   things: number
   fish: number
@@ -27,7 +29,7 @@ export async function listMembers(): Promise<MemberListRow[]> {
   const rows = await query<Omit<MemberListRow, 'name'> & { display_name: string | null; name_seed: number | null }>(
     `select m.id, m.display_name, m.name_seed, m.email::text as email, m.created_at as joined,
             greatest(m.created_at, a.last) as "lastActive", m.email_verified_at is not null as confirmed,
-            m.verified_badge_at is not null as verified, coalesce(w.balance, 0)::int as stamps,
+            m.verified_badge_at is not null as verified, m.news_opt_in as news, m.email_status as status, coalesce(w.balance, 0)::int as stamps,
             coalesce(i.n, 0)::int as things, coalesce(f.n, 0)::int as fish, coalesce(p.n, 0)::int as paintings
        from members m
        left join (select member_id, max(at) as last from ${ACTIVITY} group by 1) a on a.member_id = m.id

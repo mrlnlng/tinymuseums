@@ -53,6 +53,22 @@ export function contactsCsv(members: readonly MemberContact[]): string {
     .map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n'
 }
 
+export interface MemberFilter {
+  text: string
+  verified: boolean
+  /** null is either way */
+  news: boolean | null
+  confirmed: boolean | null
+}
+
+export function memberMatches(m: { name: string; email: string; verified: boolean; news: boolean; confirmed: boolean }, by: MemberFilter): boolean {
+  const text = by.text.trim().toLowerCase()
+  return (!by.verified || m.verified)
+    && (by.news === null || m.news === by.news)
+    && (by.confirmed === null || m.confirmed === by.confirmed)
+    && (!text || m.name.toLowerCase().includes(text) || m.email.toLowerCase().includes(text))
+}
+
 export interface ContactsDeps {
   currentArtist: () => Promise<AuthedArtist | null>
   mayUseStudio: (artist: AuthedArtist | null) => boolean

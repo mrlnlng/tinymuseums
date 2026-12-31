@@ -18,10 +18,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
       <div className="st-top">
         <div>
           <h1>Members</h1>
-          <p>Everyone with an account. Choose a name to see what they have done and to verify them, or tick members to give them stamps.</p>
-        </div>
-        <div className="st-actions">
-          <a className="st-btn primary" href="/api/studio/members" download>Download all emails</a>
+          <p>Everyone with an account. Choose a name to see what they have done and to verify them, or tick members to give them stamps. Filter the list, such as to people with the newsletter on, and download just those emails.</p>
         </div>
       </div>
       <Message m={m} k={k} />

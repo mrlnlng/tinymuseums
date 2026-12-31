@@ -7,7 +7,7 @@ import { readFile, mkdir } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { bootstrap, hallPage, hallPlace, pieceFile, guestNotes, HALL_UNIT } from './fixture-hall.mjs'
+import { bootstrap, hallPage, hallPlan, pieceFile, guestNotes } from './fixture-hall.mjs'
 import { advent } from '../../../packages/core/src/slots/advent.ts'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
@@ -18,6 +18,7 @@ const parts = process.argv.slice(3)
 const want = (name) => parts.length === 0 || parts.includes(name)
 await mkdir(out, { recursive: true })
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg' }
+const HALL = hallPlan(), U = HALL.U
 const ITEMS = JSON.parse(await readFile(join(app, 'test/advent-items.json'), 'utf8').catch(() => '[]'))
 
 // One server per session, so sessions can run side by side.
@@ -86,8 +87,11 @@ async function session(vp, state, room) {
   }
   s.last = (re) => { for (let i = lines.length - 1; i >= 0; i--) { const m = re.exec(lines[i]); if (m) return m } return null }
   s.shot = (name) => page.screenshot({ path: join(out, `${name}.png`) })
-  // On the hall's ground floor, x in world units (or a place's name).
-  s.goto = async (x) => { await page.evaluate((h) => { window.__tmHook = h }, `goto:${Number.isNaN(+x) ? x : `${x},0`}`); await page.waitForTimeout(1200) }
+  // Onto the hall's floor below world x, y: the Great hall has two.
+  s.goto = async (x, y = 0) => {
+    const r = HALL.rooms.find((r) => x <= r.x1) ?? HALL.rooms.at(-1), floor = r.balcony && y >= r.balcony ? r.balcony : r.y0
+    await page.evaluate((h) => { window.__tmHook = h }, `goto:${Math.min(Math.max(x, r.x0 + 60 * U), r.x1 - 60 * U).toFixed(4)},${floor.toFixed(4)}`); await page.waitForTimeout(1200)
+  }
   s.tap = async (x, y) => { await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(90); await page.mouse.up(); await page.waitForTimeout(500) }
   s.drag = async (a, b) => {
     await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.waitForTimeout(90)
@@ -118,8 +122,9 @@ const fresh = (over = {}) => ({ member: '11111111-1111-4111-8111-111111111111', 
 const DESK = { w: 1366, h: 768 }
 // The Christmas tree in the foyer, from beside it.
 const tree = async (s) => {
-  await s.goto(+hallPlace('foyer', 2170).split(',')[0])
-  const p = await s.world(...hallPlace('foyer', 2340, 150).split(',').map(Number))
+  const at = HALL.stands.find((t) => t.id === 'christmas-tree')
+  await s.goto(at.x - 170 * U)
+  const p = await s.world(at.x, at.y + 150 * U)
   await s.tap(p.x, p.y)
 }
 const fullDoc = (n, hung = n) => ({ started: 5, found: ITEMS.slice(0, n).map((_, i) => i + 1),
@@ -157,11 +162,11 @@ async function flow() {
     const before = st.doc.found.length
     if (room === 'hall') {
       // Seen from too far, a treat is only walked to.
-      await s.goto(+t[3] + 450 * HALL_UNIT)
+      await s.goto(+t[3] + (+t[3] - HALL.rooms.find((r) => +t[3] <= r.x1).x0 > 900 * U ? -450 : 450) * U, +t[4])
       const far = await s.world(+t[3], +t[4])
       await s.tap(far.x, far.y); await s.page.waitForTimeout(400)
       check(st.doc.found.length === before, `hall: treat ${t[2]} is not taken from across the room`)
-      st.fail = 1; await s.goto(+t[3] + 100 * HALL_UNIT)
+      st.fail = 1; await s.goto(+t[3] + 100 * U, +t[4])
     } else await s.page.waitForTimeout(500)
     let at = await s.world(+t[3], +t[4])
     for (let i = 0; i < 40 && (at.x < 60 || at.x > DESK.w - 60); i++) { await s.page.keyboard.down(at.x < 60 ? 'ArrowLeft' : 'ArrowRight'); await s.page.waitForTimeout(400); await s.page.keyboard.up(at.x < 60 ? 'ArrowLeft' : 'ArrowRight'); await s.page.waitForTimeout(500); at = await s.world(+t[3], +t[4]) }
@@ -214,7 +219,7 @@ async function all() {
     for (const [day] of [...seen].sort((a, b) => a[1][0] - b[1][0])) {
       const place = () => { const m = s.last(new RegExp(`^TM_ADVENT_TREAT ${room} ${day} (\\S+) (\\S+)`)); return [+m[1], +m[2]] }
       for (let go = 0; go < 10 && !st.doc.found.includes(+day); go++) {
-        if (room === 'hall') { await s.goto(place()[0] + (100 + (go % 4) * 50) * HALL_UNIT); await s.page.waitForTimeout(500) }
+        if (room === 'hall') { await s.goto(place()[0] + (go % 2 ? -1 : 1) * (100 + (go % 4) * 50) * U, place()[1]); await s.page.waitForTimeout(500) }
         let at = await s.world(...place())
         for (let i = 0; i < 25 && room !== 'hall' && (at.x < 60 || at.x > 960); i++) {
           const key = at.x < 60 ? 'ArrowLeft' : 'ArrowRight'
@@ -256,7 +261,7 @@ async function spots() {
   await Promise.all(['hall', 'atelier', 'pond'].map(async (room) => {
     const s = await session(DESK, fresh({ doc: process.env.NONE ? null : { started: 5, found: [], hung: {} } }), room)
     let n = 0
-    if (room === 'hall') for (const [r, rx] of Object.entries({ foyer: 800, green: 1260, pond: 1514, bluewest: 828, blueeast: 1200, cafe: 748, fun: 707, gift: 872 })) { await s.goto(+hallPlace(r, rx).split(',')[0]); await s.page.waitForTimeout(1500); await s.shot(`spots-${room}-${n++}`) }
+    if (room === 'hall') for (const d of HALL.destinations) { await s.goto((d.x0 + d.x1) / 2, d.y); await s.page.waitForTimeout(1500); await s.shot(`spots-${room}-${n++}`) }
     else {
       await s.shot(`spots-${room}-${n++}`)
       for (let i = 0; i < 3; i++) { await s.page.keyboard.down('ArrowRight'); await s.page.waitForTimeout(room === 'pond' ? 1900 : 2300); await s.page.keyboard.up('ArrowRight'); await s.page.waitForTimeout(900); await s.shot(`spots-${room}-${n++}`) }

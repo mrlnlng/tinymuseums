@@ -1,43 +1,36 @@
--- The museum map card, opened by the toolbar's "toolbar_map" message: the map art from assets/map (a
--- 16:10 card at every size), the rooms' tap areas and pin anchors from lua/museum_map.lua, the hall
--- minimap's pink bob pin, and a warm highlight on the room under the pointer. A tap travels by
--- Session.enter, the door path; Your Room asks the house (bootstrap:/home) and, for a guest, says the
--- sign-in line instead. The hall's tile is in parts (the entrance, the gallery, The Odyssey Dash's door,
--- the cafe, the gift shop, Ochre's store): a tap on one also leaves the spot in Session.map_spot, and the hall, this one
--- or the one being entered, takes the visitor there (main/hall.script map_trip_step). X, the scrim and
--- Escape close it.
-local Map = require "lua.museum_map"
+-- The museum map card, opened by the toolbar's "toolbar_map" message: both floors of the hall as its plan is now
+-- (lua/hall_minimap.lua, drawn by main/gui/hall_plan_view.lua) with the visitor's pin, and doors inside rooms. A
+-- tap on a room goes there at once: a message to the hall when it is shown, else Session.hall_room and the way in. A
+-- press that moves slides the map and goes nowhere. A door leaves by Session.enter, the door path; Your Room asks the
+-- house (bootstrap:/home) and, for a guest, says the sign-in line instead; The Odyssey Dash and Ochre's store are stops in
+-- the hall (Session.map_spot, main/hall.script map_trip_step). X, the scrim and Escape close it.
+local Card = require "lua.museum_map"
+local Map = require "lua.hall_minimap"
+local Plan = require "lua.hall_plan"
+local Draw = require "main.gui.hall_plan_view"
+local View = require "lua.hall_view"
 local Screen = require "lua.screen"
 local Session = require "main.session"
 local Account = require "main.account"
 local Overlays = require "lua.overlays"
-local UI = require "main.paint.ui"
+local Cursor = require "lua.cursor"
 local Dobo = require "main.ui_kit.dobo"
-local DoboArt = require "lua.dobo_art"
 
-local PRESS, BACK = hash("press"), hash("back")
-local HUD, AUDIO, HOME = "bootstrap:/hud#hud", "bootstrap:/audio#audio", "bootstrap:/home#home"
-local CREAM, PINK, WHITE = 0xfdebc8, 0xf07a9a, 0xffffff
-local SCRIM = 0x2a0710
-local SIGN_IN = "Sign in to get your own room"
-local TITLE, TITLE_PX, TITLE_H = "The museum map", 22, 40
-
-local function rgb(hex, a)
-  return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1)
-end
+local PRESS, BACK, TAB, ENTER, SPACE = hash("press"), hash("back"), hash("tab"), hash("enter"), hash("space")
+local HALL, AUDIO, HOME = "hall:/hall#hall", "bootstrap:/audio#audio", "bootstrap:/home#home"
+local INK, CRIMSON, WHITE, SCRIM = 0x55312a, 0xad2e4b, 0xffffff, 0x2a0710
+local SIGN_IN = "Sign in to get your own room."
+local OWNER = "museum_map"
+local SLIDES_AFTER = 6 -- CSS px a press may wander and still be a tap
 
 local function probe(line)
   if not Session.hooks then return end
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
 
-local function is_guest()
-  return Session.guest(Account.version) == true
-end
+local function is_guest() return Session.guest(Account.version) == true end
 
-local function inside(r, x, y)
-  return r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h
-end
+local function inside(r, x, y) return x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h end
 
 -- Screen.press is in GUI design units; the card is laid out in the web's CSS px.
 local function press_css(self, action)
@@ -45,334 +38,285 @@ local function press_css(self, action)
   return (gx - self.S.left) / self.cs, (self.S.top - gy) / self.cs
 end
 
--- A box or image at a CSS-px rect from the visible window's top-left.
-local function place(self, n, x, y, w, h)
-  local S, cs = self.S, self.cs
-  gui.set_position(n, vmath.vector3(S.left + (x + w / 2) * cs, S.top - (y + h / 2) * cs, 0))
-  gui.set_size(n, vmath.vector3(w * cs, h * cs, 0))
+-- The hall as it stands, or as it was when last seen; a visitor who has not been in yet is shown the usual one.
+local function live_plan(self)
+  if View.plan then return View.plan end
+  self.plan = self.plan or Plan.new { slots = 0, doors = 0 }
+  return self.plan
 end
 
--- A kit glyph (glyph close, glyph lock) centred on (cx, cy) at `size` css px, sized by the icon's own
--- proportions. Icons are not 9-sliced, so the node is simply measured again whenever the layout moves.
-local function place_glyph(self, n, name, cx, cy, size)
-  local a = DoboArt.icons["i_" .. name]
-  local w = size * a.w / a.h
-  gui.set_position(n, vmath.vector3(self.S.left + cx * self.cs, self.S.top - cy * self.cs, 0))
-  gui.set_size(n, vmath.vector3(w * self.cs, size * self.cs, 0))
+local function signature(S)
+  local e = S.safe or {}
+  return ("%.1f %.1f %.4f %s %s %s %s"):format(S.css_w, S.css_h, S.css, tostring(e.left), tostring(e.top), tostring(e.right), tostring(e.bottom))
 end
 
--- A pack ribbon (header_red) stretched to a css rect: the painted ends keep their size, with the same
--- 9-slice scale trick Dobo.strip uses when it creates the node.
-local function place_ribbon(self, n, name, x, y, w, h)
-  local S = self.S
-  local a = DoboArt.art[name]
-  local k = h * S.css / a.th
-  gui.set_position(n, vmath.vector3(S.left + (x + w / 2) * S.css, S.top - (y + h / 2) * S.css, 0))
-  gui.set_size(n, vmath.vector3(w * S.css / k, a.th, 0))
-  gui.set_scale(n, vmath.vector3(k, k, 1))
+local function place_map(self)
+  gui.set_position(self.view.root, vmath.vector3(-self.x, self.y, 0))
 end
 
-local function text(font, color)
-  local n = gui.new_text_node(vmath.vector3(), "")
-  gui.set_font(n, font)
-  gui.set_pivot(n, gui.PIVOT_CENTER)
-  gui.set_color(n, rgb(color))
-  gui.set_shadow(n, vmath.vector4(0, 0, 0, 0))
-  gui.set_outline(n, vmath.vector4(0, 0, 0, 0))
-  return n
+local function where(self)
+  local line = Draw.capitals(self.note or Card.where(self.card.map.by_id[self.here]))
+  local k = math.min(1, (self.card.w - 76) / Draw.width(line, 14)) * 14 / 32 -- clear of the close button
+  gui.set_text(self.where, line)
+  gui.set_scale(self.where, vmath.vector3(k, k, 1))
+  gui.set_color(self.where, Draw.rgb(self.note and CRIMSON or INK))
 end
 
-local function load_text_at(self, n, s, x, y, px, font_px)
-  gui.set_text(n, s)
-  local k = px * self.cs / font_px
-  gui.set_scale(n, vmath.vector3(k, k, 1))
-  gui.set_position(n, vmath.vector3(self.S.left + x * self.cs, self.S.top - y * self.cs, 0))
+-- What a press at x, y, or the keyboard, chooses: the close button, a door, or a room's tile.
+local function stop_at(self, x, y)
+  if inside(self.card.close, x, y) then return self.card.close end
+  local w = self.card.window
+  if not inside(w, x, y) then return end
+  local mx, my = x - w.x + self.x, y - w.y + self.y
+  for _, p in ipairs(self.card.places) do if inside(p, mx, my) then return p end end
+  return Map.hit(self.card.map, mx, my)
 end
 
-local function image(anim)
-  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
-  gui.set_texture(n, "map")
-  gui.play_flipbook(n, anim)
-  gui.set_pivot(n, gui.PIVOT_CENTER)
-  gui.set_enabled(n, false)
-  return n
-end
-
-local function box(color)
-  local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))
-  gui.set_color(n, color)
-  gui.set_pivot(n, gui.PIVOT_CENTER)
-  gui.set_enabled(n, false)
-  return n
-end
-
--- The highlight is the hall minimap's .map-room.is-current: a warmer, brighter floor. The art is one
--- PNG, so a warm wash over the room's tile stands in for the per-room brightness()/saturate().
-local function highlight(self)
-  local room = self.hover_room or self.current
-  local r = room and (Map.ROOMS[room] or Map.SPOTS[room])
-  if not r or not self.open then
-    gui.set_enabled(self.hl_edge, false)
-    gui.set_enabled(self.hl_fill, false)
-    return
+local function mark(self)
+  local stop = self.focus and self.stops[self.focus]
+  Draw.mark(self.view, self.here, self.over, stop and stop.id, self.hovered_door)
+  local on = stop == self.card.close
+  gui.set_enabled(self.ring, on or false)
+  if on then
+    gui.set_position(self.ring, vmath.vector3(stop.x + stop.w / 2, -(stop.y + stop.h / 2), 0))
+    gui.set_size(self.ring, vmath.vector3(stop.w + 4, stop.h + 4, 0))
   end
-  local x, y, w, h = Map.rect(r, self.card)
-  place(self, self.hl_edge, x - 2, y - 2, w + 4, h + 4)
-  place(self, self.hl_fill, x, y, w, h)
-  gui.set_enabled(self.hl_edge, true)
-  gui.set_enabled(self.hl_fill, true)
 end
 
 local function place_pin(self)
-  local room = self.current
-  if not room or not self.open then
-    gui.set_enabled(self.pin, false)
-    return
+  local map, p = self.card.map, View.player
+  local x, y, tile
+  if Session.room == "hall" and p then x, y, tile = Map.pin(map, p.x, p.y) end
+  local here = tile and tile.id
+  if here ~= self.here then
+    self.here = here
+    where(self)
+    mark(self)
   end
-  local ax, ay = Map.anchor(room, self.card)
-  local p = self.pin_px
-  local bob = self.still and 0 or -(1 - math.cos(self.age / 1.4 * 2 * math.pi)) -- minimap-bob: 0 -> -2px -> 0
-  place(self, self.pin, ax - p / 2, ay - p + bob, p, p)
-  gui.set_enabled(self.pin, true)
-  local sig = ("%s %.1f %.1f %.1f"):format(room, ax, ay, p)
-  if sig ~= self.pin_sig then
-    self.pin_sig = sig
-    probe(("TM_MAPCARD pin %s %.1f %.1f"):format(room, ax, ay + bob))
+  local bob = self.still and 0 or (1 - math.cos(self.age / 1.4 * 2 * math.pi)) -- 0 -> 2 px up -> 0
+  Draw.pin(self.view, x, y, bob)
+  if x then
+    local w = self.card.window
+    local line = ("TM_MAPCARD pin %s %.1f %.1f"):format(here, w.x + x - self.x, w.y + y - self.y)
+    if line ~= self.pin_line then self.pin_line = line; probe(line) end
   end
 end
 
-local function layout(self)
+local function report(self)
+  if not Session.hooks then return end
+  local c, w = self.card, self.card.window
+  local function say(what, r, x, y) probe(("TM_MAPCARD %s %.1f %.1f %.1f %.1f"):format(what, x or r.x, y or r.y, r.w, r.h)) end
+  say("card", c); say("close", c.close); say("window", w)
+  probe(("TM_MAPCARD guest %d"):format(is_guest() and 1 or 0))
+  for _, t in ipairs(c.map.tiles) do say("room " .. t.id, t, w.x + t.x - self.x, w.y + t.y - self.y) end
+  for _, p in ipairs(c.places) do say("place " .. p.id, p, w.x + p.x - self.x, w.y + p.y - self.y) end
+end
+
+local function draw(self)
+  if self.root then gui.delete_node(self.root) end
   local S = Screen.ui_live()
-  local now = S
-  self.S, self.cs = S, S.css
-  local cs = S.css
+  self.S, self.cs, self.drawn = S, S.css, signature(S)
+  local plan = live_plan(self)
   local vw, vh = S.visible_w or S.css_w, S.visible_h or S.css_h
-  local safe = S.safe or {}
-  local sl, sr, st, sb = safe.left or 0, safe.right or 0, safe.top or 0, safe.bottom or 0
-  -- The page's bottom toolbar is DOM above the canvas; leave it a band of its own on every
-  -- non-sideways layout so the card's legend and sign-in line are not behind it.
-  local band = S.sideways and 0 or 120
-  local card = Map.fit(vw - sl - sr, vh - st - sb - band, 16)
-  card.x, card.y = card.x + sl, card.y + st
-  self.card = card
-  self.card_sig = ("%.1f %.1f %.1f %.1f"):format(card.x, card.y, card.w, card.h)
+  -- A sideways phone's layout px are smaller than the page's CSS px.
+  self.px = math.max(1, (S.page_dpr or S.dpr or 1) / (S.dpr or 1))
+  local card = Card.card(vw, vh, S.safe or {}, self.px, function(w, h, wide, least) return Map.new(plan, w, h, wide, least) end)
+  self.card, self.drawn_plan = card, plan
 
-  place(self, self.scrim, 0, 0, vw, vh)
-  place(self, self.shadow, card.x + 3, card.y + 8, card.w, card.h)
-  place(self, self.card_img, card.x, card.y, card.w, card.h)
-  for _, n in ipairs({ self.scrim, self.shadow, self.card_img }) do gui.set_enabled(n, self.open) end
+  local root = gui.new_box_node(vmath.vector3(S.left, S.top, 0), vmath.vector3())
+  gui.set_scale(root, vmath.vector3(S.css, S.css, 1))
+  self.root = root
+  Draw.box(root, vw / 2, vh / 2, vw, vh, SCRIM, 0.66)
+  local back = Draw.box(root, card.x + card.w / 2, card.y + card.h / 2, card.w, card.h, WHITE)
+  Dobo.skin(back, "box_cream", card.w, card.h, 1)
+  Draw.text(root, "The museum map", card.x + 14, card.y + 19, 23, INK, card.w - 80, "left")
+  self.where = Draw.text(root, "", card.x + 14, card.y + 40, 14, INK, nil, "left")
 
-  local close_px = Screen.corner_px(S, 40, 44)
-  local cm = math.max(8, close_px * 0.16)
-  self.close_hit = { x = card.x + card.w - close_px - cm, y = card.y + cm, w = close_px, h = close_px }
-  place_glyph(self, self.close, "close", self.close_hit.x + close_px / 2, self.close_hit.y + close_px / 2, close_px)
-  gui.set_enabled(self.close, self.open)
+  local w = card.window
+  local window = Draw.box(root, w.x, w.y, w.w, w.h, WHITE)
+  gui.set_pivot(window, gui.PIVOT_NW)
+  gui.set_clipping_mode(window, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(window, false)
+  self.view = Draw.new(window, card.map)
 
-  self.pin_px = math.max(18, math.min(30, card.w * 0.035))
-  self.pin_sig = nil
-  self.pin_room = nil
-
+  self.ring = Draw.box(root, 0, 0, 1, 1, CRIMSON)
   local guest = is_guest()
-  local lock_px = math.max(20, math.min(28, card.w * 0.03))
-  local lx, ly, lw = Map.rect("personal", card)
-  place_glyph(self, self.lock, "lock",
-    lx + lw - lock_px * 0.7 - 6 + lock_px / 2, ly + lock_px * 0.7 + 6 + lock_px / 2, lock_px)
-  gui.set_enabled(self.lock, self.open and guest)
-
-  self.signin_y = card.y + card.h + 22
-  if self.signin_y + 10 > vh - sb - band then self.signin_y = card.y - 18 end
-  load_text_at(self, self.signin, SIGN_IN, vw / 2, self.signin_y, 14, 32)
-  gui.set_enabled(self.signin, self.open and guest)
-
-  -- The art already carries the museum name; the card's own heading is a pack ribbon, where there is
-  -- room for it above the fitted art (a computer's full-height card has none).
-  local title_w = math.min(vw - 24, UI.text_width(TITLE, TITLE_PX, true) + 100)
-  local show_title = card.y - st >= TITLE_H + 20
-  local title_top = card.y - 14 - TITLE_H
-  gui.set_enabled(self.title_bg, self.open and show_title)
-  gui.set_enabled(self.title, self.open and show_title)
-  if show_title then
-    place_ribbon(self, self.title_bg, "header_red", (vw - title_w) / 2, title_top, title_w, TITLE_H)
-    load_text_at(self, self.title, TITLE, vw / 2, title_top + TITLE_H * Dobo.RIBBON_CENTER, TITLE_PX, 32)
+  for _, p in ipairs(card.places) do
+    Draw.door(self.view, p, Card.locked(p.place.room, guest))
   end
+  local x = Draw.box(root, card.close.x + 22, card.close.y + 22, 30, 30, WHITE)
+  gui.set_texture(x, "doboicons")
+  gui.play_flipbook(x, "i_close")
 
-  highlight(self)
-  place_pin(self)
-  self.layout_sig = ("%.1f %.1f %.4f"):format(now.css_w, now.css_h, now.css)
-
-  if self.open and Session.hooks then
-    probe(("TM_MAPCARD card %.1f %.1f %.1f %.1f"):format(card.x, card.y, card.w, card.h))
-    probe(("TM_MAPCARD guest %d"):format(guest and 1 or 0))
-    probe(("TM_MAPCARD close %.1f %.1f %.1f %.1f"):format(self.close_hit.x, self.close_hit.y, self.close_hit.w, self.close_hit.h))
-    for _, id in ipairs(Map.ORDER) do
-      local x, y, w, h = Map.rect(id, card)
-      probe(("TM_MAPCARD room %s %.1f %.1f %.1f %.1f"):format(id, x, y, w, h))
-      local ax, ay = Map.anchor(id, card)
-      probe(("TM_MAPCARD anchor %s %.1f %.1f"):format(id, ax, ay))
-    end
-    for _, id in ipairs(Map.SPOT_ORDER) do
-      local x, y, w, h = Map.rect(id, card)
-      probe(("TM_MAPCARD spot %s %.1f %.1f %.1f %.1f"):format(id, x, y, w, h))
-    end
-  end
+  self.stops = { card.close }
+  for _, t in ipairs(card.map.tiles) do self.stops[#self.stops + 1] = t end
+  for _, p in ipairs(card.places) do self.stops[#self.stops + 1] = p end
+  self.here, self.pin_line, self.press, self.over, self.hovered_door = nil, nil, nil, nil, nil
+  -- Where the visitor is, when the whole map does not fit; the thirteen rooms' own middle otherwise.
+  local tile = Session.room == "hall" and View.player and Map.tile_at(card.map, View.player.x, View.player.y) or card.map.by_id.great
+  self.x, self.y = Map.slide(card.map, tile.x + tile.w / 2 - w.w / 2, tile.y + tile.h / 2 - w.h / 2)
+  place_map(self)
+  where(self)
+  mark(self)
+  report(self)
 end
 
 local function open(self)
   if self.open then return end
   require("lua.visit").track("map")
-  self.open, self.age, self.hover_room = true, 0, nil
-  self.current = Map.place(Session.room)
+  self.open, self.age, self.focus, self.note = true, 0, nil, nil
   gui.set_render_order(20)
-  layout(self)
+  draw(self)
   Overlays.set("museum_map", true)
+  Cursor.clear()
+  Cursor.set(OWNER, "default", Cursor.P.modal)
   msg.post(".", "acquire_input_focus")
-  probe(("TM_MAPCARD open current=%s guest=%d"):format(tostring(self.current), is_guest() and 1 or 0))
+  probe(("TM_MAPCARD open current=%s guest=%d"):format(tostring(Session.room), is_guest() and 1 or 0))
+  place_pin(self)
 end
 
 local function close(self)
   if not self.open then return end
-  self.open, self.press, self.hover_room = false, nil, nil
-  for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
+  -- The rest of this frame's input is still the card's: Space is also the hall's jump.
+  self.open, self.press, self.closed = false, nil, true
+  gui.delete_node(self.root)
+  self.root = nil
   gui.set_render_order(0)
   Overlays.set("museum_map", false)
+  Cursor.release(OWNER)
   probe("TM_MAPCARD close")
 end
 
--- spot: the part of the hall's tile tapped (lua/museum_map.lua SPOTS), or nil.
-local function travel(self, room, spot)
-  if not room then return end
-  probe("TM_MAPCARD tap " .. room)
-  if spot then probe("TM_MAPCARD tap_spot " .. spot) end
-  if Map.locked(room, is_guest()) then
-    probe("TM_MAPCARD signin")
-    msg.post(AUDIO, "play", { name = "warning" })
-    return
-  end
+local function go_to_room(self, id)
+  probe("TM_MAPCARD travel " .. id)
   require("lua.visit").track("map_trip")
   close(self)
-  -- The hall takes the visitor to the spot: at once when it is the room shown (Session.enter("hall")
-  -- there is no trip, which is why a tap on Gallery used to close the card and do nothing), else on arrival.
-  Session.map_spot = room == "hall" and spot and { spot = spot, at = socket.gettime() } or nil
-  if room == "personal" then
-    probe("TM_MAPCARD travel personal")
-    msg.post(HOME, "go_home")
-  elseif room == "hall" and spot and Session.room == "hall" then
-    probe("TM_MAPCARD travel hall " .. spot)
-  elseif Session.rooms and Session.rooms[room] and Session.enter then
-    probe("TM_MAPCARD travel " .. room)
-    Session.enter(room)
-  else
-    probe("TM_MAPCARD travel_unavailable " .. room)
-  end
+  Session.map_spot = nil
+  if Session.room == "hall" then return msg.post(HALL, "map_room", { room = id }) end
+  Session.hall_room = id
+  Session.enter("hall")
 end
 
-local function tap_at(self, x, y)
-  if inside(self.close_hit, x, y) then close(self); return end
-  if not inside(self.card, x, y) then close(self); return end
-  local room = Map.room_at(self.card, x, y)
-  travel(self, room, room == "hall" and Map.spot_at(self.card, x, y) or nil)
+local function go_to_place(self, place)
+  if Card.locked(place.room, is_guest()) then
+    probe("TM_MAPCARD signin")
+    self.note = SIGN_IN
+    where(self)
+    return msg.post(AUDIO, "play", { name = "warning" })
+  end
+  probe("TM_MAPCARD travel " .. place.id)
+  require("lua.visit").track("map_trip")
+  close(self)
+  -- The hall takes the visitor on to the stop: at once when it is the room shown, else on arrival.
+  Session.hall_room = nil
+  Session.map_spot = place.spot and { spot = place.spot, at = socket.gettime() } or nil
+  if place.room == "personal" then msg.post(HOME, "go_home")
+  elseif not (place.spot and Session.room == "hall") then Session.enter(place.room) end
+end
+
+local function choose(self, stop)
+  if stop.id == "close" then close(self)
+  elseif stop.tile then go_to_place(self, stop.place)
+  else go_to_room(self, stop.id) end
 end
 
 function init(self)
-  self.open, self.age, self.press, self.all = false, 0, nil, {}
+  self.open, self.age = false, 0
   self.still = html5 and html5.run("matchMedia('(prefers-reduced-motion: reduce)').matches") == "true" or false
-  self.current = Map.place(Session.room)
-  self.scrim = box(rgb(SCRIM, 0.66))
-  self.shadow = box(rgb(SCRIM, 0.4))
-  self.card_img = image("museum-map")
-  self.hl_edge = box(rgb(PINK, 0.55))
-  self.hl_fill = box(rgb(0xfff4dc, 0.17))
-  self.pin = image("pin")
-  -- Kit nodes need a root to parent to; the screen's own nodes hang off the scene root.
-  self.kit = gui.new_box_node(vmath.vector3(), vmath.vector3())
-  local S = Screen.ui_live()
-  local close_px = Screen.corner_px(S, 40, 44)
-  self.close = Dobo.glyph(S, self.kit, "close", 0, 0, close_px)
-  self.lock = Dobo.glyph(S, self.kit, "lock", 0, 0, 24)
-  self.title_bg = Dobo.strip(S, self.kit, "header_red", 0, 0, 100, TITLE_H)
-  self.title = text("ui", WHITE)
-  self.signin = text("ui", CREAM)
-  self.all = { self.scrim, self.shadow, self.card_img, self.hl_edge, self.hl_fill, self.pin, self.lock, self.close,
-    self.title_bg, self.title, self.signin }
-  for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
-  gui.set_render_order(0)
-  layout(self)
 end
 
-local function read_cmd()
-  if not (Session.hooks and html5) then return "" end
-  return html5.run("var r=window.__tmMapCmd||'';window.__tmMapCmd='';r")
+function final(self)
+  close(self)
+end
+
+-- Test builds: window.__tmMapCmd = "open" | "close" | <a room's or a place's id>.
+local function read_cmd(self)
+  if not (Session.hooks and html5) then return end
+  local cmd = html5.run("var r=window.__tmMapCmd||'';window.__tmMapCmd='';r")
+  if cmd == "open" then open(self)
+  elseif cmd == "close" then close(self)
+  elseif cmd ~= "" and self.open then
+    for _, s in ipairs(self.stops) do if s.id == cmd then return choose(self, s) end end
+  end
 end
 
 function update(self, dt)
-  local cmd = read_cmd()
-  if cmd == "open" then
-    msg.post(".", "toolbar_map")
-  elseif cmd == "close" or cmd == "escape" then
-    close(self)
-  elseif cmd == "scrim" then
-    close(self)
-  elseif cmd:match("^tap:") then
-    local x, y, w, h = Map.rect(cmd:sub(5), self.card)
-    tap_at(self, x + w / 2, y + h / 2)
-  elseif cmd ~= "" and Map.ROOMS[cmd] then
-    travel(self, cmd)
-  elseif cmd ~= "" and Map.SPOTS[cmd] then
-    travel(self, "hall", cmd)
-  end
+  self.closed = false
+  read_cmd(self)
   if not self.open then return end
   self.age = self.age + dt
-  local now = Screen.ui_live()
-  local sig = ("%.1f %.1f %.4f"):format(now.css_w, now.css_h, now.css)
-  if sig ~= self.layout_sig then
-    self.layout_sig = sig
-    layout(self)
-  end
-  local room = Map.place(Session.room)
-  if room ~= self.current then
-    self.current = room
-    layout(self)
+  -- The live hall can bring more rooms while the card is open.
+  if signature(Screen.ui_live()) ~= self.drawn or live_plan(self) ~= self.drawn_plan then
+    self.focus = nil
+    draw(self)
   end
   place_pin(self)
 end
 
-function on_message(self, message_id, message)
+function on_message(self, message_id)
   if message_id == hash("toolbar_map") then
     probe("TM_MAPCARD message toolbar_map")
     if self.open then close(self) else open(self) end
   elseif message_id == hash("toolbar_camera") then
-    if self.open then close(self) end
+    close(self)
+  end
+end
+
+local function tab(self)
+  local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
+  self.focus = ((self.focus or (back and 1 or 0)) + (back and -1 or 1) - 1) % #self.stops + 1
+  local map, stop = self.card.map, self.stops[self.focus]
+  if stop ~= self.card.close then
+    self.x, self.y = Map.show(map, stop.tile or stop, self.x, self.y)
+    place_map(self)
+  end
+  mark(self)
+  probe("TM_MAPCARD focus " .. stop.id)
+end
+
+local function point(self, action)
+  local x, y = press_css(self, action)
+  local p = self.press
+  if action.pressed then
+    self.focus = nil
+    mark(self)
+    self.press = { x = x, y = y, map_x = self.x, map_y = self.y, slides = inside(self.card.window, x, y) }
+  elseif p then
+    if math.max(math.abs(x - p.x), math.abs(y - p.y)) > SLIDES_AFTER * self.px then p.moved = true end
+    if p.moved and p.slides then
+      self.x, self.y = Map.slide(self.card.map, p.map_x + p.x - x, p.map_y + p.y - y)
+      place_map(self)
+    end
+    if action.released then
+      self.press = nil
+      if p.moved then return report(self) end
+      local stop = stop_at(self, p.x, p.y)
+      if stop then return choose(self, stop) end
+      if not inside(self.card, p.x, p.y) then return close(self) end
+    end
+  end
+  if self.press then x, y = self.press.x, self.press.y end
+  local stop = not (self.press and self.press.moved) and stop_at(self, x, y)
+  local over = stop and stop ~= self.card.close and (stop.tile or stop).id or nil
+  Cursor.set(OWNER, stop and "pointer" or "default", Cursor.P.modal)
+  local door = stop and stop.tile and stop or nil
+  if over ~= self.over or door ~= self.hovered_door then
+    self.over, self.hovered_door = over, door
+    mark(self)
+    if over then probe("TM_MAPCARD hover " .. over) end
   end
 end
 
 function on_input(self, action_id, action)
-  if not self.open then return false end
+  if not self.open then return self.closed == true and action_id ~= nil end
   if action_id == BACK then
     if action.pressed then close(self) end
-    return true
+  elseif action_id == TAB then
+    if action.pressed or action.repeated then tab(self) end
+  elseif action_id == ENTER or action_id == SPACE then
+    if action.pressed and self.focus then choose(self, self.stops[self.focus]) end
+  elseif (action_id == PRESS or action_id == nil) and action.screen_x then
+    point(self, action)
   end
-  if action_id == nil then
-    if action.screen_x then
-      local x, y = press_css(self, action)
-      local room = Map.room_at(self.card, x, y)
-      -- In the hall's tile, the part under the pointer lights up, since a tap goes there.
-      if room == "hall" then room = Map.spot_at(self.card, x, y) or room end
-      if room ~= self.hover_room then
-        self.hover_room = room
-        highlight(self)
-        probe("TM_MAPCARD hover " .. tostring(room))
-      end
-    end
-    return true
-  end
-  if action_id ~= PRESS then return true end
-  local x, y = press_css(self, action)
-  if action.pressed then
-    self.press = true
-    return true
-  end
-  if not action.released then return self.press == true end
-  self.press = nil
-  tap_at(self, x, y)
   return true
 end

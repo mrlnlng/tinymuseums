@@ -7,6 +7,8 @@ local Layer = require "lua.npc_layer"
 local HallCast = require "lua.npc_hall"
 local Plan = require "lua.hall_plan"
 local View = require "lua.hall_view"
+local Join = require "lua.hall_join"
+local Level = require "lua.hall_level"
 local Places = require "lua.npc_places"
 local Camera = require "lua.camera"
 local Art = require "lua.art"
@@ -144,13 +146,15 @@ local function relayer(self)
 end
 
 -- d.y: the height of the surface under the feet in the hall; the other rooms have none, and see their whole height.
+-- d.seen_x: where the hall shows them (lua/hall_join.lua); d.shown: nil when their room is not on screen.
 local function draw(self, d, cam_x, cam_y, vw, ppu, S, vh)
   local floor = d.y and d.y + (d.lift or 0) or (d.floor_y or FLOOR_Y) + (d.lift or 0)
   local scale = d.scale or 1
   local cel_w, cel_h = CEL_W * scale, CEL_H * scale
   local anchor_dx = (Cast.FRAME.width / 2 - Cast.member(d.id).anchorX) * WPP * scale
   local reach = math.max(Cast.member(d.id).anchorX, Cast.FRAME.width - Cast.member(d.id).anchorX) * WPP * scale
-  local dx = d.x - cam_x
+  local seen_x = d.y and d.seen_x or d.x
+  local dx = seen_x - cam_x
   -- How far above or below the view the whole cel is.
   local out_y = d.y and math.max(floor - cam_y - vh / 2, cam_y - vh / 2 - floor - cel_h) or 0
   -- Warm the sheets a screen ahead of the sprite in either direction; on a slow or metered connection
@@ -160,7 +164,7 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S, vh)
   local quiet = Gate.background_ok(now)
   local ahead = (self.defer_prefetch or not quiet) and 0 or 1.5 * vw
   local bundled = d.id == "button"
-  local on_screen = math.abs(dx) - reach <= vw / 2 and out_y <= 0
+  local on_screen = (not d.y or d.shown ~= nil) and math.abs(dx) - reach <= vw / 2 and out_y <= 0
   local warm = math.abs(dx) - reach <= ahead and out_y <= ahead
   if not on_screen and not warm and not self.views[d.id] then return end
   local v = view_of(self, d.id)
@@ -211,7 +215,7 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S, vh)
   local tap_top = body_y + cel_h / 2
   local tap_bottom = math.max(body_y - cel_h / 2, d.counter_top or -math.huge)
   if d.y then
-    if d.talks then NpcHit.add(d.id, d.x + d.facing * anchor_dx, (tap_top + tap_bottom) / 2, cel_w, tap_top - tap_bottom, d.guide, z_body) end
+    if d.talks and d.live then NpcHit.add(d.id, seen_x + d.facing * anchor_dx, (tap_top + tap_bottom) / 2, cel_w, tap_top - tap_bottom, d.guide, z_body) end
   elseif not d.builder then
     local ppu_css = ppu * S.css_w / (S.w / S.dpr)
     NpcHit.add(d.id, S.css_w / 2 + (d.x + d.facing * anchor_dx - cam_x) * ppu_css,
@@ -251,8 +255,9 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S, vh)
   -- At the shoulder on the side it faces, kept whole on screen near an edge (npc-layer.ts insideScreen).
   local bx = d.x + d.facing * (cel_w * 0.3 + bw / 2)
   local margin = 8 / ppu + bw / 2
-  bx = vw < 2 * margin and cam_x or math.min(cam_x + vw / 2 - margin, math.max(cam_x - vw / 2 + margin, bx))
-  go.set_position(vec(bx, floor + cel_h * 0.72, z_badge), v.badge.id)
+  local to_seen = seen_x - d.x
+  bx = vw < 2 * margin and cam_x or math.min(cam_x + vw / 2 - margin, math.max(cam_x - vw / 2 + margin, bx + to_seen))
+  go.set_position(vec(bx - to_seen, floor + cel_h * 0.72, z_badge), v.badge.id)
   show(v.badge, true)
   local _ = bh
 end
@@ -386,9 +391,9 @@ end
 -- The hall's faces, after main/hall.script has moved the visitor and the camera for this frame, so that they and
 -- their tap boxes stand in the very view that is drawn.
 function late_update(self, dt)
-  local cam, p = View.camera, View.player
+  local cam, p, strips = View.camera, View.player, View.strips
   -- At 0 until the visitor is first put down: their feet never come to a room's very end.
-  if not self.hall or self.cleared or not cam or not p or p.x == 0 then return end
+  if not self.hall or self.cleared or not cam or not p or p.x == 0 or not strips or not View.plan then return end
   NpcHit.begin(cam)
   local now = socket.gettime() * 1000
   if now >= (self.second_at or 0) then
@@ -400,6 +405,10 @@ function late_update(self, dt)
   for _, v in pairs(self.views) do v.drawn = false end
   for _, d in ipairs(out) do
     if d.id == "percy" and self.mail and self.talking ~= "percy" then d.emote = "✉️" end
+    local at, _, strip = Join.seen(strips, View.plan, d.x, d.y)
+    d.shown, d.live = strip, at ~= nil and Level.live(strips, strip, at)
+    -- One in the next room along, not on screen yet, is as far off as the walk there: their pictures are fetched ahead.
+    d.seen_x = at or p.x + (Level.apart(View.plan, p.x, p.y, d.x, d.y) or math.huge)
     draw(self, d, cam.x, cam.y, cam.w, ppu, nil, cam.h)
   end
   for _, v in pairs(self.views) do if not v.drawn then hide(v) end end

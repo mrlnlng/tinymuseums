@@ -1,4 +1,7 @@
 images {
+  image: "/assets/hall-fx/beam.png"
+}
+images {
   image: "/assets/hall-fx/glow.png"
 }
 images {

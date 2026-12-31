@@ -1,6 +1,6 @@
 // Pictures of the hall's places in a test-hooks bundle, with the labs' fixture paintings:
 //   node bench/hall-shots.mjs <bundle> <outdir> <WIDTHxHEIGHT> <place|room_x_up>[,...]
-// A place is a key of lua/hall_plan.lua places, or a point in a room's own units: great_829_140 is the half landing. Prints the page's errors.
+// A place is a key of lua/hall_plan.lua places, or a point in a room's own units: great_800_400 is on the balcony. Prints the page's errors.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'

@@ -1,37 +1,48 @@
--- The museum map card: the art in assets/map (1600x1000 art space, y down) and the rooms' tap areas and
--- pin anchors from assets/map/rooms.json. The card always fits the art at its 16:10 aspect. No Defold calls.
+-- The museum map card: where its parts go, and the trips it offers beside the hall's own rooms, which it draws from the
+-- live plan (lua/hall_minimap.lua). No Defold calls.
+local Map = require "lua.hall_minimap"
 local M = {}
 
-M.ART_W, M.ART_H = 1600, 1000
-M.ASPECT = M.ART_W / M.ART_H
+-- The hall's stops that a trip can name in Session.map_spot (main/hall.script map_trip_step, lua/hall_plan.lua spot).
+-- Ochre's walks up to her and opens her store.
+M.SPOTS = { entrance = true, gallery = true, odyssey = true, cafe = true, giftShop = true, ochre = true }
 
--- assets/map/rooms.json, in the order the map's legend names them.
-M.ROOMS = {
-  atelier = { id = "atelier", label = "Atelier", rect = { 96, 286, 748, 190 }, anchor = { 230, 357 } },
-  hall = { id = "hall", label = "The hall", rect = { 96, 526, 1148, 244 }, anchor = { 312, 598 } },
-  pond = { id = "pond", label = "Lily Pond", rect = { 1260, 446, 220, 368 }, anchor = { 1370, 590 } },
-  personal = { id = "personal", label = "Your Room", rect = { 1228, 228, 284, 204 }, anchor = { 1430, 290 } },
-}
-M.ORDER = { "hall", "atelier", "pond", "personal" }
-
--- The hall's sub-areas are one place on the map: a tap anywhere in the hall's tile goes to the hall.
-M.ALIASES = {
-  hall = "hall", entrance = "hall", gallery = "hall", odyssey = "hall", cafe = "hall", giftShop = "hall", ochre = "hall",
-  atelier = "atelier", pond = "pond", personal = "personal",
+-- Anchor each trip to its place in the live plan. Paired doors run left to right in each room.
+M.PLACES = {
+  { id = "personal", anchor = "home", room = "personal", label = "Your Room", picture = "member-door", aspect = 515 / 813 },
+  { id = "atelier", anchor = "atelier", room = "atelier", label = "Atelier", picture = "gallery-door", aspect = 716 / 1024 },
+  { id = "odyssey", anchor = "odyssey", room = "hall", spot = "odyssey", label = "Odyssey Dash", picture = "odyssey-door", aspect = 501 / 640 },
+  { id = "lily-pond", anchor = "pond", room = "pond", label = "Lily Pond", picture = "pond-forest-door", aspect = 490 / 640 },
+  { id = "ochre", anchor = "ochre", room = "hall", spot = "ochre", label = "Ochre’s store", picture = "gift", aspect = 193 / 185 },
 }
 
--- The hall's tile in its parts, as the art labels them (x, y, w, h in art px, each the floor above its
--- label): a tap on one goes to the hall and on to that spot in it (main/hall.script map_trip,
--- lua/hall_plan.lua spot). Ochre keeps the gift shop's desk: her spot walks up to her and opens her store.
-M.SPOTS = {
-  entrance = { id = "entrance", label = "Entrance", room = "hall", rect = { 96, 526, 280, 244 } },
-  gallery = { id = "gallery", label = "Gallery", room = "hall", rect = { 376, 526, 260, 244 } },
-  odyssey = { id = "odyssey", label = "The Odyssey Dash", room = "hall", rect = { 636, 526, 140, 244 } },
-  cafe = { id = "cafe", label = "Cafe", room = "hall", rect = { 776, 526, 150, 244 } },
-  giftShop = { id = "giftShop", label = "Gift shop", room = "hall", rect = { 926, 526, 154, 244 } },
-  ochre = { id = "ochre", label = "Ochre's Art Store", room = "hall", rect = { 1080, 526, 164, 244 } },
-}
-M.SPOT_ORDER = { "entrance", "gallery", "odyssey", "cafe", "giftShop", "ochre" }
+-- Leave the room name, centre and visitor pin clear above the pictures. Keep a full target
+-- of breathing space for the room on narrow tiles, even when there is only one door.
+local function doors(map, px)
+  local places, target = {}, 44 * px
+  for _, p in ipairs(M.PLACES) do
+    local at = map.plan.places[p.anchor]
+    local tile = at and Map.tile_at(map, at.x, at.y)
+    if tile and tile.h >= 3 * target and tile.w >= 3 * target then
+      tile.doors = tile.doors or {}
+      local door = { id = p.id, place = p, tile = tile }
+      table.insert(tile.doors, door)
+      table.insert(places, door)
+    end
+  end
+  for _, t in ipairs(map.tiles) do
+    if t.doors then
+      local count = #t.doors
+      local step = math.min(104 * px, (t.w - 20 * px) / count)
+      for i, d in ipairs(t.doors) do
+        d.w, d.h = step - 8 * px, math.min(62 * px, t.h / 3)
+        d.x = t.x + t.w / 2 + (i - (count + 1) / 2) * step - d.w / 2
+        d.y = t.y + t.h - d.h - math.min(20 * px, t.h * 0.105)
+      end
+    end
+  end
+  return places
+end
 
 -- A missing map intent is ordinary play. A requested stop that expired or disappeared
 -- during a room load must never open the old stop's interaction.
@@ -43,69 +54,32 @@ function M.destination(plan, intent, now)
   return plan.places[place] and intent.spot or "entrance"
 end
 
--- The room a session room names, or nil when the screen has no pin on this map (the landing page, the
--- Studio).
-function M.place(room)
-  return room and M.ALIASES[room] or nil
-end
-
--- A room's card rect: the art fitted at 16:10 inside w x h, less pad a side, centred.
-function M.fit(w, h, pad)
-  pad = pad or 0
-  local avail_w, avail_h = math.max(0, w - pad * 2), math.max(0, h - pad * 2)
-  local cw = avail_w
-  local ch = cw / M.ASPECT
-  if ch > avail_h then
-    ch = avail_h
-    cw = ch * M.ASPECT
-  end
-  return { x = (w - cw) / 2, y = (h - ch) / 2, w = cw, h = ch }
-end
-
--- Art px (x, y down) to card px.
-function M.point(card, x, y)
-  return card.x + x / M.ART_W * card.w, card.y + y / M.ART_H * card.h
-end
-
--- A room's (or a hall spot's) tap area in card px.
-function M.rect(room, card)
-  local r = (type(room) == "table" and room or M.ROOMS[room] or M.SPOTS[room]).rect
-  local x, y = M.point(card, r[1], r[2])
-  return x, y, r[3] / M.ART_W * card.w, r[4] / M.ART_H * card.h
-end
-
--- A room's pin anchor (the tip of the pin) in card px.
-function M.anchor(room, card)
-  local a = (type(room) == "table" and room or M.ROOMS[room]).anchor
-  return M.point(card, a[1], a[2])
-end
-
--- The room at a card px point, or nil. card may be from M.fit.
-function M.room_at(card, x, y)
-  local ax = (x - card.x) / card.w * M.ART_W
-  local ay = (y - card.y) / card.h * M.ART_H
-  if ax < 0 or ay < 0 or ax > M.ART_W or ay > M.ART_H then return nil end
-  for _, id in ipairs(M.ORDER) do
-    local r = M.ROOMS[id].rect
-    if ax >= r[1] and ax <= r[1] + r[3] and ay >= r[2] and ay <= r[2] + r[4] then return id end
-  end
-  return nil
-end
-
--- The hall spot at a card px point, or nil (outside the hall's tile).
-function M.spot_at(card, x, y)
-  local ax = (x - card.x) / card.w * M.ART_W
-  local ay = (y - card.y) / card.h * M.ART_H
-  for _, id in ipairs(M.SPOT_ORDER) do
-    local r = M.SPOTS[id].rect
-    if ax >= r[1] and ax <= r[1] + r[3] and ay >= r[2] and ay <= r[2] + r[4] then return id end
-  end
-  return nil
-end
-
 -- Your Room is only a signed-in member's: a guest sees the lock and the sign-in line instead of the trip.
-function M.locked(room, guest)
-  return guest == true and room == "personal"
+function M.locked(room, guest) return guest == true and room == "personal" end
+
+function M.where(tile)
+  if not tile then return "Tap a room to go there." end
+  return "You are in the " .. tile.name .. (tile.place.floor == 2 and ", upstairs." or ", ground floor.")
+end
+
+M.HEADER, M.PAD, M.LEAST = 48, 8, 40
+
+-- The card in a w x h screen, its safe edges off: `px` is how many layout px one CSS px is, so that what is tapped is never
+-- smaller than M.LEAST CSS px. `make(w, h, wide, least)` lays the plan out for a window of that size.
+function M.card(w, h, safe, px, make)
+  local least, pad = M.LEAST * px, M.PAD
+  local left, top = (safe.left or 0) + 8, (safe.top or 0) + 8
+  local room_w, room_h = w - left - (safe.right or 0) - 8, h - top - (safe.bottom or 0) - 8
+  local cw = math.min(room_w, w > h and 1360 or 760)
+  local fixed = pad * 2 + M.HEADER
+  local map = make(cw - pad * 2, room_h - fixed, w > h, least)
+  local ch = math.min(room_h, fixed + map.h)
+  map.view_h = ch - fixed
+  local card = { x = left + (room_w - cw) / 2, y = top + (room_h - ch) / 2, w = cw, h = ch, map = map }
+  card.close = { id = "close", x = card.x + cw - 44 - 4, y = card.y + 6, w = 44, h = 44 }
+  card.window = { x = card.x + pad, y = card.y + pad + M.HEADER, w = map.view_w, h = map.view_h }
+  card.places = doors(map, px)
+  return card
 end
 
 return M

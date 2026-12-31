@@ -413,3 +413,16 @@ test("a stale hall door keeps its URL but has no return target", function()
   eq(Route.path_for(place), "/museum?from=removed-door")
   eq(Route.from_room(place.room, place.from), nil)
 end)
+
+test("route: ?hallRoom= names a room of the hall, on /museum alone, and is never written back", function()
+  local place = Route.parse("/museum", "?hallRoom=balcony")
+  eq(place.room, "hall"); eq(place.hall_room, "balcony"); eq(Route.path_for(place), "/museum")
+  eq(Route.parse("/museum", "?from=atelier&hallRoom=annex-0").hall_room, "annex-0")
+  eq(Route.parse("/museum/", "?hallRoom=doors-1&tm=1").hall_room, "doors-1")
+  for _, bad in ipairs { "", "Great", "../x", "a%20b", ("a"):rep(25) } do eq(Route.parse("/museum", "?hallRoom=" .. bad).hall_room, nil, bad) end
+  eq(Route.parse("/museum", "").hall_room, nil)
+  eq(Route.parse("/museum/pond", "?hallRoom=gift").hall_room, nil)
+  -- ?room= is a member's room, as before.
+  local member = Route.parse("/museum", "?room=mia&hallRoom=gift")
+  eq(member.room, "personal"); eq(member.slug, "mia"); eq(member.hall_room, nil)
+end)

@@ -3,6 +3,7 @@ in highp vec4 position;
 in highp vec3 texcoord0; // u, v, page (lua/hall_shell.lua)
 in mediump vec4 color;
 out highp vec2 var_uv;
+out highp float var_x;
 out mediump float var_page;
 out mediump vec4 var_color;
 uniform vs_uniforms
@@ -13,6 +14,7 @@ void main()
 {
     gl_Position = mtx_worldviewproj * vec4(position.xyz, 1.0);
     var_uv = texcoord0.xy;
+    var_x = position.x;
     var_page = texcoord0.z;
     var_color = color;
 }

@@ -1,22 +1,23 @@
 // Serves an HTML5 bundle, opens it in headless Chromium as a phone held upright (390x844 CSS px at
 // devicePixelRatio 3), and checks it end to end:
 //   - opens on the landing page (the site root), presses Start Visit and expects the hall;
-//   - taps the great hall's first painting once it has arrived (TM_PICK piece-<id>), checks the painting viewer opens
-//     on it (TM_VIEWER: its picture and the artist's wall) and closes on Escape;
-//   - goes through the arch to the foyer, and there taps the cat through the booth's window, a painted part of the
-//     booth over the cat, and the front door (which returns to the landing page; Enter enters the hall again),
-//     expecting the TM_PICK lines hall.script logs for each tap;
-//   - screenshots the start, the painting and the foyer, and expects a TM_ART line for the foyer's paintings too;
+//   - leaves by the front door beside the entrance (which returns to the landing page) and enters again with Enter;
+//   - taps the cat through the booth's window and a painted part of the booth over the cat, expecting the TM_PICK lines
+//     hall.script logs for each tap;
+//   - walks on into the great hall and taps its painting once it has arrived (TM_PICK piece-<id>), checks the painting
+//     viewer opens on it (TM_VIEWER: its picture and the artist's wall) and closes on Escape;
+//   - goes through the arch to the green gallery, expecting a TM_ART line for the painting there too;
 //   - then reloads with that first painting's URL answering 404, expecting TM_ART_FAIL for it, its bundled placeholder
-//     frame on screen, the foyer's paintings still arriving and the front door still working;
+//     frame on screen, the arch still working and the green gallery's painting still arriving;
 //   - then reloads as a signed-in member whose outfit slot says Kiki (dress and bow), expecting the rig to
 //     wear it (TM_RIG outfit kiki kiki -) and screenshotting it;
 //   - then as members wearing the cat, the otter and Bruce, expecting that body's rig (TM_RIG ready <kind>)
 //     dressed in their outfit, and screenshotting each.
 // Paintings are served from assets/pieces at /pieces/ (every size tier), as the web host would. ART_DELAY_MS=<ms> holds
 // each painting response back that long, to check slow-network behaviour.
-// Tap points come from the hall's own scene and main/hit.lua (run under the pinned LuaJIT), and where the camera
-// stands for each from lua/hall_camera.lua. A release bundle has no test hooks: every step is a real tap.
+// Tap points come from the hall's own scene and main/hit.lua (run under the pinned LuaJIT). The camera follows the
+// visitor, and a release bundle has no test hooks: every step is a real tap, and each tap's TM_TAP line tells where the
+// camera was.
 // Usage: node scripts/smoke-html5.mjs [bundle-dir] [out-dir]
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
@@ -25,7 +26,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { artistPieces, bootstrap, fixtureLua, hallPage } from './fixture-hall.mjs'
+import { artistPieces, bootstrap, fixtureLua, hallPage, hallPlan } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5/TinyMuseums')
@@ -36,7 +37,8 @@ const H = 844
 // World points where hit.pick gives a wanted answer, and keeps giving it 0.03 units around, so a
 // pixel of rounding on screen cannot flip the result; and, for each, where to stand to have it in view and not
 // behind the visitor.
-const { points, panels, unit } = JSON.parse(execFileSync(join(app, 'toolchain/luajit/bin/luajit'), ['-e', `
+const plan = hallPlan(), unit = plan.U
+const { points, view } = JSON.parse(execFileSync(join(app, 'toolchain/luajit/bin/luajit'), ['-e', `
 package.path = "${app}?.lua;" .. package.path
 local hit = require "main.hit"
 hit.loader = function(path)
@@ -46,22 +48,15 @@ end
 local fixture = require "main.fixture"
 ${fixtureLua()}
 local Camera, U = require "lua.hall_camera", require("lua.hall_plan").U
-local plan = fixture.plan
-local rooms = {}
-for _, room in ipairs(plan.rooms) do
-  local vw, vh = Camera.view(${W}, ${H}, ${H}, room, 1)
-  rooms[room.id] = { vh = vh, vw = vw, room = room, panels = Camera.panels(plan, room, vw, vh, 1) }
-end
-local by_key = {}
+local vw, vh = Camera.view(${W}, ${H}, ${H}, 1)
+local by_key, floors = {}, {}
 for _, i in ipairs(fixture.items) do by_key[i.key] = i end
+for _, s in ipairs(fixture.plan.surfaces) do if not s.stair then floors[s.room] = floors[s.room] or s end end
 local function stand_for(it, x)
-  local r = rooms[it.room]
-  local best
-  for at = r.room.x0 + 60 * U, r.room.x1 - 60 * U, 10 * U do
-    local i = Camera.pick(r.panels, at, 0)
-    local clear = math.abs(at - x) > 70 * U and math.abs(x - r.panels[i].cx) < r.vw / 2 - 30 * U
-    for j = 1, #r.panels do clear = clear and Camera.pick(r.panels, at, 0, j) == i end
-    if clear and (not best or math.abs(at - x) < math.abs(best - x)) then best = at end
+  local floor, best = floors[it.room], nil
+  for at = floor.x0, floor.x1, 10 * U do
+    local off = math.abs(at - x)
+    if off > 70 * U and off < vw / 2 - 60 * U and (not best or off < math.abs(best - x)) then best = at end
   end
   return best
 end
@@ -86,16 +81,10 @@ end
 -- The landing page's Start Visit button, from lua/landing.lua's own layout at this stage size.
 local Landing = require "lua.landing"
 local B = Landing.boxes(${W}, ${H})
-local views = {}
-for id, r in pairs(rooms) do
-  local list = {}
-  for i, p in ipairs(r.panels) do list[i] = string.format('{"x":%.4f,"y":%.4f}', p.cx, p.cy) end
-  views[#views + 1] = string.format('"%s":{"x0":%.4f,"x1":%.4f,"vh":%.4f,"list":[%s]}', id, r.room.x0, r.room.x1, r.vh, table.concat(list, ","))
-end
 local function painting(index) local it = by_key["p" .. index + 1]; return find(it.key, it.name) end
-io.write('{"unit":', U, ',"panels":{', table.concat(views, ","), '},"points":{"meadow":', painting(2), ',"foyer1":', painting(1), ',"foyer3":', painting(3),
+io.write('{"view":{"w":', vw, ',"h":', vh, '},"points":{"first":', painting(2), ',"second":', painting(3),
   ',"door":', find("door", "door"), ',"cat":', find("help-cat-1", "help-cat-1"), ',"booth":', find("help-cat-1", "none"),
-  ',"arch":', find("way-great-west", "way"),
+  ',"arch":', find("way-great-green", "way"),
   string.format(',"start":{"x":%.4f,"y":%.4f}}}', B.start.x + B.start.w / 2, B.start.y + B.start.h / 2))
 `], { encoding: 'utf8' }))
 
@@ -243,17 +232,23 @@ async function press(x, y) {
   await page.waitForTimeout(300)
 }
 
-// Where the hall's camera stands, as the last tap told it: TM_TAP is the world point under the finger.
-let camera = null
-const roomAt = (x) => Object.values(panels).find((r) => x >= r.x0 && x <= r.x1)
-const toScreen = (p) => { const k = H / roomAt(camera.x).vh; return { x: W / 2 + (p.x - camera.x) * k, y: H / 2 - (p.y - camera.y) * k } }
+// Rooms that adjoin on the ground floor are drawn side by side, though the shared world keeps them apart: a place's x as
+// it is seen from the leftmost of them.
+const roomAt = (x) => plan.rooms.find((r) => x >= r.x0 - 1e-3 && x <= r.x1 + 1e-3)
+const shift = (r) => { const j = plan.joins.find((j) => j.right === r.id && j.y === 0), l = j && plan.rooms.find((q) => q.id === j.left); return l ? l.x1 + shift(l) - r.x0 : 0 }
+const seenX = (x) => x + shift(roomAt(x))
+// Where the camera was, as the last tap told it (TM_TAP is the world point under the finger), and where the visitor is.
+const PX = W / view.w
+let camera = null, visitor = null
+const start = () => { visitor = plan.places.entrance.x; camera = { x: visitor, y: plan.WALL - view.h / 2 } }
+const toScreen = (p) => ({ x: W / 2 + (seenX(p.x) - camera.x) * PX, y: H / 2 - (p.y - camera.y) * PX })
 
-// Taps the bare floor below the feet at `x`, or as far that way as the view shows, until a tap at `x` itself has
-// been walked to; each tap also says where the camera is.
+// Taps the bare floor below the feet at `x`, or as far that way as the view shows, until a tap at `x` itself moves
+// neither the visitor nor the camera: then the camera is known.
 async function walkTo(x) {
-  const room = roomAt(x), floor = -45 * unit
-  camera ??= { ...room.list[0] }
-  for (let i = 0; i < 14; i++) {
+  if (!camera) start()
+  const goal = seenX(x), floor = -20 * unit
+  for (let i = 0; i < 30; i++) {
     const at = toScreen({ x, y: floor }), sx = Math.max(30, Math.min(W - 30, at.x))
     const before = taps.length, talks = talk.length, walked = steps.length
     await press(sx, at.y)
@@ -261,16 +256,16 @@ async function walkTo(x) {
       if (talk.length > talks) { await page.waitForTimeout(500); await page.keyboard.press('Escape', { delay: 100 }) }
       await page.waitForTimeout(800); continue
     }
-    const [wx, wy] = taps.at(-1), k = H / roomAt(wx).vh
-    if (roomAt(wx) !== room) throw new Error(`walking to ${x} the visitor is in another room, at ${wx}`)
-    camera = { x: wx - (sx - W / 2) / k, y: wy + (at.y - H / 2) / k }
-    if (process.env.SMOKE_DEBUG) console.log(`camera ${camera.x} tapped ${wx} for ${x}`)
+    const [wx, wy] = taps.at(-1)
+    if (!roomAt(wx)) throw new Error(`the floor was missed at ${wx}`)
+    const got = seenX(wx), moved = got - visitor
+    camera = { x: got - (sx - W / 2) / PX, y: wy + (at.y - H / 2) / PX }
+    visitor = got
+    if (process.env.SMOKE_DEBUG) console.log(`camera ${camera.x} tapped ${got} for ${goal}`)
+    if (Math.abs(got - goal) < 5 * unit && Math.abs(moved) < 5 * unit) return
     if (await waitFor(() => steps.length > walked, 500)) await waitFor(() => steps.at(-1) === 'off', 6000)
-    await page.waitForTimeout(300)
-    // The walk may have cut to another view (lua/hall_camera.lua pick); the next tap shows whether it did.
-    const off = (p) => Math.abs(wx - p.x), best = room.list.reduce((a, b) => (off(b) < off(a) ? b : a))
-    if (off(camera) > off(best) + 32 * unit) camera = { ...best }
-    if (Math.abs(wx - x) < 0.05 && i > 0 && Math.abs(sx - at.x) < 1) return
+    await page.waitForTimeout(700)
+    if (Math.abs(moved) >= 5 * unit) camera.x += moved // it follows; the next tap shows how far
   }
   throw new Error(`the visitor never reached ${x}`)
 }
@@ -285,12 +280,10 @@ async function tap(name, point, walk = true) {
   return check(got === `TM_PICK ${point.name}` && at && Math.hypot(at[0] - point.x, at[1] - point.y) < 0.05, `${name} at css (${x.toFixed(1)}, ${y.toFixed(1)}): ${got}`)
 }
 
-// Through the arch beside the entrance, by a tap on it.
-async function toFoyer() {
-  passed = (await tap('the arch to the foyer', points.arch)) && passed
-  await page.waitForTimeout(2500)
-  camera = { ...panels.foyer.list.at(-1) }
-  await walkTo(points.foyer3.stand)
+// Through the great hall's arch, by a tap on it, to the green gallery.
+async function toGreen() {
+  passed = (await tap('the arch to the green gallery', points.arch)) && passed
+  camera = null
 }
 
 // The bundle opens at the site root on the landing page (apps/web/src/app/page.tsx and
@@ -314,20 +307,17 @@ await page.waitForTimeout(4000)
 await page.screenshot({ path: `${out}/html5-portrait.png` })
 passed = check(landing.includes('TM_LANDING open'), `the landing page opens: ${landing.join(' | ') || '(no TM_LANDING)'}`) && passed
 await enterHall()
-// The first thing in view: once its painting has arrived, tap it. The tap opens the painting viewer on that piece, then
-// the artist's wall fills its arrows.
-passed = check(await waitFor(() => points.meadow.name in art, artWait), `TM_ART ${points.meadow.name} ${art[points.meadow.name] ?? '(none)'} ms`) && passed
-passed = (await tap(`painting ${points.meadow.name}`, points.meadow)) && passed
-const opened = await waitFor(() => viewer.some((l) => l.startsWith('TM_VIEWER image')) && viewer.some((l) => l.startsWith('TM_VIEWER wall')), 10000)
-await page.screenshot({ path: `${out}/html5-viewer.png` })
-passed = check(opened && viewer.some((l) => l.startsWith('TM_VIEWER show ')), `the painting viewer opens: ${viewer.join(' | ') || '(no TM_VIEWER)'}`) && passed
-await page.keyboard.down('Escape'); await frames(2); await page.keyboard.up('Escape'); await frames(2)
-passed = check(await waitFor(() => viewer.includes('TM_VIEWER close'), 5000), 'Escape closes the viewer') && passed
-await page.waitForTimeout(500)
-await page.screenshot({ path: `${out}/html5-gallery.png` })
+// The front door leads back to the landing page (main/landing/); Enter there goes back into the hall.
+const opens = landing.filter((l) => l === 'TM_LANDING open').length
+passed = (await tap('door', points.door)) && passed
+passed = check(await waitFor(() => landing.filter((l) => l === 'TM_LANDING open').length > opens, 9000), 'the front door returns to the landing page') && passed
+await page.waitForTimeout(1000)
+const starts = landing.filter((l) => l === 'TM_LANDING start').length
+await page.keyboard.down('Enter'); await frames(2); await page.keyboard.up('Enter')
+passed = check(await waitFor(() => landing.filter((l) => l === 'TM_LANDING start').length > starts, 5000), 'Enter goes back into the hall') && passed
+await page.waitForTimeout(4500)
+camera = null
 
-await toFoyer()
-passed = check(await waitFor(() => points.foyer3.name in art, artWait), `TM_ART ${points.foyer3.name} ${art[points.foyer3.name] ?? '(none)'} ms`) && passed
 await walkTo(points.cat.stand)
 await page.screenshot({ path: `${out}/html5-portrait-walked.png` })
 // The hall's residents stream their sheets once they come within a screen of the view (main/npcs).
@@ -341,16 +331,22 @@ await page.keyboard.down('Escape'); await frames(2); await page.keyboard.up('Esc
 passed = check(await waitFor(() => sheets.includes('TM_SHEET close'), 3000), 'Escape closes the help guide') && passed
 await frames(4); await page.waitForTimeout(1800) // the input focus goes back to the hall a frame later; a guest's toast fades
 passed = (await tap('booth painted over the cat', points.booth)) && passed
-passed = check(await waitFor(() => points.foyer1.name in art, artWait), `TM_ART ${points.foyer1.name} ${art[points.foyer1.name] ?? '(none)'} ms`) && passed
-// The front door leads back to the landing page (main/landing/); Enter there goes back into the hall.
-const opens = landing.filter((l) => l === 'TM_LANDING open').length
-passed = (await tap('door', points.door)) && passed
-passed = check(await waitFor(() => landing.filter((l) => l === 'TM_LANDING open').length > opens, 9000), 'the front door returns to the landing page') && passed
-await page.waitForTimeout(1000)
-const starts = landing.filter((l) => l === 'TM_LANDING start').length
-await page.keyboard.down('Enter'); await frames(2); await page.keyboard.up('Enter')
-passed = check(await waitFor(() => landing.filter((l) => l === 'TM_LANDING start').length > starts, 5000), 'Enter goes back into the hall') && passed
-await page.waitForTimeout(3500)
+
+// On into the great hall, whose painting is tapped once it has arrived. The tap opens the painting viewer on that piece,
+// then the artist's wall fills its arrows.
+await page.evaluate(() => document.getElementById('tm-chat-min').click()) // open from the start on a computer, over the painting
+await walkTo(points.first.stand)
+passed = check(await waitFor(() => points.first.name in art, artWait), `TM_ART ${points.first.name} ${art[points.first.name] ?? '(none)'} ms`) && passed
+passed = (await tap(`painting ${points.first.name}`, points.first)) && passed
+const opened = await waitFor(() => viewer.some((l) => l.startsWith('TM_VIEWER image')) && viewer.some((l) => l.startsWith('TM_VIEWER wall')), 10000)
+await page.screenshot({ path: `${out}/html5-viewer.png` })
+passed = check(opened && viewer.some((l) => l.startsWith('TM_VIEWER show ')), `the painting viewer opens: ${viewer.join(' | ') || '(no TM_VIEWER)'}`) && passed
+await page.keyboard.down('Escape'); await frames(2); await page.keyboard.up('Escape'); await frames(2)
+passed = check(await waitFor(() => viewer.includes('TM_VIEWER close'), 5000), 'Escape closes the viewer') && passed
+await page.waitForTimeout(500)
+await page.screenshot({ path: `${out}/html5-gallery.png` })
+await toGreen()
+passed = check(await waitFor(() => points.second.name in art, artWait), `TM_ART ${points.second.name} ${art[points.second.name] ?? '(none)'} ms`) && passed
 const failed = Object.keys(artFail).filter(judged)
 const absent = Object.keys(artFail).filter((n) => !judged(n))
 passed = check(failed.length === 0, `no painting this checkout has failed${failed.length ? `: ${failed.join(', ')}` : ''}`) && passed
@@ -358,7 +354,7 @@ if (absent.length) console.log(`     not in this checkout (404 expected): ${abse
 await page.close()
 
 // Run 2: one painting's URL answers 404 (the mapping is renamed, the file is untouched).
-const missing = points.meadow.name
+const missing = points.first.name
 pieceMap = mapAll()
 for (const k of Object.keys(pieceMap)) if (k.startsWith(`/pieces/${missing}`)) delete pieceMap[k]
 expect404 = true
@@ -368,12 +364,12 @@ await open()
 // The bundle opens on the landing page; Start Visit leads into the hall.
 await page.waitForTimeout(4000)
 await enterHall()
+await walkTo(points.first.stand)
 const settled = await waitFor(() => missing in artFail, artWait + 4000)
 passed = check(settled && !(missing in art), `404 for ${missing}: ${artFail[missing] ?? '(no TM_ART_FAIL)'}`) && passed
 await page.screenshot({ path: `${out}/html5-placeholder.png` })
-await toFoyer()
-passed = check(await waitFor(() => points.foyer3.name in art, artWait), `another painting still arrives: ${points.foyer3.name} ${art[points.foyer3.name] ?? '(none)'} ms`) && passed
-passed = (await tap('door after the failed painting', points.door)) && passed
+await toGreen()
+passed = check(await waitFor(() => points.second.name in art, artWait), `another painting still arrives: ${points.second.name} ${art[points.second.name] ?? '(none)'} ms`) && passed
 await page.close()
 
 // Run 3: a signed-in member whose outfit slot says Kiki.

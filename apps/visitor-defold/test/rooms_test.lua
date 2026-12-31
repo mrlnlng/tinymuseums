@@ -78,3 +78,26 @@ test("rooms: leave then enter the same room unloads and loads it again", functio
     eq(self.room, "hall")
   end)
 end)
+
+test("rooms: a linked hall room is for the first hall only", function()
+  with_controller(function(env, posts, session)
+    local Route = require "lua.route"
+    local initial = Route.initial
+    Route.initial = function() return { room = "hall", hall_room = "gift" } end
+    local self = {}
+    env.init(self)
+    Route.initial = initial
+    eq(session.hall_room, "gift")
+    env.on_message(self, "hash:enter", find(posts, "enter").message, "#")
+    eq(session.hall_room, "gift", "still there for the hall being loaded, which takes it")
+    env.on_message(self, "hash:proxy_loaded", {}, "#hall")
+    env.update(self, 1 / 60)
+    -- A trip to a hall room that is given up for another place is forgotten.
+    session.hall_room = "blue"
+    env.on_message(self, "hash:enter", { room = "atelier" }, "#")
+    env.update(self, 1)
+    env.on_message(self, "hash:proxy_unloaded", {}, "#hall")
+    eq(find(posts, "async_load").url, "#atelier")
+    eq(session.hall_room, nil)
+  end)
+end)

@@ -1,0 +1,188 @@
+-- The words with each painting near the camera (lua/hall_placards.lua): the artist's line on its plaque
+-- and its title in script above it, written in once the painting is well inside the view. Reads the
+-- paintings, the camera and the strips that show the rooms from lua/hall_view.lua.
+local Screen = require "lua.screen"
+local P = require "lua.hall_placards"
+local View = require "lua.hall_view"
+local Sight = require "lua.hall_sight"
+local Plan = require "lua.hall_plan"
+local Signs = require "lua.signs"
+
+go.property("body_font", resource.font("/main/gui/body.font"))
+go.property("title_font", resource.font("/main/gui/title.font"))
+
+local TITLE_Z = Plan.Z.label
+local BODY_EM, TITLE_EM = 32, 48 -- main/gui/body.font, title.font sizes
+
+local function probe(line)
+  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
+end
+
+local function make(kind, x, y, z, scale)
+  local id = factory.create("#" .. kind, vmath.vector3(x, y, z), nil, nil, scale)
+  return { id = id, url = msg.url(nil, id, "label") }
+end
+
+local function drop(c)
+  go.delete(c.text.id)
+  go.delete(c.title.id)
+end
+
+-- Lines a greedy wrap puts `text` on: explicit breaks plus words wider than the box.
+local function wrap_lines(text, width, measure)
+  local lines = 0
+  for para in ((text or "") .. "\n"):gmatch("(.-)\n") do
+    lines = lines + 1
+    local cur = nil
+    for word in para:gmatch("%S+") do
+      local cand = cur and (cur .. " " .. word) or word
+      if cur and measure(cand) > width then lines = lines + 1; cur = word else cur = cand end
+    end
+  end
+  return lines
+end
+
+-- CSS line-height is a multiple of the font size; Defold's label leading is a multiple of the glyphs'
+-- own natural line. Normalise it so a label's lines are as tight as the web's (the plaque's body text).
+local function leading_for(font, em, css_leading)
+  local m = resource.get_text_metrics(font, "Hg", {})
+  local natural = m.max_ascent + m.max_descent
+  return natural > 0 and css_leading * em / natural or css_leading
+end
+
+-- The script title face's natural ink (max_ascent + max_descent) is much taller than its line advance,
+-- so -- like main/sheets/sheets.gui_script -- measure the advance from a two-line sample. Then n title
+-- lines occupy exactly n * css_leading * em, as the web's line boxes do.
+local function title_leading_for(font, em, css_leading)
+  local one = resource.get_text_metrics(font, "Hg", {})
+  local two = resource.get_text_metrics(font, "Hg\nHg", { line_break = true, width = 10000 })
+  local advance = math.max(1, two.height - one.height)
+  return css_leading * em / advance
+end
+
+local function build(self, it, plaque, sizes)
+  local c = { x = it.x, y = it.y, w = it.w, h = it.h, title_text = it.title or "", t = nil }
+  local ts = sizes.plaque.em / BODY_EM
+  local width = sizes.plaque.width / ts
+  local body_lead = leading_for(self.body_font, BODY_EM, P.LEADING.plaque)
+  local function measure_body(s) return resource.get_text_metrics(self.body_font, s, {}).width end
+  local text = P.clamp(it.description, function(s) return wrap_lines(s, width, measure_body) end)
+  -- overlay.ts .placard is text-wrap: balance; Defold's label wraps greedily, so break it ourselves.
+  local balanced = P.balance(text, width, measure_body)
+  if (select(2, balanced:gsub("\n", "")) + 1) <= P.LINES then text = balanced end
+  -- CSS line boxes of line-height 1.25; P.LINES (sizes) keeps them on the plaque's face.
+  local body_lines = select(2, text:gsub("\n", "")) + 1
+  local body_h = body_lines * P.LEADING.plaque * sizes.plaque.em
+  -- Centred on the board's cream face, which sits a little above the sprite's middle (its shadow below).
+  c.text = make("text", plaque.x, plaque.y + P.FACE_LIFT * plaque.h, plaque.z + 0.01, ts)
+  go.set(c.text.url, "size", vmath.vector3(width, plaque.h / ts, 0))
+  go.set(c.text.url, "leading", body_lead)
+  label.set_text(c.text.url, text)
+  local m = resource.get_text_metrics(self.title_font, c.title_text, {})
+  c.em = P.title_em(sizes.title, math.max(1, m.width) / TITLE_EM)
+  local tt = c.em / TITLE_EM
+  local title_lead = title_leading_for(self.title_font, TITLE_EM, P.LEADING.title)
+  c.one_line = m.width * tt <= sizes.title.width * 1.0001
+  c.title_w = m.width * tt
+  local shown_title = c.title_text
+  local title_lines = 1
+  c.ink_gap = 0
+  if c.one_line then
+    c.title_h = P.LEADING.title * c.em
+    c.title = make("line", it.x - c.title_w / 2, it.y, TITLE_Z, tt)
+  else
+    -- overlay.ts .placard-title is text-wrap: balance too; keep the web's two-line breaks.
+    local function measure_title(s) return resource.get_text_metrics(self.title_font, s, {}).width end
+    shown_title = P.balance(c.title_text, sizes.title.width / tt, measure_title)
+    title_lines = select(2, shown_title:gsub("\n", "")) + 1
+    c.title_h = title_lines * P.LEADING.title * c.em
+    c.title = make("wrap", it.x, it.y, TITLE_Z, tt)
+    -- A label draws from its box's top, but the web centres each line's ink in its line box. Make the
+    -- box cover the ink plus the bottom half-leading only, so the last descender sits where the web's
+    -- content bottom leaves it (the box's own bottom stays at the web's title bottom).
+    local line_h = P.LEADING.title * TITLE_EM
+    local one_h = resource.get_text_metrics(self.title_font, "Hg", {}).height
+    local box_h = one_h + (title_lines - 1) * line_h + (line_h - one_h) / 2
+    c.ink_gap = (line_h - one_h) / 2 * tt
+    go.set(c.title.url, "size", vmath.vector3(sizes.title.width / tt, box_h, 0))
+  end
+  go.set(c.title.url, "leading", title_lead)
+  label.set_text(c.title.url, shown_title)
+  go.set(c.title.url, "color.w", 0)
+  go.set(c.title.url, "shadow.w", 0)
+  local one_h = resource.get_text_metrics(self.title_font, "Hg", {}).height
+  local title_text_h = (one_h + (title_lines - 1) * P.LEADING.title * TITLE_EM) * tt
+  if View.hooks then
+    probe(("TM_PLACARD_TEXT %s x=%.4f title=%s title_lines=%d plaque_lines=%d plaque_h=%.4f plaque_box=%.4f title_h=%.4f text_h=%.4f em=%.4f")
+      :format(it.key, it.x, shown_title:gsub("\n", " / "), title_lines, body_lines, body_h, plaque.h,
+        c.title_h, title_text_h, c.em))
+  end
+  return c
+end
+
+function init(self)
+  self.cards, self.written = {}, {} -- written: the titles already seen being written, by their painting
+  self.sizes_for = nil
+end
+
+function update(self, dt)
+  local cam, strips = View.camera, View.strips
+  local items = View.scene and View.scene.items
+  if not cam or not items or not strips then return end
+  local S = Screen.live()
+  local ww = window.get_size()
+  local css_w = ww / Screen.display_scale()
+  local sig = ("%.4f %.1f %.3f"):format(cam.w, css_w, S.shrink or 1)
+  if sig ~= self.sizes_for then
+    -- A new view width resizes every word: build them again.
+    for key, c in pairs(self.cards) do drop(c); self.cards[key] = nil end
+    self.sizes_for, self.sizes = sig, P.sizes(cam.w, css_w, S.shrink)
+  end
+  local plaques, seen = {}, {}
+  for _, it in ipairs(items) do
+    if it.name == "plaque" and it.under then plaques[it.under] = it end -- lua/hall_scene.lua: the painting it hangs under
+  end
+  for _, it in ipairs(Sight.near(strips, View.plan, items, cam, Signs.MARGIN)) do
+    if plaques[it.key] then
+      seen[it.key] = true
+      local c = self.cards[it.key]
+      if c and (c.x ~= it.x or c.y ~= it.y or c.title_text ~= (it.title or "")) then drop(c); c = nil end
+      if not c then
+        c = build(self, it, plaques[it.key], self.sizes)
+        if self.written[it.key] == c.title_text then c.t = P.REVEAL end
+        self.cards[it.key] = c
+      end
+    end
+  end
+  for key, c in pairs(self.cards) do
+    if not seen[key] then drop(c); self.cards[key] = nil end
+  end
+  for key, c in pairs(self.cards) do
+    local x, y
+    if not c.t then x, y = Sight.at(strips, View.plan, c) end
+    if x and P.in_middle(x, cam.x, cam.w) and math.abs(y - cam.y) < cam.h / 2 then
+      c.t = 0
+      if View.hooks then probe("TM_PLACARD " .. key .. " " .. c.title_text) end
+    end
+    if c.t then c.t = c.t + dt end
+    local share, alpha, drop_em = P.reveal(c.t or 0, View.still)
+    if not c.t then share, alpha = 0, 0 end
+    local bottom = P.title_y(c) - drop_em * c.em
+    -- The script face's ink is taller than its line box, and a label draws it from the box top while
+    -- the web centres it in the line box. Lower the box by the web's half-leading when it is positive
+    -- (the ink is taller than the line); when the ink is shorter it is negative, which raises it.
+    if not c.one_line then bottom = bottom + c.ink_gap end
+    if c.one_line then
+      label.set_text(c.title.url, P.prefix(c.title_text, share))
+      go.set_position(vmath.vector3(c.x - c.title_w / 2, bottom + c.title_h / 2, TITLE_Z), c.title.id)
+    else
+      go.set_position(vmath.vector3(c.x, bottom, TITLE_Z), c.title.id)
+    end
+    if c.t and not c.at and c.t >= P.REVEAL then
+      c.at, self.written[key] = true, c.title_text
+      if View.hooks then probe(("TM_PLACARD_AT %s x=%.4f bottom=%.4f ink_bottom=%.4f"):format(key, c.x, bottom, bottom)) end
+    end
+    go.set(c.title.url, "color.w", alpha)
+    go.set(c.title.url, "shadow.w", 0.55 * alpha)
+  end
+end

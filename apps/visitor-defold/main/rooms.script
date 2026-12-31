@@ -62,6 +62,8 @@ end
 local function start_load(self, want)
   self.pack_failed = nil
   if want.room == "personal" then Session.room_slug = want.slug end
+  -- A room of the hall was asked for with the hall only: going elsewhere instead forgets it.
+  if want.room ~= "hall" then Session.hall_room = nil end
   if want.from then Session.from = Route.from_room(want.room, want.from) else Session.from = want.via end
   self.loading = want
   local side_room = want.room == "atelier" or want.room == "pond"
@@ -237,6 +239,7 @@ function init(self)
   -- may open a room from the address (the room labs and the replay harness load rooms that way).
   -- Doors and the house still enter a room: they call Session.enter after the visitor clicks.
   local place = Route.initial(Session.hooks, not Session.hooks)
+  Session.hall_room = place.hall_room
   Session.enter(place.room, nil, place.slug, place.from)
 end
 

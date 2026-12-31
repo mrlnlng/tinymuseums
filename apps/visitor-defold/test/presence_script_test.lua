@@ -76,13 +76,20 @@ test("presence script: an account change reconnects once, with a fresh ticket", 
   end)
 end)
 
-test("hall presence: walk smoothly, snap across a portal and stop at the wall", function()
+test("hall presence: walk smoothly on into the next room, appear at once past an arch, and only in rooms on screen", function()
   with_presence(function(env, account)
     local Plan = require "lua.hall_plan"
     local view = require "lua.hall_view"
-    local before = view.plan
+    local before, strips = view.plan, view.strips
     local plan = Plan.new { slots = 26, doors = 0 }
     view.plan = plan
+    local function show(...)
+      view.strips = {}
+      for i, s in ipairs { ... } do
+        local room = plan.by_id[s[1]]
+        view.strips[i] = { room = s[1], dx = s[2], dy = 0, x0 = room.x0 + s[2], x1 = room.x1 + s[2], alpha = 1, over = false }
+      end
+    end
     local here = require "main.presence.here"
     local figure = require "main.presence.figure"
     local peers = require("lua.presence_peers").new()
@@ -90,7 +97,7 @@ test("hall presence: walk smoothly, snap across a portal and stop at the wall", 
     local self = {}
     env.init(self)
     require("main.session").room = "hall"
-    here.self, here.figure = { x = 0, y = 0 }, { height = 1.36, z = Plan.z(0) }
+    here.self, here.figure = { x = 0, y = 0 }, { height = 1.36, z = Plan.z() }
     figure.new = function() return {} end
     figure.dress = function() end
     figure.delete = function() end
@@ -108,27 +115,37 @@ test("hall presence: walk smoothly, snap across a portal and stop at the wall", 
     local function draw(t)
       now, pose = t, nil
       env.update(self, 1 / 60)
-      return assert(pose)
+      return pose
     end
-    local great, green = plan.rooms[2], plan.rooms[3]
-    send(1, great.x0 + 2, 0)
+    local great, green, foyer = plan.by_id.great, plan.by_id.green, plan.by_id.foyer
+    local dx = foyer.x1 - great.x0
+    show({ "foyer", 0 }, { "great", dx })
+    here.self.x = foyer.x1
+    send(1, foyer.x1 - 0.5, 0, 5)
     now = 0.2
-    send(2, great.x0 + 3, 0)
-    near(draw(0.3).x, great.x0 + 2.5)
+    send(2, great.x0 + 0.5, 0, 5)
+    near(draw(0.25).x, foyer.x1 - 0.25)
+    near(here.visitors[1].x, foyer.x1 - 0.25)
+    near(draw(0.35).x, great.x0 + 0.25)
+    eq(here.visitors[1].y, 0)
+    ok(here.visitors[1].behind, "right beside the visitor, though the plan has them far off")
     send(3, green.x0 + 3, 0)
-    near(draw(0.31).x, green.x0 + 3)
+    eq(draw(0.36), nil, "that room is not on screen"); eq(#here.visitors, 0); eq(here.here, 2)
+    show({ "great", 0 }, { "green", 0 })
+    near(draw(0.37).x, green.x0 + 3)
     local at = plan.stances[7]
     send(4, at.x, at.y)
-    local loft = draw(0.32)
+    local loft = draw(0.38)
     near(loft.y, at.y)
-    ok(math.abs(loft.z - Plan.z(at.y)) < 0.03)
+    ok(math.abs(loft.z - Plan.z()) < 0.03)
     peers:clear()
-    send(1, at.x, 0)
-    local below = draw(0.33)
-    near(below.y, 0)
-    ok(below.z > loft.z)
+    peers:heard({ pid = "visitor", seq = 1, x = at.x, y = 0, vx = 0, d = 40 * Plan.U, facing = 1, name = "Guest", look = { kind = "bunny" } }, now)
+    local back = draw(0.4)
+    near(back.y, 40 * Plan.U)
+    ok(back.z < Plan.Z.prop, "as far back as the furniture, they stand behind it")
     send(2, green.x1 - 0.5, 0, 8)
     ok(draw(1).x <= green.x1)
+    view.strips = strips
     view.plan = before
   end)
 end)

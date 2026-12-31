@@ -1,63 +1,91 @@
-local Map = require "lua.hall_minimap"
-local Museum = require "lua.museum_map"
-local Plan = require "lua.hall_plan"
-local Doors = require "lua.hall_doors"
+local Map, Plan, Arrival = require "lua.hall_minimap", require "lua.hall_plan", require "lua.hall_arrival"
 
-test("hall map: phone strip pans to every room, named shortcut and door", function()
-  local defs = {}
-  for i = 0, 23 do
-    defs[i + 1] = { id = "room-" .. i, to = "pond", anchorId = "door-" .. i }
-  end
-  for _, slots in ipairs({ 0, 26, 66 }) do
-    local plan = Plan.new { slots = slots, doors = Doors.columns(Doors.place(defs)) }
-    for _, w in ipairs({ 370, 700 }) do
-      local map = Map.hall(plan, defs, w)
-      eq(#map.rects, #plan.rooms)
-      local seen, marks = {}, 0
-      for i, r in ipairs(map.rects) do
-        eq(map.by_id[r.room.id], r)
-        if i == 1 then eq(r.room.id, "doors-7") end
-        if i > 1 then near(map.rects[i - 1].x + map.rects[i - 1].w + 10, r.x) end
-        local pan = Map.pan(map, r.x + (r.w - w) / 2)
-        ok(r.x >= pan and r.x + r.w <= pan + w)
-        for j, stop in ipairs(r.stops) do
-          local x = r.x + (j - 0.5) * r.w / #r.stops
-          eq(Map.shortcut(map, x, Map.HEIGHT - 22), stop)
-          eq(Map.shortcut(map, x, Map.FLOOR), nil)
-          seen[stop.id] = true
-        end
-        for _, m in ipairs(r.marks) do
-          ok(m.x > r.x and m.x < r.x + r.w)
-          marks = marks + 1
+local WINDOWS = { { 288, 420 }, { 358, 700 }, { 812, 250, true }, { 1200, 540, true } }
+local function each(plan, fn)
+  for _, v in ipairs(WINDOWS) do fn(Map.new(plan, v[1], v[2], v[3], 40), v[1] .. "x" .. v[2], v[3]) end
+end
+local function floor_of(map, t) return t.place.floor end
+
+test("map: thirteen tiles as the plan has them, big enough to tap and inside the window", function()
+  local plan = Plan.new { slots = 26, doors = 0 }
+  each(plan, function(map, name, wide)
+    eq(#map.tiles, 13, name)
+    for _, a in ipairs(map.tiles) do
+      ok(a.w >= 40 and a.h >= 40, name .. " " .. a.id)
+      eq(Map.hit(map, a.x + a.w / 2, a.y + a.h / 2), a, name)
+      for _, b in ipairs(map.tiles) do
+        if a ~= b then
+          ok(a.x + a.w <= b.x + 1e-6 or b.x + b.w <= a.x + 1e-6 or a.y + a.h <= b.y + 1e-6 or b.y + b.h <= a.y + 1e-6, name .. " " .. a.id .. " over " .. b.id)
+          if floor_of(map, a) == 1 and floor_of(map, b) == 2 then
+            if wide then ok(a.x + a.w <= b.x, name) else ok(b.y + b.h <= a.y, name) end
+          end
         end
       end
-      eq(marks, #defs)
-      for _, id in ipairs(Museum.SPOT_ORDER) do ok(seen[id], id) end
     end
-  end
+    ok(map.w <= map.view_w + 1e-6 and map.h <= map.view_h + 1e-6, name .. " fits: " .. map.w .. "x" .. map.h)
+    -- The front right cell is empty on both floors.
+    for _, f in ipairs(map.floors) do eq(Map.hit(map, f.x + 2.5 * map.cw, f.y + 2.5 * map.ch), nil, name) end
+  end)
 end)
 
-test("hall map: separate floor and upper links, stair segments and pin heights", function()
+test("map: thirteen openings on the walls they are in, both ends of three stairs, and the entrance", function()
+  each(Plan.new { slots = 26, doors = 0 }, function(map, name)
+    eq(#map.openings, 13, name)
+    local names = {}
+    for _, o in ipairs(map.openings) do
+      names[o.from .. "-" .. o.to] = o.upright
+      local a, b = map.by_id[o.from], map.by_id[o.to]
+      if o.upright then
+        near(a.x + a.w, b.x, 1e-6, name); near(o.x, b.x, 1e-6, name)
+      else
+        near(b.y + b.h, a.y, 1e-6, name); near(o.y, a.y, 1e-6, name)
+      end
+      for _, t in ipairs { a, b } do ok(o.x >= t.x and o.x <= t.x + t.w and o.y >= t.y and o.y <= t.y + t.h, name .. " " .. o.from .. " " .. o.to) end
+    end
+    for _, n in ipairs { "foyer-cafe", "cafe-gift", "great-green", "green-pond", "fun-party", "balcony-westbay", "westbay-bluewest", "blueeast-blue" } do eq(names[n], false, n) end
+    for _, n in ipairs { "foyer-great", "cafe-green", "fun-balcony", "westbay-blueeast", "bluewest-blue" } do eq(names[n], true, n) end
+    local ends = {}
+    for _, s in ipairs(map.stairs) do ends[#ends + 1] = s.n .. s.tile.id .. (s.up and "^" or "v") end
+    eq(table.concat(ends, " "), "1great^ 1balconyv 2cafe^ 2funv 3pond^ 3bluev", name)
+    local foyer = map.by_id.foyer
+    ok(map.entrance.x > foyer.x and map.entrance.x < foyer.x + foyer.w, name); eq(map.entrance.y, foyer.y + foyer.h)
+  end)
+end)
+
+test("map: the pin is on the visitor's tile, and moves all the way up a stair", function()
   local plan = Plan.new { slots = 26, doors = 0 }
-  local map = Map.hall(plan, {}, 370)
-  local great, green = map.by_id.great, map.by_id.green
-  for _, px in ipairs({ great.x, green.x + green.w }) do
-    local offset = Map.follow(map, px)
-    ok(great.x >= offset and green.x + green.w <= offset + map.width)
-  end
-  local x, y = Map.at(map, plan.stances[7].x, plan.stances[7].y)
-  local below, floor = Map.at(map, plan.stances[7].x, 0)
-  near(x, below)
-  near(floor - y, 32)
-  for _, r in ipairs({ great, green }) do
-    local rising = false
-    for _, line in ipairs(r.lines) do if line.dy < 0 then rising = true end end
-    ok(rising)
-  end
-  local links = {}
-  for _, l in ipairs(map.links) do
-    if l.x >= great.x and l.x < green.x and l.x + l.w >= green.x then links[l.upper] = l.y end
-  end
-  near(links[true], y)
-  near(links[false], floor)
+  each(plan, function(map, name)
+    for _, d in ipairs(plan.destinations) do
+      local at = Arrival.place(plan, d.id)
+      local x, y, t = Map.pin(map, at.x, at.y)
+      eq(t.id, d.id, name); eq(Map.hit(map, x, y), t, name)
+    end
+    for _, s in ipairs(plan.surfaces) do
+      if s.stair then
+        local was, tile
+        for k = 0, 0.98, 0.14 do
+          local x, y, t = Map.pin(map, s.x0 + (s.x1 - s.x0) * k, s.y0 + (s.y1 - s.y0) * k)
+          eq(Map.hit(map, x, y), t, name)
+          if tile == t then ok(y < was - 0.3, name .. " " .. s.id .. " at " .. k) end
+          was, tile = y, t
+        end
+      end
+    end
+    eq(Map.pin(map, -5, 0), nil)
+  end)
+end)
+
+test("map: extra rooms lengthen it, leave the thirteen their size, and slide into view", function()
+  local small, big = Plan.new { slots = 26, doors = 0 }, Plan.new { slots = 66, doors = 8 }
+  each(big, function(map, name, wide)
+    local before = Map.new(small, map.view_w, map.view_h, wide, 40)
+    eq(#map.tiles, 13 + 8 + 10, name); eq(#map.openings, 13 + 18, name)
+    ok(map.w > map.view_w, name)
+    for _, t in ipairs(before.tiles) do near(map.by_id[t.id].w, t.w, 1e-6, name); near(map.by_id[t.id].h, t.h, 1e-6, name) end
+    for _, t in ipairs(map.tiles) do
+      local x, y = Map.show(map, t, 0, 0)
+      ok(t.x >= x - 1e-6 and t.x + t.w <= x + map.view_w + 1e-6 and t.y >= y - 1e-6 and t.y + t.h <= y + map.view_h + 1e-6, name .. " " .. t.id)
+    end
+    eq(select(1, Map.slide(map, -50, 0)), 0); near(select(1, Map.slide(map, 1e6, 0)), map.w - map.view_w)
+  end)
 end)

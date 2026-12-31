@@ -9,17 +9,19 @@ local M = {}
 local TAU = math.pi * 2
 local U = 164 * Plan.U / 1.36 -- the web's sizes are for a visitor 1.36 high
 
--- config.ts ambience / coin / pedestal.notes / lobby.treeLights
+-- config.ts ambience / coin / pedestal.notes / lobby.treeLights. Dust and the edge shade belong to the screen, not to a room.
 M.DUST = { count = 14, minSize = 0.02 * U, maxSize = 0.05 * U, margin = 1,
   rise = 0.03 * U, wander = 0.04 * U, z = 12.8,
   tint = { 0.14, 0.14 * 0xe6 / 255, 0.14 * 0xc0 / 255 }, life = { 5, 11 } }
 M.PUFF = { blobs = 4, capacity = 18, offset = 0.3 * U, speedMin = 0.9 * U, speedMax = 2.2 * U, rise = 0.14 * U,
   startSize = 0.1 * U, endSize = 0.26 * U,
   seconds = 0.5, startOpacity = 0.38, color = { 0xf0 / 255, 0xd6 / 255, 0xbe / 255 } }
+-- The light on a painting, from the ceiling of its floor: under the cornice, or the balcony's boards.
+M.SPOT = { spread = 1.15, reach = 0.55, opacity = 0.22, z = Plan.Z.wall_art + 1 }
 -- Over everything that stands (lua/hall_plan.lua Z ends at 0).
 M.VIGNETTE = { scale = 1.04, z = 13 }
 M.PETAL = { count = 7, z = Plan.Z.wall_art + 1, fall_margin = 0.35 * U, opacity = 0.92 }
-M.SHADOW_Z = Plan.Z.prop - 1 -- on the floor, over the rugs and the walls' art and under everything that stands
+M.SHADOW_Z = Plan.Z.prop - 1 -- on the floor, over the walls' art and under everything that stands
 M.TREE = { topper = { 0.49, 0.063 }, glow = 0.2, min = 0.22, max = 0.34, color = { 0xff / 255, 0xd8 / 255, 0xa0 / 255 } }
 M.NOTES = { width = 0.594, aspect = 288 / 214, offsetX = 0.297, offsetY = 0.477, rise = 0.271, z = 0.06, seconds = 3.2 }
 M.COIN = { wiggleEvery = 3.2, vanishSeconds = 0.35 }
@@ -47,9 +49,24 @@ function M.imul(a, b)
   return bit.tobit(al * bl + bit.lshift(bit.tobit(ah * bl + al * bh), 16))
 end
 
--- Whether a thing { x, y, w, h } is in the view.
-function M.in_view(it, cam)
-  return math.abs(it.x - cam.x) <= (it.w + cam.w) / 2 and math.abs(it.y - cam.y) <= (it.h + cam.h) / 2
+-- Whether a thing { x, y, w, h } is in the view, through any of the strips that show its room (lua/hall_view.lua).
+function M.in_view(it, cam, strips, plan)
+  if math.abs(it.y - cam.y) > (it.h + cam.h) / 2 then return false end
+  local room = plan.room_at(it.x)
+  for _, s in ipairs(strips) do
+    if room and s.room == room.id and it.x + it.w / 2 + s.dx >= s.x0 and it.x - it.w / 2 + s.dx <= s.x1 then return true end
+  end
+  return false
+end
+
+-- Spotlights -------------------------------------------------------------------------------------------
+
+function M.beam(it, plan)
+  local S, room = M.SPOT, plan.by_id[it.room]
+  local under = room.balcony and it.y < room.balcony
+  local top = under and room.balcony - 8 * Plan.U or room.y1 - 36 * Plan.U
+  local low = it.y - it.h / 2 + it.h * (1 - S.reach)
+  return { x = it.x, y = (top + low) / 2, w = it.w * S.spread, h = top - low, z = S.z }
 end
 
 -- Dust -------------------------------------------------------------------------------------------------
@@ -175,16 +192,17 @@ end
 -- How wide the contact shadow under each thing is, as a share of its picture (lobby.ts, pedestal.ts, cafe.ts,
 -- giftshop.ts). The tree's skirt lies on the floor, so its shadow spreads under the whole of it.
 local SHADOW = { ["cafe-front"] = 0.9, ["gift-shop"] = 0.9, ["help-center"] = 0.9, ["hall-christmas-tree"] = 1.05,
-  ["atelier-column"] = 0.85, ["sothebys-desk"] = 0.9, ["prop-plant"] = 0.6, table = 0.85 }
+  ["atelier-column"] = 0.85, ["sothebys-desk"] = 0.9, table = 0.85, post = 0.45,
+  stage = 0.95, balloon_pink = 0.5, ["hall-gift-left"] = 0.95, ["hall-gift-right"] = 0.95, ["guest-sit"] = 0.95 }
 for n = 1, 5 do SHADOW["pedestal-" .. n] = 0.85 end
 
 -- The contact shadow under an item of the hall, or nil.
 function M.shadow_for(it)
   local share = SHADOW[it.name]
-  if not share then return nil end
+  if not share or not it.foot then return nil end -- a glimpse through an arch has no floor to lie on
   local w = it.w * share
   local up = it.name == "hall-christmas-tree" and it.h * 0.05 or 0.05
-  return { x = it.x, y = it.fy + up, w = w, h = math.max(0.07 * U, w * 0.2), z = M.SHADOW_Z }
+  return { x = it.x, y = it.foot + up, w = w, h = math.min(0.28 * U, math.max(0.07 * U, w * 0.2)), z = M.SHADOW_Z }
 end
 
 -- The tree -------------------------------------------------------------------------------------------

@@ -1,5 +1,6 @@
 // The fixture hall for local harnesses: GET /api/hall answered from assets/hall-pages (any after/limit,
 // as the route slices), and piece images from assets/pieces, then out/fixture-media/pieces.
+import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,6 +14,9 @@ const baseSlots = pages.flatMap((p) => p.slots).sort((a, b) => a.index - b.index
 const sized = (n) => Number.isSafeInteger(n) && n > 0 ? Array.from({ length: n }, (_, i) => ({ ...baseSlots[i % baseSlots.length], index: i })) : baseSlots
 const slots = sized(Number(process.env.HALL_SLOTS ?? 0))
 const epochId = pages[0].epochId
+
+// What hangs in slot `index`, as the first 8 characters of its piece's id and its title.
+export const pieceAt = (index) => { const d = slots[index % slots.length]?.display; return d && { id: d.pieceId.slice(0, 8), title: d.title } }
 
 // Body for GET /api/bootstrap (v1: the hall's doors), from the fixture's published doors.
 export function bootstrap() {
@@ -79,13 +83,38 @@ end
 `
 }
 
-// The hall's rooms in the order of lua/hall_plan_data.lua: one stands every 4000 room units along the shared world,
-// a visitor 1.36 world units and 164 room units high.
-export const HALL_UNIT = 1.36 / 164
-export const HALL_ROOMS = ['foyer', 'great', 'green', 'pond', 'westbay', 'bluewest', 'blue', 'blueeast', 'cafe', 'fun', 'party', 'gift',
-  ...Array.from({ length: 8 }, (_, i) => `doors-${i}`), ...Array.from({ length: 20 }, (_, i) => `annex-${i}`)]
-// A place `rx` from a room's left end and `up` above its floor, in room units, as "x,y" for window.__tmHook "goto:".
-export const hallPlace = (room, rx, up = 0) => `${((HALL_ROOMS.indexOf(room) * 4000 + rx) * HALL_UNIT).toFixed(4)},${(up * HALL_UNIT).toFixed(4)}`
+// The hall's own plan (lua/hall_plan.lua, run by the pinned LuaJIT) for this many painting slots and rooms of extra
+// doors: { U, UPSTAIRS, WALL, rooms, destinations, portals, joins, stairs, surfaces, stances, places, people, stands, ... }.
+// Every x and y is in world units, U of them to a room unit; stances are keyed by slot index.
+const plans = new Map()
+export function hallPlan(count = 26, doors = 0) {
+  const key = `${count},${doors}`
+  if (!plans.has(key)) plans.set(key, JSON.parse(execFileSync(join(app, 'toolchain/luajit/bin/luajit'), ['-e', `
+package.path = "${app}?.lua;" .. package.path
+local Plan = require "lua.hall_plan"
+local plan = Plan.new { slots = ${count}, doors = ${doors} }
+plan.by_id, plan.U, plan.UPSTAIRS, plan.WALL = nil, Plan.U, Plan.UPSTAIRS, Plan.WALL
+local function json(v)
+  local kind = type(v)
+  if kind == "string" then return '"' .. v:gsub('[%c"\\\\\\\\]', function(c) return ("\\\\\\\\u%04x"):format(c:byte()) end) .. '"' end
+  if kind == "number" then return ("%.17g"):format(v) end
+  if kind ~= "table" then return tostring(v) end
+  local out, list = {}, v[0] == nil and (#v > 0 or next(v) == nil)
+  if list then for i, x in ipairs(v) do out[i] = json(x) end return "[" .. table.concat(out, ",") .. "]" end
+  for k, x in pairs(v) do if type(x) ~= "function" then out[#out + 1] = json(tostring(k)) .. ":" .. json(x) end end
+  return "{" .. table.concat(out, ",") .. "}"
+end
+io.write(json(plan))
+`], { encoding: 'utf8', maxBuffer: 1 << 26 })))
+  return plans.get(key)
+}
+// A place `rx` from a room's left end and `up` above its floor, in room units, as [x, y] in the shared world.
+function hallAt(room, rx, up = 0) {
+  const plan = hallPlan(), r = plan.rooms.find((r) => r.id === room) ?? hallPlan(200, 8).rooms.find((r) => r.id === room)
+  return [r.x0 + rx * plan.U, r.y0 + up * plan.U]
+}
+// The same as "x,y", for window.__tmHook "goto:".
+export const hallPlace = (...at) => hallAt(...at).map((v) => v.toFixed(4)).join(',')
 
 // GET /api/guestboard's first page for the hall's board: eleven notes, both colours, short to long.
 export function guestNotes() {

@@ -4,6 +4,8 @@
 -- board (item b1) and the camera from lua/hall_view.lua.
 local G = require "lua.guestboard"
 local View = require "lua.hall_view"
+local Join = require "lua.hall_join"
+local Level = require "lua.hall_level"
 local Overlays = require "lua.overlays"
 local Net = require "lua.net"
 local Site = require "main.site"
@@ -35,7 +37,7 @@ function init(self)
   self.root = Note.box(nil)
   self.pins = {}
   for i = 1, #G.PLACES do self.pins[i] = Note.new(self.root) end
-  self.at = vmath.vector3()
+  self.at, self.shown = vmath.vector3(), {}
   gui.set_enabled(self.root, false)
 end
 
@@ -48,7 +50,16 @@ function update(self, dt)
   local cam, scene = View.camera, View.scene
   local board = scene and scene.by_key.b1
   local x, y, w, h
-  if cam and board then x, y, w, h = G.hall_box(board, cam, W, H) end
+  if cam and board then
+    -- Where its room is shown (lua/hall_join.lua), if it is.
+    local at, _, strip = Join.seen(View.strips or {}, View.plan, board.x, board.y)
+    if at and Level.live(View.strips, strip, at) then
+      local s = self.shown
+      s.x, s.y, s.w, s.h = at, board.y, board.w, board.h
+      x, y, w, h = G.hall_box(s, cam, W, H)
+      gui.set_alpha(self.root, strip.over and strip.alpha or 1) -- the board fades with its room
+    end
+  end
   -- Museum.tsx defers useGuestNotes until the board hangs. In the hall here the board has hung when it
   -- is on screen (or its overlay is open), not when the layout first names it: asking at boot put a
   -- GET /api/guestboard in the first 20 s, where the web makes none (H2-31).

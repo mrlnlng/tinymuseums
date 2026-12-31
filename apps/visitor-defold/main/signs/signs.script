@@ -1,8 +1,10 @@
--- The hall's signs (lua/signs.lua): the boards over the doors and under the paintings, and the words on them and on
+-- The hall's signs (lua/signs.lua): the boards over the doors, and the words on them and on
 -- the signpost. main/hall.script posts "signs" after each rebuild; the list is View.scene.signs, too long for a
 -- message. Only the signs near the camera exist.
 local Signs = require "lua.signs"
 local View = require "lua.hall_view"
+local Sight = require "lua.hall_sight"
+local Level = require "lua.hall_level"
 
 go.property("font", resource.font("/main/signs/sign.font"))
 
@@ -50,7 +52,16 @@ local function make(self, s)
   local a = s.arrow
   if a then
     picture(ids, "#marks", "arrow", a.x, a.y, a.z, a.w, a.h)
-    if a.up then go.set_rotation(vmath.quat_rotation_z(math.pi / 2), ids[#ids]) end
+  end
+  local out = s.exit
+  if out then
+    ids.exit, ids.arrows = out, {}
+    for i, d in ipairs { -1, 1 } do
+      picture(ids, "#marks", "arrow_down_yellow", s.x + d * out.off, s.y + Signs.BOB, Signs.WORDS_Z, out.w, out.h)
+      local id = ids[#ids]
+      ids.arrows[i] = id
+      if not View.still then go.animate(id, "position.y", go.PLAYBACK_LOOP_PINGPONG, s.y - Signs.BOB, go.EASING_INOUTSINE, 0.55) end
+    end
   end
   return ids
 end
@@ -65,8 +76,9 @@ local function sync(self, cam)
   seen.x, seen.y, seen.w, seen.h = cam.x, cam.y, cam.w, cam.h
   self.dirty = false
   local wanted = {}
-  for _, s in ipairs(self.signs) do
-    if Signs.near(s, cam) then wanted[s] = true end
+  for _, s in ipairs(Sight.near(View.strips, View.plan, self.signs, cam, Signs.MARGIN)) do
+    -- Of two rooms cross-fading on a stair, only the stronger one's names: they hang in the same place.
+    wanted[s] = not Signs.hidden(s, View.plan, self.low) and Level.shows(View.strips, View.plan, s) or nil
   end
   for s, ids in pairs(made) do
     if not wanted[s] then
@@ -79,9 +91,29 @@ local function sync(self, cam)
   end
 end
 
+-- The arrows of a way out grow while the visitor stands where Down takes it.
+local function show_exits(self)
+  local me = View.player
+  for _, ids in pairs(self.made) do
+    if ids.exit and me then
+      local near = Signs.at_exit(ids.exit, me.x, me.y)
+      if near ~= ids.near then
+        ids.near = near
+        for _, id in ipairs(ids.arrows) do go.animate(id, "scale", go.PLAYBACK_ONCE_FORWARD, near and 1.2 or 1, go.EASING_OUTBACK, 0.2) end
+      end
+    end
+  end
+end
+
 function update(self)
-  local cam = View.camera
-  if cam and (self.dirty or Signs.moved(self.seen, cam)) then sync(self, cam) end
+  local cam, strips = View.camera, View.strips
+  if not cam or not strips or not View.plan then return end
+  local rooms, low = Sight.signature(strips), Signs.low(cam)
+  if self.dirty or low ~= self.low or rooms ~= self.rooms or Signs.moved(self.seen, cam) then
+    self.rooms, self.low = rooms, low
+    sync(self, cam)
+  end
+  show_exits(self)
 end
 
 function on_message(self, message_id)

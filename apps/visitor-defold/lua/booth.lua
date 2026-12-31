@@ -51,7 +51,7 @@ end
 
 -- The camera for a photo of the whole booth on a w x h window: its middle and size in world units, and the booth's
 -- own rectangle in that view (left, top, width, height as shares of it).
-local SHOWN = { "booth-stage", "booth-rug", "booth-table", "booth-balloon-pink", "booth-balloon-yellow" }
+local SHOWN = { "booth-stage", "booth-table", "booth-balloon-pink", "booth-balloon-yellow" }
 local EDGE = 18 * Plan.U
 function M.photo(scene, w, h)
   local left, right, bottom, top = math.huge, -math.huge, math.huge, -math.huge

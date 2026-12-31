@@ -2,6 +2,8 @@
 -- presence.script and the room keep in main/presence/here.lua.
 local Here = require "main.presence.here"
 local HallView = require "lua.hall_view"
+local Join = require "lua.hall_join"
+local Level = require "lua.hall_level"
 local Booth = require "lua.booth"
 local Chat = require "main.presence.chat"
 local Card = require "main.presence.card"
@@ -508,6 +510,13 @@ local function update_interface(self, dt)
     local function in_view(x, half_width)
       return x + half_width > S.left and x - half_width < S.right
     end
+    -- The hall shows its rooms side by side: where a visitor is seen, or nil. The other rooms have no strips.
+    local strips = Session.room == "hall" and HallView.strips
+    local function seen(v)
+      if not strips or not v.y then return v.x end
+      local at, _, strip = Join.seen(strips, HallView.plan, v.x, v.y)
+      return at and Level.live(strips, strip, at) and at or nil
+    end
     for _, v in ipairs(Here.visitors or {}) do
       keep[v.pid] = true
       local e = self.entries[v.pid]
@@ -518,9 +527,10 @@ local function update_interface(self, dt)
         gui.move_below(e.tag, self.own.tag)
         gui.move_below(e.bubble, self.card.root)
       end
-      local x, head = sx(v.x), sy_css(v.head)
+      local at = seen(v)
+      local x, head = sx(at or v.x), sy_css(v.head)
       local stand = v.height * per
-      local on_screen = in_view(x, stand * 0.31)
+      local on_screen = at ~= nil and in_view(x, stand * 0.31)
       show_tag(self, e, v.label, x, sy_css(v.center - v.height / 2), on_screen and not v.behind, "peer", v.verified)
       -- .visitor-hit: 62 % of their height wide, over a visitor whose tag shows.
       if on_screen and not v.behind then
@@ -746,7 +756,9 @@ local function booth_prop(x, y)
   local cam, S = Here.camera, Screen.ui_live()
   if Session.room ~= "hall" or not cam then return false end
   local per = (S.top - S.bottom) / cam.height
-  return HallView.scene ~= nil and Booth.prop_at(HallView.scene, cam.x + (x - (S.left + S.right) / 2) / per, cam.y + (y - (S.top + S.bottom) / 2) / per) ~= nil
+  if not HallView.scene then return false end
+  local wx, wy = Join.world(HallView.strips or {}, HallView.plan, cam.x + (x - (S.left + S.right) / 2) / per, cam.y + (y - (S.top + S.bottom) / 2) / per)
+  return wx ~= nil and Booth.prop_at(HallView.scene, wx, wy) ~= nil
 end
 
 local function hit_visitor(self, x, y)

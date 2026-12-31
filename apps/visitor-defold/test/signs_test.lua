@@ -21,7 +21,6 @@ test("signs: a member's long room name wraps onto two readable lines; a fixed do
 end)
 
 test("signs: every sign's words stay on its board, clear of the ribbon's tails, however wide they come out", function()
-  local titles = 0
   for _, s in ipairs(scene.signs) do
     if s.kind ~= "post" then
       for _, wide in ipairs({ 4, 9, 20 }) do
@@ -31,25 +30,32 @@ test("signs: every sign's words stay on its board, clear of the ribbon's tails, 
         ok(top < s.y + s.h / 2 and foot > s.y - s.h / 2, s.key .. " up and down")
         near((top + foot) / 2, s.y)
       end
-      if s.kind == "title" then titles = titles + 1 end
     end
   end
-  eq(titles, 2)
 end)
 
 test("signs: short words do not outgrow a door's sign; the signpost keeps its own size", function()
   for _, s in ipairs(scene.signs) do
-    if s.kind ~= "title" then ok(Signs.em(s, 0.5) == s.em, s.key) end
+    ok(Signs.em(s, 0.5) == s.em, s.key)
   end
 end)
 
-test("signs: those near the view exist, made before they come into it", function()
-  local s = { x = 0, y = 0, w = 3, h = 1 }
+test("signs: they are looked at again once the view has moved a step, long before one made ahead comes into it", function()
   local cam = { x = 0, y = 0, w = 20, h = 18 }
-  ok(Signs.near(s, cam))
-  ok(not Signs.near(s, { x = 40, y = 0, w = 20, h = 18 })); ok(not Signs.near(s, { x = 0, y = 40, w = 20, h = 18 }))
   ok(not Signs.moved(cam, { x = 0.5, y = -0.5, w = 20, h = 18 }), "a small step changes nothing")
   ok(Signs.moved(cam, { x = 0, y = 3, w = 20, h = 18 })); ok(Signs.moved(cam, { x = 0, y = 0, w = 11, h = 18 }))
-  -- Just out of view after the longest unnoticed walk, or in the next panel (about 638 room units on): already there.
-  ok(Signs.STEP < Signs.MARGIN and Signs.MARGIN > 638 * Plan.U)
+  ok(Signs.STEP < Signs.MARGIN)
+end)
+
+test("signs: the balcony's names are hidden from the ground floor under it, and theirs from up there", function()
+  local hidden = 0
+  for _, s in ipairs(scene.signs) do
+    if plan.room_at(s.x).id == "great" then
+      ok(Signs.hidden(s, plan, true) ~= Signs.hidden(s, plan, false), s.key .. " belongs to one floor")
+      if Signs.hidden(s, plan, true) then hidden = hidden + 1; ok(s.y > Plan.UPSTAIRS, s.key) end
+      if s.key == "up-1" then ok(not Signs.hidden(s, plan, true), "the stair's own name, over its opening") end
+    else ok(not Signs.hidden(s, plan, true) and not Signs.hidden(s, plan, false), s.key) end
+  end
+  ok(hidden >= 3)
+  ok(Signs.low({ y = Plan.WALL - 9, h = 18 }) and not Signs.low({ y = Plan.UPSTAIRS + Plan.WALL - 9, h = 18 }))
 end)

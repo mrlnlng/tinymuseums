@@ -58,7 +58,7 @@ function init(self)
     show(self.puff_sprites[i], false)
   end
   self.vignette = make("fx", "vignette")
-  self.shadows, self.petals, self.notes, self.bare = {}, {}, {}, {}
+  self.shadows, self.beams, self.petals, self.notes, self.bare = {}, {}, {}, {}, {}
   self.age, self.tree_t, self.tick = 0, 0, 0
 end
 
@@ -75,6 +75,17 @@ local function sync(self, scene)
     if not self.shadows[key] then
       local r = Fx.shadow_for(it)
       if r then self.shadows[key] = make("fx", "ground-shadow", r) end
+    end
+    if it.piece_id or it.standalone_art then
+      seen[key] = true
+      local b = self.beams[key]
+      if b and (b.w ~= it.w or b.h ~= it.h) then go.delete(b.id); b = nil end
+      if not b then
+        b = make("fx", "beam", Fx.beam(it, View.plan))
+        b.w, b.h = it.w, it.h
+        go.set(b.url, ALPHA, Fx.SPOT.opacity)
+        self.beams[key] = b
+      end
     end
     if self.shadows[key] then seen[key] = true; shadows = shadows + 1 end
     if it.to == "pond" and not it.guide then
@@ -94,6 +105,7 @@ local function sync(self, scene)
     end
   end
   for key, s in pairs(self.shadows) do if not seen[key] then go.delete(s.id); self.shadows[key] = nil end end
+  for key, s in pairs(self.beams) do if not seen[key] then go.delete(s.id); self.beams[key] = nil end end
   for key in pairs(self.petals) do if not seen[key] then drop_petals(self, key) end end
   local tree = scene.by_key[TREE]
   if tree and not self.tree_glow then self.tree_glow = make("glow", "tree-glow", Fx.tree_glow(tree, 0, true)) end
@@ -103,6 +115,7 @@ end
 function update(self, dt)
   local cam, scene = View.camera, View.scene
   if not cam or not scene then return end
+  local strips, plan = View.strips, View.plan
   self.age = self.age + dt
   self.still = View.still
   local now = self.age
@@ -133,7 +146,7 @@ function update(self, dt)
   end
   place(shade, cam.x, cam.y, Fx.VIGNETTE.z)
   for _, s in pairs(self.petals) do
-    if not (self.still and s.placed) and Fx.in_view(s.it, cam) then
+    if not (self.still and s.placed) and Fx.in_view(s.it, cam, strips, plan) then
       Fx.petals_step(s, self.still and 0 or now, self.still and 0 or dt)
       s.placed = true
       for i = 1, Fx.PETAL.count do
@@ -144,7 +157,7 @@ function update(self, dt)
     end
   end
   local tree = scene.by_key[TREE]
-  if self.tree_glow and tree and Fx.in_view(tree, cam) then
+  if self.tree_glow and tree and Fx.in_view(tree, cam, strips, plan) then
     self.tree_t = self.tree_t + dt
     local halo = Fx.tree_glow(tree, self.tree_t, self.still, View.tree_turn)
     place(self.tree_glow, halo.x, halo.y, halo.z)

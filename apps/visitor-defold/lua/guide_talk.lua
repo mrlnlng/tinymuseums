@@ -2,7 +2,7 @@
 -- guide stands, when the "…" shows, what they say (a guest also hears the account invite), the offer to go
 -- through, and the speech card's boxes (museum.css .guide-talk-*), in CSS pixels, y down. No Defold calls.
 local Cast = require "lua.npc_cast"
-local Floor = require "lua.hall_floor"
+local Level = require "lua.hall_level"
 
 local M = {}
 
@@ -47,8 +47,7 @@ end
 
 -- Whether the visitor is near the guide on foot, not just above or below.
 function M.near(plan, spot, x, y)
-  local walk = Floor.reach(plan, x, y, spot.fx, spot.fy)
-  return walk ~= nil and walk < M.NEAR
+  return Level.within(plan, x, y, spot.fx, spot.fy, M.NEAR)
 end
 
 -- ask is false while the visitor is still playing the demo before letter 4: the guide keeps its own

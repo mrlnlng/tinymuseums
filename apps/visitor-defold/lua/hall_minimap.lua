@@ -1,100 +1,105 @@
--- A horizontal strip in CSS pixels. Omit the gaps between world rooms and exaggerate
--- height so both passages remain distinct even on the smallest screen.
+-- The museum map's layout: both floors of the live plan as tiles on one grid, in px, y down. No Defold calls.
 local Plan = require "lua.hall_plan"
-local Doors = require "lua.hall_doors"
-local Museum = require "lua.museum_map"
 local M = {}
 
-M.HEIGHT, M.FLOOR = 132, 76
+M.HEAD, M.FOOT, M.GAP = 26, 24, 16 -- a floor's heading, the entrance under the ground floor, between the floors
+M.WALL = 5
 
-function M.at(map, x, y)
-  local room = map.plan.room_at(x, y)
-  local r = room and map.by_id[room.id]
-  if not r then return nil end
-  return r.x + (x - room.x0) * r.k, M.FLOOR - y * map.rise
-end
+-- `w`, `h`: the window the map shows through; `wide`: the ground floor beside Upstairs instead of under it; `least`: the
+-- smallest a tile may be. The three main columns fill the window; extra rooms make the map longer.
+function M.new(plan, w, h, wide, least)
+  local lo, hi = { 0, 0 }, { 2, 2 }
+  for _, d in ipairs(plan.destinations) do
+    lo[d.floor], hi[d.floor] = math.min(lo[d.floor], d.column), math.max(hi[d.floor], d.column + d.columns - 1)
+  end
+  local across, down = wide and 6 or 3, wide and 3 or 6
+  local cw = (w - M.WALL - 2 - (wide and M.GAP or 0)) / across
+  local ch = (h - M.HEAD * (wide and 1 or 2) - M.FOOT - (wide and 0 or M.GAP / 2)) / down
+  ch = math.max(least, math.min(ch, cw * 1.1))
+  cw = math.max(least, math.min(cw, ch * 2.2))
+  local edge = M.WALL / 2 + 1
+  local map = { plan = plan, cw = cw, ch = ch, view_w = w, view_h = h, tiles = {}, by_id = {}, openings = {}, stairs = {}, floors = {} }
+  local ground, upper
+  if wide then
+    ground = { x = edge - lo[1] * cw, y = M.HEAD }
+    upper = { x = ground.x + (hi[1] + 1 - lo[2]) * cw + M.GAP, y = M.HEAD }
+    map.w, map.h = upper.x + (hi[2] + 1) * cw + edge, M.HEAD + 3 * ch + M.FOOT
+  else
+    local first = math.min(lo[1], lo[2])
+    upper = { x = edge - first * cw, y = M.HEAD }
+    ground = { x = upper.x, y = M.HEAD + 3 * ch + M.GAP / 2 + M.HEAD }
+    map.w, map.h = ground.x + (math.max(hi[1], hi[2]) + 1) * cw + edge, ground.y + 3 * ch + M.FOOT
+  end
+  map.floors = { ground, upper }
+  for _, d in ipairs(plan.destinations) do
+    local f = map.floors[d.floor]
+    local t = { id = d.id, name = d.name, tint = d.tint, place = d, x = f.x + d.column * cw, y = f.y + (3 - d.row - d.rows) * ch,
+      w = d.columns * cw, h = d.rows * ch }
+    map.tiles[#map.tiles + 1], map.by_id[d.id] = t, t
+  end
 
-function M.hall(plan, defs, width)
-  local map = { plan = plan, width = width, rise = 32 / (280 * Plan.U),
-    rects = {}, by_id = {}, length = 0, links = {} }
-  -- Index order reserves room for expansion. Follow the actual floor arches west to east.
-  local portals, east, west = {}, {}, {}
+  local portals = {}
   for _, p in ipairs(plan.portals) do portals[p.id] = p end
   for _, p in ipairs(plan.portals) do
-    if p.side == "right" then
-      local next_id = portals[p.to].room
-      east[p.room], west[next_id] = next_id, p.room
+    if p.side == "back" or p.side == "right" then
+      local a, to = M.tile_at(map, p.x, p.y), portals[p.to]
+      local b = M.tile_at(map, to.x, to.y)
+      -- In the middle of the wall the two share; `upright` when that wall runs up and down.
+      local x0, x1 = math.max(a.x, b.x), math.min(a.x + a.w, b.x + b.w)
+      local y0, y1 = math.max(a.y, b.y), math.min(a.y + a.h, b.y + b.h)
+      map.openings[#map.openings + 1] = { x = (x0 + x1) / 2, y = (y0 + y1) / 2, upright = p.side == "right", from = a.id, to = b.id }
     end
   end
-  local first
-  for _, room in ipairs(plan.rooms) do
-    map.by_id[room.id] = { room = room, stops = {}, marks = {}, lines = {} }
-    if not west[room.id] then first = room.id end
-  end
-  while first do
-    map.rects[#map.rects + 1] = map.by_id[first]
-    first = east[first]
-  end
-  for _, id in ipairs(Museum.SPOT_ORDER) do
-    local at = plan.places[Plan.spot(id)]
-    local room = at and plan.room_at(at.x, at.y)
-    if room then
-      local stops = map.by_id[room.id].stops
-      stops[#stops + 1] = Museum.SPOTS[id]
+  for _, s in ipairs(plan.stairs) do
+    for _, up in ipairs { true, false } do
+      local x, y = up and s.x or s.top_x, up and s.y or s.top_y
+      map.stairs[#map.stairs + 1] = { n = s.n, up = up, tile = M.tile_at(map, x, y), x = M.pin(map, x, y) }
     end
   end
-  local left = 0
-  for _, r in ipairs(map.rects) do
-    r.x, r.w = left, math.max(150, (r.room.id == "great" and 90 or 144) * #r.stops)
-    r.k = r.w / (r.room.x1 - r.room.x0)
-    left = left + r.w + 10
-  end
-  map.length = left - 10
-  for _, s in ipairs(plan.surfaces) do
-    local r = map.by_id[s.room]
-    r.lines[#r.lines + 1] = { x = r.x + (s.x0 - r.room.x0) * r.k, y = M.FLOOR - s.y0 * map.rise,
-      dx = (s.x1 - s.x0) * r.k, dy = (s.y0 - s.y1) * map.rise }
-  end
-  for _, p in ipairs(plan.portals) do
-    local other = portals[p.to]
-    if map.by_id[p.room].x < map.by_id[other.room].x then
-      local x, y = M.at(map, p.x, p.y)
-      local x1 = M.at(map, other.x, other.y)
-      map.links[#map.links + 1] = { x = x, y = y, w = x1 - x, upper = p.y > 0 }
-    end
-  end
-  for _, d in ipairs(Doors.place(defs)) do
-    local x, y = Doors.world(plan, d)
-    local room = x and plan.room_at(x, y)
-    if room then
-      local marks = map.by_id[room.id].marks
-      marks[#marks + 1] = { x = M.at(map, x, y), to = d.door.to }
-    end
-  end
+  local door = plan.places.entrance
+  map.entrance = { x = M.pin(map, door.x, door.y), y = map.by_id.foyer.y + map.by_id.foyer.h }
   return map
 end
 
-function M.pan(map, offset)
-  return math.max(0, math.min(map.length - map.width, offset))
+function M.tile_at(map, x, y)
+  local d = map.plan.destination_at(x, y)
+  return d and map.by_id[d.id]
 end
 
--- Keep both passages in view for the entire loop, including the ends of the decks.
-function M.follow(map, px)
-  local a, b = map.by_id.great, map.by_id.green
-  local right = b.x + b.w
-  if px >= a.x and px <= right and right - a.x <= map.width then
-    px = (a.x + right) / 2
-  end
-  return M.pan(map, px - map.width / 2)
+-- Where the pin's tip goes for a place in the hall, and the tile it is on. On a stair it climbs with the visitor: off the
+-- top of the lower room's half, and in from the bottom of the upper one's.
+function M.pin(map, x, y)
+  local t = M.tile_at(map, x, y)
+  if not t then return nil end
+  local d = t.place
+  local along = math.max(0, math.min(1, (x - d.x0) / (d.x1 - d.x0)))
+  local up = math.max(0, math.min(1, y / Plan.UPSTAIRS))
+  local low = d.floor == 1 and 0.14 + 0.3 * up or 0.2 - 0.3 * (1 - up)
+  local tip = t.y + t.h - low * map.ch
+  if t.doors then tip = t.doors[1].y - 3 - 0.3 * up * map.ch end
+  return t.x + 12 + along * (t.w - 24), tip, t
 end
 
-function M.shortcut(map, x, y)
-  if y < M.HEIGHT - 44 or y > M.HEIGHT then return nil end
-  for _, r in ipairs(map.rects) do
-    if x >= r.x and x < r.x + r.w then
-      return r.stops[1 + math.floor((x - r.x) * #r.stops / r.w)]
-    end
+function M.hit(map, x, y)
+  for _, t in ipairs(map.tiles) do
+    if x >= t.x and x < t.x + t.w and y >= t.y and y < t.y + t.h then return t end
   end
+end
+
+-- How far the map is slid, kept inside its own ends; a map smaller than its window stays in the middle.
+function M.slide(map, x, y)
+  local function keep(at, size, view)
+    if size <= view then return (size - view) / 2 end
+    return math.max(0, math.min(size - view, at))
+  end
+  return keep(x, map.w, map.view_w), keep(y, map.h, map.view_h)
+end
+
+-- The least slide from x, y that shows a whole tile.
+function M.show(map, t, x, y)
+  x = math.min(t.x - 6, math.max(x, t.x + t.w + 6 - map.view_w))
+  y = math.min(t.y - 6, math.max(y, t.y + t.h + 6 - map.view_h))
+  return M.slide(map, x, y)
 end
 
 return M

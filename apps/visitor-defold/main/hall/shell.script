@@ -1,9 +1,14 @@
--- The hall's building: each room's walls, floor and light as one mesh, shown while the camera is there, and the two
--- stairs. Message "plan" { slots, doors } builds it, and builds it again when the hall has grown.
+-- The hall's building: each room's walls, floor and light as one mesh, shown while the room is on screen, the red stairs,
+-- and the balcony's rail, which clears round a visitor behind it. Message "plan" { slots, doors } builds it, and builds it again when the hall has grown.
 local HallPlan = require "lua.hall_plan"
 local HallMounts = require "lua.hall_mounts"
 local HallShell = require "lua.hall_shell"
 local View = require "lua.hall_view"
+
+local U = HallPlan.U
+local CLEARING, CLEAR, SOLID = hash("clearing"), 130 * U, 340 * U
+local EVERYWHERE = 1e6
+local clearing = vmath.vector4() -- reused: engine calls copy it
 
 local CORNERS = { 1, 2, 3, 1, 3, 4 }
 
@@ -38,26 +43,18 @@ local function mesh(self, quads, z)
   local url = msg.url(nil, id, "mesh")
   go.set(url, "vertices", made)
   msg.post(url, "disable")
-  return { id = id, buffer = made, url = url }
-end
-
-local function stair(self, s, image, z)
-  local id = factory.create("#stair", vmath.vector3(s.x, s.y, z))
-  local url = msg.url(nil, id, "sprite")
-  sprite.play_flipbook(url, image)
-  go.set(url, "size", vmath.vector3(s.w, s.h, 0))
-  self.stairs[#self.stairs + 1] = id
+  local m = { id = id, buffer = made, url = url }
+  self.meshes[#self.meshes + 1] = m
+  return m
 end
 
 local function clear(self)
-  for _, r in ipairs(self.rooms) do
-    for _, m in ipairs(r.meshes) do
-      go.delete(m.id)
-      resource.release(m.buffer)
-    end
+  for _, m in ipairs(self.meshes) do
+    go.delete(m.id)
+    resource.release(m.buffer)
   end
   for _, id in ipairs(self.stairs) do go.delete(id) end
-  self.rooms, self.stairs = {}, {}
+  self.rooms, self.meshes, self.stairs = {}, {}, {}
 end
 
 local function build(self, slots, doors)
@@ -65,33 +62,76 @@ local function build(self, slots, doors)
   local lights, Z = {}, HallPlan.Z
   for i = 0, slots - 1 do lights[i + 1] = HallMounts.place(i, 1, 1.4) end
   clear(self)
+  local by_id = {}
   for i, r in ipairs(HallShell.build(plan, lights)) do
     -- A mesh is drawn in list order, so it needs one depth: the floor's, behind everything.
-    local meshes = { mesh(self, r.quads, Z.floor) }
-    if r.front then meshes[2] = mesh(self, r.front, (Z.rail + Z.lower) / 2) end
-    self.rooms[i] = { x0 = r.x0, x1 = r.x1, meshes = meshes, shown = false }
+    local room = { id = r.id, x0 = r.x0, x1 = r.x1, meshes = { mesh(self, r.quads, Z.floor) }, shown = false }
+    if r.ceiling then
+      self.ceiling = mesh(self, r.ceiling, Z.wall)
+      room.meshes[2] = self.ceiling
+    end
+    self.rooms[i], by_id[r.id] = room, room
   end
-  for _, s in ipairs(HallShell.stairs(plan)) do
-    stair(self, s, "loft-body", Z.stair)
-    stair(self, s, "loft-rail", Z.rail)
+  self.rail = mesh(self, HallShell.rail(plan), Z.rail)
+  table.insert(by_id[plan.rail.room].meshes, self.rail)
+  self.rail_room = plan.rail.room
+  for i, s in ipairs(HallShell.stairs(plan)) do
+    local id = factory.create("#stair", vmath.vector3(s.x, s.y, Z.stair))
+    go.set(msg.url(nil, id, "sprite"), "size", vmath.vector3(s.w, s.h, 0))
+    self.stairs[i] = id
   end
 end
 
--- Rooms stand far apart, so the camera sees one, or none of the others' walls.
+local function set_clearing(m, x, y, z, w)
+  if m.x == x and m.w == w then return end
+  m.x, m.w = x, w
+  clearing.x, clearing.y, clearing.z, clearing.w = x, y, z, w
+  go.set(m.url, CLEARING, clearing)
+end
+
+-- The balcony's rail clears in front of a visitor up there, and its hall's lower cornice goes as they climb out of its floor.
+local function follow_visitor(self)
+  local p = View.player
+  local up = math.max(0, math.min(1, p.y / HallPlan.UPSTAIRS))
+  local x = p.x
+  for _, s in ipairs(View.strips or {}) do
+    if s.room == self.rail_room and not s.over then x = p.x - s.dx end -- seen from the room beside it
+  end
+  set_clearing(self.rail, x, CLEAR, SOLID, up)
+  set_clearing(self.ceiling, 0, EVERYWHERE, 2 * EVERYWHERE, math.min(1, 2 * up))
+end
+
+local function on_screen(r, strips, cam)
+  if strips and strips[1] then
+    for _, s in ipairs(strips) do if s.room == r.id then return true end end
+    return false
+  end
+  return cam.x + cam.w / 2 > r.x0 and cam.x - cam.w / 2 < r.x1
+end
+
 function update(self)
   local cam = View.camera
   if not cam then return end
   for _, r in ipairs(self.rooms) do
-    local shown = cam.x + cam.w / 2 > r.x0 and cam.x - cam.w / 2 < r.x1
+    local shown = on_screen(r, View.strips, cam)
     if shown ~= r.shown then
       r.shown = shown
       for _, m in ipairs(r.meshes) do msg.post(m.url, shown and "enable" or "disable") end
     end
   end
+  if self.rail and View.player then follow_visitor(self) end
 end
 
 function init(self)
-  self.rooms, self.stairs, self.made = {}, {}, 0
+  self.rooms, self.meshes, self.stairs, self.made = {}, {}, {}, 0
+  local c = HallShell.OUTSIDE -- however far past a room is seen, no edge shows
+  msg.post("@render:", "clear_color", { color = vmath.vector4(c[1], c[2], c[3], 1) })
+end
+
+function final()
+  msg.post("@render:", "clear_color", { color = vmath.vector4(sys.get_config_number("render.clear_color_red", 0),
+    sys.get_config_number("render.clear_color_green", 0), sys.get_config_number("render.clear_color_blue", 0),
+    sys.get_config_number("render.clear_color_alpha", 1)) })
 end
 
 function on_message(self, message_id, message)

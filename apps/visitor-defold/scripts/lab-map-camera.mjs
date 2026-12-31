@@ -1,8 +1,8 @@
 // The toolbar's map and camera, with their panels mounted in a scratch bootstrap collection
 // (web-input/lab_bootstrap.collection + bench/defold/lab-map-camera.settings):
-//   - the map card at 1366x768 and 390x844 (16:10, full width on a portrait phone, pink pin, highlight);
+//   - the map card at 1366x768 and 390x844 (full width on a portrait phone, pink pin, highlight);
 //   - a member travels hall -> atelier -> pond -> hall -> own room -> hall through the map's rooms;
-//   - a guest sees Your Room locked with the sign-in line and does not travel;
+//   - a phone guest taps the room itself;
 //   - a snapshot in the hall and the pond hides the HUD/minimap, takes a JPEG, and flashes the shutter.
 // Each snapshot uploads to the member's album (/api/pond/photos?place=<room>).
 // Usage: bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-map-camera.mjs [bundle] [out]
@@ -184,50 +184,67 @@ async function closeMap(P, how = 'escape') {
 }
 async function shot(P, name) {
   const path = join(out, `${name}.png`)
-  await P.page.screenshot({ path })
+  await P.page.screenshot({ path, scale: process.env.MAP ? 'css' : 'device' })
   P.shots[name] = path
   console.log(`SHOT ${path}`)
   return path
 }
-async function tapRoom(P, id) {
-  const r = probeRect(P, 'room', id)
-  check(!!r, `map room ${id} has a card rect`, JSON.stringify(r))
+async function tapStop(P, id) {
+  const r = probeRect(P, 'place', id) ?? probeRect(P, 'room', id)
+  check(!!r, `map stop ${id} has a card rect`, JSON.stringify(r))
+  if (!r) return
   const from = P.lines.length
-  await P.tap(r.x + r.w / 2, r.y + r.h / 2)
-  return waitFor(P, new RegExp(`^TM_MAPCARD tap ${id}$`), 4000, from)
+  const k = P.canvas.w / (await P.page.evaluate(() => window.__tmLayout?.w) || P.canvas.w)
+  await P.tap((r.x + r.w / 2) * k, (r.y + r.h / 2) * k)
+  return waitFor(P, new RegExp(`^TM_MAPCARD travel ${id}$`), 4000, from)
 }
-async function travel(P, id, room) {
+async function travel(P, room) {
+  const id = room === 'hall' ? 'foyer' : room === 'pond' ? 'lily-pond' : room
   const opened = await openMap(P)
   check(!!opened, `map opens for the trip to ${id}`)
   const before = P.lines.length
-  await tapRoom(P, id)
+  if (!await tapStop(P, id)) throw new Error(`No map travel to ${id}`)
   const arrived = await waitFor(P, new RegExp(`^TM_ROOM enter ${room}`), 90000, before)
   check(!!arrived, `map ${id} travels to ${room}`, last(P.lines, /TM_ROOM enter \w+/)?.[0])
   await sleep(400)
   return arrived
 }
 
-const browser = await chromium.launch(process.env.MAP ? { channel: 'chromium', args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] } : {})
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 
 // MAP=844x390,1366x768: only the map card at those sizes, and the trip to Ochre's store (from the pond with MAP_FROM=pond).
 if (process.env.MAP) {
   for (const size of process.env.MAP.split(',')) {
     const [w, h] = size.split('x').map(Number), touch = Math.min(w, h) < 700
-    const P = await makePage(browser, { w, h, dpr: touch ? 2 : 1, touch, member: true })
-    if (process.env.MAP_FROM) await travel(P, process.env.MAP_FROM, process.env.MAP_FROM)
+    const P = await makePage(browser, { w, h, dpr: touch ? 2 : 1, touch, member: !process.env.MAP_GUEST })
+    if (process.env.MAP_FROM) await travel(P, process.env.MAP_FROM)
     check(!!(await openMap(P)), `${size} the map opens`)
     await sleep(500)
     await shot(P, `map-${size}`)
-    const spot = probeRect(P, 'spot', 'ochre'), from = P.lines.length
-    // The probe speaks the stage's css px; the stage can be scaled inside the canvas on a sideways phone.
-    const card = probeRect(P, 'card')
-    check(spot && spot.x > card.x && spot.x + spot.w < card.x + card.w, `${size} Ochre's store is on the card`)
-    const k = P.canvas.w / (await P.page.evaluate(() => window.__tmLayout?.w) || P.canvas.w)
-    await P.tap((spot.x + spot.w / 2) * k, (spot.y + spot.h / 2) * k)
-    check(!!(await waitFor(P, /^TM_MAPCARD tap_spot ochre$/, 4000, from)), `${size} a tap picks Ochre's store`)
-    check(!!(await waitFor(P, /^TM_MAPTRIP reach ochre$/, 60000, from)), `${size} the visitor is taken to Ochre`)
-    await sleep(1800)
-    await shot(P, `ochre-${size}`)
+    const pond = probeRect(P, 'place', 'lily-pond')
+    if (pond && !touch) {
+      await P.page.mouse.move(P.canvas.x + pond.x + pond.w / 2, P.canvas.y + pond.y + pond.h / 2)
+      await sleep(200)
+      await shot(P, `door-hover-${size}`)
+    }
+    const spot = probeRect(P, 'place', 'ochre'), gift = probeRect(P, 'room', 'gift')
+    const from = P.lines.length
+    if (spot && process.env.MAP_GUEST) {
+      const home = probeRect(P, 'place', 'personal')
+      await P.tap(home.x + home.w / 2, home.y + home.h / 2)
+      check(!!(await waitFor(P, /^TM_MAPCARD signin$/, 3000, from)), 'Your Room shows the sign-in note')
+      check(!last(P.lines.slice(from), /^TM_MAPCARD travel/), 'a guest stays on the map')
+      await shot(P, `signin-${size}`)
+    } else if (spot) {
+      check(spot.x >= gift.x && spot.x + spot.w <= gift.x + gift.w && spot.y >= gift.y && spot.y + spot.h <= gift.y + gift.h,
+        `${size} Ochre's store is inside Gift shop`)
+      check(!!(await tapStop(P, 'ochre')), `${size} a tap picks Ochre's store`)
+      check(!!(await waitFor(P, /^TM_MAPTRIP reach ochre$/, 60000, from)), `${size} the visitor is taken to Ochre`)
+      await shot(P, `ochre-${size}`)
+    } else {
+      check(!last(P.lines, /^TM_MAPCARD place /) && touch, `${size} compact map has only rooms`)
+      check(!!(await tapStop(P, 'gift')), `${size} a tap picks Gift shop`)
+    }
     check(P.errors.length === 0 && !P.lines.some((l) => l.includes('ERROR:SCRIPT')), `${size} no errors`, P.errors.slice(0, 3).join(' | '))
     await P.ctx.close()
   }
@@ -240,16 +257,13 @@ const D = await makePage(browser, { w: 1366, h: 768, dpr: 1, touch: false, membe
 await openMap(D)
 const card = probeRect(D, 'card')
 check(!!card, 'desktop map opens', JSON.stringify(card))
-check(Math.abs(card.w / card.h - 1.6) < 0.001, 'desktop card is 16:10', `${card.w}x${card.h}`)
 check(card.w > 900 && card.h > 580, 'desktop card is large and clear of the page toolbar', JSON.stringify(card))
 check(!!last(D.lines, /^TM_MAPCARD guest 0/), 'a member is not locked out') 
-check(!!last(D.lines, /^TM_MAPCARD anchor personal /), 'pin anchors are reported')
-check(!!last(D.lines, /^TM_MAPCARD pin hall /), 'the you-are-here pin is in the hall')
+check(!!last(D.lines, /^TM_MAPCARD pin foyer /), 'the you-are-here pin is in the hall')
 await shot(D, 'desktop-map')
-const hallRoom = probeRect(D, 'room', 'hall')
-const atelierRoom = probeRect(D, 'room', 'atelier')
+const atelierRoom = probeRect(D, 'place', 'atelier')
 await D.page.mouse.move(D.canvas.x + atelierRoom.x + atelierRoom.w / 2, D.canvas.y + atelierRoom.y + atelierRoom.h / 2)
-const hover = await waitFor(D, /^TM_MAPCARD hover atelier$/, 2000)
+const hover = await waitFor(D, /^TM_MAPCARD hover foyer$/, 2000)
 check(!!hover, 'the room under the pointer highlights on hover')
 await shot(D, 'desktop-map-hover')
 await closeMap(D)
@@ -260,23 +274,23 @@ const closeFrom = D.lines.length
 await D.tap(closeBox.x + closeBox.w / 2, closeBox.y + closeBox.h / 2)
 check(!!(await waitFor(D, /^TM_MAPCARD close/, 3000, closeFrom)), 'the X closes the desktop map')
 
-// Every mapped room, by the map's own rooms. The hall's tile is one home for its sub-areas.
+// Leave through door pictures and return by tapping the Foyer.
 const beforeHome = homePosts.length
-await travel(D, 'atelier', 'atelier')
+await travel(D, 'atelier')
 await shot(D, 'desktop-atelier')
-await travel(D, 'pond', 'pond')
+await travel(D, 'pond')
 await shot(D, 'desktop-pond')
-await travel(D, 'hall', 'hall')
+await travel(D, 'hall')
 await openMap(D)
 const personalFrom = D.lines.length
-await tapRoom(D, 'personal')
+await tapStop(D, 'personal')
 check((await waitFor(D, /^TM_MAPCARD travel personal/, 4000, personalFrom)) ? true : false, 'Your Room travels through the house path')
 check(await waitFor(D, /^TM_ROOM enter personal/, 90000, personalFrom) ? true : false, 'the member arrives in their own room')
 check(homePosts.length > beforeHome, 'POST /api/rooms/home named the member room', JSON.stringify(homePosts.at(-1)))
 await sleep(500)
 await shot(D, 'desktop-personal')
 // Back to the hall through the map for the camera checks.
-await travel(D, 'hall', 'hall')
+await travel(D, 'hall')
 
 // 2. Camera in the hall: the HUD/minimap hide, the canvas becomes a JPEG, and the shutter flashes.
 async function snap(P, name) {
@@ -321,15 +335,15 @@ await sleep(2000)
 await snap(D, 'hall')
 await shot(D, 'desktop-hall-after-shot')
 
-await travel(D, 'pond', 'pond')
+await travel(D, 'pond')
 await sleep(2000)
 await snap(D, 'pond')
 await shot(D, 'desktop-pond-after-shot')
 
 // Without the pond's camera keepsake the toolbar camera is locked at the pond.
 walletItems = []
-await travel(D, 'hall', 'hall')
-await travel(D, 'pond', 'pond')
+await travel(D, 'hall')
+await travel(D, 'pond')
 await sleep(2000)
 const lockFrom = D.lines.length
 await D.page.evaluate(() => { window.__tmCameraCmd = 'snap' })
@@ -337,31 +351,23 @@ check(!!(await waitFor(D, /^TM_CAMTOOL locked pond$/, 4000, lockFrom)), 'without
 check(!last(D.lines.slice(lockFrom), /^TM_CAMTOOL shot /), 'a locked camera takes no photo')
 await shot(D, 'desktop-pond-locked')
 
-// 3. Portrait phone 390x844, guest: the map is full card width, Your Room is locked with the sign-in line.
+// 3. Portrait phone 390x844, guest: the map is full card width, only rooms are shown.
 const M = await makePage(browser, { w: 390, h: 844, dpr: 3, touch: true, member: false })
 await openMap(M)
 const phoneCard = probeRect(M, 'card')
 check(!!phoneCard, 'phone map opens', JSON.stringify(phoneCard))
-check(Math.abs(phoneCard.w / phoneCard.h - 1.6) < 0.001, 'phone card is 16:10', `${phoneCard.w}x${phoneCard.h}`)
-check(Math.abs(phoneCard.w - (390 - 32)) < 2, 'phone card is the full card width', `${phoneCard.w} vs 358`)
+check(Math.abs(phoneCard.w - (390 - 16)) < 2, 'phone card is the full card width', `${phoneCard.w} vs 374`)
 check(!!last(M.lines, /^TM_MAPCARD guest 1/), 'the guest is signed out')
-check(!!last(M.lines, /^TM_MAPCARD pin hall /), 'the phone pin is in the hall')
-const personal = probeRect(M, 'room', 'personal')
-check(!!personal, 'the locked room has a tap area')
-const guestFrom = M.lines.length
-await M.tap(personal.x + personal.w / 2, personal.y + personal.h / 2)
-check(!!(await waitFor(M, /^TM_MAPCARD signin/, 3000, guestFrom)), 'a guest tapping Your Room gets the sign-in line')
-check(!last(M.lines.slice(guestFrom), /^TM_MAPCARD travel personal/), 'a guest does not travel to Your Room')
+check(!!last(M.lines, /^TM_MAPCARD pin foyer /), 'the phone pin is in the hall')
+check(!last(M.lines, /^TM_MAPCARD place /), 'no door pictures on the compact map')
 await shot(M, 'phone-map-guest')
 const beforeScrim = M.lines.length
 await M.tap(4, 4)
 check(!!(await waitFor(M, /^TM_MAPCARD close/, 3000, beforeScrim)), 'a scrim tap closes the phone map')
 await openMap(M)
-const phoneAtelier = probeRect(M, 'room', 'atelier')
-await M.tap(phoneAtelier.x + phoneAtelier.w / 2, phoneAtelier.y + phoneAtelier.h / 2)
-check(!!(await waitFor(M, /^TM_ROOM enter atelier/, 90000)), 'the phone travels to the atelier through the map')
+check(!!(await tapStop(M, 'gift')), 'the phone travels to Gift shop through the map')
 await sleep(500)
-await shot(M, 'phone-atelier')
+await shot(M, 'phone-gift')
 const camFrom = M.lines.length
 await M.page.evaluate(() => { window.__tmCameraCmd = 'snap' })
 check(!!(await waitFor(M, /^TM_CAMTOOL guest/, 3000, camFrom)), 'the phone guest gets the camera sign-in line')
@@ -376,7 +382,7 @@ check(D.errors.length === 0 && M.errors.length === 0, 'no page errors', [...D.er
 // A contact sheet of the map states.
 const tiles = [
   ['desktop-map', 683, 384], ['desktop-map-hover', 683, 384], ['desktop-atelier', 683, 384], ['desktop-pond', 683, 384], ['desktop-personal', 683, 384],
-  ['phone-map-guest', 293, 633], ['phone-camera-guest', 293, 633], ['phone-atelier', 293, 633],
+  ['phone-map-guest', 293, 633], ['phone-camera-guest', 293, 633], ['phone-gift', 293, 633],
   ['hall-shutter', 683, 384], ['pond-shutter', 683, 384],
 ]
 const cells = []

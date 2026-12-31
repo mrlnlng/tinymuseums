@@ -6,6 +6,7 @@
 -- x, y: the treat's centre in thousandths of M.BOX, y down, so a tree looks the same on every screen.
 local Plan = require "lua.hall_plan"
 local Floor = require "lua.hall_floor"
+local Level = require "lua.hall_level"
 local M = {}
 
 -- The whole event. false: no treats, and the hall's tree only sways.
@@ -284,16 +285,16 @@ end
 M.MIN_TAP = 44 -- CSS px
 M.SPOTS = {
   hall = {
-    { day = 1, room = "foyer", rx = 606, ry = 869, s = 58 }, -- between Your Room and the Atelier's door
-    { day = 11, room = "foyer", rx = 1004, ry = 869, s = 58 }, -- beside the rule book's column
-    { day = 7, room = "foyer", rx = 2508, ry = 871, s = 55 }, -- beside the Christmas tree's presents
-    { day = 20, room = "green", rx = 1260, ry = 874, s = 51 }, -- beside the green gallery's plant
-    { day = 13, room = "cafe", rx = 748, ry = 869, s = 58 }, -- beside the cafe counter
-    { day = 3, room = "fun", rx = 707, ry = 871, s = 58 }, -- beside the beanbag
-    { day = 16, room = "pond", rx = 1514, ry = 874, s = 55 }, -- beside the pond bay's plant, past the paper boat
-    { day = 19, room = "bluewest", rx = 828, ry = 872, s = 55 }, -- beside the blue west bay's plant
-    { day = 17, room = "blueeast", rx = 1284, ry = 881, s = 58 }, -- beside the blue east bay's plant
-    { day = 15, room = "gift", rx = 872, ry = 869, s = 58 }, -- beside the gift shop
+    { day = 1, room = "foyer", rx = 621, up = 45, s = 58 }, -- between the café's arch and the Atelier's door
+    { day = 11, room = "foyer", rx = 1010, up = 45, s = 58 }, -- beside the rule book's column
+    { day = 7, room = "foyer", rx = 2700, up = 43, s = 55 }, -- beside the Christmas tree's presents
+    { day = 20, room = "green", rx = 926, up = 45, s = 51 }, -- beside the green gallery's statue
+    { day = 13, room = "cafe", rx = 1165, up = 45, s = 58 }, -- beside the cafe counter
+    { day = 3, room = "fun", rx = 1005, up = 43, s = 58 }, -- beside the beanbag
+    { day = 16, room = "pond", rx = 1400, up = 45, s = 55 }, -- between the Odyssey's door and the paper boat
+    { day = 19, room = "bluewest", rx = 795, up = 45, s = 55 }, -- between two of the blue west bay's paintings
+    { day = 17, room = "blueeast", rx = 1745, up = 33, s = 58 }, -- beside the blue east bay's statue
+    { day = 15, room = "gift", rx = 1000, up = 45, s = 58 }, -- beside the gift shop
   },
   atelier = {
     { day = 12, x = -0.66, y = 1.12, s = 0.42, z = 0.26 }, -- on the cabinet
@@ -326,7 +327,7 @@ function M.active(doc, room, plan)
       local at
       if s.room then
         w, h = w * Plan.U, h * Plan.U
-        for _, r in ipairs(plan.rooms) do if r.id == s.room then x, y = Plan.from_room(r, s.rx, s.ry) end end
+        x, y = Plan.from_room(plan.by_id[s.room], s.rx, s.up)
         z = Plan.Z.prop - 0.02
         local ax, ay = Floor.nearest(plan, x, y - h / 2)
         at = { x = ax, y = ay }
@@ -350,8 +351,7 @@ end
 -- In the hall a treat is taken by a visitor who has walked up to it, not from another level.
 M.REACH = 300 * Plan.U
 function M.in_reach(plan, treat, x, y)
-  local walk = Floor.reach(plan, x, y, treat.at.x, treat.at.y)
-  return walk ~= nil and walk <= M.REACH
+  return Level.within(plan, x, y, treat.at.x, treat.at.y, M.REACH)
 end
 
 return M

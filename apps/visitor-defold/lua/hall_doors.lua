@@ -6,7 +6,7 @@ local M = {}
 M.MAX_SPOTS = 24
 M.MAIN = {
   { to = "atelier", id = "atelier", x = 750 },
-  { to = "pond", id = "hall-pond-1", x = 13780 },
+  { to = "pond", id = "hall-pond-1", x = 13910 },
 }
 
 local function rect(i, width)
@@ -15,9 +15,9 @@ local function rect(i, width)
 end
 
 M.PLAN = {
-  rect(11, 1500), rect(10, 1620), rect(9, 1920), rect(8, 2350),
-  rect(0, 3210), rect(1, 1700), rect(2, 1950), rect(3, 2740),
-  rect(4, 2080), rect(5, 2100), rect(6, 2200), rect(7, 1680),
+  rect(11, 1500), rect(10, 1620), rect(9, 3020), rect(8, 2640),
+  rect(0, 3560), rect(1, 1700), rect(2, 1950), rect(3, 3420),
+  rect(4, 2760), rect(5, 2560), rect(6, 2950), rect(7, 2260),
 }
 
 function M.annex_room(column)

@@ -5,9 +5,6 @@ images {
   image: "/assets/booth/santa.png"
 }
 images {
-  image: "/assets/booth/rug.png"
-}
-images {
   image: "/assets/booth/table.png"
 }
 images {

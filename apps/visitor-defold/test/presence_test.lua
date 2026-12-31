@@ -421,13 +421,107 @@ test("presence: walking up or down the floor is sent, its stop too, and drawn be
   for _, bad in ipairs({ 0 / 0, math.huge, 2e5, "1" }) do eq(Wire.parse(peer({ t = "state", y = bad })), nil) end
 end)
 
-test("presence peers: the nearest by both ways of the floor; without y or off the floor, not shown", function()
-  local list = { { pid = "a", x = 0, y = 40 }, { pid = "b", x = 9, y = 1 }, { pid = "c", x = 0 }, { pid = "d", x = 1, y = 1, hidden = true },
+test("presence peers: the nearest as they are seen; without y or in a room not shown, left out", function()
+  local list = { { pid = "a", x = 0, y = 40 }, { pid = "b", x = 109, y = 1 }, { pid = "c", x = 0 }, { pid = "d", x = 1, y = 1, hidden = true },
     { pid = "e", x = 1, y = -5 } }
-  local function floor(_, y) return y >= 0 end
-  local near = Peers.nearest(list, 0, 0, 1, floor)
+  -- The room from 100 on is shown right beside the visitor's; below 0 nothing is shown.
+  local function seen(x, y) if y >= 0 then return x >= 100 and x - 100 or x end end
+  local near = Peers.nearest(list, 0, 0, 1, seen)
   eq(#near, 1); eq(near[1].pid, "b")
-  near = Peers.nearest(list, 0, nil, 8)
+  eq(#Peers.nearest(list, 0, 0, 8, seen), 2)
+  near = Peers.nearest(list, 0, 0, 8)
   eq(#near, 4, "a room with one line shows everyone not hidden")
   eq(near[1].pid, "a"); eq(near[2].pid, "c")
+end)
+
+-- A walk in the hall, heard every 0.2 s and drawn at 60 Hz.
+local Plan = require "lua.hall_plan"
+local U = Plan.U
+local plan = Plan.new { slots = 34, doors = 1 }
+local function portal(id) for _, p in ipairs(plan.portals) do if p.id == id then return p end end end
+
+-- `at(t)`: where they are after t seconds, and their speed. Calls look(v, t) with each frame's visitor.
+local function watch(at, seconds, look)
+  local t, seq = Peers.new(), 0
+  for frame = 0, seconds * 60 do
+    local now = frame / 60
+    if frame % 12 == 0 then
+      seq = seq + 1
+      local x, y, vx, vy = at(now)
+      t:heard({ pid = "p", seq = seq, x = x, y = y, vx = vx, vy = vy or 0, facing = 1, name = "G", look = { kind = "bunny" } }, now)
+    end
+    t:follow(plan)
+    local v = t:visitors(now)[1]
+    t:settle(plan, v)
+    look(v, now)
+  end
+end
+
+test("presence peers: a walk on through every side opening and shared stair is one steady move, both ways", function()
+  local n = 0
+  for _, p in ipairs(plan.portals) do
+    if p.kind == "side" or p.kind == "stair" then
+      n = n + 1
+      local q = portal(p.to)
+      -- Their line through p: along the floor, or up or down the stair's slope.
+      local dx, dy = p.side == "right" and 1 or p.side == "left" and -1 or 0, 0
+      if p.kind == "stair" then
+        local way = p.side == "up" and 1 or -1
+        dx, dy = way * 36 / math.sqrt(36 ^ 2 + 400 ^ 2), way * 400 / math.sqrt(36 ^ 2 + 400 ^ 2)
+      end
+      local speed = 200 * U
+      local function at(t)
+        local s = (t - 0.71) * speed
+        local from = s > 0 and q or p
+        return from.x + dx * s, p.y + dy * s, dx * speed, dy * speed
+      end
+      local before, steps
+      watch(at, 1.4, function(v, t)
+        ok(v.y, p.id .. " is on the floor")
+        local room = plan.room_at(v.x)
+        ok(room and (room.id == p.room or room.id == q.room), p.id .. " is in one of the two rooms")
+        -- How far along their line, wherever the plan counts it.
+        local from = room.id == p.room and p or q
+        local gone = (v.x - from.x) * dx + (v.y - p.y) * dy
+        near((v.x - from.x) * dy - (v.y - p.y) * dx, 0, 1e-6, p.id .. " off the line")
+        if t > 0.25 then
+          near(gone - before, speed / 60, 1e-6, p.id .. " at " .. t)
+          steps = (steps or 0) + 1
+        end
+        before = gone
+      end)
+      ok(steps > 60)
+    end
+  end
+  eq(n, 2 * (5 + 2 + 1 + 2), "five openings, two stairs, and the extra rooms")
+end)
+
+test("presence peers: after an arch or a trip by the map they are at the new place at once", function()
+  local function trip(ax, ay, bx, by, name)
+    watch(function(t) if t < 0.5 then return ax, ay, 0 end return bx, by, 0 end, 1.2, function(v)
+      ok(math.abs(v.x - ax) + math.abs(v.y - ay) < 1e-9 or math.abs(v.x - bx) + math.abs(v.y - by) < 1e-9, name .. " slides")
+    end)
+  end
+  for _, p in ipairs(plan.portals) do
+    if p.kind == "arch" or p.kind == "runner" then local q = portal(p.to); trip(p.x, p.y, q.x, q.y, p.id) end
+  end
+  local great, foyer = plan.by_id.great, plan.by_id.foyer
+  trip(great.x0 + 556 * U, 0, foyer.x0 + 1622 * U, 0, "to the room next door")
+  trip(great.x0 + 556 * U, 0, great.x0 + 834 * U, Plan.UPSTAIRS, "up to the balcony")
+end)
+
+test("presence peers: steps past what was heard stop at a closed wall and go on through an opening", function()
+  local function last(room, x, vx)
+    local t = Peers.new()
+    t:heard({ pid = "p", seq = 1, x = x, y = room.y0, vx = vx, facing = 1, name = "G", look = { kind = "bunny" } }, 0)
+    t:follow(plan)
+    local v = t:visitors(0.45)[1]
+    t:settle(plan, v)
+    return v
+  end
+  local green, cafe = plan.by_id.green, plan.by_id.cafe
+  ok(last(green, green.x1 - 61 * U, 900 * U).x <= green.x1)
+  local v = last(cafe, cafe.x1 - 10 * U, 200 * U)
+  near(v.x, green.x0 + 40 * U, 1e-6); eq(v.y, 0)
+  eq(last({ y0 = 100 * U }, green.x0 + 900 * U, 0).y, nil, "in the air: another version's hall")
 end)

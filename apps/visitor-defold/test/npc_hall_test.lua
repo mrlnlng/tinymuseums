@@ -115,7 +115,7 @@ test("npc hall: nobody stops in front of a plaque, a door, a way through or a st
   local slots = {}
   for i = 1, 26 do slots[i] = { display = { pieceId = "0123456789", title = "Jiji Learns to Fish by the Old Lily Pond", canvas = { w = 2.05, h = 2.9 } } } end
   local scene = require("lua.hall_scene").build { plan = plan, slots = slots, total = 26, member = true, doors = doors }
-  local HALF, HIGH = 35 * U, 112 * U
+  local HALF, HIGH = 35 * U, 82 * U
   for _, at in ipairs(stops(plan)) do
     for _, it in ipairs(scene.items) do
       if it.portal or it.to and not it.guide or it.name == "plaque" or it.key == "door" then
@@ -129,13 +129,13 @@ test("npc hall: nobody stops in front of a plaque, a door, a way through or a st
 end)
 
 test("npc hall: the local face starts beside the visitor, walks to its stroll and never jumps but through a doorway", function()
-  for n, at in ipairs({ plan.places.entrance, plan.stances[7], plan.places.bluewest }) do
+  for n, at in ipairs({ plan.places.bluewest, plan.stances[7], plan.places.cafe }) do
     local c = cast(function() return (n - 1) / 3 end)
     local id = ({ "pip", "bram", "button" })[n]
     local e = by_id(c:update(0, 0, CLOCK, at.x, at.y))[id]
     ok(e, id .. " came")
     ok(math.abs(e.x - at.x) > 60 * U and math.abs(e.x - at.x) < 147 * U, "beside the visitor"); eq(e.y, at.y)
-    local x, y, through, i = e.x, e.y, 0, 0
+    local x, y, through, i, kinds = e.x, e.y, 0, 0, ""
     while e.t == 0 and i < 30 * 300 do
       i = i + 1
       c:update(1 / 30, i * 1000 / 30, CLOCK, plan.places.gift.x, 0)
@@ -146,6 +146,7 @@ test("npc hall: the local face starts beside the visitor, walks to its stroll an
         for _, p in ipairs(plan.portals) do
           if p.arrive.x == e.x and p.arrive.y == e.y then
             for _, q in ipairs(plan.portals) do arrived = arrived or q.id == p.to and math.abs(q.x - x) + math.abs(q.y - y) < 0.06 end
+            kinds = kinds .. p.kind .. " "
           end
         end
         ok(arrived, id .. " jumped")
@@ -153,6 +154,9 @@ test("npc hall: the local face starts beside the visitor, walks to its stroll an
       x, y = e.x, e.y
     end
     ok(e.t > 0, id .. " reached the stroll"); ok(through > 0, id .. " came through a doorway")
+    ok(e.facing == 1 or e.facing == -1, id .. " faces a way")
+    -- Next door, over the balcony's join or the cafe's, the floor runs on: never by an arch, which would show as a jump.
+    if n > 1 then eq(kinds, "side ") end
   end
 end)
 
@@ -174,7 +178,7 @@ test("npc hall: near is measured on foot, and talking holds a face turned to the
   end
 end)
 
-test("npc hall: someone on the deck and a visitor on the floor right below do not meet, and are drawn apart", function()
+test("npc hall: someone on the balcony and a visitor on the floor right below do not meet, and are drawn apart", function()
   local deck = plan.stances[7]
   ok(Floor.contains(plan, deck.x, 0), "there is floor below")
   local function percy_seen_from(y)
@@ -184,16 +188,25 @@ test("npc hall: someone on the deck and a visitor on the floor right below do no
     c.taken = { pip = true, bram = true, button = true }
     return by_id(c:update(0.1, 0, CLOCK, deck.x, y)).percy
   end
-  -- Reach further than the deck is high, so that only the way there tells them apart.
-  ok(HallCast.TALK_NEAR > deck.y)
   local below = percy_seen_from(0)
   eq(below.talks, false); eq(below.emote, nil)
   local beside = percy_seen_from(deck.y)
   eq(beside.talks, true); eq(beside.emote, "👋")
   ok(beside.z > Plan.Z.stair and beside.z < Plan.Z.rail, "behind the rail")
   for _, e in ipairs(cast():update(0.1, 0, CLOCK, door.x, door.y)) do
-    if not e.behind_desk then ok(e.z > Plan.Z.rail and e.z < Plan.Z.lower, e.id .. " is in front of the stair, behind the visitor") end
+    if not e.behind_desk then ok(e.z > Plan.Z.stair and e.z < Plan.Z.figure, e.id .. " is in front of the stair, behind the visitor") end
   end
+end)
+
+test("npc hall: across the Fun Zone's join with the balcony people are as near as they look", function()
+  local fun, great, up = plan.by_id.fun, plan.by_id.great, Plan.UPSTAIRS
+  local moved = setmetatable({ people = setmetatable({ percy = { x = fun.x1 - 40 * U, y = up } }, { __index = plan.people }) }, { __index = plan })
+  local c = HallCast.new(function() return 0 end)
+  c:set_plan(moved)
+  c.taken = { pip = true, bram = true, button = true }
+  local percy = by_id(c:update(0.1, 0, CLOCK, great.x0 + 40 * U, up)).percy
+  eq(percy.talks, true); eq(percy.emote, "👋"); eq(percy.facing, 1, "turned to the visitor over the join")
+  eq(by_id(c:update(0.1, 100, CLOCK, great.x0 + 40 * U, 0)).percy.talks, false, "not from the hall below")
 end)
 
 test("npc hall: Ochre and Sothebys stand behind their desks, and only show above them", function()

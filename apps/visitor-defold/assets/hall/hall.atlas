@@ -1,7 +1,4 @@
 images {
-  image: "/assets/room/prop-plant.png"
-}
-images {
   image: "/assets/hall/hall-wallpaper.png"
 }
 images {

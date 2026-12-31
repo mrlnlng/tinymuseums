@@ -1,7 +1,7 @@
 -- Where each drawn NPC stands on the screen this frame, in CSS pixels from the canvas's top-left
 -- (lua/screen.lua): main/npcs/npcs.script writes it while it draws, and the room's press handler reads
 -- it before its own tap targets, so a tap on a face talks to them even over a door or a painting.
--- The hall gives its camera and world units instead, so nothing asks the page for its size every frame.
+-- The hall gives its camera and world units, as that camera sees them (lua/hall_join.lua), instead, so nothing asks the page for its size every frame.
 -- No Defold calls.
 local M = {}
 

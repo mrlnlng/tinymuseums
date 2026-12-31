@@ -188,6 +188,52 @@
 .st-table button { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .st-scroll { overflow-x: auto; }
 
+/* The hall's floor plan: rooms on a grid of cells, brown walls, cream doorways and numbered red stairs. */
+.st-plan { --cell-w: 180px; --cell-h: 142px; --plan-wall: #5c352c; --plan-red: #b32a4d; margin-top: 10px; }
+.st-plan.compact { --cell-w: 140px; --cell-h: 128px; }
+/* Wrapped, the lines run upwards: Upstairs stands above the ground floor, and beside it where there is room. */
+.st-plan-scroll { display: flex; flex-wrap: wrap-reverse; align-items: flex-end; gap: 14px 32px; overflow-x: auto; padding: 0 4px; }
+.st-plan-floor h3 { font-family: var(--font-script); font-weight: 400; font-size: 20px; margin: 4px 0 8px; }
+.st-plan-grid { position: relative; height: calc(3 * var(--cell-h)); margin-bottom: 28px; }
+.st-plan-grid > * { position: absolute; }
+.st-plan-room { padding: 17px 10px 0; border: 3px solid var(--plan-wall); outline: 1px solid var(--plan-wall); border-radius: 3px; color: var(--plan-wall); font-family: var(--font-script); font-size: 17px; line-height: 1.1; text-align: center; text-decoration: none; }
+a.st-plan-room:hover { box-shadow: inset 0 0 0 4px var(--pill); }
+a.st-plan-room:focus-visible { box-shadow: inset 0 0 0 4px var(--script); }
+.st-plan-way, .st-plan-stair, .st-plan-entrance { pointer-events: none; }
+.st-plan-way {
+  width: 42px; height: 30px; translate: -50% 50%;
+  background:
+    radial-gradient(circle, var(--ink-soft) 1.5px, transparent 2.2px) center / 10px 10px repeat-y,
+    linear-gradient(var(--plan-wall) 0 0) left / 3px 14px no-repeat,
+    linear-gradient(var(--plan-wall) 0 0) right / 3px 14px no-repeat,
+    linear-gradient(#fff6e2 0 0) center / 100% 8px no-repeat;
+}
+.st-plan-way.side { rotate: 90deg; }
+.st-plan-entrance { margin-bottom: -28px; translate: -50% 0; color: var(--plan-red); font-family: var(--font-script); font-size: 15px; white-space: nowrap; }
+.st-plan-stair { width: 38px; height: 62px; margin: 0 9px 5px; }
+.st-plan-stair.right { translate: -56px 0; }
+.st-plan-stair::before {
+  content: ''; position: absolute; inset: 12px 0 0; clip-path: polygon(14% 0, 86% 0, 100% 100%, 0 100%);
+  background:
+    repeating-linear-gradient(transparent 0 4px, rgba(60, 10, 25, .45) 4px 5px),
+    linear-gradient(90deg, #a9713f 0 14%, #e3c08c 14% 26%, #8f2342 26% 74%, #e3c08c 74% 86%, #a9713f 86%);
+}
+.st-plan-stair b, .st-plan-key b { background: var(--plan-red); color: #fff; border-radius: 999px; font-size: 13px; line-height: 20px; text-align: center; }
+.st-plan-stair b { position: absolute; top: 0; left: 0; right: 0; box-shadow: 0 0 0 2px #fff6e2; white-space: nowrap; }
+.st-plan-mark { translate: -50% 0; margin-bottom: 18px; }
+.st-plan-mark > img { display: block; height: 40px; }
+.st-plan.compact .st-plan-mark { pointer-events: none; }
+.st-plan-door { display: grid; place-items: center; width: 44px; height: 44px; padding: 2px; border: 2px solid var(--ink); border-radius: 8px; background: #fffaf0; color: var(--ink); font: inherit; cursor: pointer; }
+.st-plan-door.free { border-style: dashed; }
+.st-plan-door[aria-pressed='true'] { background: var(--pill); }
+.st-plan-door:disabled { cursor: default; opacity: .7; }
+.st-plan-door:focus-visible { outline: 3px solid var(--script); outline-offset: 2px; }
+.st-plan-door img { display: block; height: 36px; }
+.st-plan-key { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.st-plan-key li { display: flex; align-items: center; gap: 8px; }
+.st-plan-key b { width: 20px; flex: none; }
+.st-plan-key .st-plan-way { translate: none; flex: none; }
+
 @media (max-width: 1100px) {
   .st-paint { grid-template-columns: 220px minmax(0, 1fr); }
   .st-paint .st-preview { grid-column: 1 / -1; position: static; }

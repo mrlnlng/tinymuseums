@@ -28,6 +28,18 @@ test("hall fx: dust stays inside the view, wherever it goes, and swells and fade
   end
 end)
 
+test("hall fx: a thing beside a join is in view through the strip that shows its room, and only there", function()
+  local foyer, great = plan.by_id.foyer, plan.by_id.great
+  local cam = { x = great.x0 + 1, y = 3, w = 10, h = 6 }
+  local tree = { x = foyer.x1 - 2, y = 1, w = 2, h = 3 }
+  local own = { room = "great", dx = 0, x0 = great.x0, x1 = cam.x + 5 }
+  eq(Fx.in_view(tree, cam, { own }, plan), false)
+  local beside = { room = "foyer", dx = great.x0 - foyer.x1, x0 = cam.x - 5, x1 = great.x0 }
+  eq(Fx.in_view(tree, cam, { own, beside }, plan), true)
+  eq(Fx.in_view({ x = foyer.x1 - 9, y = 1, w = 2, h = 3 }, cam, { own, beside }, plan), false)
+  eq(Fx.in_view({ x = tree.x, y = 9, w = 2, h = 3 }, cam, { own, beside }, plan), false)
+end)
+
 test("hall fx: a landing kicks four puffs out beside the feet that grow and fade in half a second", function()
   local r = Fx.random(2)
   local list = Fx.puffs()
@@ -52,14 +64,22 @@ test("hall fx: petals fall across the pond door and start again above it", funct
   end
 end)
 
-test("hall fx: contact shadows lie at the feet of what stands, under it and over the rugs", function()
+test("hall fx: contact shadows lie at the feet of what stands, under it", function()
   local p = scene.by_key.s1
   local s = Fx.shadow_for(p)
   near(s.w, p.w * 0.85); near(s.h, s.w * 0.2)
-  near(s.y, p.fy + 0.05)
-  ok(s.z > scene.by_key["booth-rug"].z and s.z > Plan.Z.label and s.z < Plan.Z.prop)
+  near(s.y, p.foot + 0.05)
+  ok(s.z > Plan.Z.label and s.z < Plan.Z.prop)
   for _, key in ipairs({ "c1", "g1", "help-center", "hall-christmas-tree" }) do ok(Fx.shadow_for(scene.by_key[key]), key) end
-  for _, key in ipairs({ "p1", "d1", "door", "booth-rug", "c2" }) do eq(Fx.shadow_for(scene.by_key[key]), nil) end
+  for _, key in ipairs({ "p1", "d1", "door", "c2" }) do eq(Fx.shadow_for(scene.by_key[key]), nil) end
+end)
+
+test("hall fx: a painting's light falls from its own ceiling onto its upper part", function()
+  local room = { y1 = 9, balcony = 3.3 }
+  local at = { by_id = { great = room } }
+  local over, under = Fx.beam({ room = "great", x = 1, y = 6, w = 2, h = 3 }, at), Fx.beam({ room = "great", x = 1, y = 2, w = 2, h = 1 }, at)
+  ok(over.y + over.h / 2 < 9 and over.y + over.h / 2 > 8); near(over.y - over.h / 2, 4.5 + 3 * 0.45); near(over.w, 2.3)
+  ok(under.y + under.h / 2 < 3.3)
 end)
 
 test("hall fx: the statue's notes rise and fade over 3.2 s; the coin wiggles, then spins away", function()

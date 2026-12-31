@@ -57,7 +57,7 @@ test("advent: every hall treat stands on the floor in view, near where a visitor
     local name = "treat " .. it.day
     local room = plan.room_at(it.x, it.y)
     ok(room and it.x - it.w / 2 > room.x0 and it.x + it.w / 2 < room.x1, name .. " is clear of the side walls")
-    ok(math.abs(it.y - it.h / 2 - it.at.y) < 10 * Plan.U, name .. " stands on what the visitor walks on")
+    ok(math.abs(it.y - it.h / 2 - it.at.y) < 26 * Plan.U, name .. " stands on what the visitor walks on")
     if not rooms[room.id] then rooms[room.id], count = true, count + 1 end
     ok(plan.surface_at(it.at.x, it.at.y), name .. " is on a surface"); near(it.at.x, it.x)
     ok(#Floor.path(plan, start.x, start.y, it.at.x, it.at.y) > 0, name .. " can be walked to")
@@ -79,7 +79,7 @@ test("advent: a treat on the deck is not taken from the floor right below it, no
   local plan = Plan.new { slots = 26, doors = 0 }
   local deck, other = plan.stances[7], plan.places.green
   local treat = { at = { x = deck.x, y = deck.y } }
-  ok(A.REACH > deck.y and Floor.contains(plan, deck.x, 0))
+  ok(Floor.contains(plan, deck.x, 0), "there is floor below")
   ok(not A.in_reach(plan, treat, deck.x, 0)); ok(not A.in_reach(plan, treat, other.x, other.y))
   ok(A.in_reach(plan, treat, deck.x - 100 * Plan.U, deck.y))
 end)

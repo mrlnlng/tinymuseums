@@ -89,13 +89,23 @@ function M:tap(t, can_sit)
   return true
 end
 
+-- Near enough to be sat down by resting: on the seat's own floor and in its room, and not at the end of a stair, where
+-- someone may just be looking down it.
+local function rests_near(t, at)
+  local plan = t.plan
+  if t.y ~= at.y or plan.room_at(t.x) ~= plan.room_at(at.x) then return false end
+  for _, s in ipairs(plan.stairs) do
+    if t.y == 0 and math.abs(t.x - s.x) <= s.half or t.y > 0 and math.abs(t.x - s.top_x) <= s.half then return false end
+  end
+  return Floor.reach(plan, t.x, t.y, at.x, at.y) <= M.SIT.nearDistance
+end
+
 -- t: lua/hall_walk.lua; view: the camera { x, y, w, h }. Returns "hop" on the frame the visitor hops up (the jump sound).
 function M:update(dt, t, view, can_sit)
   local taken = self.share.taken()
   if self.state == "free" then
     if can_sit and t.idle_seconds >= M.SIT.idleSeconds and not taken then
-      local walk = Floor.reach(t.plan, t.x, t.y, self.at.x, self.at.y)
-      if walk and walk <= M.SIT.nearDistance then self:approach(t, true) end
+      if rests_near(t, self.at) then self:approach(t, true) end
     end
     return
   end

@@ -1,12 +1,15 @@
 -- Everything that stands or hangs in the hall, from its plan (lua/hall_plan.lua): the sprites to draw and tap, and
 -- the words on the signs. What has not changed is not built again. No Defold calls.
+local Data = require "lua.hall_plan_data"
 local Plan = require "lua.hall_plan"
 local Floor = require "lua.hall_floor"
 local Doors = require "lua.hall_doors"
+local Shell = require "lua.hall_shell"
 local Mounts = require "lua.hall_mounts"
 local Signs = require "lua.signs"
 local GuideTalk = require "lua.guide_talk"
 local Cast = require "lua.npc_cast"
+local Level = require "lua.hall_level"
 
 local M = {}
 
@@ -26,7 +29,7 @@ local HOME_LABEL = "Your Room"
 local ASIDE, WIDE = 70 * U, 300 * U -- how far beside a thing a visitor stops; in front of one this wide
 local ON_WALL = 0.01                -- a sign's step in front of the wall art it hangs over
 local LAYER = 0.001                 -- from one prop of the plan to the next
-local NPC_H = 1.02 * S
+local NPC_H = 82 * U -- half a visitor, as in lua/npc_hall.lua
 
 -- A picture's size and its painted part (x, y, w, h), in the file's pixels: the plan's heights are the painted part's.
 local function art(w, h, tx, ty, tw, th)
@@ -63,8 +66,6 @@ local LOOKS = {
   signpost = { key = "signpost", name = "post", sheet = "signs", art = art(480, 466) },
   ["atelier-column"] = { key = "pl", name = "atelier-column", art = art(549, 629) },
   ["atelier-rule-book"] = { key = "pc", name = "atelier-rule-book", art = art(502, 394) },
-  ["prop-plant"] = { name = "prop-plant", art = art(203, 288) },
-  ["booth-rug"] = booth("rug", art(1204, 255)),
   ["booth-stage"] = booth("stage", art(931, 879)),
   ["booth-table"] = booth("table", art(267, 219, 0, 1, 266, 217)),
   ["booth-balloon-pink"] = booth("balloon_pink", art(121, 306)),
@@ -102,11 +103,11 @@ local MAIN = { atelier = { door = "atelier-door", sign = "atelier-sign" }, pond 
 local SIGN_ASPECT = 227 / 50 -- assets/atelier/sign-atelier.png, whose place the Atelier's sign takes
 
 -- An item whose picture's painted part is `h` high, its middle at `x` and its lower edge at height `y`. x, y, w, h are
--- the whole picture's, which taps and masks measure by. `approach` is where a visitor stands for it, and fy the
+-- the whole picture's, which taps and masks measure by, and `foot` its lower edge. `approach` is where a visitor stands for it, and fy the
 -- height of the surface under both.
 local function stand(key, name, picture, x, y, h, z, room, approach)
   local k = h / picture.th
-  return { key = key, name = name, interactive = false, z = z, fx = x, fy = approach.y, room = room, approach = approach,
+  return { key = key, name = name, interactive = false, z = z, fx = x, fy = approach.y, foot = y, room = room, approach = approach,
     x = x + (picture.w / 2 - picture.tx - picture.tw / 2) * k, y = y + (picture.ty + picture.th - picture.h / 2) * k,
     w = picture.w * k, h = picture.h * k }
 end
@@ -122,6 +123,14 @@ local function dress(item, look)
   return item
 end
 
+-- Is this one of the things the visitor at x, y can use: on their floor, with no closed wall between? The great hall's
+-- stair is on both of its floors.
+function M.responds(plan, item, x, y)
+  if Level.apart(plan, x, y, item.fx, item.fy) then return true end
+  local s = item.stair and plan.stairs[item.stair]
+  return s ~= nil and s.room == s.to and Level.apart(plan, x, y, s.top_x, s.top_y) ~= nil
+end
+
 local function free(plan, x, y)
   local nx, ny = Floor.nearest(plan, x, y)
   return { x = nx, y = ny }
@@ -130,7 +139,7 @@ end
 -- Beside a standing thing `half` its width from its middle, on the side with more room, so it stays in sight.
 local function beside(plan, x, y, half)
   if 2 * half < WIDE then
-    local r = plan.room_at(x, y)
+    local r = plan.room_at(x)
     x = x + (x < (r.x0 + r.x1) / 2 and 1 or -1) * (half + ASIDE)
   end
   return free(plan, x, y)
@@ -146,48 +155,11 @@ local function measure(text)
   local _, thin = text:gsub("[ !',.:;Ii]", "")
   return math.max(0.1, 0.55 * letters(text) + 0.15 * wide - 0.28 * thin)
 end
-local function shorten(text, most)
-  if measure(text) <= most then return text end
-  local kept, room = {}, most - measure("…")
-  for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-    room = room - measure(ch)
-    if room < 0 then break end
-    kept[#kept + 1] = ch
-  end
-  return (table.concat(kept):gsub("[%s%p]+$", "")) .. "…"
-end
-
--- A painting's title within `width`: one line, else two smaller ones, else cut. Returns lines, em.
-local ONE, ONE_LEAST, TWO, TWO_LEAST = 0.3 * S, 0.24 * S, 0.26 * S, 0.18 * S
-function M.title_lines(text, width)
-  text = text:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")
-  local one = width / measure(text)
-  if one >= ONE_LEAST then return { text }, math.min(ONE, one) end
-  local most = width / TWO_LEAST
-  local first, second, longest
-  for at in text:gmatch("() ") do
-    local a, b = text:sub(1, at - 1), text:sub(at + 1)
-    local wa = measure(a)
-    local n = math.max(wa, measure(b))
-    -- The evenest break; when no break fits, the fullest first line.
-    if wa <= most and (not longest or n < longest) then first, second, longest = a, b, n end
-  end
-  if not first then return { shorten(text, most) }, TWO_LEAST end
-  return { first, shorten(second, most) }, math.max(TWO_LEAST, math.min(TWO, width / longest))
-end
-
-local PAD, LABEL_H, LABEL_TALL = 0.2 * S, 0.46 * S, 0.62 * S
--- The cream label under a painting: its board (an item) and its words (a sign). Its middle is at height `y`, and at
--- `x` when that is not the painting's own.
-local function label(key, sign_key, painting, title, widest, y, x)
-  local lines, em = M.title_lines(title, widest - PAD)
-  local longest = 0
-  for _, line in ipairs(lines) do longest = math.max(longest, measure(line)) end
-  local w, h = math.min(widest, longest * em + PAD), #lines > 1 and LABEL_TALL or LABEL_H
-  local board = box(key, "plaque", painting, x or painting.x, y, w, h, Z.label)
-  board.of = painting.key
-  return board, { key = sign_key, kind = "title", of = painting.key, text = title, lines = lines, em = em,
-    x = board.x, y = y, w = w, h = h, z = Z.label }
+-- The paper plaque under a painting. main/signs/placards.script writes on it, and the title over the frame.
+local function plaque(key, painting, y, w, h)
+  local board = box(key, "plaque", painting, painting.x, y, w, h, Z.label)
+  board.under = painting.key
+  return board
 end
 
 -- A sign on a wall, its lower edge at `bottom`. A long one widens it, then shrinks its words;
@@ -207,18 +179,18 @@ local function wall_sign(key, text, x, bottom, w, h, named)
     x = x, y = bottom + h / 2, w = w, h = h, z = Z.wall_art + ON_WALL, glow = named }
 end
 
--- The signpost's words and the arrow under them, pointing on through the arch, on its panel (lua/signs.lua lobby).
+-- The signpost's words and the arrow under them, pointing on to the great hall, on its panel (lua/signs.lua lobby).
 local function post_sign(post, text)
   local per = post.w / Signs.POST_BOX.width
   local x = post.x + (Signs.POST_PANEL.x - Signs.POST_BOX.width / 2) * per
   local y = post.y + post.h / 2 - Signs.POST_PANEL.y * post.h / Signs.POST_BOX.height
   local w = Signs.POST_PANEL.width * per
   local em = w * 0.136
-  local words, arrow = 1.1 * em, 1.15 * em
+  local words, arrow = 1.1 * em, 0.6 * 1.15 * em
   local total = words + 0.1 * em + arrow
   local z = post.z + LAYER / 2
   return { key = "to-exhibition", kind = "post", text = text, lines = { text }, em = em, x = x, y = y + total / 2 - words / 2, w = w, h = words, z = z,
-    arrow = { x = x, y = y - total / 2 + arrow / 2, w = 1.15 * em, h = 0.6 * 1.15 * em, z = z, up = true } }
+    arrow = { x = x, y = y - total / 2 + arrow / 2, w = 1.15 * em, h = arrow, z = z } }
 end
 
 -- What never changes ----------------------------------------------------------------------------------
@@ -241,45 +213,118 @@ local BOARDS = {
   ["gift-shop-note"] = { board = "g2", words = "g4", share = 0.71, aspect = 651 / 297, whole = true },
 }
 
--- The painting nearest the far side of each floor arch, small and out of reach in its opening. Returns its index, or nil.
-local GLIMPSE = { w = 0.6, h = 0.48, middle = 0.58 } -- shares of the opening
+-- Through an arch a painting of the next room shows small and out of reach, or a piece of its furniture. Shares of the
+-- opening: the most a glimpse may be, the painting's lower edge, over the far skirting, and the floor the furniture stands on.
+local GLIMPSE = { w = 0.56, h = 0.45, hung = 0.485, floor = 0.29 }
+
+-- The next room's id, and its painting places, the nearest to its side of the arch first.
 local function beyond(plan, portal)
-  local best, least
-  for _, far in ipairs(plan.portals) do
-    if far.id == portal.to then
-      local room = plan.room_at(far.x, far.y)
-      for index, at in pairs(plan.stances) do
-        local d = math.abs(at.x - far.x)
-        if at.x >= room.x0 and at.x <= room.x1 and (not least or d < least) then best, least = index, d end
-      end
-    end
+  local far, list = nil, {}
+  for _, p in ipairs(plan.portals) do if p.id == portal.to then far = p end end
+  for index, at in pairs(plan.stances) do
+    if plan.room_at(at.x).id == far.room then list[#list + 1] = { index = index, off = math.abs(at.x - far.x) } end
   end
-  return best
+  table.sort(list, function(a, b) if a.off ~= b.off then return a.off < b.off end return a.index < b.index end)
+  return far.room, list
 end
 
 local function glimpse(spot, from)
   if spot.from == from then return spot.item end
-  local item, k = {}, math.min(GLIMPSE.w * spot.way.w / from.w, GLIMPSE.h * spot.way.h / from.h)
-  for _, field in ipairs { "name", "placeholder", "remote", "urls", "preview", "variants" } do item[field] = from[field] end
-  item.key, item.interactive, item.x, item.y, item.w, item.h = spot.key, false, spot.x, spot.y, from.w * k, from.h * k
-  item.z, item.fx, item.fy, item.room, item.approach = Z.wall_art, spot.x, spot.way.fy, spot.way.room, spot.way.approach
+  local way = spot.way
+  local item, k = {}, math.min(GLIMPSE.w * way.w / from.w, GLIMPSE.h * way.h / from.h)
+  for _, field in ipairs { "name", "sheet", "placeholder", "remote", "urls", "preview", "variants" } do item[field] = from[field] end
+  item.key, item.interactive, item.x, item.w, item.h = spot.key, false, way.x, from.w * k, from.h * k
+  item.y = way.y + ((from.slot and GLIMPSE.hung or GLIMPSE.floor) - 0.5) * way.h + item.h / 2
+  item.z, item.fx, item.fy, item.room, item.approach = Z.wall_art, way.fx, way.fy, way.room, way.approach
   spot.from, spot.item = from, item
   return item
 end
 
--- A floor arch lower than the others has a frame or a stair's landing right above it, so its label hangs in its head.
-local LOW = 250 * U
--- A way to another room: its label and the box that a tap on the opening lands in (main/hall/shell.script draws it).
-local function way_through(add, sign, plan, p)
-  local room, back = plan.room_at(p.x, p.y), p.side == "back"
-  local h = (back and 0.32 or 0.42) * S
-  local words = wall_sign("to-" .. p.id, p.label, p.x, p.y + p.h + (not back and p.h < LOW and 8 * U - h or 4 * U), 0, h)
-  local edge = words.w / 2 + 8 * U
-  words.x = math.max(room.x0 + edge, math.min(room.x1 - edge, p.x))
+local ARCH_H = Data.arch.h * U
+local GAP = 4 * U -- between a sign and what it hangs over
+local STAIR_WIDE, STAIR_HIGH = 187 * U, 479 * U -- how far the picture of a stair reaches from its foot, and its posts up
+local HEADS = 200 * U -- over the head of someone on a stair's top step
+local RUNNER = 60 * U -- how far below the feet a runner still takes a tap
+
+-- A way to another room: its label, and the box that a tap on it lands in.
+local function way_through(add, sign, p)
+  local at = { x = p.x, y = p.y }
+  local function way(x, y, w, h)
+    local it = add(box("way-" .. p.id, "way", { fy = p.y, room = p.room, approach = at }, x, y, w, h, Z.wall_art))
+    it.portal, it.title, it.interactive, it.pick_only, it.mask = p.id, p.label, true, true, false
+    return it
+  end
+  if p.kind == "arch" then
+    sign(wall_sign("to-" .. p.id, p.label, p.x, p.y + p.h + GAP, 0, 0.32 * S))
+    return way(p.x, p.y + p.h / 2, p.w, p.h)
+  end
+  -- In the strip of floor the view keeps below the feet, an arrow on either side pointing out at the viewer.
+  local words = wall_sign("to-" .. p.id, p.label, p.x, p.y - 48 * U, 0, 0.32 * S)
+  words.exit = { x = p.x, y = p.y, off = words.w / 2 + 30 * U, w = 50 * U, h = 27 * U }
   sign(words)
-  local at = free(plan, p.x, p.y)
-  local way = add(box("way-" .. p.id, "way", { fy = at.y, room = p.room, approach = at }, p.x, p.y + p.h / 2, p.w, p.h, Z.wall_art))
-  way.portal, way.title, way.interactive, way.pick_only, way.mask = p.id, p.label, true, true, false
+  way(p.x, p.y - RUNNER / 2, p.w, RUNNER)
+end
+
+-- A stair: the box over its steps, in each of its rooms, and the names of where it leads.
+local function stairs(add, sign, plan, s)
+  local function step(key, room, x, y, low, high)
+    local it = add(box(key, "stair", { fy = y, room = room, approach = { x = x, y = y } }, x, (low + high) / 2, 2 * s.half, high - low, Z.stair))
+    it.stair, it.title, it.interactive, it.pick_only, it.mask = s.n, "Stairs", true, true, false
+    return it
+  end
+  local function named(room, y)
+    for _, d in ipairs(plan.destinations) do if d.room == room and d.y == y then return d.name end end
+  end
+  local up, down, h = named(s.to, s.top_y), named(s.room, s.y), 0.32 * S
+  local foot = step("stair-" .. s.n, s.room, s.x, s.y, s.y, s.top_y)
+  if s.room == s.to then
+    -- Over the opening it climbs to, clear of its posts and the rail.
+    local words = wall_sign("up-" .. s.n, up, (s.x + s.top_x) / 2, s.y + STAIR_HIGH + GAP, 0, h)
+    words.ground = true
+    sign(words)
+    foot.title = "Stairs: " .. up .. " and " .. down
+  else
+    sign(wall_sign("up-" .. s.n, up, (s.x + s.top_x - s.shift) / 2, Shell.STAIR_DOOR.top * U + GAP, 0, h))
+    foot.title = "Stairs up: " .. up
+    step("stair-" .. s.n .. "-top", s.to, s.top_x, s.top_y, s.top_y / 2, s.top_y).title = "Stairs down: " .. down
+  end
+  sign(wall_sign("down-" .. s.n, down, s.top_x, s.top_y + HEADS, 0, h))
+end
+
+-- The name of the room that the floor runs on into, on the wall near that end: raised over whatever may hang there.
+local END_GAP = 36 * U
+local function name_plates(F, add, sign, plan)
+  local taken = {}
+  local function take(room, x, y, w, h) taken[#taken + 1] = { room = room, x = x, y = y, w = w, h = h } end
+  for _, it in ipairs(F.items) do take(it.room, it.x, it.y, it.w, it.h) end
+  for index in pairs(plan.stances) do
+    -- The widest and the tallest canvas between them fill all that a painting here may.
+    local wide, tall = Mounts.place(index, 1000, 1), Mounts.place(index, 1, 1000)
+    take(wide.room, wide.x, tall.bottom + tall.h / 2, wide.w, tall.h)
+    take(wide.room, wide.x, wide.label_y, wide.label_w, wide.label_h)
+  end
+  for _, s in ipairs(plan.stairs) do
+    take(s.room, s.x, s.y + STAIR_HIGH / 2, 2 * STAIR_WIDE, STAIR_HIGH)
+    take(s.to, s.top_x, s.y + STAIR_HIGH / 2, 2 * STAIR_WIDE, STAIR_HIGH)
+  end
+  for _, s in ipairs(F.signs) do taken[#taken + 1] = s end
+  for _, p in ipairs(plan.portals) do
+    if p.kind == "side" then
+      local words = wall_sign("to-" .. p.id, p.label, p.x, p.y + ARCH_H + GAP, 0, 0.32 * S)
+      words.room, words.x = p.room, p.x + (p.side == "left" and 1 or -1) * (END_GAP + words.w / 2)
+      local i = 1
+      while taken[i] do
+        local t = taken[i]
+        i = i + 1
+        if t.room == p.room and math.abs(t.x - words.x) < (t.w + words.w) / 2 and math.abs(t.y - words.y) < (t.h + words.h) / 2 - 1e-9 then
+          words.y, i = t.y + (t.h + words.h) / 2 + GAP / 2, 1
+        end
+      end
+      sign(words)
+      local it = add(box("way-" .. p.id, "way", { fy = p.y, room = p.room, approach = { x = p.x, y = p.y } }, words.x, words.y, words.w, words.h, Z.wall_art))
+      it.fx, it.portal, it.title, it.interactive, it.pick_only, it.mask = p.x, p.id, p.label, true, true, false
+    end
+  end
 end
 
 local function build_fixed(plan)
@@ -288,14 +333,15 @@ local function build_fixed(plan)
     F.items[#F.items + 1], F.by_key[item.key] = item, item
     return item
   end
-  local function sign(s) F.signs[#F.signs + 1] = s end
+  local function sign(s) F.signs[#F.signs + 1] = s; s.room = s.room or plan.room_at(s.x).id end
+  local function floor_of(room) return plan.by_id[room].y0 end
 
   for _, s in ipairs(plan.stands) do
     local look = LOOKS[s.sprite]
     if look then -- the residents and the sample coin are drawn elsewhere
       local key = s.stand and "s" .. (s.stand + 1) or look.key or s.id
       local half = look.art.tw / look.art.th * s.h / 2
-      local item = add(dress(stand(key, look.name, look.art, s.x, s.y, s.h, s.z, s.room, beside(plan, s.x, 0, half)), look))
+      local item = add(dress(stand(key, look.name, look.art, s.x, s.y, s.h, s.z, s.room, beside(plan, s.x, floor_of(s.room), half)), look))
       if s.stand then
         item.stand = s.stand
         F.stands[s.stand + 1] = { item = item, half = half }
@@ -322,7 +368,7 @@ local function build_fixed(plan)
     F.wall_art[a.sprite] = a
     local look = LOOKS[a.sprite]
     if look and look.key ~= "md" and look.key ~= "mk" then
-      add(dress(stand(look.key, look.name, look.art, a.x, a.y, a.h, Z.wall_art, a.room, free(plan, a.x, 0)), look))
+      add(dress(stand(look.key, look.name, look.art, a.x, a.y, a.h, Z.wall_art, a.room, free(plan, a.x, floor_of(a.room))), look))
     end
   end
   local od = F.by_key.od
@@ -336,7 +382,7 @@ local function build_fixed(plan)
     F.plan_signs[s.id] = s
     local board = BOARDS[s.sprite]
     if board then
-      local at = free(plan, s.x, 0)
+      local at = free(plan, s.x, floor_of(s.room))
       local wx, y, like = s.x, s.y + s.h / 2, { fy = at.y, room = s.room, approach = at }
       if board.whole then add(box(board.board, "plaque", like, wx, y, s.w, s.h, Z.wall_art))
       else stretched(add, board.board, like, wx, y, s.w, s.h) end
@@ -346,22 +392,30 @@ local function build_fixed(plan)
     end
   end
 
-  for _, p in ipairs(plan.portals) do
-    way_through(add, sign, plan, p)
-    local index = p.side ~= "back" and beyond(plan, p)
-    if index then
-      F.glimpses[#F.glimpses + 1] = { key = "glimpse-" .. p.id, index = index, x = p.x, y = p.y + GLIMPSE.middle * p.h, way = F.by_key["way-" .. p.id] }
-    end
-  end
-
   local p = plan.fixed_painting
-  local at = free(plan, p.x, 0)
+  local at = { x = p.stance.x, y = p.stance.y }
   local op = add({ key = "op", name = "odyssey-painting", x = p.x, y = p.y + p.h / 2, w = p.w, h = p.h, z = Z.art, interactive = true, mask = false,
     standalone_art = true, title = M.ODYSSEY_PAINTING.title, description = M.ODYSSEY_PAINTING.description,
     remote = "pieces/scenery-odyssey-painting", placeholder = "frame", fx = p.x, fy = at.y, room = p.room, approach = at })
-  local plaque, words = label("qop", "top", op, op.title, p.label_w, p.label_y)
-  add(plaque)
-  sign(words)
+  add(plaque("qop", op, p.label_y, p.label_w, p.label_h))
+
+  for _, w in ipairs(plan.portals) do
+    if w.kind == "arch" or w.kind == "runner" then
+      local way = way_through(add, sign, w)
+      if way then
+        local next_room, places = beyond(plan, w)
+        local spot = { key = "glimpse-" .. w.id, way = way, places = places }
+        F.glimpses[#F.glimpses + 1] = spot
+        -- For a room with nothing hung in it: the biggest thing that stands there.
+        for _, it in ipairs(F.items) do
+          if it.room == next_room and it.z > Z.prop and it.z < Z.stair and not it.pick_only
+            and (not spot.furniture or it.w * it.h > spot.furniture.w * spot.furniture.h) then spot.furniture = it end
+        end
+      end
+    end
+  end
+  for _, s in ipairs(plan.stairs) do stairs(add, sign, plan, s) end
+  name_plates(F, add, sign, plan)
   return F
 end
 
@@ -421,7 +475,7 @@ local function painting(plan, F, index, slot)
   return item, m
 end
 
--- The same, with its label and title, kept while the hall holds the same slot: a new page costs only its own.
+-- The same, with its plaque, kept while the hall holds the same slot: a new page costs only its own.
 local function hung(plan, F, index, slot)
   local kept = F.hung[index]
   if kept and kept.slot == slot then return kept end
@@ -429,7 +483,7 @@ local function hung(plan, F, index, slot)
   local item, m = painting(plan, F, index, slot)
   kept.item = item
   if item.piece_id then
-    kept.board, kept.words = label("q" .. (index + 1), "t" .. (index + 1), item, item.title or "", m.label_w, m.label_y, m.label_x)
+    kept.board = plaque("q" .. (index + 1), item, m.label_y, m.label_w, m.label_h)
   end
   F.hung[index] = kept
   return kept
@@ -452,9 +506,12 @@ local function coin_items(add, plan, F, coin, on_view, waiting)
     hit.coin, hit.pick_only, hit.interactive, hit.mask = true, true, true, false
   elseif coin.spot == "pedestal" or not waiting then
     local s = F.stands[coin.index % #F.stands + 1]
-    local x, y = s.item.fx + side * (s.half + (spec.peek - 0.5) * w), s.item.fy
+    local off, room, y = s.half + (spec.peek - 0.5) * w, plan.by_id[s.item.room], s.item.foot
+    -- A pedestal at a room's very end hides it on the other side.
+    if s.item.fx - off - w / 2 < room.x0 then side = 1 elseif s.item.fx + off + w / 2 > room.x1 then side = -1 end
+    local x = s.item.fx + side * off
     add({ key = "k", name = "coin", coin = not coin.found, interactive = not coin.found, x = x, y = y + h / 2, w = w, h = h,
-      z = s.item.z - LAYER / 2, fx = x, fy = y, room = s.item.room, approach = beside(plan, x, y, w / 2) })
+      z = s.item.z - LAYER / 2, fx = x, fy = s.item.fy, room = s.item.room, approach = beside(plan, x, s.item.fy, w / 2) })
   end
 end
 
@@ -462,14 +519,15 @@ local DOOR_H, DOOR_HIGHEST, DOOR_WIDEST = 2.4 * S, 2.6 * S, 3.4 * S
 local function door_items(add, sign, plan, F, i, place)
   local d, main = place.door, MAIN[place.anchor]
   local x, y = Doors.world(plan, place)
-  local at, r = { x = x, y = y }, plan.room_at(x, y)
+  local at, r = { x = x, y = y }, plan.room_at(x)
+  local foot = y + Data.back * U
   local forest = d.style == "forest"
   local picture = d.to == "atelier" and ATELIER_ARCH or forest and FOREST_ARCH or d.style == "front" and LOOKS["entrance-door"].art or ARCH
   local h = main and F.wall_art[main.door].h or math.min(DOOR_H * (d.scale or 1), DOOR_HIGHEST, DOOR_WIDEST * picture.th / picture.tw)
   -- A door kept by a guide does not open: its guide is the way through.
   local guided = type(d.guide) == "table" and type(d.guide.npc) == "string"
   local name = d.to == "atelier" and "atelier-door" or forest and "door-" .. (d.id or i) or d.style == "front" and "door" or "gallery-door"
-  local item = add(stand("d" .. i, name, picture, x, y, h, Z.wall_art, r.id, at))
+  local item = add(stand("d" .. i, name, picture, x, foot, h, Z.wall_art, r.id, at))
   item.interactive, item.mask, item.to = d.to == "pond" or not guided, false, d.to
   if forest and d.to ~= "atelier" then item.remote = "pieces/scenery-pond-forest-door" end
 
@@ -477,7 +535,7 @@ local function door_items(add, sign, plan, F, i, place)
   if text then
     local s = main and (F.plan_signs[main.sign] or F.wall_art[main.sign])
     local sh = s and s.h or 0.48 * S
-    sign(wall_sign("d" .. i, text, x, s and s.y or y + h + 0.1 * S, s and s.w or sh * SIGN_ASPECT, sh))
+    sign(wall_sign("d" .. i, text, x, s and s.y or foot + h + 0.1 * S, s and s.w or sh * SIGN_ASPECT, sh))
   end
   if not guided then return end
   local gx, gy = x + picture.tw / picture.th * h / 2 + 0.45 * S, y
@@ -489,7 +547,7 @@ local function door_items(add, sign, plan, F, i, place)
   local px = NPC_H / 192 -- a resident's painted height in its cel
   local w, high = Cast.FRAME.width * px, Cast.FRAME.height * px
   add({ key = "gd" .. i, name = "door-guide", x = feet.x - member.anchorX * px + w / 2, y = floor_y + Cast.FRAME.anchorY * px - high / 2,
-    w = w, h = high, z = Plan.z(feet.y), interactive = true, guide = d.guide, to = d.to, pick_only = true,
+    w = w, h = high, z = Plan.z(), interactive = true, guide = d.guide, to = d.to, pick_only = true,
     spot = { npc = d.guide.npc, x = feet.x, floor_y = floor_y, guide = d.guide, to = d.to, fx = feet.x, fy = feet.y, facing = -1, px = px },
     fx = feet.x, fy = feet.y, room = r.id, approach = free(plan, feet.x - S, feet.y) })
 end
@@ -526,10 +584,15 @@ function M.build(args)
   for index = 0, total - 1 do
     local p = hung(plan, F, index, slots[index + 1])
     add(p.item)
-    if p.board then add(p.board); sign(p.words) end
+    if p.board then add(p.board) end
   end
   for _, spot in ipairs(F.glimpses) do
-    if spot.index < total then add(glimpse(spot, by_key["p" .. (spot.index + 1)])) end
+    local from = spot.furniture
+    for i = #spot.places, 1, -1 do
+      local p = by_key["p" .. (spot.places[i].index + 1)]
+      if p and not p.withdrawn then from = p end
+    end
+    if from then add(glimpse(spot, from)) end
   end
   if coin and not coin.gone then
     local p = by_key["p" .. (coin.index + 1)]

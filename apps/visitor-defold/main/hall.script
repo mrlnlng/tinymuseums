@@ -7,6 +7,9 @@ local Plan = require "lua.hall_plan"
 local Floor = require "lua.hall_floor"
 local HallCamera = require "lua.hall_camera"
 local Walk = require "lua.hall_walk"
+local Join = require "lua.hall_join"
+local Sight = require "lua.hall_sight"
+local Arrival = require "lua.hall_arrival"
 local Museum = require "lua.museum_map"
 local Scene = require "lua.hall_scene"
 local HallDoors = require "lua.hall_doors"
@@ -98,6 +101,9 @@ local UP, DOWN = hash("up"), hash("down")
 go.property("atlas_booth", resource.atlas("/assets/booth/booth.atlas"))
 go.property("atlas_signs", resource.atlas("/main/signs/signs.atlas"))
 local AUDIO, A11Y_URL, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/a11y#a11y", "bootstrap:/economy#economy"
+-- In front of everything while an arch or a stair is taken: main/render/blur.render_script draws the visitor last then.
+local CROSSING_Z = 0
+local ENTER_SECONDS = 1.3 -- the first steps in from the front door, below the edge of the view
 local INTRO_WALK = 180 * Plan.U -- how far in the opening walk goes, toward the first painting
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
@@ -570,12 +576,12 @@ end
 local function view_art(self, cx, vw, cy, vh)
   if not self.gallery then return Opening.view_art(nil, cx, vw) end
   local items = {}
-  for _, it in ipairs(self.gallery) do
-    if it.piece_id and math.abs(it.y - cy) < (it.h + vh) / 2 then
+  for _, it in ipairs(Sight.near(View.strips, self.plan, self.gallery, View.camera, 0)) do
+    if it.piece_id then
       local slot = self.spawned[it.key]
       local job = slot and (slot.job or slot.unavailable)
       local state = job and job.state
-      items[#items + 1] = { x = it.x, w = it.w, state = state == "uploaded" and "ready" or (state == "failed" or state == "cancelled") and "failed" or "loading" }
+      items[#items + 1] = { x = Sight.at(View.strips, self.plan, it) or it.x, w = it.w, state = state == "uploaded" and "ready" or (state == "failed" or state == "cancelled") and "failed" or "loading" }
     end
   end
   return Opening.view_art(items, cx, vw)
@@ -616,7 +622,7 @@ local function refresh_window(self, cx, cy, vw, vh)
     self.epoch_reset = false
   end
   local want = {}
-  for _, it in ipairs(Hall.near(self.gallery, cx, vw / 2 + MARGIN, cy, vh / 2 + MARGIN)) do want[it.key] = it end
+  for _, it in ipairs(Sight.near(View.strips, self.plan, self.gallery, View.camera, MARGIN)) do want[it.key] = it end
   for key, slot in pairs(self.spawned) do
     local w = want[key]
     -- Gone from the window, or a different item under the same key (the hall reset to a new epoch).
@@ -632,7 +638,7 @@ local function refresh_window(self, cx, cy, vw, vh)
     -- Scenery has no urls either; it is page-served from the bundle, so load it once the first page
     -- has answered (or when there is no API to wait for). This is the 404 detour the preview caught.
     local source_ready = not self.api_base or self.first_page == "live" or it.urls ~= nil
-    if not self.spawned[key] and not it.pick_only and not (it.name == "plaque" and it.of) then -- main/signs/signs.script draws the labels
+    if not self.spawned[key] and not it.pick_only then
       local slot = { it = it }
       if it.placeholder then slot.placeholder_id, slot.placeholder_url = spawn(self, it.placeholder, it.x, it.y, it.z - 0.001, it.w, it.h) end
       slot.id, slot.url = spawn(self, not it.remote and it.name or nil, it.x, it.y, it.z, it.w, it.h, it.sheet)
@@ -671,12 +677,13 @@ local function refresh_window(self, cx, cy, vw, vh)
   table.sort(items, function(a, b) if a.z ~= b.z then return a.z < b.z end return a.x < b.x end)
   self.cost.sorts = self.cost.sorts + 1
   self.items = items
-  self.window_x, self.window_y = cx, cy
+  self.window_x, self.window_y, self.window_rooms = cx, cy, Sight.signature(View.strips)
 end
 
 -- The per-frame entry: membership and sorting wait until the view has moved, or for one of invalidate()'s reasons.
 local function sync_window(self, cx, cy, vw, vh)
   local crossed = not self.window_x or math.abs(cx - self.window_x) > WINDOW_STEP or math.abs(cy - self.window_y) > WINDOW_STEP
+    or Sight.signature(View.strips) ~= self.window_rooms
   if not crossed and not self.epoch_reset and not Window.pending(self.invalid) then return end
   local structural = self.epoch_reset or crossed or self.invalid.page or self.invalid.epoch
     or self.invalid.overlay or self.invalid.resize or self.invalid.window
@@ -1037,6 +1044,7 @@ local function map_trip_step(self, dt)
   if trip.t < TRIP_DARK then return end
   if self.sit then self.sit:let_go() end
   self.t:reset(trip.at.x, trip.at.y)
+  self.arrival, self.opening_intro, self.entering = nil, nil, nil -- the trip replaces any way in still to come
   self.trip = nil
   Overlays.set("map_trip", false)
   msg.post("bootstrap:/hud#hud", "passage", { on = false })
@@ -1102,8 +1110,6 @@ end
 -- and the found coin spinning away once CoinFound has closed (coin.ts release).
 local GIFTS = { "hall-gift-left", "hall-gift-right" }
 local function hall_atmosphere(self, dt, t, cx, vw, fh)
-  local seen = View.camera
-  seen.x, seen.y, seen.w, seen.h = cx, self.camera_y, vw, fh
   View.player.x, View.player.y = t.x, t.y
   -- GuideTalk go: the room ignores doors while the card is up, so step through a frame after it closes.
   if self.guide_go then
@@ -1266,9 +1272,40 @@ local function wear_helm(self, dt, fh)
   if Here.self then Here.self.helm = worn end
 end
 
+-- A visit starts outside the front edge: how far below their place the visitor still is.
+function coming_in(self, dt, fh)
+  local left = self.entering
+  if not left then return 0 end
+  if self.opening and self.opening.done then left = left - dt / ENTER_SECONDS end
+  if left <= 0 or self.t:key_input_down() then self.entering = nil return 0 end
+  self.entering = left
+  return left * (self.t.y - self.camera_y + fh / 2 + 1.1 * FIGURE)
+end
+
+function place_feet(self, dt, fh)
+  local b, t = self.bunny, self.t
+  b.foot = t.y + t.depth - coming_in(self, dt, fh)
+  b.z = t.crossing and CROSSING_Z or Plan.z(t.behind)
+end
+
+-- The rooms on screen this frame, for every script and for the renderer.
+function show_strips(self, cx, cy, vw, fh)
+  local cam = View.camera
+  cam.x, cam.y, cam.w, cam.h = cx, cy, vw, fh
+  local strips = Join.strips(self.plan, cam, self.t, self.t.crossing)
+  View.strips = strips
+  if #strips > 1 or self.t.crossing then
+    self.stripped = true
+    msg.post("@render:", "strips", { list = strips, split = Plan.Z.wall + 0.5, visitor_z = self.t.crossing and CROSSING_Z or nil })
+  elseif self.stripped then
+    self.stripped = false
+    msg.post("@render:", "strips", {})
+  end
+end
+
 local function figure_now(self)
   local b = self.bunny
-  return { x = self.t.x, y = b.centerY + self.t.height * GROWN, height = b.height }
+  return { x = self.t.x, y = b.centerY + self.t.height * GROWN, height = b.height } -- its room is always shown in place
 end
 
 -- room.ts recordDisplayView / recordProgress, every 250 ms: the nearest painting within 3 units counts
@@ -1303,6 +1340,37 @@ local function record_progress(self, dt)
   if far and far < VIEWED_WITHIN then Visit.reach_landmark("guest_board") end
 end
 
+-- Sets the visitor down in the room a link or the map named, while the curtain is still down.
+local LINK_WAIT = 3
+function link_step(self)
+  if not self.link then return end
+  local at = Arrival.valid(self.plan, self.link) and Arrival.place(self.plan, self.link)
+  if at then
+    self.t:reset(at.x, at.y)
+    self.facing = at.facing or self.facing
+    self.arrival, self.opening_intro, self.entering = nil, nil, nil
+    probe("TM_HALLROOM " .. self.link)
+  elseif self.link:match("^annex%-%d+$") or self.link:match("^doors%-%d+$") then
+    if self.clock.now() - self.opening.start < LINK_WAIT and not self.opening.done then return end
+  end
+  self.link = nil
+end
+
+-- The museum map's tile for a room: there at once, under the same dip to dark as its other trips.
+function map_room(self, id)
+  local parked = self.passage and self.passage.phase ~= "approach"
+  local at = not parked and not self.trip and Arrival.valid(self.plan, id) and Arrival.place(self.plan, id)
+  if not at then return end
+  if self.passage then -- a walk to a door gives way to the newer wish
+    self.passage = nil
+    self.t:hold(nil)
+    invalidate(self, "overlay")
+  end
+  self.trip = { spot = id, at = at, t = 0 }
+  Overlays.set("map_trip", true)
+  msg.post("bootstrap:/hud#hud", "passage", { on = true })
+end
+
 -- Room lifecycle ---------------------------------------------------------------------------------------
 
 local function start(self)
@@ -1318,7 +1386,7 @@ local function start(self)
   self.bunny = {}
   for k, v in pairs(fixture.bunny) do self.bunny[k] = v end
   self.bunny.width, self.bunny.height = self.bunny.width * GROWN, FIGURE
-  View.player, View.camera = { x = 0, y = 0 }, { x = 0, y = 0, w = 1, h = 1 }
+  View.player, View.camera, View.strips = { x = 0, y = 0 }, { x = 0, y = 0, w = 1, h = 1 }, {}
   View.tree_turn = 0
   self.booth = { props = 0, inside = false }
   self.booth.worn = {}
@@ -1339,7 +1407,7 @@ local function start(self)
   -- Beyond that the ticket route answers 400 and the presence client retries the ticket with backoff
   -- (H2-31's boot lab counted 4-5 POSTs), which also leaves Here.status not "open" and breaks Enter on a
   -- focused link (it then opens the link instead of the chat).
-  local room = "hall-e2" -- e0 and e1 are older halls: the same x and y are other places there
+  local room = "hall-e5" -- lower numbers are older halls: the same x and y are other places there
   if Session.hooks then room = "hall-e" .. math.random(1, 999999999) end
   msg.post("presence#presence", "join", { room = room })
   self.facing = Traversal.FIRST_FACING
@@ -1395,6 +1463,12 @@ local function start(self)
     local cx, cy = Floor.nearest(self.plan, at.x + step, at.y)
     self.arrival = { at = at, clear = { x = cx, y = cy }, started = false }
   end
+  -- A map tile or a ?hallRoom= link: straight to that room, once. An extra room may only exist once the live hall has
+  -- arrived (link_step); an unknown one is the usual way in.
+  self.link = Session.hall_room
+  Session.hall_room = nil
+  self.entering = not from and 1 or nil
+  link_step(self)
   -- Here by the museum map from another room: the curtain covers the trip, so set the visitor down at the
   -- spot instead of the door they came through. A spot that opens something is left to map_trip_step.
   local spot = from and fresh_map_spot(self)
@@ -1426,6 +1500,7 @@ local function start(self)
   self.no_debug_text = self.hooks and html5 and html5.run("new URLSearchParams(location.search).has('nodebug')?'1':''") == "1"
   View.hooks = self.hooks
   View.still = html5 and html5.run("matchMedia('(prefers-reduced-motion: reduce)').matches") == "true" or false
+  self.t.still = View.still
 
   -- On the web, lower the canvas resolution when frames run slow, as the web hall does. The loader
   -- sizes the canvas (and the engine its display scale) from Module.getPixelRatio, re-read on resize.
@@ -1490,10 +1565,11 @@ local function focus_spec(self, ww, wh, fh, cx)
       return (sx - w / per_px / 2) * k, (wh - sy - h / per_px / 2) * k, w / per_px * k, h / per_px * k
     end
     for _, it in ipairs(self.items or {}) do
-      local kind = it.url and "link" or (it.name == "door-guide" and it.guide) and "guide"
-        or (it.odyssey or it.standalone_art or it.portal or it.to and not it.guide) and "cue" or nil
+      local seen_x = Sight.at(View.strips, self.plan, it)
+      local kind = seen_x and Scene.responds(self.plan, it, self.t.x, self.t.y) and (it.url and "link" or (it.name == "door-guide" and it.guide) and "guide"
+        or (it.odyssey or it.standalone_art or it.portal or it.stair or it.to and not it.guide) and "cue") or nil
       if kind then
-        local x, y, w, h = rect(it.x, it.y, it.w, it.h)
+        local x, y, w, h = rect(seen_x, it.y, it.w, it.h)
         if x + w > 0 and x < S.css_w and y + h > 0 and y < S.css_h then
           spec[#spec + 1] = { item = it, kind = kind == "link" and "link" or "button", ring = RINGS[kind], guided = kind == "cue" and self.guided[it.to] }
         end
@@ -1536,7 +1612,7 @@ local function focus_stops(self, ww, wh, fh, cx)
       if sp.hidden then
         cue = { id = sp.id, kind = sp.kind, item = sp.item, x = 0, y = 0, w = 1, h = 1, ring = sp.ring }
       else
-        local x, y, w, h = rect(sp.item.x, sp.item.y, sp.item.w, sp.item.h)
+        local x, y, w, h = rect(Sight.at(View.strips, self.plan, sp.item) or sp.item.x, sp.item.y, sp.item.w, sp.item.h)
         cue = { id = sp.item.key, item = sp.item, kind = sp.kind, x = x, y = y, w = w, h = h, ring = sp.ring }
       end
       if sp.guided then locked[#locked + 1] = cue else list[#list + 1] = cue end
@@ -1552,7 +1628,11 @@ end
 local function a11y_step(self, cx, vw, cy, vh)
   if not self.a11y_dirty and math.abs(cx - self.a11y_x) + math.abs(cy - self.a11y_y) <= FOCUS_STEP then return end
   self.cost.a11y = self.cost.a11y + 1
-  local gallery, half = Hall.near(self.items or {}, cx, vw / 2, cy, vh / 2), vw / 2
+  -- Listed: what answers the visitor where they are, on their own side of a join.
+  local gallery, half = {}, vw / 2
+  for _, it in ipairs(Hall.near(self.items or {}, cx, half, cy, vh / 2)) do
+    if Scene.responds(self.plan, it, self.t.x, self.t.y) then gallery[#gallery + 1] = it end
+  end
   local entries = A11y.entries(gallery, cx, half)
   local sig = A11y.signature(entries)
   if sig ~= self.a11y_sig then self.a11y_sig = sig; msg.post(A11Y_URL, "items", { entries = entries }) end
@@ -1721,6 +1801,8 @@ function init(self)
 end
 
 function final(self)
+  View.strips = nil
+  if self.stripped then msg.post("@render:", "strips", {}) end -- the next room is drawn whole
   Overlays.set("map_trip", false) -- a map trip's dark never outlives the hall
   View.photo, View.in_booth, View.props, Here.place = nil, false, 0, nil
   Wheel.live("hall", false)
@@ -1741,6 +1823,8 @@ end
 -- for what is on screen, the requests it gave up on, and the priority every other download waits behind
 -- (lua/fetch_gate.lua). A visitor who regains signal while standing still is asked for again at once.
 function hall_art_frame(self, now, cx, vw, busy, rest, cy, vh)
+  -- A joined room is shown beside the visitor's but lies far off in the world: its paintings queue by where they are seen.
+  for _, job in ipairs(self.art.jobs) do job.x = Sight.at(View.strips, self.plan, job.it) or job.it.x end
   local work = self.art:frame(now, cx, busy, rest, self.pointer.down,
     { half = vw / 2, y = cy, half_y = vh / 2, dir = self.facing, hold = Overlays.open.viewer == true })
   for _, a in ipairs(work.abort) do
@@ -1859,15 +1943,7 @@ function update(self, dt)
 
   local ww, wh = window.get_size()
   local t = self.t
-  -- The open chat panel covers the right of a wide view. Three times a second is soon enough to see it.
-  self.clear_check = (self.clear_check or 0) - dt
-  if self.clear_check <= 0 then
-    self.clear_check = 0.33
-    local left, bottom = Screen.toolbar_corner()
-    local clear = ww > wh and left and left > 0.5 and bottom > 0.3 and left or 1
-    if clear ~= t.clear then t.clear, t.room = clear, nil end
-  end
-  local vw, fh = HallCamera.view(ww, wh, self.css_h, self.plan.room_at(t.x, t.y), t.clear)
+  local vw, fh = HallCamera.view(ww, wh, self.css_h)
   t:set_view(vw / ww, vw, fh)
   -- Museum.tsx isSuspended: no walking under the viewer, CoinFound, the board, a sheet or the games.
   local quiet = Overlays.any()
@@ -1912,6 +1988,7 @@ function update(self, dt)
   local px = fh / wh
   local cx, cy = math.floor(t.camera_x / px + 0.5) * px, math.floor(t.camera_y / px + 0.5) * px
   self.camera_x, self.camera_y = cx, cy
+  show_strips(self, cx, cy, vw, fh)
   go.set_position(vmath.vector3(cx, cy, fixture.world.camera_z), "camera")
   -- The focus stops and the cursor read this frame's camera (camera_y is first set just above).
   focus_stops(self, ww, wh, fh, cx)
@@ -1940,7 +2017,8 @@ function update(self, dt)
     if not self.hall.loading and not self.hall:complete() and self.first_page == "live" and socket.gettime() >= (self.page_retry_at or 0)
       and (Gate.background_ok(now) or loading_in_view(self)) then request_page(self) end
     sync_window(self, cx, cy, vw, fh)
-    if self.opening and not self.opening.done and not self.opening.hold then
+    link_step(self)
+    if self.opening and not self.opening.done and not self.opening.hold and not self.link then
       local art = view_art(self, cx, vw, cy, fh)
       local params = { waited = now - self.opening.start, via_door = self.opening.via_door, warm = self.opening.warm, fonts_ready = true, art = art }
       if Opening.ready(params) then
@@ -1989,20 +2067,20 @@ function update(self, dt)
   self.facing = dt > 0 and Traversal.face(self.facing, velocity) or self.facing
   if self.hooks and self.facing ~= self.face_probe then self.face_probe = self.facing; probe("TM_FACE " .. (self.facing < 0 and "left" or "right")) end
   local pose = t:jump_pose()
-  local pace = math.sqrt(velocity * velocity + (t.velocity_y or 0) ^ 2)
+  local pace = t.pace
   booth_step(self)
   local walking = Audio.walking(pace, pose.airborne)
   if walking ~= self.walking then self.walking = walking; msg.post(AUDIO, "walking", { on = walking }) end
   local b = self.bunny
-  b.foot = t.y
-  b.centerY, b.z = b.foot + b.height / 2, Plan.z(t.y)
+  place_feet(self, dt, fh)
+  b.centerY = b.foot + b.height / 2
   Rig.step(self.rig, dt, pace > 0.05, self.facing < 0 and "left" or "right", pace / Walk.SPEED, 1, pose)
   go.set_position(vmath.vector3(t.x, b.centerY + t.height * GROWN, b.z), "bunny")
   pose_rig(self, dt, t, b)
   go.set_rotation(vmath.quat_rotation_z(math.rad(-pose.flip)), "bunny")
   show_perch(self, self.sit and self.sit.perch)
   local o = self.outfit or {}
-  Here.self = { x = t.x, y = t.y, vx = velocity, vy = t.velocity_y or 0, facing = self.facing < 0 and -1 or 1, top = o.top, shoes = o.shoes, hidden = self.worn == nil,
+  Here.self = { x = t.x, y = t.y, d = math.max(0, t.depth), vx = velocity, vy = t.velocity_y or 0, facing = self.facing < 0 and -1 or 1, top = o.top, shoes = o.shoes, hidden = self.worn == nil,
     look = { kind = self.worn and self.worn.kind or "bunny", costume = o.dress, bow = o.bow }, sit = self.sit ~= nil and self.sit:seated(),
     jump = t.jumps, flip = t.last_flip, props = self.booth.props }
   Here.camera = { x = cx, y = self.camera_y, height = fh }
@@ -2073,7 +2151,8 @@ function update(self, dt)
       for _, it in ipairs(self.items or {}) do
         probe(("TM_WORLD item %s %s %.4f %.4f %.4f %.4f %.4f"):format(it.key or "-", it.name or "-", it.x, it.y, it.w, it.h, it.z))
       end
-      probe(("TM_WORLD character %.4f %.4f"):format(t.x, t.y))
+      probe(("TM_WORLD character %.4f %.4f %.4f"):format(t.x, t.y, self.bunny.foot))
+      for _, s in ipairs(View.strips) do probe(("TM_WORLD strip %s %.4f %.4f %.4f %.2f %s"):format(s.room, s.dx, s.x0, s.x1, s.alpha, s.over and "over" or "base")) end
     elseif hook:sub(1, 5) == "wear:" then
       -- Test builds only: an outfit doc arriving, "wear:kind,costume,bow,top,shoes" ("-" for none).
       local w = {}
@@ -2128,9 +2207,24 @@ end
 
 -- What a tap on something does, once the visitor is near it. These are globals because on_input and update are at
 -- LuaJIT's 60-upvalue limit.
+-- A spot just inside the room a side doorway leads to, or nil for an arch or a runner: a side is only walked through.
+function side_beyond(plan, id)
+  for _, p in ipairs(plan.portals) do
+    if p.kind == "side" and p.to == id then return { x = p.x + (p.side == "left" and 150 or -150) * Plan.U, y = p.y } end
+  end
+end
+
 function item_tap(self, item, wx, wy)
   local t = self.t
+  local beyond = item and item.portal and side_beyond(self.plan, item.portal)
+  if beyond then return t:go(beyond.x, beyond.y) end
   if item and item.portal then return t:use_portal(item.portal) end
+  -- A stair is taken to its other end.
+  if item and item.stair then
+    local s = self.plan.stairs[item.stair]
+    if t.y < Plan.UPSTAIRS / 2 then return t:go(s.top_x, s.top_y) end
+    return t:go(s.x, s.y)
+  end
   -- room.ts tap: a pedestal's helmet onto the head (secret helm), or back onto its stand.
   if item and Helm.tap(self.helm, item) then
     Visit.track("helm")
@@ -2173,7 +2267,7 @@ function item_tap(self, item, wx, wy)
   end
   -- Bare floor: walk there (a wall, or the space around the building, is not floor).
   if not item then
-    local fx, fy = Floor.tap(self.plan, self.plan.room_at(t.x, t.y).id, wx, wy)
+    local fx, fy = Floor.tap(self.plan, self.plan.room_at(wx) and self.plan.room_at(wx).id or self.plan.room_at(t.x).id, wx, wy, t.y)
     if fx and t:go(fx, fy) then return probe(("TM_WALK %.2f %.2f"):format(fx, fy)) end
   end
   if item and item.guide then
@@ -2197,6 +2291,7 @@ end
 -- Something out of reach is walked to, then opened. Doors and the booth do that themselves. False when it is near;
 -- true when it is not, even if the visitor cannot set off now.
 function walk_first(self, item)
+  if item.stair or item.portal and side_beyond(self.plan, item.portal) then return false end -- walked from anywhere
   if not item.approach or item.to or item.odyssey or item.member_door or item.guide then return false end
   if within(self, item.approach) then return false end
   if self.t:go(item.approach.x, item.approach.y) then self.going_to = item end
@@ -2217,7 +2312,9 @@ function use_here(self)
   local t, best, least = self.t, nil, REACH
   if self.passage or Overlays.any() then return false end
   for _, it in ipairs(self.items or {}) do
-    if it.approach and (it.portal or it.piece_id or it.standalone_art) and math.abs(it.x - self.camera_x) < t.view_width / 2 then
+    local seen_x = it.approach and (it.portal and not side_beyond(self.plan, it.portal) or it.piece_id or it.standalone_art) and Scene.responds(self.plan, it, t.x, t.y)
+      and Sight.at(View.strips, self.plan, it)
+    if seen_x and math.abs(seen_x - self.camera_x) < t.view_width / 2 then
       local far = Floor.reach(self.plan, t.x, t.y, it.approach.x, it.approach.y)
       if far and far <= least then best, least = it, far end
     end
@@ -2233,7 +2330,7 @@ local function world_of(self, action)
 end
 
 local function press_started(self, action)
-  local wx, wy = world_of(self, action)
+  local wx, wy = self.press_x, self.press_y
   self.press_from = { x = action.screen_x, y = action.screen_y, at = socket.gettime(),
     on_character = Input.under(figure_now(self), wx, wy, Input.FLICK.reach) }
 end
@@ -2295,6 +2392,7 @@ function on_input(self, action_id, action)
     if action.pressed then
       Pointer.press(self.pointer, action.screen_x, action.screen_y)
       self.press_x, self.press_y = world_of(self, action)
+      self.press_wx, self.press_wy = Join.world(View.strips, self.plan, self.press_x, self.press_y)
       t:press(action.screen_x, action.screen_y)
       press_started(self, action)
     elseif action.released then
@@ -2304,7 +2402,9 @@ function on_input(self, action_id, action)
       if what == "tap" then
         local ww, wh = window.get_size()
         -- What was under the finger as it came down: the view may have cut to another panel since.
-        local wx, wy = self.press_x, self.press_y
+        local sx, sy = self.press_x, self.press_y
+        local wx, wy = self.press_wx, self.press_wy
+        if not wx then return end -- the dark past the building
         -- A face first: clicking an NPC talks, even when its sprite covers a door or a painting behind it.
         local npc = NpcHit.pick_screen(action, ww, wh, Screen.live())
         if npc then
@@ -2314,10 +2414,12 @@ function on_input(self, action_id, action)
         end
         if Treats.tap(self.treats, wx, wy) then return probe("TM_PICK treat") end
         local item = hit.pick(self.items or {}, wx, wy)
+        -- Upstairs from below, or behind a closed wall: seen, but out of reach.
+        if item and not Scene.responds(self.plan, item, t.x, t.y) then item = nil end
         if item and item.prop then booth_tap(self, item) return probe("TM_PICK booth prop") end
         -- stage.ts handleClick: a tap on the character itself jumps, ahead of whatever stands behind it
         -- (but not a door's guide, a button over the canvas on the web, nor a passage: touch has no other way through).
-        if not (item and (item.guide or item.portal)) and Input.under(figure_now(self), wx, wy) and t:jump() then return probe("TM_PICK character") end
+        if not (item and (item.guide or item.portal or item.stair)) and Input.under(figure_now(self), sx, sy) and t:jump() then return probe("TM_PICK character") end
         probe(("TM_TAP %.4f %.4f"):format(wx, wy))
         probe("TM_PICK " .. (item and item.name or "none"))
         if item and walk_first(self, item) then return probe("TM_PICK walk") end
@@ -2349,6 +2451,7 @@ function on_message(self, message_id, message)
         probe(("TM_HALL outfit %s %s %s %s %s"):format(l.kind, l.costume or "-", l.bow or "-", l.top or "-", l.shoes or "-"))
       end
     end
+  elseif message_id == hash("map_room") then map_room(self, message.room)
   elseif message_id == hash("guide_go") then self.guide_go = { to = message.to, frames = 1 }
   elseif message_id == hash("welcome_done") then
     if FirstVisit.claim_swipe_hint() then msg.post("bootstrap:/swipehint#swipehint", "show"); probe("TM_SWIPE show") end

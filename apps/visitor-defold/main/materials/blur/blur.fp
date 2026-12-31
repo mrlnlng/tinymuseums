@@ -11,7 +11,7 @@ uniform fs_uniforms
     // Gaussian pass: xy = one target texel, zw = pass direction (1,0) or (0,1).
     // Solid pass: rgb = the scrim colour, a = its alpha.
     mediump vec4 texel;
-    // x = Gaussian sigma in target pixels, y = 0 blur, 1 opaque composite, 2 solid colour.
+    // x = Gaussian sigma in target pixels, y = 0 blur, 1 opaque composite, 2 solid colour, 3 the scene at alpha z.
     mediump vec4 blur;
 };
 
@@ -24,6 +24,12 @@ const int RADIUS = 8;
 void main()
 {
     mediump vec2 uv = var_texcoord0.xy;
+
+    if (blur.y > 2.5) {
+        // The hall's fading rooms, one whole picture over the other.
+        out_fragColor = vec4(texture(scene, uv).rgb * blur.z, blur.z); // premultiplied, as the world is drawn
+        return;
+    }
 
     if (blur.y > 1.5) {
         // Solid colour: the close-up's scrim, drawn over the blurred target and its chrome.

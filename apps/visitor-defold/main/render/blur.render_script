@@ -11,6 +11,8 @@
 -- The radius is given in CSS px (the web's blur(6px) for the closet, blur(2px)/blur(3px) for the
 -- pond panels) and converted to render-target px with the canvas's actual CSS pixel ratio, so it
 -- matches the web at the current display scale. CSS blur(Npx) is a Gaussian with sigma N.
+--
+-- The hall's joined rooms ("strips", main/hall.script) draw the world once per room on screen instead; see draw_strips.
 
 --
 -- message constants
@@ -24,10 +26,12 @@ local MSG_USE_FIXED_PROJ =      hash("use_fixed_projection")
 local MSG_USE_FIXED_FIT_PROJ =  hash("use_fixed_fit_projection")
 local MSG_BLUR =                hash("blur")
 local MSG_BLUR_KEEP =           hash("blur_keep")
+local MSG_STRIPS =              hash("strips")
 
 -- The game's one conversion between the window, its CSS size and the phone bucket. Requiring it
 -- (rather than deriving a second rule here) is what makes the blur phone-no-op match the game frame.
 local Screen = require "lua.screen"
+local Strip = require "lua.strip_view"
 
 local function probe(line)
     if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
@@ -186,8 +190,126 @@ local function reset_camera_world(state)
     end
 end
 
--- The default world pass: exactly the built-in renderer's world drawing.
-local function draw_world(self, state)
+local function enabled_camera()
+    local cams = camera.get_cameras()
+    for i = #cams, 1, -1 do if camera.get_enabled(cams[i]) then return cams[i] end end
+end
+
+local function target_buffer(width, height)
+    return {
+        format = graphics.TEXTURE_FORMAT_RGBA,
+        width = width,
+        height = height,
+        min_filter = graphics.TEXTURE_FILTER_LINEAR,
+        mag_filter = graphics.TEXTURE_FILTER_LINEAR,
+        u_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE,
+        v_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE
+    }
+end
+
+local function screen_space()
+    render.set_view(vmath.matrix4())
+    render.set_projection(vmath.matrix4())
+end
+
+-- The world's depths `range` in the window's pixels px0..px1, seen dx, dy aside of where it stands.
+local function draw_layer(self, state, cam, px0, px1, range, dx, dy)
+    if px1 <= px0 then return end
+    local view, proj = camera.get_view(cam), camera.get_projection(cam)
+    local scale, shift = Strip.cut(px0, px1, state.window_width)
+    proj.m00, proj.m03 = proj.m00 * scale, proj.m03 * scale + shift
+    proj.m22, proj.m23 = Strip.depth(range[1], range[2], -view.m23)
+    view.m03, view.m13 = view.m03 + dx, view.m13 + dy
+    render.set_viewport(px0, 0, px1 - px0, state.window_height)
+    render.set_view(view)
+    render.set_projection(proj)
+    local options = self.strip_options
+    options.frustum = proj * view
+    render.draw(self.predicates.tile, options)
+    render.draw(self.predicates.particle, options)
+end
+
+-- The rooms that fade (`over`) or those that do not: every wall first, so that none covers a figure standing across a join.
+local function draw_rooms(self, state, cam, spans, layers, margin, over)
+    local list, width = self.strips.list, state.window_width
+    for i, s in ipairs(list) do
+        if (s.over == true) == over and spans[i][2] > spans[i][1] then
+            local px0, px1 = Strip.widen(spans[i], Strip.BLEED, width)
+            draw_layer(self, state, cam, px0, px1, layers.back, s.dx, s.dy)
+        end
+    end
+    for i = #list, 1, -1 do -- the visitor's own room is the first: its figures go over the neighbours'
+        local s = list[i]
+        if (s.over == true) == over and spans[i][2] > spans[i][1] then
+            local px0, px1 = Strip.widen(spans[i], margin, width)
+            draw_layer(self, state, cam, px0, px1, layers.front, s.dx, s.dy)
+        end
+    end
+end
+
+local function drop_fade_target(self)
+    if self.fade_target then render.delete_render_target(self.fade_target) end
+    self.fade_target = nil
+end
+
+local function ensure_fade_target(self, width, height)
+    if self.fade_target and self.fade_w == width and self.fade_h == height then return end
+    drop_fade_target(self)
+    self.fade_target = render.render_target("tm_strips_fade", {
+        [graphics.BUFFER_TYPE_COLOR0_BIT] = target_buffer(width, height)
+    })
+    self.fade_w, self.fade_h = width, height
+    self.constant = self.constant or render.constant_buffer()
+end
+
+-- The hall's joined rooms (lua/hall_join.lua): each through its own cut of the camera, then the rooms that fade in or
+-- out as one picture over them, then a crossing visitor, solid, then what belongs to the screen. Nothing in the hall
+-- writes depth, so the passes need no depth buffer. `target`: what is bound now and drawn to.
+local function draw_strips(self, state, cam, target)
+    local width, height = state.window_width, state.window_height
+    local view, proj = camera.get_view(cam), camera.get_projection(cam)
+    local seen, camera_z = 2 / proj.m00, -view.m23
+    local spans = Strip.spans(self.strips.list, -view.m03 - (1 + proj.m03) / proj.m00, seen, width)
+    local layers = Strip.layers(self.strips.split, self.strips.visitor_z, camera_z - camera.get_far_z(cam), camera_z - camera.get_near_z(cam))
+    local margin = math.ceil(Strip.MARGIN / seen * width)
+    local alpha
+    for _, s in ipairs(self.strips.list) do if s.over and s.alpha > 0 then alpha = s.alpha end end
+
+    render.disable_state(graphics.STATE_DEPTH_TEST)
+    render.disable_state(graphics.STATE_CULL_FACE)
+    render.enable_state(graphics.STATE_BLEND)
+    render.set_blend_func(graphics.BLEND_FACTOR_ONE, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA) -- premultiplied, sprites and the hall's walls alike
+    if alpha then
+        ensure_fade_target(self, width, height)
+        render.set_render_target(self.fade_target)
+        render.clear({ [graphics.BUFFER_TYPE_COLOR0_BIT] = state.clear_buffers[graphics.BUFFER_TYPE_COLOR0_BIT] })
+        draw_rooms(self, state, cam, spans, layers, margin, true)
+        render.set_render_target(target)
+    end
+
+    render.set_depth_mask(true)
+    render.set_stencil_mask(0xff)
+    render.clear(state.clear_buffers)
+    render.set_depth_mask(false)
+    draw_rooms(self, state, cam, spans, layers, margin, false)
+    if alpha then
+        -- Both pictures fill the window, so this is a plain mix: the target's own alpha says nothing and is not read.
+        render.set_viewport(0, 0, width, height)
+        screen_space()
+        render.enable_texture("scene", self.fade_target, graphics.BUFFER_TYPE_COLOR0_BIT)
+        self.constant.texel = vmath.vector4(0, 0, 0, 0)
+        self.constant.blur = vmath.vector4(0, 3, alpha, 0)
+        render.draw(self.predicates.blur, { constants = self.constant })
+        render.disable_texture("scene")
+    end
+    if layers.visitor then draw_layer(self, state, cam, 0, width, layers.visitor, 0, 0) end
+    draw_layer(self, state, cam, 0, width, layers.screen, 0, 0)
+end
+
+-- The default world pass: exactly the built-in renderer's world drawing, unless the hall shows joined rooms.
+local function draw_world(self, state, target)
+    local cam = self.strips and enabled_camera()
+    if cam then return draw_strips(self, state, cam, target or render.RENDER_TARGET_DEFAULT) end
     local predicates = self.predicates
     -- clear screen buffers
     --
@@ -202,7 +324,7 @@ local function draw_world(self, state)
     render.set_viewport(0, 0, state.window_width, state.window_height)
 
     -- set states used for all the world predicates
-    render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+    render.set_blend_func(graphics.BLEND_FACTOR_ONE, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA) -- premultiplied, sprites and the hall's walls alike
     render.enable_state(graphics.STATE_DEPTH_TEST)
 
     -- render `model` predicate for default 3D material
@@ -260,18 +382,6 @@ local function draw_gui_front(self, state)
     render.draw(self.predicates.debug_text, state.cameras.camera_gui.options)
 end
 
-local function target_buffer(width, height)
-    return {
-        format = graphics.TEXTURE_FORMAT_RGBA,
-        width = width,
-        height = height,
-        min_filter = graphics.TEXTURE_FILTER_LINEAR,
-        mag_filter = graphics.TEXTURE_FILTER_LINEAR,
-        u_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE,
-        v_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE
-    }
-end
-
 -- Lazily create the three targets the blur needs. They are only made while blur is on, so an off
 -- session (and every phone) pays no VRAM for them.
 local function ensure_targets(self, width, height)
@@ -310,11 +420,6 @@ local function ensure_targets(self, width, height)
     self.constant = self.constant or render.constant_buffer()
 end
 
-local function screen_space()
-    render.set_view(vmath.matrix4())
-    render.set_projection(vmath.matrix4())
-end
-
 -- One separable Gaussian pass: the fullscreen quad samples src into dst, stepping dx/dy texels.
 local function blur_pass(self, src, dst, width, height, dx, dy, sigma)
     render.set_render_target(dst)
@@ -338,9 +443,7 @@ end
 -- composite through the camera, with its far plane at the depth the room sent ("blur_keep"), so only
 -- what is nearer than that (the close-up's own sprites, not the dim or the room) is drawn.
 local function draw_kept(self, state)
-    local cams = camera.get_cameras()
-    local cam
-    for i = #cams, 1, -1 do if camera.get_enabled(cams[i]) then cam = cams[i]; break end end
+    local cam = enabled_camera()
     if not cam then return end
     local view, proj = camera.get_view(cam), camera.get_projection(cam)
     local n, f = camera.get_near_z(cam), self.keep_depth
@@ -351,7 +454,7 @@ local function draw_kept(self, state)
     render.set_depth_mask(false)
     render.enable_state(graphics.STATE_DEPTH_TEST)
     render.enable_state(graphics.STATE_BLEND)
-    render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+    render.set_blend_func(graphics.BLEND_FACTOR_ONE, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA) -- premultiplied, sprites and the hall's walls alike
     local options = { frustum = proj * view }
     render.draw(self.predicates.model, options)
     render.draw(self.predicates.tile, options)
@@ -413,7 +516,7 @@ local function draw_blurred(self, state, live)
     -- backdrop-filter sits over the HUD and the map, not just the canvas. The close-up's own
     -- controls are in the gui_front pass, drawn crisp after the composite.
     render.set_render_target(self.scene_target)
-    draw_world(self, state)
+    draw_world(self, state, self.scene_target)
     if self.blur_chrome then
         -- The world pass cleared the stencil before it drew; clear it once more so the chrome's own
         -- clipping starts from zero whatever the world wrote.
@@ -453,6 +556,7 @@ function init(self)
     self.predicates = create_predicates("tile", "gui", "gui_front", "gui_over", "particle", "model", "debug_text", "blur")
     self.blur_on = false
     self.blur_radius = 2
+    self.strip_options = { frustum_planes = render.FRUSTUM_PLANES_ALL }
     -- Test builds only: a TM_RENDER probe with the blur passes' CPU submission time.
     self.hooks = sys.get_config_int("tiny.test_hooks", 0) == 1
 
@@ -545,6 +649,9 @@ function on_message(self, message_id, message)
         self.keep_depth = tonumber(message.depth)
         self.scrim_alpha = tonumber(message.scrim)
         self.blur_chrome = message.chrome == true
+    elseif message_id == MSG_STRIPS then
+        self.strips = message.list and message or nil
+        if not self.strips then drop_fade_target(self) end
     elseif message_id == MSG_SET_VIEW_PROJ then
         camera.view = message.view
         self.camera_projection = message.projection or vmath.matrix4()

@@ -87,3 +87,6 @@ test_switches = 0
 
 [resource]
 max_resources = 2048
+
+[label]
+max_count = 128

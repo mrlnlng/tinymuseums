@@ -8,15 +8,12 @@ local U, HANG = Plan.U, Data.hang
 
 M.columns = Plan.columns
 
--- World units: `x` its middle, `bottom` its lower edge, `label_x`, `label_y` its plaque's middle, `label_w` the widest that may be.
+-- World units: `x` its middle, `bottom` its lower edge, `label_y`, `label_w`, `label_h` the plaque under its middle.
 function M.place(index, canvas_w, canvas_h)
-  local m, room, x0 = Plan.mount(index)
-  local floor, high = m.on or 0, m.high or HANG.high
-  local scale = math.min(high / canvas_h, m.widest / canvas_w)
-  local w, h = canvas_w * scale, canvas_h * scale
-  return { x = x0 + m.x * U, bottom = (floor + (m.up or HANG.up) + (high - h) / 2) * U, w = w * U, h = h * U, room = room,
-    label_x = x0 + (m.plaque_x or m.x) * U, label_y = (floor + (m.plaque or HANG.plaque)) * U,
-    label_w = math.min(w + 33, m.plaque_w or HANG.plaque_w) * U, wide = canvas_w > canvas_h }
+  local m, room, x0, floor = Plan.mount(index)
+  local scale = math.min((m.high or HANG.high) / canvas_h, HANG.widest / canvas_w)
+  return { x = x0 + m.x * U, bottom = floor + HANG.up * U, w = canvas_w * scale * U, h = canvas_h * scale * U, room = room,
+    label_y = floor + HANG.plaque * U, label_w = HANG.plaque_w * U, label_h = HANG.plaque_w * U * HANG.plaque_aspect, wide = canvas_w > canvas_h }
 end
 
 return M

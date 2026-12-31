@@ -260,3 +260,15 @@ the split one: after exporting the tree again, run the tool once on the fresh ex
 `atelier/hat-blue.png`, `atelier/boots.png` and `atelier/tiara.png` are drawn by `tools/shelf-art.py` from the owner's
 full-size art (`closet/lure-hat.png`, `pond/catch-cowboy-boots.png`, the web's `flower-crown-trimmed.png`). They were cut
 from the room's mock before, at about 70 px.
+
+## The hall's red stair (2026-12-30)
+
+`red-stair.png` is drawn from plain vector shapes by `node apps/visitor-defold/tools/export-red-stair.mjs`, after the owner's
+pictures of the two-storey hall. It stands in for the owner's own drawing: that file replaces it under the same name and
+proportions (373 x 491 room units, `lua/hall_shell.lua` stairs). The hall's walls, floors, arches, rugs and the balcony's rail
+are not pictures: `lua/hall_shell.lua` lays them out from `hall-wallpaper.png`, `hall-baseboard.png`, `floor.png`, `garland.png`
+and `hall-fx/glow.png`.
+
+| Id | Source | Output | Output sha256 |
+| --- | --- | --- | --- |
+| red-stair | `tools/export-red-stair.mjs` | `apps/visitor-defold/assets/hall/red-stair.png` 702x924 | `121a850a970d97ebb36a497e049e206e711c298eb9208d1c921ff18222bee198` |

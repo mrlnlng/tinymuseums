@@ -5,6 +5,7 @@
 local G = require "lua.guide_talk"
 local Cast = require "lua.npc_cast"
 local View = require "lua.hall_view"
+local Join = require "lua.hall_join"
 local Overlays = require "lua.overlays"
 local NpcPortrait = require "lua.npc_portrait"
 local Screen = require "lua.screen"
@@ -352,16 +353,20 @@ function update(self, dt)
   -- The "…" over a guide the visitor has come near, while nothing covers the hall. A guide with
   -- `bubble = true` (the pond door's Wade) gets Marlow's short speech bubble instead and a tap that
   -- goes straight through; the "…" stays for every guide that opens the full card.
-  local cam, near = View.camera, nil
+  local cam, near, near_x = View.camera, nil, nil
   if cam and self.spots and View.player and not Overlays.any() then
     for _, s in ipairs(self.spots) do if View.plan and G.near(View.plan, s, View.player.x, View.player.y) then near = s end end
+  end
+  if near then
+    near_x = Join.seen(View.strips or {}, View.plan, near.fx, near.fy)
+    if not near_x then near = nil end
   end
   local bubble = near and G.bubble_guide(near) and near or nil
   if near and not bubble then
     local W, H = gui.get_width(), gui.get_height()
     local ppu = H / cam.h
     local b = G.box(near)
-    local sx, sy = W / 2 + (b.hint_x - cam.x) * ppu, H / 2 + (b.hint_y - cam.y) * ppu
+    local sx, sy = W / 2 + (b.hint_x + near_x - near.fx - cam.x) * ppu, H / 2 + (b.hint_y - cam.y) * ppu
     -- The hint's bottom sits on the point 8 % down the guide (door-guide-hint translate -100 %).
     local css = self.hint_css or 1
     local cy = sy + HINT.h / 2 * css
@@ -382,7 +387,7 @@ function update(self, dt)
     local css = S.css
     local ppu = H / cam.h
     local b = G.box(bubble)
-    local cx = W / 2 + (b.hint_x - cam.x) * ppu
+    local cx = W / 2 + (b.hint_x + near_x - bubble.fx - cam.x) * ppu
     local cy = H / 2 - ((b.y + b.h / 2) - cam.y) * ppu
     if self.bubble_for ~= bubble then
       self.bubble_for = bubble

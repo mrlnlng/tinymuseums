@@ -2,6 +2,8 @@
 -- to draw them now, a little behind the latest update so motion stays smooth. Times are seconds. No
 -- Defold calls.
 local Leap = require "lua.presence_leap"
+local Plan = require "lua.hall_plan"
+local Floor = require "lua.hall_floor"
 
 local M = {}
 
@@ -9,6 +11,8 @@ M.INTERPOLATION_DELAY = 0.2
 M.PEER_TIMEOUT = 12
 local MAX_EXTRAPOLATION = 0.3
 local SAMPLES = 4
+-- In the hall, further between two updates than anyone walks (world units, and a second of the time between) is a trip.
+local TRIP, FASTEST = 200 * Plan.U, 600 * Plan.U
 -- Updates further apart than this mean the visitor was standing still in between.
 local QUIET_GAP = 0.6
 local RESUME = 0.2
@@ -32,7 +36,7 @@ function M:heard(peer, now)
     -- After a quiet spell, they stood where they were until just before this update; without this the
     -- walk would start from a point seconds back and lurch forward.
     local last = e.samples[#e.samples]
-    if now - last.at > QUIET_GAP then e.samples[#e.samples + 1] = { at = now - RESUME, x = last.x, vx = 0, d = last.d, y = last.y, vy = 0 } end
+    if now - last.at > QUIET_GAP then e.samples[#e.samples + 1] = { at = now - RESUME, x = last.x, vx = 0, d = last.d, y = last.y, vy = 0, room = last.room } end
     e.samples[#e.samples + 1] = sample
     while #e.samples > SAMPLES do table.remove(e.samples, 1) end
   end
@@ -68,6 +72,53 @@ function M:expire(now)
   end
 end
 
+-- The hall's rooms lie apart in x, but the floor and the stairs run on from one to the next: what to add to a place of
+-- `from` to have the same place as `to` counts it, or nil when only an arch, or nothing, leads there.
+local function shift(plan, from, to)
+  for i, p in ipairs(plan.portals) do
+    if p.room == from and (p.kind == "side" or p.kind == "stair") then
+      local q = plan.portals[i + (i % 2 == 1 and 1 or -1)]
+      if q.room == to then return q.x - p.x end
+    end
+  end
+end
+
+-- The hall: puts everyone's updates in the coordinates of the room their latest is in, so a walk on through a side opening
+-- or up a stair is one line, and forgets those before an arch or a trip by the map, so it is never drawn as a walk.
+function M:follow(plan)
+  for _, e in pairs(self.entries) do
+    local s, first = e.samples, 1
+    for i, b in ipairs(s) do
+      if not b.room then local r = plan.room_at(b.x); b.room = r and r.id or "" end
+      local a = s[i - 1]
+      if a then
+        local by = a.room == b.room and 0 or shift(plan, a.room, b.room)
+        local far = by and a.y and b.y and math.sqrt((b.x - a.x - by) ^ 2 + (b.y - a.y) ^ 2)
+        if not far or far > TRIP + FASTEST * (b.at - a.at) then first = i
+        else for j = first, i - 1 do s[j].x, s[j].room = s[j].x + by, b.room end end
+      end
+    end
+    for _ = 2, first do table.remove(s, 1) end
+  end
+end
+
+-- After follow: where in the plan a drawn visitor is. One between updates may still be in the room before, or already in
+-- the next; one whose steps would run past a wall is held where they were last heard of. y is nil for one off this floor.
+function M:settle(plan, v)
+  local s = self.entries[v.pid].samples
+  local last = s[#s]
+  local room = plan.room_at(last.x)
+  if not last.y or not room or not Floor.contains(plan, last.x, last.y, 0.5) then v.y = nil return end
+  for i, p in ipairs(v.y and plan.portals or {}) do
+    local past = p.room == room.id and (p.kind == "stair" and (v.y - p.y) * (p.side == "up" and 1 or -1) > 0
+      or p.kind == "side" and math.abs(v.y - p.y) < Plan.UPSTAIRS / 2 and (v.x - p.x) * (p.side == "right" and 1 or -1) > 0)
+    if past then v.x = v.x + plan.portals[i + (i % 2 == 1 and 1 or -1)].x - p.x break end
+  end
+  if not v.y or not plan.room_at(v.x) or not Floor.contains(plan, v.x, v.y, 0.5) then
+    v.x, v.y, v.vx, v.vy = last.x, last.y, 0, 0
+  end
+end
+
 -- x, vx, depth, y, vy; y is nil for a visitor who sends none.
 local function position_at(samples, at)
   local first = samples[1]
@@ -97,13 +148,15 @@ function M:visitors(now)
   return list
 end
 
--- The `limit` visitors nearest to (x, y), nearest first. y nil: a room with one line to walk. Else a visitor who
--- sends no y, or stands off the floor (on_floor), is left out: they are on another version's floor.
-function M.nearest(list, x, y, limit, on_floor)
+-- The `limit` visitors nearest to x, nearest first. In the hall `seen` says where a place is on screen (x, y), nil when
+-- its room is not shown: whoever is there, or sends no y (another version's floor), is left out, and x, y is on screen too.
+function M.nearest(list, x, y, limit, seen)
   local out = {}
   for _, v in ipairs(list) do
-    if not v.hidden and (not y or v.y and on_floor(v.x, v.y)) then
-      v.away = y and (v.x - x) ^ 2 + (v.y - y) ^ 2 or (v.x - x) ^ 2
+    local at = v.x
+    if seen then at = v.y and seen(v.x, v.y) end
+    if not v.hidden and at then
+      v.away = (at - x) ^ 2 + (seen and (v.y - y) ^ 2 or 0)
       out[#out + 1] = v
     end
   end

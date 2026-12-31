@@ -63,7 +63,7 @@ test("booth: a photo holds the whole booth on every window", function()
   for _, s in ipairs({ { 1366, 768 }, { 390, 844 }, { 844, 390 } }) do
     local p = Booth.photo(scene, s[1], s[2])
     near(p.w / p.h, s[1] / s[2], 1e-9)
-    for _, key in ipairs({ "booth-stage", "booth-rug", "booth-table", "booth-bow", "booth-santa", "booth-balloon-pink", "booth-balloon-yellow" }) do
+    for _, key in ipairs({ "booth-stage", "booth-table", "booth-bow", "booth-santa", "booth-balloon-pink", "booth-balloon-yellow" }) do
       local it = scene.by_key[key]
       ok(math.abs(it.x - p.x) + it.w / 2 <= p.w / 2 and math.abs(it.y - p.y) + it.h / 2 <= p.h / 2, key)
     end

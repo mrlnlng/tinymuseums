@@ -1,5 +1,4 @@
--- How the hall's signs are drawn (lua/hall_scene.lua says which there are): the board of a door's sign or a
--- painting's label, its words, and which signs stand near the camera. In world units. No Defold calls.
+-- How the hall's signs are drawn (lua/hall_scene.lua says which there are): the board of a door's sign, its words, and which signs stand near the camera. In world units. No Defold calls.
 local Plan = require "lua.hall_plan"
 
 local M = {}
@@ -58,23 +57,32 @@ local AIR = 6 * Plan.U
 function M.em(s, longest)
   if s.kind == "post" then return s.em end
   local fits = (s.w - 2 * (TAIL + AIR)) / longest
-  if s.kind == "door" then return math.min(s.em, fits) end
-  return math.min(s.h * (#s.lines > 1 and 0.38 or 0.62), fits)
+  return math.min(s.em, fits)
 end
 
 -- The middle of line i.
 function M.line_y(s, i, em)
-  return s.y + ((#s.lines + 1) / 2 - i) * (s.kind == "door" and 1.25 or 1.15) * em
+  return s.y + ((#s.lines + 1) / 2 - i) * 1.25 * em
 end
 
--- Signs are made MARGIN ahead of the view, which is further than it jumps from one fixed panel to the next; the set is
--- looked at again once the view has moved STEP or changed size.
+-- The great hall's two floors are seen at once, but only the names of the visitor's own are shown: whether the view is
+-- the ground floor's, and which names that hides. `ground`: a name for down there that hangs higher.
+function M.low(cam) return cam.y + cam.h / 2 < Plan.WALL + Plan.UPSTAIRS / 2 end
+function M.hidden(s, plan, low)
+  local room = plan.room_at(s.x)
+  if not (room and room.balcony) then return false end
+  return (s.ground or s.y < room.balcony) ~= low
+end
+
+-- A way out towards the viewer: how far its arrows bob, and whether a visitor at x, y is where Down takes it.
+M.BOB = 3 * Plan.U
+local REACH = 90 * Plan.U -- lua/hall_walk.lua's
+function M.at_exit(exit, x, y) return math.abs(y - exit.y) < 1e-6 and math.abs(x - exit.x) <= REACH end
+
+-- Signs are made MARGIN ahead of the view; the set is looked at again once the view has moved STEP or changed size.
 M.MARGIN, M.STEP = 700 * Plan.U, 100 * Plan.U
 function M.moved(seen, cam)
   return math.abs(cam.x - seen.x) > M.STEP or math.abs(cam.y - seen.y) > M.STEP or cam.w ~= seen.w or cam.h ~= seen.h
-end
-function M.near(s, cam)
-  return math.abs(s.x - cam.x) <= (s.w + cam.w) / 2 + M.MARGIN and math.abs(s.y - cam.y) <= (s.h + cam.h) / 2 + M.MARGIN
 end
 
 return M

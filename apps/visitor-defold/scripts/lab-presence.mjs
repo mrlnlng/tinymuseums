@@ -6,8 +6,11 @@
 //   - joins a third visitor from Node with a native ticket (no Origin header, as the installed app's
 //     extension-websocket connects), standing beside A, and has it say a line; expects TM_PRESENCE said on
 //     both pages and screenshots A with the speech bubble;
-//   - opens A's chat panel (the line, 3 here, both others listed) and screenshots it.
+//   - says things from A's chat panel (the page's own, web/engine_template.html #tm-chat) and is refused for the usual reasons;
+//     the visitors are signed in, as a guest may only listen.
 // Usage: node scripts/lab-presence.mjs [bundle-dir] [out-dir]
+//   HALL=1280x720,390x844 only checks two visitors about the two-storey hall at those sizes: on each side of the Fun Zone's
+//   join with the balcony, one above the other, and through an arch. It needs a test-hooks bundle.
 //   BADGE=844x390,375x667 only checks the owner's verified badge at those sizes: over both heads, in the
 //   Online list, on a chat line and on the player card.
 import { spawn } from 'node:child_process'
@@ -20,6 +23,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { signTicket } from '../../../packages/core/src/presence/ticket.ts'
 import { nameFromSeed } from '../../../packages/core/src/presence/names.ts'
+import { hallPlan } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const repo = join(app, '../..')
@@ -29,7 +33,7 @@ const W = 390
 const H = 844
 const SECRET = 'lab-presence-secret'
 const ROOM_PORT = Number(process.env.ROOM_PORT ?? 8797)
-const ROOM = 'hall-e2'
+const ROOM = 'hall-e5'
 mkdirSync(out, { recursive: true })
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
@@ -40,7 +44,7 @@ const ROOMS = new Set([ROOM, 'atelier', OPEN_HOME])
 const ticketFor = async (seed, native = false, home = SHUT_HOME, room = ROOM) => {
   const exp = Date.now() + (native ? 60_000 : 600_000)
   const name = nameFromSeed(seed)
-  const ticket = await signTicket({ pid: randomPid(), name, room, exp, home, ...(process.env.BADGE ? { verified: true, member: true } : {}), ...(native ? { kind: 'native' } : {}) }, SECRET)
+  const ticket = await signTicket({ pid: randomPid(), name, room, exp, home, member: true, ...(process.env.BADGE ? { verified: true } : {}), ...(native ? { kind: 'native' } : {}) }, SECRET)
   return { ticket, exp, url: `http://127.0.0.1:${ROOM_PORT}`, name, ...(process.env.BADGE ? { verified: true } : {}) }
 }
 
@@ -49,8 +53,10 @@ const server = createServer(async (req, res) => {
   if (path === '/api/presence/ticket' && req.method === 'POST') {
     let body = ''
     for await (const chunk of req) body += chunk
-    const { room, seed } = JSON.parse(body || '{}')
-    if (!(ROOMS.has(room) || (process.env.BADGE && /^hall-e\d+$/.test(room))) || !Number.isInteger(seed)) return res.writeHead(400).end('{"error":"invalid"}')
+    const { room: asked, seed } = JSON.parse(body || '{}')
+    // A test-hooks build puts every visitor in a hall of their own (main/hall.script); here they share one.
+    const room = /^hall-e\d+$/.test(asked) ? ROOM : asked
+    if (!ROOMS.has(room) || !Number.isInteger(seed)) return res.writeHead(400).end('{"error":"invalid"}')
     res.writeHead(200, { 'content-type': 'application/json' })
     return res.end(JSON.stringify(await ticketFor(seed, false, SHUT_HOME, room)))
   }
@@ -61,6 +67,9 @@ const server = createServer(async (req, res) => {
     return json({ v: 1, doors: [], room: { slug: OPEN_HOME, ownerName: 'Lab Owner', width: 20, open: true, canEdit: false,
       placements: [{ id: 'wall1', kind: 'finish', ref: 'wallpaper-pink-stripes', zone: 'wallpaper', x: 0 }] } })
   }
+  if (path === '/api/me') return json({ member: { id: '11111111-1111-4111-8111-111111111111', email: 'm@example.test' } })
+  if (path === '/api/me/slots') return json({ slots: {} })
+  if (path === '/api/wallet') return json({ balance: 0, items: [], bait: {}, today: { coin: 0, games: 0, note: 0 } })
   if (path.startsWith('/api/')) return res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"not_found"}')
   const file = normalize(join(root, path === '/' ? 'index.html' : path))
   if (!file.startsWith(root) || !existsSync(file)) return res.writeHead(404).end()
@@ -105,7 +114,7 @@ async function badges(visitor, waitFor) {
     await context.addInitScript(() => { for (const k of ['peanut-welcome', 'swipe-hint', 'keep-sideways']) sessionStorage.setItem('tiny-museum:' + k, '1') })
     const v = await visitor(size, context)
     await waitFor(v, /^TM_PRESENCE open /)
-    const room = v.lines.findLast((l) => l.startsWith('TM_PRESENCE join ')).split(' ')[2]
+    const room = ROOM
     const grant = await ticketFor(424242, true, OPEN_HOME, room)
     const ws = new WebSocket(`ws://127.0.0.1:${ROOM_PORT}/room/${room}-s0`)
     const welcome = await new Promise((resolve, reject) => {
@@ -143,6 +152,97 @@ async function badges(visitor, waitFor) {
     await new Promise((r) => setTimeout(r, 500))
   }
 }
+/** Two visitors about the two-storey hall, one pair of pages per size. */
+async function hall(visitor, waitFor) {
+  const plan = hallPlan(), U = plan.U, UP = plan.UPSTAIRS
+  const check = (ok, what) => { console.log(`${ok ? 'PASS' : 'FAIL'} ${what}`); if (!ok) failures.push(what) }
+  const at = (id, rx, up = 0) => { const q = plan.rooms.find((q) => q.id === id); return [q.x0 + rx * U, q.y0 + up * U] }
+  const hook = async (v, h) => { await v.page.evaluate((h) => { window.__tmHook = h }, h); await v.page.waitForFunction(() => !window.__tmHook, null, { timeout: 15000 }) }
+  const place = async (v, [x, y]) => { await hook(v, `goto:${x.toFixed(4)},${y.toFixed(4)}`); await v.page.waitForTimeout(1200) }
+  const world = async (v) => {
+    const from = v.lines.length
+    await hook(v, 'world'); await waitFor(v, /^TM_WORLD strip/, 5000, from); await v.page.waitForTimeout(100)
+    const rows = v.lines.slice(from).filter((l) => l.startsWith('TM_WORLD ')).map((l) => l.split(' ').slice(1)), num = (kind) => rows.find((l) => l[0] === kind).slice(1).map(Number)
+    return { camera: num('camera'), me: num('character'), strips: rows.filter((l) => l[0] === 'strip').map(([, room, dx, x0, x1]) => ({ room, dx: +dx, x0: +x0, x1: +x1 })) }
+  }
+  const step = async (v, key, ms = v.near ? 100 : 350) => { await v.page.keyboard.down(key); await v.page.waitForTimeout(ms); await v.page.keyboard.up(key); await v.page.waitForTimeout(5000) } // a software renderer runs the game's clock slow
+  // Where the game drew `name` for v since line `from` (its hit box, logged at most once a second as the picture changes), in the page's px.
+  const drawn = async (v, name, from) => {
+    const c = await v.page.evaluate(() => { const b = document.querySelector('canvas').getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height } }), k = Math.min(c.w / 390, c.h / 844)
+    return v.lines.slice(from).filter((l) => l.startsWith(`TM_PRESENCE hit ${name} at `)).map((l) => l.split(' at ')[1].split(' ').map(Number)).map(([x, y]) => [c.x + (c.w - 390 * k) / 2 + x * k, c.y + (c.h - 844 * k) / 2 + y * k, c])
+  }
+  // Where a visitor standing at x, y is to be seen by v, through the strips that show the rooms side by side: their middle, in the page's px.
+  const expected = async (v, [x, y]) => {
+    const w = await world(v), s = w.strips.find((s) => s.room === plan.rooms.find((q) => x >= q.x0 - 1e-3 && x <= q.x1 + 1e-3)?.id), [cx, cy, vw, vh] = w.camera
+    const c = await v.page.evaluate(() => { const b = document.querySelector('canvas').getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height } })
+    return s && [c.x + ((x + s.dx - cx) / vw + 0.5) * c.w, c.y + (0.5 - (y + 82 * U - cy) / vh) * c.h, c.h / vh * U]
+  }
+  // v takes a step, so that whoever is on view is logged anew, and `other` must be where they stand, or nowhere.
+  const sees = async (v, other, key, what) => {
+    const from = v.lines.length
+    await step(v, key)
+    const spot = (await world(other)).me, want = await expected(v, spot), got = (await drawn(v, other.name, from)).at(-1)
+    const off = want && got && [got[0] - want[0], got[1] - want[1]].map((d) => d / want[2])
+    check(off && Math.abs(off[0]) < 30 && Math.abs(off[1]) < 40, `${what}: ${v.label} sees ${other.label} where they stand${off ? `, ${off.map((d) => d.toFixed(0))} units off` : `: ${got ? 'drawn, but their room is not on screen' : 'not drawn'}`}`)
+  }
+  const misses = async (v, other, key, what) => {
+    const from = v.lines.length
+    await step(v, key)
+    const got = await drawn(v, other.name, from)
+    check(!got.length, `${what}: ${v.label} does not see ${other.label}${got.length ? `, but at ${got.at(-1).slice(0, 2).map((n) => n.toFixed(0))}` : ''}`)
+  }
+  const wide = plan.rooms.find((q) => q.id === 'fun').w
+  for (const size of process.env.HALL.split(',')) {
+    const [w, h] = size.split('x').map(Number), phone = Math.min(w, h) < 500
+    const open = async (label) => {
+      const context = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone })
+      const v = await visitor(label, context)
+      await waitFor(v, /^TM_PRESENCE open /, 60000); await waitFor(v, /^TM_INTRO done/, 15000)
+      return v
+    }
+    console.log(`-- ${size}`)
+    const [a, b] = await Promise.all([open('A'), open('B')])
+    a.near = b.near = phone // a phone shows about 340 units: they stand closer, and step less
+    for (const v of [a, b]) await place(v, at('foyer', v === a ? 1300 : phone ? 1360 : 1450))
+    const met = await Promise.all([a, b].map((v) => waitFor(v, /^TM_PRESENCE visitor /)))
+    if (met.some((l) => !l)) { await a.context.close(); await b.context.close(); continue }
+    const name = (l) => l.replace(/^TM_PRESENCE visitor (.+) \S+$/, '$1')
+    b.name = name(met[0]); a.name = name(met[1])
+    await sees(a, b, 'ArrowLeft', 'in one room'); await sees(b, a, 'ArrowRight', 'in one room')
+    // The join, from both sides; then B walks over it.
+    await place(a, at('fun', wide - (phone ? 45 : 110))); await place(b, at('great', phone ? 40 : 90, UP / U))
+    await sees(a, b, 'ArrowLeft', 'across the join'); await sees(b, a, 'ArrowRight', 'across the join')
+    await a.page.screenshot({ path: join(out, `hall-join-a-${size}.png`) }); await b.page.screenshot({ path: join(out, `hall-join-b-${size}.png`) })
+    await place(a, at('fun', wide - 60)); await place(b, at('great', 200, UP / U))
+    let from = a.lines.length
+    await b.page.keyboard.down('ArrowLeft'); await b.page.waitForTimeout(1300); await b.page.keyboard.up('ArrowLeft'); await b.page.waitForTimeout(1500)
+    const over = await world(b)
+    check(over.me[0] < plan.rooms.find((q) => q.id === 'fun').x1 + U && over.me[0] > plan.rooms.find((q) => q.id === 'fun').x0, 'B walks over the join into the Fun Zone')
+    const trail = (await drawn(a, b.name, from)).map(([x]) => x)
+    check(trail.length > 0 && trail.every((x, i) => i === 0 || x <= trail[i - 1] + 40), `and A sees them come, one way all along: ${trail.map((x) => x.toFixed(0)).join(' ')}`)
+    // One floor above the other: B in the Fun Zone is over no one in the Foyer; on the balcony B is seen up there, not on the floor.
+    await place(a, at('foyer', 700)); await place(b, at('fun', 700))
+    await misses(a, b, 'ArrowLeft', 'a floor apart'); await misses(b, a, 'ArrowRight', 'a floor apart')
+    await place(a, at('great', 700)); await place(b, at('great', 800, UP / U))
+    await sees(a, b, 'ArrowLeft', 'from under the balcony')
+    // Through the arch from the great hall to the green gallery: gone from one, and at the runner in the other without a slide.
+    const arch = plan.portals.find((q) => q.room === 'great' && q.kind === 'arch' && q.y === 0), end = plan.portals.find((q) => q.id === arch.to).arrive
+    await place(b, [arch.x, arch.y]); await place(a, [end.x + 150 * U, end.y])
+    await misses(a, b, 'ArrowRight', 'before the arch')
+    from = a.lines.length
+    await b.page.keyboard.down('ArrowUp'); await b.page.waitForTimeout(1500); await b.page.keyboard.up('ArrowUp'); await b.page.waitForTimeout(2500)
+    const through = (await world(b)).me, want = await expected(a, through), path = await drawn(a, b.name, from)
+    check(plan.rooms.find((q) => q.id === 'green').x0 <= through[0] && through[0] < plan.rooms.find((q) => q.id === 'green').x1, 'B goes through the arch')
+    check(want && path.length > 0 && path.every(([x]) => Math.abs(x - want[0]) < 60 * want[2]), `and is at the new place at once, with no slide: ${path.map(([x]) => x.toFixed(0)).join(' ')} for ${want?.[0].toFixed(0)}`)
+    await a.page.screenshot({ path: join(out, `hall-arch-${size}.png`) })
+    // The same after a trip from far off (the map's): the pond bay to A's side.
+    await place(b, at('pond', 1540)); from = a.lines.length
+    await place(b, [end.x - 60 * U, end.y]); await b.page.waitForTimeout(1500)
+    const trip = await expected(a, (await world(b)).me), marks = await drawn(a, b.name, from)
+    check(trip && marks.length > 0 && marks.every(([x]) => Math.abs(x - trip[0]) < 30 * trip[2]), `a trip sets B down there at once: ${marks.map(([x]) => x.toFixed(0)).join(' ')} for ${trip?.[0].toFixed(0)}`)
+    await a.context.close(); await b.context.close()
+  }
+}
 const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 let bot, botBeat, botState
 try {
@@ -150,9 +250,15 @@ try {
     context ??= await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 3 })
     const page = await context.newPage()
     const lines = []
+    // The room the ticket is for, whichever hall this build asked to join (see the ticket route above).
+    await page.addInitScript((room) => {
+      const Socket = window.WebSocket
+      window.WebSocket = class extends Socket { constructor(url, ...rest) { super(String(url).replace(/\/room\/hall-e\d+-s/, `/room/${room}-s`), ...rest) } }
+      try { sessionStorage.setItem('tiny-museum:peanut-welcome', '1'); if (sessionStorage.getItem('tm-chat-open') === null) sessionStorage.setItem('tm-chat-open', '0') } catch {}
+    }, ROOM)
     page.on('console', (m) => {
       const t = m.text()
-      if (/^TM_(PRESENCE|CHAT|CARD|DBG)/.test(t) || /error/i.test(t)) { lines.push(t); console.log(`${label}: ${t}`) }
+      if (/^TM_(PRESENCE|CHAT|TOOLBAR|CARD|DBG|WORLD|INTRO)/.test(t) || /error/i.test(t)) { lines.push(t); if (!/^TM_WORLD/.test(t)) console.log(`${label}: ${t}`) }
     })
     page.on('pageerror', (e) => { lines.push(`pageerror ${e.message}`); console.log(`${label}: pageerror ${e.message}`) })
     await page.goto(`${origin}/index.html`)
@@ -169,7 +275,8 @@ try {
     failures.push(`${v.label}: no line matching ${pattern}`)
     return null
   }
-  if (process.env.BADGE) await badges(visitor, waitFor)
+  if (process.env.HALL) await hall(visitor, waitFor)
+  else if (process.env.BADGE) await badges(visitor, waitFor)
   else {
   const a = await visitor('A')
   const b = await visitor('B')
@@ -212,71 +319,81 @@ try {
   await a.page.waitForTimeout(600)
   await a.page.screenshot({ path: join(out, 'a-bubble.png') })
 
-  // The chat button (.chat-dock: 16 px from the right, 18 from the bottom, 40 px).
-  await press(a.page, W - 16 - 20, H - 18 - 20)
-  await a.page.waitForTimeout(500)
+  // The page's own chat panel: its bubble opens it, and it lists the line that was said.
+  const chat = () => a.page.evaluate(() => { const p = document.getElementById('tm-chat'), f = document.getElementById('tm-toolbar-text')
+    return { open: p.classList.contains('tm-on'), typing: document.activeElement === f, text: f.value,
+      lines: [...document.querySelectorAll('#tm-toolbar-log-list .tm-tb-line:not(.tm-tb-notice)')].map((l) => l.textContent), note: [...document.querySelectorAll('#tm-toolbar-log-list .tm-tb-notice')].map((l) => l.textContent).join(' ') } })
+  const until = async (what, ok, ms = 10_000) => {
+    let c
+    for (const end = Date.now() + ms; Date.now() < end;) { c = await chat(); if (ok(c)) return c; await a.page.waitForTimeout(100) }
+    failures.push(`A's chat: ${what}: ${JSON.stringify(c)}`)
+    return c
+  }
+  await a.page.click('#tm-chat-open')
+  await a.page.click('#tm-chat-tab-chat')
+  await until('the panel opens on the line that was said', (c) => c.open && c.lines.some((l) => l.includes('Hello from the bench!')))
   await a.page.screenshot({ path: join(out, 'a-panel.png') })
+  await a.page.click('#tm-chat-min')
+  await until('its button minimises it', (c) => !c.open)
 
-  // Sending (ChatButton.tsx): the panel opened with its text box focused; Enter sends and closes it.
+  // Enter in the room opens it with the text box focused; Enter there sends, and the line joins the list.
   const botHeard = []
   bot.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'said') botHeard.push(m.text) }
+  await a.page.keyboard.press('Enter', { delay: 100 })
+  await until('Enter opens it with its text box focused', (c) => c.open && c.typing)
   await a.page.keyboard.type('Hello everyone')
-  await a.page.waitForTimeout(300)
   await a.page.screenshot({ path: join(out, 'a-typed.png') })
   let from = a.lines.length
   await a.page.keyboard.press('Enter')
   await waitFor(a, /^TM_PRESENCE sent Hello everyone$/, 10_000, from)
-  await waitFor(a, /^TM_CHAT closed /, 10_000, from)
-  // Too soon (SAY_GAP 1.5 s): asked at once, before the slow waits below can use the gap up (swiftshader
-  // screenshots alone take longer than it). Enter in the room opens the panel again, history kept.
-  from = a.lines.length
-  await a.page.keyboard.down('Enter'); await a.page.waitForTimeout(100); await a.page.keyboard.up('Enter')
-  await waitFor(a, /^TM_CHAT open 2 lines$/, 10_000, from)
-  await a.page.keyboard.type('again')
-  await a.page.keyboard.press('Enter')
-  await waitFor(a, /^TM_CHAT note One moment — that was quick\.$/, 10_000, from)
-  await a.page.screenshot({ path: join(out, 'a-note-too-soon.png') })
+  await waitFor(a, /^TM_TOOLBAR send \d+ ok$/, 10_000, from)
+  await until('the sent line is listed and the box is empty', (c) => c.text === '' && c.lines.some((l) => l.includes('Hello everyone')))
   await waitFor(b, /^TM_PRESENCE said .+: Hello everyone$/)
   if (!botHeard.includes('Hello everyone')) failures.push('the native visitor did not hear A')
-  // Then empty, then a link: each leaves the panel open with the web's note.
+  // Two at once (SAY_GAP 1.5 s, and the page itself holds back a second send for 0.4 s): the second is refused. A slow
+  // machine may use the gap up between them, so the pair is said again until one falls within it.
+  const QUICK = 'One moment — that was quick.'
+  from = a.lines.length
+  for (let i = 0; i < 5 && !a.lines.slice(from).includes(`TM_CHAT note ${QUICK}`); i++) {
+    await a.page.waitForTimeout(1700)
+    for (const n of [1, 2]) { await a.page.fill('#tm-toolbar-text', `again ${i}${n}`); await a.page.keyboard.press('Enter'); await a.page.waitForTimeout(450) }
+    await a.page.waitForTimeout(500)
+  }
+  await waitFor(a, new RegExp(`^TM_CHAT note ${QUICK}$`), 1000, from)
+  await until('the panel says why', (c) => c.open && c.note.includes(QUICK))
+  await a.page.screenshot({ path: join(out, 'a-note-too-soon.png') })
+  // Nothing typed: nothing is sent.
   await a.page.waitForTimeout(1600)
-  await a.page.keyboard.press('Control+A'); await a.page.keyboard.press('Backspace')
   from = a.lines.length
-  await a.page.keyboard.press('Enter')
-  await waitFor(a, /^TM_CHAT note Type something first\.$/, 10_000, from)
-  await a.page.waitForTimeout(300)
-  await a.page.screenshot({ path: join(out, 'a-note-empty.png') })
-  from = a.lines.length
-  await a.page.keyboard.type('see example.com')
-  await a.page.keyboard.press('Enter')
+  await a.page.fill('#tm-toolbar-text', ''); await a.page.keyboard.press('Enter')
+  await a.page.waitForTimeout(1500)
+  if (a.lines.slice(from).some((l) => /^TM_(TOOLBAR|PRESENCE) (send|sent)/.test(l))) failures.push('an empty box was sent')
+  // A link is refused before it leaves.
+  await a.page.fill('#tm-toolbar-text', 'see example.com'); await a.page.keyboard.press('Enter')
   await waitFor(a, /^TM_CHAT note Messages can't include links, emails or phone numbers\.$/, 10_000, from)
+  await until('the panel says no links', (c) => /links, emails or phone numbers/.test(c.note) && c.text === 'see example.com')
   await a.page.screenshot({ path: join(out, 'a-note-contact.png') })
-  // Escape closes the panel; the text stays in the box, as the web's input keeps it.
-  from = a.lines.length
+  // Escape leaves the box; the panel and the text stay.
   await a.page.keyboard.press('Escape')
-  await waitFor(a, /^TM_CHAT closed /, 10_000, from)
-  // The room's own refusal (profanity is checked there): sent and closed, then the note arrives.
+  await until('Escape leaves the text box', (c) => c.open && !c.typing && c.text === 'see example.com')
+  // The room's own refusal (profanity is checked there) comes after the line has gone out.
   await a.page.waitForTimeout(1600)
-  await a.page.keyboard.down('Enter'); await a.page.waitForTimeout(100); await a.page.keyboard.up('Enter')
-  await a.page.waitForTimeout(400)
-  await a.page.keyboard.press('Control+A'); await a.page.keyboard.press('Backspace')
   from = a.lines.length
-  await a.page.keyboard.type('what the fuck')
-  await a.page.keyboard.press('Enter')
+  await a.page.fill('#tm-toolbar-text', 'what the fuck'); await a.page.keyboard.press('Enter')
   await waitFor(a, /^TM_PRESENCE refused blocked$/, 10_000, from)
   await waitFor(a, /^TM_CHAT note That message isn't allowed\.$/, 10_000, from)
+  await a.page.keyboard.press('Escape')
 
-  // The history survives a reload in the same tab (sessionStorage, as chat-history.ts keeps it).
+  // The history survives a reload in the same tab (sessionStorage, as chat-history.ts keeps it), and so does the open panel.
+  // A test-hooks build joins another hall after a reload, so only a plain one can show this.
   from = a.lines.length
+  const hooked = await a.page.evaluate(() => { window.__tmHook = '?'; return new Promise((r) => setTimeout(() => r(window.__tmHook === ''), 1500)) })
   await a.page.reload()
   await waitFor(a, /^TM_PRESENCE open /, 30_000, from)
-  await a.page.waitForTimeout(1500)
-  from = a.lines.length
-  await press(a.page, W - 16 - 20, H - 18 - 20)
-  await waitFor(a, /^TM_CHAT open 3 lines$/, 10_000, from)
-  await a.page.waitForTimeout(400)
+  if (hooked) console.log('chat history after a reload not checked: this bundle has test hooks (use the plain one)')
+  else await until('the history is there after a reload', (c) => c.open && ['Hello from the bench!', 'Hello everyone'].every((t) => c.lines.some((l) => l.includes(t))), 15_000)
   await a.page.screenshot({ path: join(out, 'a-history-after-reload.png') })
-  await a.page.keyboard.press('Escape')
+  await a.page.click('#tm-chat-min')
 
   // Player cards (player-card.ts): tap the native visitor (an open room), then B (a closed one), then the
   // lit door, which enters the room (Session.visit).
@@ -436,4 +553,4 @@ if (failures.length) {
   console.error(`FAILED\n${failures.join('\n')}`)
   process.exit(1)
 }
-console.log(`ok: screenshots in ${out}`)
+console.log(`PASSED: screenshots in ${out}`)

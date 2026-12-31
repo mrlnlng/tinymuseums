@@ -1,6 +1,11 @@
 import Link from 'next/link'
+import { anchorLabel, annexColumns, doorName, placeHallDoors } from '@tiny/core/rooms'
 import Message from '@/shared/components/Message'
 import Frame, { AtelierFrame } from '@/features/studio/components/Frame'
+import HallMap from '@/features/studio/components/HallMap'
+import { doorsService } from '@/features/studio/doors-service-instance'
+import { artRooms } from '@/features/studio/hall-map'
+import { doorArtUrl } from '@/features/rooms/door-art'
 import { requireArtist } from '@/shared/lib/session'
 import { publishAction, publishAllAction } from '@/features/studio/actions'
 import { studioService } from '@/features/studio/studio-service-instance'
@@ -10,11 +15,13 @@ export const dynamic = 'force-dynamic'
 export default async function StudioHome({ searchParams }: { searchParams: Promise<{ m?: string; k?: string }> }) {
   const { m, k } = await searchParams
   const artist = await requireArtist()
-  const overview = await studioService.overview(artist)
+  const [overview, { published, paintings }] = await Promise.all([studioService.overview(artist), doorsService.state()])
   const { counts, waiting, links, needsLook } = overview
   const hall = overview.rooms.find((room) => room.id === 'hall')
   const atelier = overview.rooms.find((room) => room.id === 'atelier')
   const pond = overview.rooms.find((room) => room.id === 'pond')
+  // As visitors find it now: the published doors, and the rooms they and the paintings open.
+  const placed = placeHallDoors(published.filter((door) => door.room === 'hall'))
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
   return (
@@ -92,6 +99,24 @@ export default async function StudioHome({ searchParams }: { searchParams: Promi
             <span className="st-foot"><span>No frames · {plural(pond?.doors ?? 0, 'door')}</span></span>
           </Link>
         </div>
+      </section>
+
+      <section className="st-card">
+        <div className="st-card-head">
+          <h2>The hall, floor by floor</h2>
+          <Link href={links.doors}>Move its doors</Link>
+        </div>
+        <p className="st-small st-muted" style={{ marginTop: 0 }}>Choose a room to visit it in the museum. Doors stand where visitors find them now.</p>
+        <HallMap
+          compact
+          doorRooms={annexColumns(placed)}
+          artRooms={artRooms(paintings.length)}
+          roomHref={(id) => `/museum?hallRoom=${id}`}
+          marks={placed.map(({ door, anchor }) => ({
+            anchor,
+            node: <img src={doorArtUrl(door.style)} alt={`${doorName(door)}: ${anchorLabel(anchor)}`} />,
+          }))}
+        />
       </section>
 
       <div className="st-two">

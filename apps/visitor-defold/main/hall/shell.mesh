@@ -1,8 +1,9 @@
 material: "/main/hall/shell.material"
 vertices: "/main/hall/shell.buffer"
-textures: "/assets/room/wallpaper-ornate.png"
+textures: "/assets/hall/hall-wallpaper.png"
 textures: "/assets/hall-fx/glow.png"
-textures: "/assets/room/floor-honey.png"
+textures: "/assets/hall/floor.png"
 textures: "/assets/hall/garland.png"
+textures: "/assets/hall/hall-baseboard.png"
 primitive_type: PRIMITIVE_TRIANGLES
 position_stream: "position"

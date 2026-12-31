@@ -26,3 +26,25 @@ embedded_components {
   data: "prototype: \"/main/signs/mark.go\"\n"
   ""
 }
+components {
+  id: "placards"
+  component: "/main/signs/placards.script"
+}
+embedded_components {
+  id: "text"
+  type: "factory"
+  data: "prototype: \"/main/signs/placard-text.go\"\n"
+  ""
+}
+embedded_components {
+  id: "line"
+  type: "factory"
+  data: "prototype: \"/main/signs/placard-line.go\"\n"
+  ""
+}
+embedded_components {
+  id: "wrap"
+  type: "factory"
+  data: "prototype: \"/main/signs/placard-wrap.go\"\n"
+  ""
+}

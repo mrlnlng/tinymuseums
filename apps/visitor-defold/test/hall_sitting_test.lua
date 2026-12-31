@@ -148,3 +148,18 @@ test("sitting: a wheel or a tap on the floor on the way calls the walk to the be
   run(t, s, view, 0.1)
   eq(s.state, "free") eq(t.held_at, nil)
 end)
+
+test("sitting: someone resting at either end of a stair, on it, or on another floor stays there", function()
+  local s = plan.stairs[2]
+  for _, place in ipairs { { s.top_x, s.top_y }, { s.top_x + 140 * Plan.U, s.top_y }, { s.x, 0 }, { plan.stairs[1].top_x, s.top_y } } do
+    local t, view = visitor(place[1], place[2])
+    local sit = Sitting.new(b3)
+    run(t, sit, view, 12)
+    eq(sit.state, "free") near(t.x, place[1], 1e-9)
+  end
+  local t, view = visitor(s.x, 0)
+  t:key("up", true) run(t, Sitting.new(b3), view, 1) t:key("up", false)
+  local sit, y = Sitting.new(b3), t.y
+  run(t, sit, view, 12)
+  eq(sit.state, "free") eq(t.y, y)
+end)

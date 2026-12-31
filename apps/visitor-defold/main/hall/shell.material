@@ -7,6 +7,11 @@ vertex_constants {
   name: "mtx_worldviewproj"
   type: CONSTANT_TYPE_WORLDVIEWPROJ
 }
+fragment_constants {
+  name: "clearing"
+  type: CONSTANT_TYPE_USER
+  value { x: 0.0 y: 1.0 z: 2.0 w: 0.0 }
+}
 samplers {
   name: "damask"
   wrap_u: WRAP_MODE_REPEAT
@@ -30,6 +35,13 @@ samplers {
 }
 samplers {
   name: "garland"
+  wrap_u: WRAP_MODE_REPEAT
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_LINEAR_MIPMAP_LINEAR
+  filter_mag: FILTER_MODE_MAG_LINEAR
+}
+samplers {
+  name: "skirting"
   wrap_u: WRAP_MODE_REPEAT
   wrap_v: WRAP_MODE_CLAMP_TO_EDGE
   filter_min: FILTER_MODE_MIN_LINEAR_MIPMAP_LINEAR

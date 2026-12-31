@@ -18,6 +18,9 @@
 -- switches (?tm=1, lab=, the test switches) and drops the hash (M10; the template's write()).
 -- `?room=<slug>` is the old address and still opens that room; the canonical path replaces it.
 --
+-- `?hallRoom=<id>` opens the hall in one of its rooms (lua/hall_arrival.lua), once: only the address the page was opened
+-- with counts, and what the player writes never names it.
+--
 -- `?play=bakery` opens that game over the hall (main/bakery/loader.script); an unknown name does nothing.
 --
 -- Native builds have no html5.*: every browser call below is behind `if html5` and they fall back to
@@ -131,7 +134,8 @@ function M.parse(path, search)
   if path == "/museum/pond" then return { room = "pond", from = from } end
   if path == "/museum" then
     local room = legacy_room(search)
-    return room and { room = "personal", slug = room } or { room = "hall", from = from }
+    -- A hall room's id has a door id's letters; whether the hall has such a room is its own to say.
+    return room and { room = "personal", slug = room } or { room = "hall", from = from, hall_room = door_of(query_value(search, "hallRoom")) }
   end
   if path == "/" then return { room = "landing" } end
   return { room = "hall" }

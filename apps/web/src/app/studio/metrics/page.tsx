@@ -54,7 +54,8 @@ async function SectionBody({ id, days, artistId }: { id: MetricSectionId; days: 
           </div>
           <p className="st-small st-muted">
             A spreadsheet of every member’s email, name, join date, whether they confirmed it, and whether they asked for museum news.
-            Only send news to the people marked “yes” there: the others never agreed to it.
+            Only send news to the people marked “yes” there: the others never agreed to it.{' '}
+            <Link href="/studio/metrics/people">Filter members and download only some</Link>
           </p>
         </section>
       ) : null}

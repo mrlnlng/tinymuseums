@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useMemo, useState } from 'react'
 import { giveStampsAction } from '../actions'
+import { contactsCsv, memberMatches } from '../metrics-service'
 import VerifiedBadge from './VerifiedBadge'
 
 export interface MemberItem {
@@ -14,6 +15,8 @@ export interface MemberItem {
   active: string
   confirmed: boolean
   verified: boolean
+  news: boolean
+  status: string | null
   stamps: number
   things: number
   fish: number
@@ -32,21 +35,35 @@ const compare = (sort: Sort) => (a: MemberItem, b: MemberItem) => {
   return a[sort] < b[sort] ? 1 : a[sort] > b[sort] ? -1 : 0
 }
 
-/** Filtered here rather than by address, so a searched email never lands in a URL or a log. */
+const EITHER = { '': null, yes: true, no: false } as const
+type Either = keyof typeof EITHER
+
+function downloadEmails(members: readonly MemberItem[]) {
+  const csv = contactsCsv(members.map((m) => ({ ...m, name: m.name === 'No name yet' ? '' : m.name, joined: new Date(m.joined) })))
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = `tiny-museum-members-${new Date().toISOString().slice(0, 10)}.csv`
+  document.body.append(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** Filtered and downloaded here rather than by address, so a searched email never lands in a URL or a log. */
 export default function MemberList({ members, giftKey, maxGift }: { members: MemberItem[]; giftKey: string; maxGift: number }) {
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<Sort>('joined')
   const [only, setOnly] = useState(false)
+  const [news, setNews] = useState<Either>('')
+  const [confirmed, setConfirmed] = useState<Either>('')
   const [limit, setLimit] = useState(PAGE)
   const [chosen, setChosen] = useState<string[]>([])
   const [amount, setAmount] = useState('')
   const [sent, setSent] = useState(false)
-  const found = useMemo(() => {
-    const text = search.trim().toLowerCase()
-    return members
-      .filter((m) => (!only || m.verified) && (!text || m.name.toLowerCase().includes(text) || m.email.toLowerCase().includes(text)))
-      .sort(compare(sort))
-  }, [members, search, sort, only])
+  const found = useMemo(() => members
+    .filter((m) => memberMatches(m, { text: search, verified: only, news: EITHER[news], confirmed: EITHER[confirmed] }))
+    .sort(compare(sort)), [members, search, sort, only, news, confirmed])
 
   return (
     <section className="st-card">
@@ -57,8 +74,19 @@ export default function MemberList({ members, giftKey, maxGift }: { members: Mem
             {SORTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
+        <label>Newsletter{' '}
+          <select value={news} onChange={(e) => setNews(e.target.value as Either)}>
+            <option value="">On or off</option><option value="yes">On</option><option value="no">Off</option>
+          </select>
+        </label>
+        <label>Email{' '}
+          <select value={confirmed} onChange={(e) => setConfirmed(e.target.value as Either)}>
+            <option value="">Confirmed or not</option><option value="yes">Confirmed</option><option value="no">Not confirmed</option>
+          </select>
+        </label>
         <label><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Verified only</label>
         <span className="st-small st-muted" role="status">{found.length.toLocaleString('en-US')} {found.length === 1 ? 'member' : 'members'}</span>
+        <button type="button" className="st-btn primary" disabled={found.length === 0} onClick={() => downloadEmails(found)}>Download this list</button>
       </div>
       <form className="st-find" action={giveStampsAction} onSubmit={() => setSent(true)}>
         <input type="hidden" name="key" value={giftKey} />
@@ -84,7 +112,7 @@ export default function MemberList({ members, giftKey, maxGift }: { members: Mem
                   </td>
                   <td>
                     <Link href={`/studio/metrics/people/${m.id}`}>{m.name}</Link>{m.verified ? <VerifiedBadge /> : null}
-                    <div className="st-small st-muted">{m.email}{m.confirmed ? '' : ' · not confirmed'}</div>
+                    <div className="st-small st-muted">{m.email}{m.confirmed ? '' : ' · not confirmed'}{m.news ? ' · newsletter on' : ''}</div>
                   </td>
                   <td className="num">{m.joined}</td>
                   <td className="num">{m.active}</td>

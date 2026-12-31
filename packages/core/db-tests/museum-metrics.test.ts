@@ -101,6 +101,10 @@ test('every member is listed with their own numbers, and the owner can verify on
   assert.equal(row?.email, email)
   assert.equal(row?.things, 1)
   assert.equal(row?.verified, false)
+  assert.deepEqual([row?.news, row?.status], [false, null])
+  await query(`update members set news_opt_in = true, email_status = 'bounced' where id = $1`, [id])
+  const changed = (await listMembers()).find((m) => m.id === id)
+  assert.deepEqual([changed?.news, changed?.status], [true, 'bounced'])
 
   const report = await memberReport(id)
   assert.ok(report)

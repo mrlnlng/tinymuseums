@@ -3684,7 +3684,7 @@ end
 local function share_catch(self)
   local v = self.reveal
   play("click")
-  Share.send(Share.catch_text(V.catch_of(v.species, v.variant).name, v.size_cm or 0, Share.link(Share.PATHS.fishing)))
+  Share.send(Share.catch_text(V.catch_of(v.species, v.variant).name, T.TIER_LABEL[v.tier] or "Common", Share.link(Share.PATHS.fishing)))
   self.sharing = true
 end
 

@@ -16,5 +16,5 @@ end)
 
 test("share: the score and the link are in the words", function()
   eq(Share.odyssey_text("1,940", "https://x/a"), "I scored 1,940 points in The Odyssey Dash at Inspiratiq’s Tiny Museum! Can you beat me?\nhttps://x/a")
-  eq(Share.catch_text("Moon Koi", 42.25, "https://x/b"):match("pond: (.-)!"), "Moon Koi, 42.2 cm")
+  eq(Share.catch_text("Moon Koi", "Rare", "https://x/b"):match("pond: (.-)!"), "Moon Koi (Rare)")
 end)

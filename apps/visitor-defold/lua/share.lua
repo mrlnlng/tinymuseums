@@ -35,8 +35,8 @@ function M.odyssey_text(points, link)
   return ("I scored %s points in The Odyssey Dash at %s! Can you beat me?\n%s"):format(points, BRAND, link)
 end
 
-function M.catch_text(name, size_cm, link)
-  return ("My catch at the %s pond: %s, %.1f cm! Can you land a bigger one?\n%s"):format(BRAND, name, size_cm, link)
+function M.catch_text(name, rarity, link)
+  return ("My catch at the %s pond: %s (%s)! Can you beat it?\n%s"):format(BRAND, name, rarity, link)
 end
 
 return M

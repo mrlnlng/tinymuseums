@@ -155,7 +155,7 @@ const fishing = (name, size, sheet, upright) => run(name, '/museum/pond?play=fis
   await page.waitForTimeout(4500)
   await press(at[0] + at[2] / 2, at[1] + at[3] / 2)
   const list = await v.shared()
-  check(gave(list, sheet, /^My catch at the .* pond: .+, 14\.2 cm!/, `${v.origin}/museum/pond?play=fishing`), `${name}: Share hands over the catch and the link`, JSON.stringify(list))
+  check(gave(list, sheet, /^My catch at the .* pond: Hermit Palette \(Uncommon\)! Can you beat it\?/, `${v.origin}/museum/pond?play=fishing`), `${name}: Share hands over the catch and the link`, JSON.stringify(list))
   await page.waitForTimeout(400); await shot('shared')
   check(!lines.some((l) => /^TM_FISH kept/.test(l)), `${name}: sharing leaves the card up`)
   const from = lines.length

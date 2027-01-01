@@ -21,7 +21,8 @@ function init(self)
 end
 
 -- The game is not on, nor on its way: the address and the page's turn card are the hall's again.
-local function put_away()
+local function put_away(self)
+  self.due = false
   Route.set_game(nil)
   Orientation.either(false)
 end
@@ -41,9 +42,16 @@ end
 -- into the run (the speed-ups and the multiplier), so a lab does not have to
 -- walk the hall to the computer (scripts/lab-odyssey).
 function update(self, dt)
+  -- The link's download starts with the hall's, behind the page's opening curtain. The first room's start puts the
+  -- download cards away (main/rooms.script go_to), so after that.
+  if self.due and not self.early and Session.gen > 0 then
+    self.early = true
+    Pack.ensure("odyssey", function() end)
+  end
+  if self.due and HallState.failed then put_away(self) end
   if self.due and Session.room and (Session.room ~= "hall" or HallState.ready) then
     self.due = false
-    if Session.room == "hall" then msg.post("#", "open", { linked = true }) else put_away() end
+    if Session.room == "hall" then msg.post("#", "open", { linked = true }) else put_away(self) end
   end
   if not (Session.hooks and html5) then return end
   self.hook_t = (self.hook_t or 0) + dt
@@ -58,7 +66,7 @@ end
 
 local function unload(self)
   self.state = "closing"
-  put_away()
+  put_away(self)
   msg.post(".", "release_input_focus")
   msg.post("#odyssey", "disable")
   msg.post("#odyssey", "final")
@@ -67,6 +75,7 @@ end
 
 function on_message(self, message_id, message, sender)
   if message_id == OPEN then
+    if self.due then return end -- the hall is still on its way: update opens it
     if self.state == "idle" or self.state == "fetching" then
       if Pack.needs("odyssey") and Pack.status("odyssey") ~= "ready" then return fetch(self, message.linked) end
       self.state = "loading"
@@ -79,10 +88,10 @@ function on_message(self, message_id, message, sender)
     self.state = "idle"
     -- Someone who went to another room or opened something else meanwhile is not pulled into the game.
     if not message.ok then return end
-    if Session.gen ~= self.gen or (Overlays.any() and not self.under_overlay) then return put_away() end
+    if Session.gen ~= self.gen or (Overlays.any() and not self.under_overlay) then return put_away(self) end
     msg.post("#", "open")
   elseif message_id == hash("give_up") then
-    if self.state == "fetching" or self.state == "idle" then self.state = "idle"; put_away() end
+    if self.state == "fetching" or self.state == "idle" then self.state = "idle"; put_away(self) end
   elseif message_id == hash("proxy_loaded") then
     msg.post(sender, "init")
     msg.post(sender, "enable")

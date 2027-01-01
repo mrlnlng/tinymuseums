@@ -14,6 +14,6 @@ end)
 
 test("odyssey board: ordinals and the game-over line", function()
   eq(B.ordinal(1), "1st"); eq(B.ordinal(2), "2nd"); eq(B.ordinal(11), "11th"); eq(B.ordinal(113), "113th"); eq(B.ordinal(43), "43rd")
-  eq(B.place_line(3, true), "You're 3rd on the Top 10!")
+  eq(B.place_line(3, true), "You're 3rd on the leaderboard!")
   eq(B.place_line(3, false), nil); eq(B.place_line(nil, true), nil)
 end)

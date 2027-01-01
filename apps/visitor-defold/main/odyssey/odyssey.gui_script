@@ -469,7 +469,7 @@ local function build_tutorial(self)
   hit("tutorial_next", cx - width / 2, y, width, height, self.advance_tutorial)
 end
 
--- The Top 10 in the logbook: five sailors on each page, the player's own row lit.
+-- The leaderboard in the logbook: five sailors on each page, the player's own row lit.
 local function text_at(ui, s, x, cy, px, font, color, pivot)
   local n = text(ui, s, x, cy, px, font, color)
   gui.set_pivot(n, pivot)
@@ -482,7 +482,7 @@ local function build_board(self, m, oy)
   local ch = cw * 663 / 1140
   local cx, top = self.W / 2, oy + 112 * m
   box(ui, "cozy-logbook", cx - cw / 2, top, cw, ch)
-  text(ui, "Top 10", cx - 195 * m, top + 66 * m, 36 * m, "title", NAVY)
+  text(ui, "Leaderboard", cx - 195 * m, top + 66 * m, 36 * m, "title", NAVY)
   text(ui, "Best runs", cx + 198 * m, top + 66 * m, 30 * m, "title", BROWN)
   local board = self.board
   local px, page_w = 22 * m, 316 * m
@@ -529,8 +529,8 @@ local function build_ui(self)
     -- The way back, as plain as the way in (the round button top-left does the same).
     local back = button(ui, "Back to museum", ox + (515 + 247 / 2) * m, oy + 488 * m, 247 * m, 58 * m, m)
     self.ui_hits[2] = { label = "museum", r = back, fn = function() self.leave(self) end }
-    local how = button(ui, "How to Play", ox + 572 * m, oy + 560 * m, 158 * m, 58 * m, m)
-    local top10 = button(ui, "Top 10", ox + 722 * m, oy + 560 * m, 122 * m, 58 * m, m)
+    local how = button(ui, "How to Play", ox + 540 * m, oy + 560 * m, 158 * m, 58 * m, m)
+    local top10 = button(ui, "Leaderboard", ox + 722 * m, oy + 560 * m, 186 * m, 58 * m, m)
     self.ui_hits[4] = { label = "top10", r = top10, fn = function() self:show_board(true) end }
     self.ui_hits[3] = { label = "how_to_play", r = how, fn = function() self:show_tutorial() end }
     return
@@ -583,7 +583,7 @@ local function build_ui(self)
         self.sharing = true
       end }
     end
-    local rc = button(ui, "Top 10", c.x + c.w / 2, c.y + c.h / 2, c.w, c.h, m, true)
+    local rc = button(ui, "Leaderboard", c.x + c.w / 2, c.y + c.h / 2, c.w, c.h, m, true)
     self.ui_hits[3] = { label = "top10", r = rc, fn = function() self:show_board(true) end }
   end
   local ra = button(ui, label, a.x + a.w / 2, a.y + a.h / 2, a.w, a.h, m, true)
@@ -958,7 +958,7 @@ local function claim_stamps(self, result)
   probe(("TM_CLAIM odyssey %d"):format(stamps))
 end
 
--- The finished run goes on the Top 10 (members only); a run below the player's best leaves the board as it is.
+-- The finished run goes on the leaderboard (members only); a run below the player's best leaves the board as it is.
 local function send_score(self, result)
   if not (self.net and self.net.member) or not result or result.points <= 0 then return end
   self.net:request({ method = "POST", path = "/api/odyssey/score",

@@ -11,7 +11,7 @@ test("minigame board: every game has its words, and the footer says where the pl
   ok(B.footer("ready", far, false):find("Sign in"))
   ok(B.footer("loading"):find("Fetching")); ok(B.footer("failed"):find("didn't load"))
   ok(B.footer("ready", B.parse({ rows = {} }), true):find("No scores yet"))
-  eq(B.place_line(3, true), "You're 3rd on the Top 10!"); eq(B.place_line(14, true), "You're 14th of all players."); eq(B.place_line(3, false), nil)
+  eq(B.place_line(3, true), "You're 3rd on the leaderboard!"); eq(B.place_line(14, true), "You're 14th of all players."); eq(B.place_line(3, false), nil)
 end)
 
 test("minigame board: a Sketch Guess streak is handed over once, across games, and never lost to a miss", function()

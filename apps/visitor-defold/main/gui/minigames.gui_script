@@ -327,7 +327,7 @@ local function draw_top(self)
   for i, id in ipairs(Top.ORDER) do local _, w = measure(self, "ui", 11, Top.GAMES[id].tab); widths[i] = w end
   local L = Book.board(self.W, self.H, widths)
   frame(self, L, function() hide_top(self) end)
-  text(self, "Top 10", L.title_text, { font = "title", px = 18, color = SCRIPT })
+  text(self, "Leaderboard", L.title_text, { font = "title", px = 18, color = SCRIPT })
   for i, id in ipairs(Top.ORDER) do
     local r = L.tabs_list[i]
     pill(self, r, id == top.game and "yellow" or "cream", Top.GAMES[id].tab, 11, false)
@@ -353,11 +353,11 @@ local function draw_top(self)
   end
 end
 
--- The Top 10 pill in a card's header, before a game starts.
+-- The leaderboard pill in a card's header, before a game starts.
 local function top_pill(self, L, game)
-  local _, w = measure(self, "ui", 12, "Top 10")
+  local _, w = measure(self, "ui", 12, "Leaderboard")
   local r = Book.top10_pill(L, w + 28)
-  pill(self, r, "yellow", "Top 10", 12, false)
+  pill(self, r, "yellow", "Leaderboard", 12, false)
   hit(self, { x = r.x - 6, y = r.y - 9, w = r.w + 12, h = r.h + 18 }, function() play("select"); show_top(self, game) end, "top10")
 end
 
@@ -394,7 +394,7 @@ local function draw_desktop(self)
   read_pointer(self)
   local lines = {}
   for i, g in ipairs(MINIGAMES) do lines[i] = measure(self, "ui", 12.5, g.blurb, Book.desktop_blurb_w(self.W, self.H), BLURB_TRACK) end
-  local L = Book.desktop(self.W, self.H, lines, button_w(self, "Top 10s"))
+  local L = Book.desktop(self.W, self.H, lines, button_w(self, "Leaderboards"))
   self.apps_list = L.apps_list
   local hover = pointer_row(self)
   self.hover_id = hover
@@ -416,7 +416,7 @@ local function draw_desktop(self)
       open_view(self, g.id)
     end, g.id)
   end
-  button(self, L.top10, "Top 10s", "yellow", function() play("select"); show_top(self, Top.ORDER[1]) end, "top10")
+  button(self, L.top10, "Leaderboards", "yellow", function() play("select"); show_top(self, Top.ORDER[1]) end, "top10")
 end
 
 ---------------------------------------------------------------- rewards
@@ -465,7 +465,7 @@ local function draw_color(self)
   local _, sw = measure(self, "ui", 12, streak)
   t.streak_w = sw + 20
   if phase == "intro" then t.buttons = { button_w(self, "Start") }
-  elseif phase == "over" then t.buttons = { button_w(self, "Play again"), button_w(self, "Back"), button_w(self, "Top 10") } end
+  elseif phase == "over" then t.buttons = { button_w(self, "Play again"), button_w(self, "Back"), button_w(self, "Leaderboard") } end
   if Session.hooks and g.round and (phase == "show" or phase == "pick" or phase == "over") then
     probe(("TM_COLOR %s answer %d target %s options %s"):format(phase, g.round.answer, g.round.target,
       table.concat(g.round.options, ",")))
@@ -522,7 +522,7 @@ local function draw_color(self)
     text(self, self.place or "Best streak: " .. g.best, L.note, { px = 16, color = SOFT, align = "center" })
     button(self, L.buttons[1], "Play again", "red", function() self.run_at, self.place = socket.gettime(), nil; events(self, g:start()); self.dirty = true end, "again")
     button(self, L.buttons[2], "Back", "cream", function() play("click"); back() end, "back")
-    button(self, L.buttons[3], "Top 10", "yellow", function() play("select"); show_top(self, "colorrecall") end, "top10")
+    button(self, L.buttons[3], "Leaderboard", "yellow", function() play("select"); show_top(self, "colorrecall") end, "top10")
   end
 end
 
@@ -891,7 +891,7 @@ draw_sketch = function(self)
   if phase == "done" then
     t.notes = game.bonus > 0 and 2 or 1
     t.buttons = { button_w(self, share_label), button_w(self, "Play again"), button_w(self, "Back to the hall"),
-      button_w(self, "Top 10") }
+      button_w(self, "Leaderboard") }
   end
   t.next_w = button_w(self, game.round_index >= SG.ROUNDS and "See my stars" or "Next sketch")
   local _, more_w = measure(self, "ui", 13, spec.more:upper(), nil, 0.04)
@@ -975,7 +975,7 @@ draw_sketch = function(self)
       want_round(self, game:round(), false)
     end, "again")
     button(self, L.buttons[3], "Back to the hall", "cream", function() play("close"); release_textures(self); open_view(self, nil) end, "back")
-    button(self, L.buttons[4], "Top 10", "yellow", function() play("select"); show_top(self, "sketch") end, "top10")
+    button(self, L.buttons[4], "Leaderboard", "yellow", function() play("select"); show_top(self, "sketch") end, "top10")
   else
     -- The page: lined paper (repeating 24 px rules) under the clue.
     local pg = L.page

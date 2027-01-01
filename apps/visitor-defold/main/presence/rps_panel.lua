@@ -2,7 +2,7 @@
 -- main/presence/notice.lua's pieces over a dimmed scene. What it shows comes from lua/rps.lua's game:
 --   pick:    title, red X, the score strip (You a - b <Name>), "Pick one!", the three tiles, the rules line
 --   waiting: the same, our tile highlighted, "Waiting for <Name>..."
---   result:  our tile (pink) VS theirs, captions, headline, reason, the winner's stamp chip, Play again / All done / Top 10
+--   result:  our tile (pink) VS theirs, captions, headline, reason, the winner's stamp chip, Play again / All done / leaderboard
 -- Children are in CSS px at full size; the root scales like the notice card. Press returns "close",
 -- "again", "done", "top10" or a choice ("rock" | "paper" | "scissors").
 local Ask = require "lua.ask"
@@ -115,7 +115,7 @@ local function build(p, g, me_kind, name, kind)
     Notice.pic(body, "presence", "rps-stamp", W / 2 - cw / 2 + 16, 476, 24, 24, 66 / 24)
     Notice.text(body, "body", 20, PLUM, label, W / 2 - cw / 2 + 48, 488)
   end
-  local row = { { "red", "x", "All done", "done" }, { "yellow", "i_trophy", "Top 10", "top10" } }
+  local row = { { "red", "x", "All done", "done" }, { "yellow", "i_trophy", "Leaderboard", "top10" } }
   if g.again then centred(body, 18, PLUM, "Waiting for " .. name .. "...", W / 2, 528)
   else table.insert(row, 1, { "pink", "again", "Play again", "again" }) end
   local gap, total = 22, -22

@@ -25,7 +25,7 @@ end
 -- What a finished game's card says about the place its streak earned, or nil to say nothing.
 function M.place_line(rank, improved)
   if not (rank and improved) then return nil end
-  return rank <= 10 and ("You're %s on the Top 10!"):format(Board.ordinal(rank)) or ("You're %s of all players."):format(Board.ordinal(rank))
+  return rank <= 10 and ("You're %s on the leaderboard!"):format(Board.ordinal(rank)) or ("You're %s of all players."):format(Board.ordinal(rank))
 end
 
 return M

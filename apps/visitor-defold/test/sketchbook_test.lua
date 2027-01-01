@@ -126,7 +126,7 @@ test("sketchbook: the stage height follows the web's --screen-height", function(
   ok(math.abs(Book.screen_height(1280, 720) - 696) < 0.1)
 end)
 
-test("sketchbook: the desktop's three games and its Top 10s fit an upright phone and a short window", function()
+test("sketchbook: the desktop's three games and its leaderboards fit an upright phone and a short window", function()
   eq(Book.desktop_blurb_w(390, 844), 236)
   for _, v in ipairs({ { 366, 820, 1 }, { 390, 844, 1 }, { 651, 366, 2 }, { 844, 390, 2 } }) do -- 651x366: the frame in an 844x390 window
     local W, H = v[1], v[2]

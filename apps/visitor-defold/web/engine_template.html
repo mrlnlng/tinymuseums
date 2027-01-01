@@ -514,6 +514,8 @@
 		touch-action: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
 		padding: 24px; box-sizing: border-box; text-align: center; font: 18px 'Sniglet', ui-rounded, system-ui, sans-serif; }
 	html.tm-turn-block #tm-turn { display: flex; }
+	/* The same under a game link's opening curtain, for the room's other controls too. */
+	html.tm-boot-game :is(#tm-sidebars, #tm-toolbar, #tm-toolbar-mail, #tm-quest-pill, #tm-chat, #tm-chat-open, input),
 	html.tm-turn-block #tm-toolbar,
 	html.tm-turn-block #tm-chat,
 	html.tm-turn-block #tm-chat-open,
@@ -1196,6 +1198,20 @@
 				<div id="tm-boot-load-once" hidden>Just this once! Next time will be much faster.</div>
 			</div>
 		</div>
+		<script>
+			// Opened by a game's link (lua/route.lua ?play=): this curtain names the game and stays until the game is open.
+			(function () {
+				var NAMES = { odyssey: 'The Odyssey Dash', bakery: 'Icing on Top', fishing: 'the fishing pond' };
+				var play = new URLSearchParams(location.search).get('play');
+				var name = window.__tmBootGame = Object.prototype.hasOwnProperty.call(NAMES, play) ? NAMES[play] : '';
+				if (!name) return;
+				document.documentElement.classList.add('tm-boot-game');
+				document.getElementById('tm-boot').style.pointerEvents = 'auto'; // a tap must not reach the room behind it
+				document.querySelector('#tm-boot .tm-boot-note').textContent = 'Opening ' + name + '…';
+				document.getElementById('tm-boot-load').setAttribute('aria-label', 'Downloading ' + name);
+				document.getElementById('tm-boot-load-text').textContent = 'Downloading ' + name + '… 0%';
+			})();
+		</script>
 		<div class="buttons-background">
 {{#html5.show_fullscreen_button}}
 			<div class="button" onclick="Module.toggleFullscreen();">Fullscreen</div>
@@ -1691,14 +1707,19 @@
 			}
 
 			// The curtain GUI (main/gui/curtain.gui_script) calls this once it has drawn a frame; both
-			// curtains look the same, so the switch is a no-op to the eye.
+			// curtains look the same, so the switch is a no-op to the eye. Opened by a game's link, __tmRoute.play
+			// calls it instead, when the game is open or called off.
 			window.__tmBootHide = function () {
 				var b = document.getElementById('tm-boot');
 				if (!b || b.__tmHiding) return;
 				b.__tmHiding = true;
+				b.style.pointerEvents = 'none';
 				b.style.transition = 'opacity 0.22s ease-out';
 				b.style.opacity = '0';
-				setTimeout(function () { if (b.parentNode) b.parentNode.removeChild(b) }, 260);
+				setTimeout(function () {
+					if (b.parentNode) b.parentNode.removeChild(b);
+					document.documentElement.classList.remove('tm-boot-game');
+				}, 260);
 			};
 			// dmloader.js reports the first download (engine and game data, by bytes) as 0-100. The bar
 			// never moves back: a retried piece takes its bytes off the count again. The card fades in
@@ -1710,17 +1731,29 @@
 			try {
 				document.getElementById('tm-boot-load-once').hidden = localStorage.getItem(DOWNLOADED) === '1';
 			} catch (e) {} // no storage, so perhaps no cache either: promise nothing
+			// A game's link has two downloads on one bar: the engine's (~45 MB), then the game's own (~10 MB).
+			var ENGINE_SHARE = 0.8;
 			CUSTOM_PARAMETERS.update_progress = function (percentage) {
-				var pct = Math.min(100, Math.floor(percentage || 0));
+				if (percentage >= 100) { try { localStorage.setItem(DOWNLOADED, '1'); } catch (e) {} }
+				bootProgress((percentage || 0) * (window.__tmBootGame ? ENGINE_SHARE : 1));
+			};
+			// The game's own download (main/pack_driver.lua ui_progress), 0-100: true when this curtain shows it.
+			window.__tmBootPack = function (percentage) {
+				var b = document.getElementById('tm-boot');
+				if (!window.__tmBootGame || !b || b.__tmHiding) return false;
+				bootProgress(100 * ENGINE_SHARE + percentage * (1 - ENGINE_SHARE));
+				return true;
+			};
+			function bootProgress(percentage) {
+				var pct = Math.min(100, Math.floor(percentage));
 				var card = document.getElementById('tm-boot-load');
 				if (!card || pct <= bootShown) return;
 				bootShown = pct;
 				card.setAttribute('aria-valuenow', String(pct));
 				document.getElementById('tm-boot-load-fill').style.width = pct + '%';
 				document.getElementById('tm-boot-load-text').textContent =
-					(pct < 100 ? 'Downloading' : 'Opening') + ' the museum… ' + pct + '%';
-				if (pct === 100) { try { localStorage.setItem(DOWNLOADED, '1'); } catch (e) {} }
-			};
+					(pct < 100 ? 'Downloading ' : 'Opening ') + (window.__tmBootGame || 'the museum') + '… ' + pct + '%';
+			}
 			// The quality governor replaces Module.getPixelRatio (lua/quality.lua, applied by
 			// main/hall.script) to step the canvas resolution down when frames are slow. A step taken
 			// while a pointer is down changes the engine's display scale between the press and its
@@ -3603,6 +3636,7 @@
 				},
 				// ?play=<game> is in the address while that game is open over the hall, and only then.
 				play: function (name) {
+					window.__tmBootHide(); // the game a link asked for is open, or called off
 					if (name && window.__tmRoute.pop) return;
 					var query = pairs(window.location.search, function (k) { return k !== 'play' });
 					if (name) query.push('play=' + name);

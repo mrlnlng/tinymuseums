@@ -6,6 +6,7 @@
 local HallState = require "lua.hall_state"
 local Opening = require "lua.hall_opening"
 local Screen = require "lua.screen"
+local Route = require "lua.route"
 local Session = require "main.session"
 
 -- Test builds only: the lab checks that Start Visit puts the curtain over the landing at once (H2-33).
@@ -43,9 +44,10 @@ local function layout(self)
 end
 
 -- A frame has been drawn: the HTML boot curtain (web/engine_template.html #tm-boot) can hand over.
--- Both draw the same wall, drapes and note, so the switch is invisible.
+-- Both draw the same wall, drapes and note, so the switch is invisible. A game's link keeps it until the game is open
+-- or called off (Route.set_game).
 local function hide_boot(self)
-  if self.boot_hidden or not html5 then return end
+  if self.boot_hidden or not html5 or Route.playing then return end
   self.boot_hidden = true
   html5.run("window.__tmBootHide&&window.__tmBootHide()")
 end

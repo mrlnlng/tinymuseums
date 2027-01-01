@@ -238,6 +238,8 @@ function M.ui_progress(name, received, total, label)
   local width = pct and (tostring(pct) .. "%") or "0%"
   overlay(
     "var d=document.getElementById('tm-pack');" ..
+    -- A game's link shows it on the opening curtain; an error card's Try again puts that card away.
+    "if(window.__tmBootPack&&window.__tmBootPack(" .. tostring(pct or 0) .. ")){if(d)d.remove();return}" ..
     "if(!d){d=document.createElement('div');d.id='tm-pack';document.body.appendChild(d);}" ..
     "if(d.getAttribute('data-mode')!=='progress'){" ..
       "d.setAttribute('data-mode','progress');d.setAttribute('role','status');" ..

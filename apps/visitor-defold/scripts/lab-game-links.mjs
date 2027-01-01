@@ -1,6 +1,6 @@
 // The links a game shares (lua/share.lua) on a staged test-hook bundle (scripts/stage-amplify-web.mjs), for someone who was
 // never here before: each opens its own game by itself, its card's Share button hands over the score and the same link,
-// and leaving gives back a room with a plain address. The server is scripts/fixture-hall.mjs's guest.
+// the museum is never seen on the way there, and leaving gives back a room with a plain address. The server is scripts/fixture-hall.mjs's guest.
 // Usage: node scripts/lab-game-links.mjs <staged hooks bundle> <out-dir>   (ONLY=odyssey-desk,... ; ANGLE=gl-egl with a GPU)
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -31,6 +31,17 @@ async function run(name, path, [width, height], sheet, fn) {
   const phone = Math.min(width, height) < 500
   const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: phone, isMobile: phone })
   await ctx.addInitScript((has) => {
+    // What the opening curtain said, and when it began to lift.
+    window.__said = []
+    const look = () => {
+      const b = document.getElementById('tm-boot'), t = b && document.getElementById('tm-boot-load-text')?.textContent
+      if (t && window.__said.at(-1) !== t) window.__said.push(t)
+      for (const e of b ? document.querySelectorAll('#tm-toolbar, #tm-toolbar-mail, #tm-chat, #tm-chat-open, #tm-joy-base') : [])
+        if (e.checkVisibility({ visibilityProperty: true })) window.__over = e.id
+      if (b?.__tmHiding) return console.log('TM_COVER off')
+      requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
     window.__shared = []
     // As a real browser: nothing is shared without a finished tap.
     const take = (how) => async (d) => {
@@ -41,8 +52,8 @@ async function run(name, path, [width, height], sheet, fn) {
     Object.defineProperty(navigator, 'share', { configurable: true, value: has ? take('sheet') : undefined })
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: take('clipboard') } })
   }, sheet)
-  const page = await ctx.newPage(), lines = []
-  page.on('console', (m) => { const t = m.text(); lines.push(t); if (/^ERROR/.test(t)) check(false, `${name}: no script error`, t.slice(0, 300)) })
+  const page = await ctx.newPage(), lines = [], at = {}
+  page.on('console', (m) => { const t = m.text(); lines.push(t); at[t.split(' ').slice(0, 2).join(' ')] ??= Date.now(); if (/^ERROR/.test(t)) check(false, `${name}: no script error`, t.slice(0, 300)) })
   const until = async (re, from = 0, ms = 60000) => {
     const end = Date.now() + ms
     while (Date.now() < end) { const line = lines.slice(from).find((l) => re.test(l)); if (line) return line; await page.waitForTimeout(50) }
@@ -55,19 +66,30 @@ async function run(name, path, [width, height], sheet, fn) {
     if (phone) await page.touchscreen.tap(box.x + x, box.y + y)
     else await page.mouse.click(box.x + x, box.y + y, { delay: 80 })
   }
+  // Called once the game is open: the curtain with its name was up until then, and is gone now.
+  const direct = async (open, game) => {
+    await until(/^TM_COVER off/)
+    const [said, over] = await page.evaluate(() => [window.__said, window.__over]), gap = at['TM_COVER off'] - at[open]
+    check(Math.abs(gap) < 700, `${name}: the curtain lifts on the game`, `${gap} ms from its opening`)
+    check(!over, `${name}: none of the room's buttons show over it`, over)
+    check(said.length > 1 && said.every((t, i) => t.includes(game) && (!i || parseInt(t.match(/\d+/)) >= parseInt(said[i - 1].match(/\d+/)))), `${name}: and only ever named it, counting up once`, said.join(' | '))
+  }
   const v = {
+    direct,
     page, lines, until, press,
     shot: (n) => page.screenshot({ path: join(out, `${name}-${n}.png`) }),
     playing: () => new URL(page.url()).searchParams.get('play'),
     shared: async () => { await until(/^TM_SHARE (shared|copied)/); return page.evaluate(() => window.__shared) },
     origin: site.base,
   }
+  let film
   try {
     const t = Date.now()
     await page.goto(site.base + path, { waitUntil: 'domcontentloaded' })
+    film = setInterval(() => { if (!at['TM_COVER off']) v.shot('way').catch(() => {}) }, 2500)
     await fn(v, () => ((Date.now() - t) / 1000).toFixed(1))
   } catch (e) { check(false, name, String(e).slice(0, 1200)); await v.shot('failed').catch(() => {}) }
-  await ctx.close(); site.close()
+  clearInterval(film); await ctx.close(); site.close()
 }
 
 const gave = (list, sheet, words, link) => list.length === 1 && list[0][0] === (sheet ? 'sheet' : 'clipboard') && words.test(list[0][1]) && list[0][1].endsWith('\n' + link)
@@ -75,6 +97,7 @@ const gave = (list, sheet, words, link) => list.length === 1 && list[0][0] === (
 const odyssey = (name, size, sheet, upright) => run(name, '/museum?play=odyssey&tm=1', size, sheet, async (v, secs) => {
   const { page, lines, until, press, shot, playing } = v
   await until(/^TM_ODYSSEY open/); console.log(`${name}: open after ${secs()} s`)
+  await v.direct('TM_ODYSSEY open', 'The Odyssey Dash')
   await page.waitForTimeout(1000); await shot('open')
   check(!lines.some((l) => /^TM_WELCOME (open|show)/.test(l)), `${name}: no welcome card under the game`)
   check(playing() === 'odyssey', `${name}: the address names the game`, page.url())
@@ -111,10 +134,12 @@ const fishing = (name, size, sheet, upright) => run(name, '/museum/pond?play=fis
   const { page, lines, until, press, shot, playing } = v
   if (upright) {
     await until(/^TM_TURN sideways/); await shot('turn')
+    check(!lines.some((l) => /^TM_COVER off/.test(l)), `${name}: with the curtain still behind the card`)
     check(true, `${name}: an upright phone is asked to turn`)
     await page.setViewportSize({ width: size[1], height: size[0] })
   }
   await until(/^TM_FISH open/); console.log(`${name}: open after ${secs()} s`)
+  await v.direct('TM_FISH open', 'the fishing pond')
   await page.waitForTimeout(1500); await shot('open')
   check(!lines.some((l) => /^TM_TURN upright/.test(l)), `${name}: no asking to hold the phone upright on the way`)
   check(playing() === 'fishing', `${name}: the address names the game`, page.url())

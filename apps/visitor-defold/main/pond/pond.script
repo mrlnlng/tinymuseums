@@ -521,6 +521,7 @@ function init(self)
   self.greeting = 1
   self.marlow_line = "Evening! Worms are on the house."
   self.due = Route.playing == "fishing"
+  self.linked = self.due
   self.from = Session.from
   Session.from = nil
   W.set_doors({})
@@ -986,12 +987,16 @@ function on_message(self, message_id, message)
   if message_id == hash("special") then return show_special(self, message.art) end
   if message_id == hash("fishing_closed") then
     release_spot(self)
-    Route.set_game(nil)
+    -- Someone a fishing link brought leaves for the museum: the pond was never a room they walked into.
+    local out = self.linked and not message.stay
+    self.linked = false
+    probe("TM_POND fishing closed") -- before the address changes: a game-link build reloads there
+    Route.set_game(nil, out and "/museum")
     Orientation.either(false)
     msg.post(HUD, "covered", { on = false })
     msg.post(CAMERA, "room_busy", { busy = false })
     PondNet.refresh()
-    probe("TM_POND fishing closed")
+    if out and not Session.game_link then Session.from = "pond"; Session.enter("hall") end
   elseif message_id == hash("camera_busy") then
     self.camera_busy = message.busy
     -- The gadgets' menu and viewfinder keep the room's interface (P2-13, P2-18): the web draws them above it.

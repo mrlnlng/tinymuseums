@@ -143,7 +143,7 @@ const fishing = (name, size, sheet, upright) => run(name, '/museum/pond?play=fis
   await page.waitForTimeout(1500); await shot('open')
   check(!lines.some((l) => /^TM_TURN upright/.test(l)), `${name}: no asking to hold the phone upright on the way`)
   check(playing() === 'fishing', `${name}: the address names the game`, page.url())
-  // Upright: boxes are in px of a window 366 wide. One whole catch is played on its big button.
+  // Upright: boxes are in px of a window 402 wide. One whole catch is played on its big button.
   const [f, bx, by] = upright ? (await until(/^TM_FISH upright/)).match(/[\d.]+/g).map(Number) : []
   const screen = ([x, y, w, h]) => [x * f, y * f, w * f, h * f]
   if (upright) {
@@ -167,12 +167,18 @@ const fishing = (name, size, sheet, upright) => run(name, '/museum/pond?play=fis
   check(gave(list, sheet, /^My catch at the .* pond: Hermit Palette \(Uncommon\)! Can you beat it\?/, `${v.origin}/museum/pond?play=fishing`), `${name}: Share hands over the catch and the link`, JSON.stringify(list))
   await page.waitForTimeout(400); await shot('shared')
   check(!lines.some((l) => /^TM_FISH kept/.test(l)), `${name}: sharing leaves the card up`)
-  const from = lines.length
-  await page.evaluate(() => { window.__tmFishClose = '1' }); await until(/^TM_POND fishing closed/, from); await v.museum(); await until(/^TM_ROOM enter pond/, from); await page.waitForTimeout(600); await shot('pond')
-  check(playing() === null && new URL(page.url()).pathname === '/museum/pond', `${name}: leaving it is the pond, with a plain address`, page.url())
+  let from = lines.length
+  if (upright) await press(...screen([37, 38, 0, 0])) // the X, with the catch card still up
+  else await page.evaluate(() => { window.__tmFishClose = '1' })
+  await until(/^TM_POND fishing closed/, from); await v.museum(); await until(/^TM_ROOM enter hall/, from); await page.waitForTimeout(600); await shot('left')
+  check(playing() === null && new URL(page.url()).pathname === '/museum', `${name}: leaving it is the museum, with a plain address`, page.url())
   check(lines.filter((l) => /^TM_FISH open /.test(l)).length === 1, `${name}: it opened once`)
+  from = lines.length
+  await page.goto(v.origin + '/museum/pond?tm=1'); await until(/^TM_ROOM enter pond/, from); await page.waitForTimeout(1500)
   await page.evaluate(() => { window.__tmPond = 'spot 2' }); await until(/^TM_FISH open/, from)
   check(playing() === 'fishing', `${name}: fishing opened by hand is in the address too`, page.url())
+  await page.evaluate(() => { window.__tmFishClose = '1' }); await until(/^TM_POND fishing closed/, from); await page.waitForTimeout(600)
+  check(playing() === null && new URL(page.url()).pathname === '/museum/pond', `${name}: and leaving that one stays at the pond`, page.url())
 })
 
 await odyssey('odyssey-desk', [1366, 768], false)
@@ -185,6 +191,18 @@ await fishing('fishing-upright', [390, 844], true, true)
 await run('fishing-short', '/museum?play=fishing&tm=1', [390, 844], true, async ({ page, until, playing, direct }) => {
   await until(/^TM_FISH open/); await direct('TM_FISH open', 'the fishing pond')
   check(playing() === 'fishing' && new URL(page.url()).pathname === '/museum/pond', 'fishing-short: opens the game at the pond', page.url())
+})
+// Leave works in the middle of a run too.
+await run('odyssey-leave', '/museum?play=odyssey&tm=1', [390, 844], true, async ({ page, lines, until, press, museum, playing }) => {
+  const hit = async (label) => {
+    const [x, y, w, h] = lines.filter((l) => /^TM_ODYSSEY_HITS/.test(l)).at(-1).match(new RegExp(` ${label}:([\\d.,-]+)`))[1].split(',').map(Number)
+    await press(x + w / 2, y + h / 2)
+  }
+  await until(/^TM_COVER off/); await page.waitForTimeout(1500)
+  await hit('start'); await page.waitForTimeout(700); await page.keyboard.press('Escape'); await page.waitForTimeout(700)
+  await hit('start'); await until(/^TM_ODYSSEY intro/); await page.waitForTimeout(600); await press(130, 280); await until(/^TM_ODYSSEY run/); await page.waitForTimeout(800)
+  await hit('close'); await until(/^TM_ODYSSEY close/); await museum()
+  check(playing() === null, 'odyssey-leave: one tap leaves a run', page.url())
 })
 await browser.close()
 console.log(failed ? `${failed} failed` : 'all passed')

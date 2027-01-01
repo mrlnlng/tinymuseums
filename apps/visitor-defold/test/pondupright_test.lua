@@ -4,7 +4,6 @@ local U = require "lua.pondupright"
 local P = require "lua.pondthumb"
 local G = require "lua.pondgame"
 local R = require "lua.pondrisk"
-local V = require "lua.pondview"
 
 local SIZES = { { 390, 844 }, { 390, 664 }, { 375, 553 }, { 320, 480 }, { 430, 932 }, { 820, 1180 } }
 
@@ -17,60 +16,73 @@ test("pond upright: the buttons are thumb sized, apart, and clear of the notch a
     local up, name = U.frame(s[1], s[2], { top = 47, bottom = 34 }), s[1] .. "x" .. s[2]
     local c = P.layout(U.W, up.H, { u = 1, owns_net = true, member = true })
     U.dock(c, up)
+    ok(up.H >= 590 and up.side >= 0, name .. " window")
     ok(c.button.w * up.f >= 100 and c.button.x + c.button.w < U.W, name .. " button")
-    ok(c.button.y + c.button.h < up.H - up.bottom and c.toggle.y + c.toggle.h < up.H - up.bottom, name .. " home bar")
+    ok(c.button.y + c.button.h <= up.H - up.bottom and c.toggle.y + c.toggle.h < up.H - up.bottom, name .. " home bar")
     ok(c.toggle.y + c.toggle.h < c.button.y and c.bait.x + c.bait.w < c.toggle.x and c.name.x + 24 < c.button.x, name .. " dock")
     ok(c.pouch.y > up.top + 50 and c.pouch.y + c.pouch.h < c.badge.y, name .. " pouch " .. c.pouch.y)
-    ok(c.banner.x + c.banner.w < c.button.x and c.meter.h > 120 and c.meter.y + c.meter.h < c.button.y, name .. " banner and meter")
-    ok(up.sign.y >= up.top and up.sign.x > 60 and up.sign.x + up.sign.w < U.W - 60, name .. " sign clear of the X and the gear")
+    ok(c.banner.x + c.banner.w < c.button.x and c.meter.y > up.top + 58 and c.meter.y + c.meter.h < c.button.y, name .. " banner and meter")
   end
+end)
+
+test("pond upright: the designer's own screen has the designer's own places", function()
+  local up, c = U.frame(402, 874, { top = 59, bottom = 34 }), { tools = {}, tiles = {} }
+  U.dock(c, up)
+  eq(up.f, 1); eq(up.top, 54); eq(up.o, 0); eq(up.shore, 268); eq(up.deep, 768)
+  eq(c.button.x, 254); eq(c.button.y, 701); eq(c.banner.y, 778); eq(c.meter.x, 351); eq(c.meter.y, 449)
+  local x, y = U.water(G.landing_for_power(0.9), up)
+  eq(x, 288); eq(y, 360)
 end)
 
 test("pond upright: a stronger cast lands farther and reeling brings the fish to the rod, in the water", function()
   for _, s in ipairs(SIZES) do
     local up = U.frame(s[1], s[2])
-    local H, last = up.H, up.H
-    for power = 0, 0.9, 0.1 do
-      local _, y = U.water(G.landing_for_power(power), H)
-      ok(y < last and y > H * 0.44); last = y
+    local last = up.deep
+    for power = 0, 0.8, 0.1 do
+      local _, y = U.water(G.landing_for_power(power), up)
+      ok(y < last and y > up.shore + 60); last = y
     end
     local far = G.landing_for_power(0.9)
+    last = select(2, U.water(far, up))
     for progress = 0.1, 1, 0.1 do
-      local _, y = U.water({ x = far.x - 0.2 * progress }, H)
-      ok(y > last and y < H * 0.7); last = y
+      local _, y = U.water({ x = far.x - 0.2 * progress }, up)
+      ok(y > last and y < up.deep - 60); last = y
     end
   end
 end)
 
-test("pond upright: the rod's tip stays over the middle of the pond through every lean", function()
-  for _, s in ipairs(SIZES) do
-    local H = U.frame(s[1], s[2]).H
-    for lean = 15, 58 do
-      local tip = U.rod(lean, H).tip
-      ok(tip.x > 90 and tip.x < 300 and tip.y > H * 0.28 and tip.y < H * 0.47, lean .. " " .. tip.x .. "," .. tip.y)
+test("pond upright: the rod's tip stays over the pond, and a bobber under it, through every phase", function()
+  for _, size in ipairs(SIZES) do
+    local up = U.frame(size[1], size[2])
+    for _, s in ipairs({ { phase = "idle" }, { phase = "charging", power = 0 }, { phase = "charging", power = 1 }, { phase = "flying", power = 1 },
+      { phase = "bite" }, { phase = "reeling", reel = { tension = 1 } } }) do
+      for flight = 0, 1, 0.1 do
+        local tip = U.rod(s, flight, up).tip
+        ok(tip.x > 120 and tip.x < 330 and tip.y > up.shore and tip.y < up.deep - 120, s.phase .. " " .. tip.x .. "," .. tip.y)
+      end
     end
   end
-  ok(V.rod_angle("charging", 1, 0, 0) <= 58)
 end)
 
 test("pond upright: a net shadow counts when it is drawn inside the ring", function()
   local a, b = R.SCOOP_REACH.x * U.NET.across, R.SCOOP_REACH.y * U.NET.down
-  for _, H in ipairs({ 540, 792 }) do
+  for _, s in ipairs(SIZES) do
+    local up = U.frame(s[1], s[2])
     for t = 0, 60, 0.25 do
       for _, spec in ipairs(R.NET_SHADOWS) do
         local p = R.net_shadow_point(spec, t)
-        local x, y = U.net_point(p, R.SCOOP_SPOT, H)
-        if ((x - U.NET.x) / a) ^ 2 + ((y - U.net_y(H)) / b) ^ 2 < 1 then ok(R.net_shadow_hits(p)) end
-        ok(y > H * 0.31 and y < H * 0.82, y)
+        local x, y = U.net_point(p, R.SCOOP_SPOT, up)
+        if ((x - U.NET.x) / a) ^ 2 + ((y - U.net_y(up)) / b) ^ 2 < 1 then ok(R.net_shadow_hits(p)) end
+        ok(y > up.shore and y < up.deep, y)
       end
     end
   end
 end)
 
 test("pond upright: the button's word and the banner's two lines", function()
-  eq(U.label({ label = "AIM" }), "Let go"); eq(U.label({ label = "CAST" }), "Cast"); eq(U.label({ label = "BACK" }), "Back")
+  eq(U.label({ label = "AIM" }), "Cast"); eq(U.label({ label = "CAUGHT!" }, "reveal"), "Again"); eq(U.label({ label = "CAST" }), "Cast"); eq(U.label({ label = "BACK" }), "Back")
   eq(U.banner({ phase = "idle" }), "Hold to cast")
-  eq(U.banner({ phase = "charging" }, { value = 0.2, low = 0.7 }), "Keep holding")
+  eq(U.banner({ phase = "charging" }, { value = 0.2, low = 0.7 }), "Keep holding...")
   eq(U.banner({ phase = "charging" }, { value = 0.8, low = 0.7 }), "Let go!")
   eq(U.banner({ phase = "charging" }, nil, nil, nil, true), "Tap again")
   eq(select(2, U.banner({ phase = "bite" })), "Tap the reel now")

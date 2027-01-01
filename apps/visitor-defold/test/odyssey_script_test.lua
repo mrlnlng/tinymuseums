@@ -341,11 +341,9 @@ test("odyssey script: upright, two fingers steer with the big buttons and a pres
   end, 390, 664)
 end)
 
-test("odyssey script: upright, Leave during a run pauses it first", function()
+test("odyssey script: upright, one tap on Leave leaves a run", function()
   with(function(h)
     sailing(h)
-    h.press("close")
-    ok(h.self.game.paused); ok(not h.posted("close"))
     h.press("close")
     ok(h.posted("close"))
   end, 390, 664)

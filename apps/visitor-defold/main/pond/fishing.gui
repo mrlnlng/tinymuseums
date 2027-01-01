@@ -15,6 +15,10 @@ fonts {
   name: "count"
   font: "/main/pond/count.font"
 }
+fonts {
+  name: "hand"
+  font: "/main/pond/hand.font"
+}
 textures {
   name: "scene"
   texture: "/assets/pond/pond_scene.atlas"

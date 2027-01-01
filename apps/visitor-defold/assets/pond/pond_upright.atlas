@@ -2,10 +2,64 @@ images {
   image: "/assets/pond/upright/up-back.png"
 }
 images {
-  image: "/assets/pond/upright/up-pond.png"
+  image: "/assets/pond/upright/up-bar.png"
 }
 images {
-  image: "/assets/pond/upright/up-button.png"
+  image: "/assets/pond/upright/up-bobber-in.png"
+}
+images {
+  image: "/assets/pond/upright/up-bobber.png"
+}
+images {
+  image: "/assets/pond/upright/up-bubble.png"
+}
+images {
+  image: "/assets/pond/upright/up-card.png"
+}
+images {
+  image: "/assets/pond/upright/up-close.png"
+}
+images {
+  image: "/assets/pond/upright/up-count.png"
+}
+images {
+  image: "/assets/pond/upright/up-fish-a.png"
+}
+images {
+  image: "/assets/pond/upright/up-fish-b.png"
+}
+images {
+  image: "/assets/pond/upright/up-fish-c.png"
+}
+images {
+  image: "/assets/pond/upright/up-fish-d.png"
+}
+images {
+  image: "/assets/pond/upright/up-gear.png"
+}
+images {
+  image: "/assets/pond/upright/up-glow.png"
+}
+images {
+  image: "/assets/pond/upright/up-grass.png"
+}
+images {
+  image: "/assets/pond/upright/up-handle.png"
+}
+images {
+  image: "/assets/pond/upright/up-hint.png"
+}
+images {
+  image: "/assets/pond/upright/up-lily-ripples.png"
+}
+images {
+  image: "/assets/pond/upright/up-lily.png"
+}
+images {
+  image: "/assets/pond/upright/up-marker.png"
+}
+images {
+  image: "/assets/pond/upright/up-paw-bruce.png"
 }
 images {
   image: "/assets/pond/upright/up-paw-bunny.png"
@@ -14,16 +68,31 @@ images {
   image: "/assets/pond/upright/up-paw-cat.png"
 }
 images {
-  image: "/assets/pond/upright/up-paw-otter.png"
-}
-images {
-  image: "/assets/pond/upright/up-paw-bruce.png"
-}
-images {
   image: "/assets/pond/upright/up-paw-cheese.png"
 }
 images {
-  image: "/assets/pond/upright/up-card.png"
+  image: "/assets/pond/upright/up-paw-otter.png"
+}
+images {
+  image: "/assets/pond/upright/up-reel-base.png"
+}
+images {
+  image: "/assets/pond/upright/up-reel.png"
+}
+images {
+  image: "/assets/pond/upright/up-rod.png"
+}
+images {
+  image: "/assets/pond/upright/up-sparkle.png"
+}
+images {
+  image: "/assets/pond/upright/up-splash.png"
+}
+images {
+  image: "/assets/pond/upright/up-stump.png"
+}
+images {
+  image: "/assets/pond/upright/up-zone.png"
 }
 margin: 0
 extrude_borders: 2

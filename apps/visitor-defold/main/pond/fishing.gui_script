@@ -49,7 +49,7 @@ local TAB, ENTER, JUMP = hash("tab"), hash("enter"), hash("jump")
 local activate_focus, focus_stops
 local AUDIO = "bootstrap:/audio#audio"
 local HUD = "bootstrap:/hud#hud"
-local FONT_PX = { title = 48, body = 32, ui = 32, count = 48 }
+local FONT_PX = { title = 48, body = 32, ui = 32, count = 48, hand = 48 }
 -- Angler.tsx per-kind rig frames (rig.ts SPECS): frame aspect, spriteScale, feet and the GRIP/hat
 -- attachments, all as fractions of the frame. The GUI draws the baked standing rig at this size.
 local ANGLER = {
@@ -259,11 +259,11 @@ end
 -- ellipses, multiplication signs and middle dots; icons that are still sprites stay out of the text.
 local function ascii(s, font)
   if font == "count" then return s end -- the count font carries the sign's heading and the digits
-  return Panels.ascii(s, font or "body")
+  return Panels.ascii(s, font ~= "hand" and font or "body")
 end
 local function face_of(n)
   local font = gui.get_font(n)
-  return font == hash("title") and "title" or font == hash("ui") and "ui" or font == hash("count") and "count" or "body"
+  return font == hash("title") and "title" or font == hash("ui") and "ui" or font == hash("count") and "count" or font == hash("hand") and "hand" or "body"
 end
 
 -- Text at a CSS position: x, y is the pivot point; px the font size; wrap_w wraps it.
@@ -1202,7 +1202,7 @@ local function layout_hud(self)
   end
   -- The toolbar pill (and the chat under it) owns the top-right corner: the gear and X sit below it.
   local _, corner_b = Screen.toolbar_corner()
-  if self.up then safe = { top = self.up.top + 54 }
+  if self.up then safe = { top = self.up.top + 58 }
   elseif corner_b then
     safe = { left = safe and safe.left or 0, right = safe and safe.right or 0, top = safe and safe.top or 0,
       bottom = safe and safe.bottom or 0, corner = corner_b * self.H }
@@ -1213,9 +1213,10 @@ local function layout_hud(self)
   if not html5 and not self.phone and Screen.coarse() then target = math.max(target, 120 / self.scale) end
   local h = V.hud(self.W, m, pw, widths, target, safe)
   if self.up then -- the gear and X keep the top corner
-    h.gear = { x = self.W - 52, y = self.up.top + 10, w = 40, h = 40 }
-    h.close = { x = 12, y = h.gear.y, w = 40, h = 40 }
-    h.settings.y = h.gear.y + 54
+    h.gear = { x = self.W - 57, y = self.up.top + 9, w = 40, h = 46 }
+    h.close = { x = 17, y = h.gear.y, w = 40, h = 46 }
+    h.settings.y = h.gear.y + 56
+    if h.stamps then h.stamps.x = 12 end -- members only
   end
   for _, n in ipairs(plate_nodes(self.stamps)) do show(n, false) end
   show(self.stamps_icon, m); show(self.stamps_count, m)
@@ -1573,10 +1574,10 @@ local function layout_controls2(self)
   -- A real notice (out of bait, a lost fish) wins over the lesson.
   local notice = self.notice and self.clock < self.notice_until
   if self.up then
-    local title, note = U.banner(s, meter, (notice or self.unavailable or must_buy(self)) and tip_text or nil, net and tip_text or nil, self.tap_cast)
+    local title, note = U.banner(self.reveal and { phase = "reveal" } or s, meter, (notice or self.unavailable or must_buy(self)) and tip_text or nil, net and tip_text or nil, self.tap_cast)
     copy = { title = title, note = note }
   end
-  local show_tut = copy ~= nil and not modal and (self.up ~= nil or not notice and not meter)
+  local show_tut = copy ~= nil and (not modal or self.up and self.reveal) and (self.up ~= nil or not notice and not meter)
   self.boxes.tutorial = nil
   if show_tut then
     put_text(self, self.tut_title, copy.title, 0, 0, 14 * tu)
@@ -1590,17 +1591,12 @@ local function layout_controls2(self)
     local w = math.min(340 * tu, pad_l + dot + gap + math.max(tw1, tw2) + pad_r)
     local h = (copy.note and 42 or 30) * tu
     local r = self.up and c.banner or Tutorial.box_above(self.W, self.safe_layout, u, w, h, ring)
-    if self.up then w, h = r.w, r.h end
     r.x = r.x + shx
-    skin_plate(self, self.tut, "btn_soft_cream", r, true)
+    if self.up then Up.layout_hint(self, r, copy.title, copy.note, meter and meter.progress)
+    else skin_plate(self, self.tut, "btn_soft_cream", r, true) end
     place(self, self.tut_dot, { x = r.x + pad_l, y = r.y + (h - dot) / 2, w = dot, h = dot })
     local tx, cy = r.x + pad_l + dot + gap, r.y + h / 2
-    if self.up then -- the banner: both lines shrink to fit, a long second one takes two rows
-      local room, rows = w - 28, tw2 > w - 28 and 130 or 0
-      local lift = meter and meter.progress and 5 or 0
-      tx = r.x + 15
-      put_text(self, self.tut_title, copy.title, tx, r.y + (rows > 0 and 18 or 25) - lift, 19 * math.min(1, room / (tw1 * 19 / (14 * tu))))
-      put_text(self, self.tut_note, copy.note, tx, r.y + (rows > 0 and 44 or 48) - lift, rows > 0 and 12 or 14 * math.min(1, room / (tw2 * 14 / (12 * tu))), rows > 0 and room or nil)
+    if self.up then -- Up.layout_hint
     elseif copy.note then
       put_text(self, self.tut_title, copy.title, tx, cy - 10 * tu, 14 * tu)
       put_text(self, self.tut_note, copy.note, tx, cy + 6 * tu, 12 * tu)
@@ -1653,47 +1649,33 @@ local function layout_controls2(self)
   -- The action button: face and words per phase.
   local st = cast_draw_state(self)
   local label, sub, icon = st.label, st.sub, st.icon ~= "" and st.icon or nil
-  if self.up then label, sub, icon = U.label(st), "", nil; st.wheel = st.wheel or s.phase == "bite" end -- the banner says the rest
+  if self.up then label, sub, icon = U.label(st, self.reveal and "reveal" or s.phase), "", nil end -- the banner says the rest
   local a, pressed = st.alpha, st.pressed
   local pulse = self.tutorial and s.phase == "idle" and not self.unavailable and not self.reveal and not net and not must_buy(self)
   local ink = Dobo.INK
-  -- The upright button is larger, and its words with it.
-  local dock_u = u
-  if self.up then u = c.button.w / P.BUTTON * 0.9 end
   local grow = (pulse and not still(self)) and (0.5 + 0.5 * math.sin(self.clock * 7)) * 5 * u or 0
   local b = { x = c.button.x - grow + shx, y = c.button.y - grow, w = c.button.w + grow * 2, h = c.button.h + grow * 2 }
   local dy = pressed and 3 * u or 0
-  if st.wheel then
-    local size = b.w * (pressed and 0.92 or 1) * (self.up and 0.88 or 1)
+  if self.up then
+    local turning = not self.reveal and (s.phase == "flying" or s.phase == "waiting" or s.phase == "bite" or s.phase == "reeling" or s.phase == "landing")
+    -- The handle spins at a bite, and while the reel is held.
+    if not turning then self.reel_turn = 0
+    elseif not still(self) and (s.phase == "bite" or self.holding and s.phase == "reeling") then
+      self.reel_turn = ((self.reel_turn or 0) + (self.frame_dt or 0) * 360 / 0.7) % 360
+    end
+    if s.phase == "charging" then b = { x = b.x + b.w * 0.03, y = b.y + b.h * 0.03, w = b.w * 0.94, h = b.h * 0.94 } end
+    Up.layout_reel(self, b, st, label, turning)
+  elseif st.wheel then
+    local size = b.w * (pressed and 0.92 or 1)
     gui.set_texture(self.d_button_icon, "fishing_ui")
     place_art(self, self.d_button_icon, "reel-wheel", c.button_cx + shx, c.button_cy + dy, size, size)
     gui.set_color(self.d_button_icon, rgb(0xffffff))
-    -- Upright, the reel turns while it is held.
-    if self.up and self.holding and not still(self) then self.reel_turn = ((self.reel_turn or 0) + (self.frame_dt or 0) * 420) % 360 end
-    if self.up then -- about the reel's hub, which is left of and below the picture's middle
-      local a = math.rad(self.reel_turn or 0)
-      local hx, hy = -0.074 * size, 0.03 * size
-      local w, h = size * 0.99, size
-      place(self, self.d_button_icon, { x = c.button_cx - (hx * math.cos(a) - hy * math.sin(a)) - w / 2,
-        y = c.button_cy - (hx * math.sin(a) + hy * math.cos(a)) - h / 2, w = w, h = h })
-    end
-    gui.set_rotation(self.d_button_icon, vmath.vector3(0, 0, self.up and -(self.reel_turn or 0) or 0))
     hide({ self.d_button, self.d_button_label, self.d_button_sub })
     probe_image(self, "action.reel", "reel-wheel", b, "fishing_ui")
   else
-    gui.set_rotation(self.d_button_icon, vmath.vector3())
     local face_rect = { x = b.x, y = b.y + dy, w = b.w, h = b.h }
     local face_art = Castbar.skin(label, pressed)
-    if self.up then
-      face_rect.h = b.h * 167 / 158
-      gui.set_texture(self.d_button, "upright"); gui.play_flipbook(self.d_button, "up-button")
-      gui.set_slice9(self.d_button, vmath.vector4()); gui.set_scale(self.d_button, vmath.vector3(1, 1, 1))
-      place(self, self.d_button, face_rect); show(self.d_button, true)
-      local lit = pressed and 0.92 or 1
-      gui.set_color(self.d_button, vmath.vector4(lit, lit, lit, a))
-    else
-      skin(self, self.d_button, face_art, face_rect, false, a)
-    end
+    skin(self, self.d_button, face_art, face_rect, false, a)
     probe_image(self, "action.face", face_art, face_rect, "dobo")
     local cx, cy = c.button_cx + shx, c.button_cy + dy - 4 * u
     local has_icon, has_sub = icon ~= nil, sub ~= ""
@@ -1707,7 +1689,7 @@ local function layout_controls2(self)
     else
       show(self.d_button_icon, false)
     end
-    local lpx = ((#label > 5) and 13 or self.up and 18 or 16) * u
+    local lpx = ((#label > 5) and 13 or 16) * u
     put_text(self, self.d_button_label, label, cx, y + 8 * u, lpx)
     gui.set_color(self.d_button_label, rgb(ink, a)); gui.set_pivot(self.d_button_label, gui.PIVOT_CENTER); show(self.d_button_label, true)
     if has_sub then
@@ -1717,7 +1699,7 @@ local function layout_controls2(self)
       show(self.d_button_sub, false)
     end
   end
-  u = dock_u
+  local dock_u = u
   if self.up then u = 1 end -- the bait and the rod/net switch
   local css_per_layout = self.base.dpr / self.base.page_dpr
   local target = self.touch and math.max(c.button.w, 44 / css_per_layout) or c.button.w
@@ -1796,29 +1778,10 @@ local function layout_controls2(self)
   if meter and self.up then
     -- Upright the meter stands at the pond's right, filling from the bottom; the reel's progress is in the banner.
     local r = c.meter
-    local flip, mid = vmath.vector3(0, 0, 90), { x = r.x + r.w / 2, y = r.y + r.h / 2 }
-    place_round(self, self.d_meter_plate, r, 15)
-    show(self.d_meter_plate, true)
-    balance_frame(self, self.d_reel_track, { x = mid.x - (r.h - 16) / 2, y = mid.y - 17, w = r.h - 16, h = 34 })
-    gui.set_rotation(self.d_reel_track, flip)
-    local rail = { x = mid.x - 9.5, y = r.y + 17, w = 19, h = r.h - 34 }
-    local function band(n, lo, hi, color)
-      place(self, n, { x = rail.x, y = rail.y + (1 - hi) * rail.h, w = rail.w, h = (hi - lo) * rail.h })
-      if color then gui.set_color(n, rgb(color)) end
-      show(n, true)
-    end
-    if meter.danger then band(self.d_meter_danger, meter.danger, 1, 0xb63242) end
-    if meter.progress then band(self.d_meter_zone, meter.low, meter.high) else band(self.d_cast_zone, meter.low, meter.high, 0x6cc24a) end
-    if meter.treasure then band(self.d_meter_treasure, G.GOLD_BAND.low, G.GOLD_BAND.high, 0xffcc5c) end
-    local my = rail.y + (1 - meter.value) * rail.h
-    place_round(self, self.d_marker_outline, { x = mid.x - 19, y = my - 3, w = 38, h = 6 }, 3)
-    place_round(self, self.d_marker_pin, { x = mid.x - 17.5, y = my - 1.5, w = 35, h = 3 }, 1.5)
-    show(self.d_marker_outline, true); show(self.d_marker_pin, true)
-    place_art(self, self.d_reel_art, "balance-marker", mid.x, my, 16, 34)
-    gui.set_rotation(self.d_reel_art, flip)
+    Up.layout_meter(self, r, meter)
     if meter.progress and self.boxes.tutorial then
       local b = self.boxes.tutorial
-      local p = { x = b.x + 15, y = b.y + b.h - 17, w = b.w - 30, h = 6 }
+      local p = { x = b.x + 18, y = b.y + b.h - 18, w = b.w - 36, h = 6 }
       place_round(self, self.d_progress_track, p, 3); show(self.d_progress_track, true)
       if meter.progress > 0.02 then
         place_round(self, self.d_progress_fill, { x = p.x, y = p.y, w = p.w * meter.progress, h = p.h }, 3)
@@ -3764,7 +3727,7 @@ end
 local close
 local function open_panel_kind(self, kind)
   if not self.open then return end
-  close(self)
+  close(self, true)
   msg.post(self.room, "open_panel_kind", { kind = kind })
   probe("TM_FISH open_panel " .. kind)
 end
@@ -3793,7 +3756,8 @@ local function set_open(self, on)
   show_world(self, true)
 end
 
-function close(self)
+-- stay: the pond has more to show (its shop or journal), so a visitor from a fishing link is not taken to the hall.
+function close(self, stay)
   if not self.open then return end
   set_cursor(self, nil)
   Cursor.stops(OWNER, nil, nil)
@@ -3802,7 +3766,7 @@ function close(self)
   self.reveal, self.found = nil, {}
   if self.bar_modal then self.bar_modal = false; Overlays.set_pond_fish_modal(false) end
   play("close")
-  msg.post(self.room, "fishing_closed")
+  msg.post(self.room, "fishing_closed", { stay = stay })
   probe("TM_FISH closed")
 end
 
@@ -3958,6 +3922,7 @@ local function set_screen(self, S)
   v.css, v.css_w, v.css_h, v.visible_w, v.visible_h = S.css * f, U.W, self.up.H, U.W, self.up.H
   v.boost, v.panel_boost, v.sideways, v.safe = 1, 1, false, { top = self.up.top, right = 0, bottom = self.up.bottom, left = 0 }
   self.base, self.hud_view, self.panel_view, self.boost, self.panel_boost, self.phone = v, v, v, 1, 1, false
+  v.left = v.left + self.up.side * v.css
   self.W, self.H, self.scale, self.ox, self.oy = v.css_w, v.css_h, v.css, v.left, v.bottom
   self.safe_layout = v.safe
 end
@@ -4167,7 +4132,7 @@ function update(self, dt)
     else local e = (t - 0.7) / 0.3; lift, k, a = 1.3 + 0.35 * e, 1 - 0.04 * e, 1 - e end
     local progress = self.s.reel and self.s.reel.progress or 0
     local px, py = V.point(self.world, { x = self.s.landing.x - progress * 0.2, y = self.s.landing.y + progress * 0.012 - 0.07 })
-    if self.up then px, py = U.water({ x = self.s.landing.x - progress * 0.2 }, self.H); py = py - 34 end
+    if self.up then px, py = U.water({ x = self.s.landing.x - progress * 0.2 }, self.up); py = py - 34 end
     put_text(self, self.pop, self.pop_msg, 0, 0, 15 * k)
     local pw, ph = (width_of(self, self.pop) + 24 * k + 5), (15 * 1.2 + 6) * k + 5
     local r = { x = px - pw / 2, y = py - ph * lift, w = pw, h = ph }
@@ -4511,6 +4476,8 @@ function on_input(self, action_id, action)
   end
   local x, y = css_press(self, action)
   if action.pressed then set_cursor(self, over_control(self, x, y)) end
+  -- The way out works over a catch card or a found card too.
+  if action.pressed and inside(self.boxes.close, x, y) then close(self) return true end
   if self.found[1] then
     if action.pressed and inside(self.boxes.found, x, y) then
       table.remove(self.found, 1)

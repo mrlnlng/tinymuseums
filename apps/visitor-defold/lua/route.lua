@@ -228,17 +228,18 @@ function M.game()
   return M.playing
 end
 
--- Names the open game in the address, or takes it out (nil).
-function M.set_game(name)
-  M.playing = name
-  run("window.__tmRoute&&window.__tmRoute.play(" .. encode(name or "") .. ")")
-end
-
 local function write(path, mode)
   if not enabled then return end
   -- The route names the place and its ?from= door; the template's helper adds the harness switches
   -- the page was opened with (?tm=1 and the test switches) and nothing else (M10).
   run("window.__tmRoute&&window.__tmRoute.write(" .. encode(path) .. "," .. encode(mode) .. ")")
+end
+
+-- Names the open game in the address, or takes it out (nil), then naming the place at `path` if one is given.
+function M.set_game(name, path)
+  M.playing = name
+  if path then write(path, "replace") end
+  run("window.__tmRoute&&window.__tmRoute.play(" .. encode(name or "") .. ")")
 end
 
 -- The address as path_for writes it: the path and the ?from= door, without the page's other query.

@@ -319,20 +319,18 @@ local function build_console(self)
   end
 end
 
--- What the handheld's buttons do now: steering and Pause belong to a run. Leave during one pauses it first, so a slip
--- of the thumb does not end it.
+-- What the handheld's buttons do now: steering and Pause belong to a run, and Leave always leaves.
 local function sync_console(self)
   local C, g = self.console, self.game
   if not C then return end
   local running = g.phase == "playing" and not g.paused
   for _, n in pairs(C.steer) do gui.set_alpha(n, running and 1 or 0.45) end
   gui.set_enabled(C.pause, g.phase == "playing")
-  gui.set_enabled(C.leave, not self.tutorial)
   local function hit(label, r, fn)
     local u, at = self.up.u, self.up.screen
     return { label = label, r = { x = r.x - at.x - 10 * u, y = r.y - at.y - 10 * u, w = r.w + 20 * u, h = r.h + 34 * u }, fn = fn }
   end
-  self.hud_hits = { hit("close", self.up.leave, function() if running then self.pause_run(self) else self.leave(self) end end) }
+  self.hud_hits = { hit("close", self.up.leave, function() self.leave(self) end) }
   if g.phase == "playing" then
     self.hud_hits[2] = hit("pause", self.up.pause, function() if running then self.pause_run(self) else self.resume_run(self) end end)
   end
@@ -846,7 +844,7 @@ local function enter_scene(self)
   end
   gui.set_enabled(self.hud, not self.tutorial)
   sync_hud_button(self)
-  if self.tutorial then self.hud_hits = {} end
+  if self.tutorial and not self.up then self.hud_hits = {} end
   probe_hits(self)
   gui.set_position(self.land, vmath.vector3(0, 0, 0))
 end

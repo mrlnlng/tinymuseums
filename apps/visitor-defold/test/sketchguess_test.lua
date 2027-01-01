@@ -70,12 +70,6 @@ test("sketchguess: the zoom focus lands on the inked cells", function()
   near(f.x, 4.5 / 6); near(f.y, 2.5 / 6)
 end)
 
-test("sketchguess: sharing tries the system share sheet, then the clipboard, keeping the text's new lines", function()
-  local js = SG.share_js("a\nb's \"c\"")
-  ok(js:find("navigator.share({text:t})", 1, true)); ok(js:find("navigator.clipboard.writeText(t)", 1, true))
-  ok(js:find("AbortError", 1, true)); ok(js:find([[("a\nb's \"c\"")]], 1, true), js)
-end)
-
 test("sketchguess: the clue eases as the web's CSS transitions do", function()
   local function near(a, b) ok(math.abs(a - b) < 0.002, a .. " ~ " .. b) end
   near(SG.BLUR_EASE(0.5), 0.8024); near(SG.BLUR_EASE(0.25), 0.4085)

@@ -25,4 +25,10 @@ function M.take_back()
   return ok and v == "1"
 end
 
+-- A link is opening a game (lua/route.lua ?play=): the page does not ask for the phone to be turned upright.
+function M.either(on)
+  if not html5 then return end
+  pcall(html5.run, "window.__tmOrient&&window.__tmOrient.either(" .. (on and "true" or "false") .. ")")
+end
+
 return M

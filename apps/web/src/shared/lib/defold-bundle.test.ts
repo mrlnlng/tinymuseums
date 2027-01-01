@@ -7,6 +7,7 @@ import {
   SHARE_IMAGE_HEIGHT,
   SHARE_IMAGE_PATH,
   SHARE_IMAGE_WIDTH,
+  gameLink,
   injectShareHead,
   requestOrigin,
   requestPageUrl,
@@ -94,6 +95,16 @@ test('old share metas are replaced too', () => {
   assert.equal((html.match(/og:title/g) ?? []).length, 1)
   assert.equal((html.match(/twitter:card/g) ?? []).length, 1)
   assert.ok(html.includes('content="summary_large_image"'))
+})
+
+test('a shared game link names its game, and only in its own room', () => {
+  const title = (path: string) => gameLink(new Request(`https://museum.example${path}`))?.title
+  assert.equal(title('/museum?play=odyssey'), `Play The Odyssey Dash at ${TITLE}`)
+  assert.equal(title('/museum/pond/?play=fishing'), `Go fishing at ${TITLE}`)
+  for (const path of ['/museum', '/museum?play=fishing', '/museum/pond?play=odyssey', '/museum/pond', '/museum?play=toString']) assert.equal(title(path), undefined, path)
+  const html = injectShareHead('<html><head></head></html>', { url: PAGE, image: IMAGE, ...gameLink(new Request('https://museum.example/museum?play=odyssey')) })
+  assert.ok(html.includes(`<meta property="og:title" content="Play The Odyssey Dash at ${TITLE}">`))
+  assert.ok(html.includes(`<meta property="og:site_name" content="${TITLE}">`))
 })
 
 test('inserted values are escaped', () => {

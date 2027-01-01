@@ -24,6 +24,7 @@ local Screen = require "lua.screen"
 local Tutorial = require "lua.pondtutorial"
 local Overlays = require "lua.overlays"
 local Cursor = require "lua.cursor"
+local Share = require "lua.share"
 local OTTER = require "main.characters.otter_rig"
 -- The bait shop's atlas art per bait (lua/pondpanels.lua M.BAIT): the float in the water draws the same
 -- image the shop card does, so a shrimp on the line is the shop's shrimp.
@@ -615,6 +616,8 @@ local function build(self)
   self.card_journal_plate = plate(self, rgb(0x3a2418), rgb(0xfff8ee))
   self.card_journal_label = text(self, "ui", rgb(0x3a2418))
   self.card_journal_icon = node(self, "fishing_icons", "icon-koi")
+  self.card_share_plate = plate(self, rgb(0x3a2418), rgb(0xfff8ee))
+  self.card_share_label = text(self, "ui", rgb(0x3a2418))
   gui.move_above(self.d_toggle, self.d_toggle_shadow)
 
   -- The pouch's options (bait tiles and the call-your-shot button).
@@ -756,13 +759,16 @@ local function build(self)
   -- The compact catch card's own nodes are created with the thumb dock, before the old reveal card. Lift
   -- them above the card fill so the kicker, fish plate and Journal/live-bait buttons are visible.
   for _, n in ipairs({ self.card_art_frame, self.card_chain.edge, self.card_chain.fill,
-    self.card_journal_plate.edge, self.card_journal_plate.fill, self.card_chain_label, self.card_journal_label,
+    self.card_journal_plate.edge, self.card_journal_plate.fill, self.card_share_plate.edge, self.card_share_plate.fill,
+    self.card_chain_label, self.card_journal_label, self.card_share_label,
     self.card_journal_icon, self.card_kicker, self.card_fish_icon, self.card_journal }) do
     if n then gui.move_above(n, self.card) end
   end
   -- move_above puts each node directly over the card, so the fills moved last would sit under their edges.
   gui.move_above(self.card_chain.fill, self.card_chain.edge)
   gui.move_above(self.card_journal_plate.fill, self.card_journal_plate.edge)
+  gui.move_above(self.card_share_plate.fill, self.card_share_plate.edge)
+  gui.move_above(self.card_share_label, self.card_share_plate.fill)
   gui.move_above(self.card_chain_label, self.card_chain.fill)
   gui.move_above(self.card_journal_label, self.card_journal_plate.fill)
   gui.move_above(self.card_journal_icon, self.card_journal_plate.fill)
@@ -2721,17 +2727,18 @@ local function layout_card2(self)
     self.gold_art, self.catch_name, self.catch_size, self.crown, self.variant_pill, self.variant, self.pearl_pill_edge,
     self.pearl_pill, self.pearl, self.pearl_plus, self.pearl_count, self.pearl_word, self.breakdown, self.breakdown_line,
     self.card_art_frame, self.card_kicker, self.card_fish_icon, self.card_journal, self.card_journal_icon,
-    self.card_journal_label, self.card_chain_label, self.stamp_edge,
+    self.card_journal_label, self.card_share_label, self.card_chain_label, self.stamp_edge,
     self.stamp_fill, self.stamp, self.rays, self.aura, self.flash, self.missed_line, self.treasure_icon, self.treasure_line,
     self.room_rule, self.room_line, self.guest_note, self.chain_rule, self.chain_line, self.wager_burst_big,
     self.wager_burst_small, self.chain_burst_big, self.chain_burst_small, self.bank_label, self.bait_label }
-  for _, p in ipairs({ self.bank, self.bait_button, self.wager_burst, self.chain_burst, self.card_journal_plate, self.card_chain }) do
+  for _, p in ipairs({ self.bank, self.bait_button, self.wager_burst, self.chain_burst, self.card_journal_plate, self.card_share_plate, self.card_chain }) do
     for _, n in ipairs(plate_nodes(p)) do nodes[#nodes + 1] = n end
   end
   for _, b in ipairs(self.badges) do nodes[#nodes + 1] = b.pill; nodes[#nodes + 1] = b.label end
   for _, c in ipairs(self.confetti) do nodes[#nodes + 1] = c.n end
   hide(nodes)
   self.boxes.card, self.boxes.bank, self.boxes.use_bait, self.boxes.breakdown, self.boxes.journal = nil, nil, nil, nil, nil
+  self.boxes.share = nil
   self.card_shown = v ~= nil
   if not v then return end
 
@@ -2840,13 +2847,16 @@ local function layout_card2(self)
     self.boxes.use_bait = { x = cx + cw - 156 * pu, y = cy + 41 * pu, w = 140 * pu, h = 44 * pu }
   end
   local by = cy + ch - 16 * pu - 44 * pu
-  local primary = { x = rx, y = by, w = v.guest and rw or (rw - 8 * pu) / 2, h = 44 * pu }
+  -- Fish again, Journal (members) and Share (not in the installed app), side by side.
+  local share_w = Share.available() and 64 * pu or 0
+  local row_w = rw - (share_w > 0 and share_w + 8 * pu or 0)
+  local primary = { x = rx, y = by, w = v.guest and row_w or (row_w - 8 * pu) / 2, h = 44 * pu }
   skin_plate(self, self.bank, "btn_pill_pink", primary, true)
   put_text(self, self.bank_label, "Fish again", primary.x + primary.w / 2, primary.y + primary.h * 0.44, 13 * pu)
   gui.set_pivot(self.bank_label, gui.PIVOT_CENTER); gui.set_color(self.bank_label, rgb(Dobo.INK)); show(self.bank_label, true)
   self.boxes.bank = primary
   if not v.guest then
-    local secondary = { x = primary.x + primary.w + 8 * pu, y = by, w = (rw - 8 * pu) / 2, h = 44 * pu }
+    local secondary = { x = primary.x + primary.w + 8 * pu, y = by, w = primary.w, h = 44 * pu }
     skin_plate(self, self.card_journal_plate, "btn_pill_cream", secondary, true)
     local jy = secondary.y + secondary.h * 0.44
     gui.set_pivot(self.card_journal_label, gui.PIVOT_W)
@@ -2857,11 +2867,18 @@ local function layout_card2(self)
     put_text(self, self.card_journal_label, "Journal", left + glyph + gap, jy, 13 * pu)
     self.boxes.journal = secondary
   end
+  if share_w > 0 then
+    local r = { x = rx + rw - share_w, y = by, w = share_w, h = 44 * pu }
+    skin_plate(self, self.card_share_plate, "btn_pill_cream", r, true)
+    put_text(self, self.card_share_label, self.share_note or "Share", r.x + r.w / 2, r.y + r.h * 0.44, 13 * pu)
+    gui.set_pivot(self.card_share_label, gui.PIVOT_CENTER)
+    self.boxes.share = r
+  end
   if Session.hooks and self.card_rect_probe ~= v then
     self.card_rect_probe = v
     probe_image(self, "catch.frame", "card-wood", { x = ax + (ab - frame_w) / 2, y = ay + (ab - frame_h) / 2,
       w = frame_w, h = frame_h }, "fishing_ui")
-    for _, name in ipairs({ "bank", "journal", "use_bait", "breakdown" }) do
+    for _, name in ipairs({ "bank", "journal", "share", "use_bait", "breakdown" }) do
       local r = self.boxes[name]
       if r then probe(("TM_FISH rect %s %.1f %.1f %.1f %.1f"):format(name, r.x, r.y, r.w, r.h)) end
     end
@@ -3016,6 +3033,7 @@ local function reveal(self, view, found)
   end
   self.s = { phase = "reveal", bait = self.s.bait, power = 0, elapsed = 0, landing = self.s.landing }
   self.reveal, self.reveal_at, self.breakdown_open, self.settled, self.chaining = view, self.clock, false, false, false
+  self.sharing, self.share_note = nil, nil
   self.settled_probed = false
   self.pending_found = found or {}
   self.pouch_open = false
@@ -3586,6 +3604,23 @@ local function advance_reveal(self)
   dismiss_reveal(self)
 end
 
+local function share_catch(self)
+  local v = self.reveal
+  play("click")
+  Share.send(Share.catch_text(V.catch_of(v.species, v.variant).name, v.size_cm or 0, Share.link(Share.PATHS.fishing)))
+  self.sharing = true
+end
+
+-- The button itself says how it went: the card covers the view's own notices.
+local function shared(self, outcome)
+  self.sharing = nil
+  probe("TM_SHARE " .. outcome)
+  if outcome ~= "copied" and outcome ~= "failed" then return end
+  play(outcome == "copied" and "confirm" or "error")
+  self.share_note = outcome == "copied" and "Copied!" or "Failed"
+  after(self, 2.2, function() self.share_note = nil end)
+end
+
 local function use_as_bait(self)
   if self.chaining or not self.reveal then return end
   self.chaining = true
@@ -3857,6 +3892,7 @@ function focus_stops(self)
   elseif self.reveal then
     add("bank", b.bank)
     add("journal", b.journal)
+    add("share", b.share)
     add("use_bait", b.use_bait)
     add("breakdown", b.breakdown)
   else
@@ -3893,6 +3929,10 @@ function update(self, dt)
   end
   for i = #due, 1, -1 do due[i].fn() end
   if not self.open then return end
+  if self.sharing then
+    local outcome = Share.outcome()
+    if outcome then shared(self, outcome) end
+  end
   -- Test builds: window.__tmFishClose = "1" closes the view so the lab can return to the pond.
   if Session.hooks and html5 and html5.run("window.__tmFishClose||''") == "1" then
     html5.run("window.__tmFishClose=''")
@@ -4108,7 +4148,7 @@ local function over_control(self, x, y)
     if inside(b.shot, x, y) then return true end
   end
   if self.reveal then
-    return (b.bank and inside(b.bank, x, y)) or (b.journal and inside(b.journal, x, y))
+    return (b.bank and inside(b.bank, x, y)) or (b.journal and inside(b.journal, x, y)) or (b.share and inside(b.share, x, y))
       or (b.use_bait and inside(b.use_bait, x, y)) or (b.breakdown and inside(b.breakdown, x, y)) or false
   end
   if b.summary and inside(b.summary, x, y) then return true end
@@ -4132,6 +4172,7 @@ function activate_focus(self, id)
   if self.reveal then
     if id == "bank" then return dismiss_reveal(self) end
     if id == "journal" then dismiss_reveal(self); return open_panel_kind(self, "fishdex") end
+    if id == "share" then return share_catch(self) end
     if id == "use_bait" then return use_as_bait(self) end
     if id == "breakdown" then self.breakdown_open = true; return end
   end
@@ -4371,6 +4412,7 @@ function on_input(self, action_id, action)
       local b = self.boxes
       if b.bank and inside(b.bank, x, y) then dismiss_reveal(self)
       elseif b.journal and inside(b.journal, x, y) then dismiss_reveal(self); open_panel_kind(self, "fishdex")
+      elseif b.share and inside(b.share, x, y) then share_catch(self)
       elseif b.use_bait and inside(b.use_bait, x, y) then use_as_bait(self)
       elseif b.breakdown and not self.breakdown_open and inside(b.breakdown, x, y) then self.breakdown_open = true
       else advance_reveal(self) end

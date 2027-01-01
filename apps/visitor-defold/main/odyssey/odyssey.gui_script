@@ -28,6 +28,7 @@ local Account = require "main.account"
 local Site = require "main.site"
 local Net = require "lua.net"
 local Board = require "lua.odyssey_board"
+local Share = require "lua.share"
 local ellipsis = require("lua.guestboard").ellipsis
 
 local AUDIO, HUD, LOADER = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "bootstrap:/odyssey#loader"
@@ -570,8 +571,18 @@ local function build_ui(self)
   end
   local a, b, c = UI.button_pair(cx, top + ch + 44 * m, m)
   if not paused then
-    c = UI.button_row(cx, top + ch + 44 * m, m)
-    a, b, c = c[1], c[2], c[3]
+    local row = UI.button_row(cx, top + ch + 44 * m, m, Share.available())
+    a = table.remove(row, 1)
+    local s = #row == 3 and table.remove(row, 1)
+    b, c = row[1], row[2]
+    if s then
+      local rs = button(ui, "Share", s.x + s.w / 2, s.y + s.h / 2, s.w, s.h, m, true)
+      self.ui_hits[4] = { label = "share", r = rs, fn = function()
+        play("click")
+        Share.send(Share.odyssey_text(thousands(r.points), Share.link(Share.PATHS.odyssey)))
+        self.sharing = true
+      end }
+    end
     local rc = button(ui, "Top 10", c.x + c.w / 2, c.y + c.h / 2, c.w, c.h, m, true)
     self.ui_hits[3] = { label = "top10", r = rc, fn = function() self:show_board(true) end }
   end
@@ -1217,6 +1228,15 @@ function update(self, dt)
     on_events(self, g:tick(math.min(dt, 0.1)))
   end
   if self.closing then return end
+  if self.sharing then
+    local outcome = Share.outcome()
+    if outcome then
+      self.sharing = nil
+      probe("TM_SHARE " .. outcome)
+      if outcome == "copied" then play("confirm"); toast(self, "Score and link copied!", 1.6, "success")
+      elseif outcome == "failed" then play("error"); toast(self, "Could not share.", 1.6, "warning") end
+    end
+  end
   if self.shake_t then self.shake_t = self.shake_t - dt; if self.shake_t <= 0 then self.shake_t = nil end end
   if g.phase == "home" then
     local bob = math.sin(socket.gettime() * 1.7) * 2.5 -- the boat rocks a little on the sand

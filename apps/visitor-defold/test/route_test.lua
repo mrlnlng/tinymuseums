@@ -394,3 +394,18 @@ test("a release build starts at the site root on the landing page", function()
   Route.initial()
   html5 = had_html5
 end)
+
+test("?play= names a game in its own room, and nothing else", function()
+  eq(Route.game_of("/museum", "?play=odyssey"), "odyssey")
+  eq(Route.game_of("/museum/", "?from=atelier&play=odyssey"), "odyssey")
+  eq(Route.game_of("/", "?tm=1&play=odyssey"), "odyssey") -- the lab page
+  eq(Route.game_of("/__defold/index.html", "?play=odyssey"), "odyssey")
+  eq(Route.game_of("/museum/pond", "?play=fishing"), "fishing")
+  for _, search in ipairs({ "", "?play=", "?play", "?play=Odyssey", "?play=fishing", "?play=odyssey%22", "?replay=odyssey" }) do
+    eq(Route.game_of("/museum", search), nil)
+  end
+  eq(Route.game_of("/", "?tm=1&play=fishing"), nil)
+  eq(Route.game_of("/museum/pond", "?play=odyssey"), nil)
+  eq(Route.game_of("/museum/r/r-cozy", "?play=odyssey"), nil)
+  eq(Route.game_of("/", "?play=odyssey"), nil) -- the landing page
+end)

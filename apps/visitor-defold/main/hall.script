@@ -34,6 +34,7 @@ local Here = require "main.presence.here"
 local Fx = require "lua.hall_fx"
 local View = require "lua.hall_view"
 local Overlays = require "lua.overlays"
+local Route = require "lua.route"
 local Carried = require "lua.hall_carried"
 local Sockets = require "lua.hall_sockets"
 local Input = require "lua.hall_input"
@@ -1907,6 +1908,7 @@ end
 -- After the opening walk: ask the account whether Peanut's welcome is due (lua/first_visit.lua), each
 -- frame until it decides. Kept out of update, which is at LuaJIT's 60-upvalue limit.
 local function welcome_step(self, dt)
+  if Route.playing then return end -- a game over the hall, or on its way: the welcome waits
   self.welcome_wait = self.welcome_wait + dt
   local member = nil
   if self.me_known then member = self.member_id ~= nil end

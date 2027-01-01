@@ -73,3 +73,14 @@ test("odyssey ui: the sea fits by height on 16:9 and wider, and by width sat on 
     ok(top > 0); near(top + H * s, h, 1e-6, "the scene's bottom is the window's bottom")
   end
 end)
+
+test("odyssey ui: the game-over card's row is centred, fits the mock's width and leaves Share out where it cannot work", function()
+  for share, n in pairs({ [true] = 4, [false] = 3 }) do
+    local row = U.button_row(683, 700, 1, share)
+    eq(#row, n)
+    for i = 2, n do ok(row[i].x > row[i - 1].x + row[i - 1].w, "a gap") end
+    near(row[1].x + row[n].x + row[n].w, 2 * 683, 1e-9)
+    ok(row[1].x > 0 and row[n].x + row[n].w < 1366)
+    eq(row[n].w, U.ROW.widths[4]) -- Top 10 stays last
+  end
+end)

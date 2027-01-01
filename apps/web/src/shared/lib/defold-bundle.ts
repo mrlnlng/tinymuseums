@@ -67,7 +67,7 @@ export function shareHeadTags({ url, image, title = BRAND, description = SITE_DE
   const tags: Array<[string, string, string]> = [
     ['name', 'description', description],
     ['property', 'og:type', 'website'],
-    ['property', 'og:site_name', title],
+    ['property', 'og:site_name', BRAND],
     ['property', 'og:title', title],
     ['property', 'og:description', description],
     ['property', 'og:url', url],
@@ -114,6 +114,24 @@ function sameTag(header: string | null, tag: string): boolean {
   return header.split(',').some((value) => value.trim() === '*' || value.trim().replace(/^W\//, '') === tag)
 }
 
+// The links a game shares (visitor-defold lua/share.lua): their previews name the game.
+const GAME_LINKS: Record<string, { title: string; description: string }> = {
+  '/museum?odyssey': {
+    title: `Play The Odyssey Dash at ${BRAND}`,
+    description: 'Sail as far as you can, catch the treasure and dodge the rocks.',
+  },
+  '/museum/pond?fishing': {
+    title: `Go fishing at ${BRAND}`,
+    description: 'Cast a line in the moonlit pond and see what bites.',
+  },
+}
+
+export function gameLink(request: Request): { title: string; description: string } | undefined {
+  const url = new URL(request.url)
+  const key = `${url.pathname.replace(/\/+$/, '')}?${url.searchParams.get('play')}`
+  return Object.hasOwn(GAME_LINKS, key) ? GAME_LINKS[key] : undefined
+}
+
 /** The game's page for a visitor address. Its <base> keeps assets and the API under /__defold at any depth. */
 export async function defoldPage(request: Request): Promise<Response> {
   try {
@@ -123,6 +141,7 @@ export async function defoldPage(request: Request): Promise<Response> {
       baseHref: '/__defold/',
       url: requestPageUrl(request),
       image: `${origin}${SHARE_IMAGE_PATH}`,
+      ...gameLink(request),
     })
     // Of the finished page: its address and share tags are in it, so each address has its own.
     const etag = `"${createHash('sha256').update(page).digest('base64url').slice(0, 27)}"`

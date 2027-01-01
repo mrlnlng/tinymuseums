@@ -1310,6 +1310,8 @@
 			var keep = document.getElementById('tm-turn-keep');
 			var coarse = window.matchMedia('(pointer: coarse)');
 			var KEPT = 'tiny-museum:keep-sideways';
+			// A link straight into a game (lua/route.lua ?play=): a phone held sideways is not asked to turn upright on the way.
+			var either = /[?&]play=(odyssey|fishing)(&|$)/.test(window.location.search);
 			var needs = false, backed = false, shown = '', verb = 'fish';
 			var kept = false;
 			try { kept = sessionStorage.getItem(KEPT) === '1'; } catch (e) {}
@@ -1320,7 +1322,7 @@
 				var v = window.__tmView;
 				var landscape = v ? v.landscape === true : window.innerWidth > window.innerHeight;
 				if (needs) return landscape ? '' : 'sideways';
-				return landscape && !kept ? 'upright' : '';
+				return landscape && !kept && !either ? 'upright' : '';
 			}
 			function render() {
 				var want = wanted();
@@ -1347,6 +1349,7 @@
 					if (shown === 'sideways') line.textContent = 'Turn your phone sideways to ' + verb;
 					render();
 				},
+				either: function (on) { either = on === true; render(); }, // a link is opening a game
 				takeBack: function () { var b = backed; backed = false; return b; },
 				// The blocking card is up: the phone is upright and the screen needs landscape.
 				blocked: function () { return shown === 'sideways'; }
@@ -3576,6 +3579,13 @@
 				here: function () {
 					var from = pairs(window.location.search, function (k) { return k === 'from' });
 					return window.location.pathname + (from.length ? '?' + from[0] : '');
+				},
+				// ?play=<game> is in the address while that game is open, and only then.
+				play: function (name) {
+					if (name && window.__tmRoute.pop) return;
+					var query = pairs(window.location.search, function (k) { return k !== 'play' });
+					if (name) query.push('play=' + name);
+					window.history.replaceState(window.history.state, '', window.location.pathname + (query.length ? '?' + query.join('&') : '') + window.location.hash);
 				},
 				take: function () {
 					var pop = window.__tmRoute.pop;

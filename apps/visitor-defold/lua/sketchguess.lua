@@ -112,16 +112,6 @@ M.CLUE_S = 1.1
 M.ZOOM_EASE = M.bezier(0.22, 1, 0.36, 1)
 M.BLUR_EASE = M.bezier(0.25, 0.1, 0.25, 1)
 
--- share.ts shareResult on the web build: the system share sheet, else the clipboard. Async, so it leaves
--- "shared" | "cancelled" | "copied" | "failed" in window.__tmShare for the game to poll.
-function M.share_js(text)
-  local quoted = ("%q"):format(text):gsub("\\\n", "\\n")
-  return ("window.__tmShare='';(async function(t){try{if(typeof navigator.share==='function'&&(!navigator.canShare||"
-    .. "navigator.canShare({text:t})!==false)){try{await navigator.share({text:t});window.__tmShare='shared';return}"
-    .. "catch(e){if(e&&e.name==='AbortError'){window.__tmShare='cancelled';return}}}"
-    .. "await navigator.clipboard.writeText(t);window.__tmShare='copied'}catch(e){window.__tmShare='failed'}})(%s)"):format(quoted)
-end
-
 function M.share_text(brand, mode, difficulty, scores, bonus, url)
   local earned, parts = 0, {}
   for i, s in ipairs(scores) do

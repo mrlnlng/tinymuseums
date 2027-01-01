@@ -18,6 +18,10 @@
 -- switches (?tm=1, lab=, the test switches) and drops the hash (M10; the template's write()).
 -- `?room=<slug>` is the old address and still opens that room; the canonical path replaces it.
 --
+-- `?play=odyssey` opens that game over the hall (main/odyssey/loader.script),
+-- and /museum/pond?play=fishing the fishing view (main/pond/pond.script); an unknown name does nothing. They are the
+-- links a game shares (lua/share.lua).
+--
 -- Native builds have no html5.*: every browser call below is behind `if html5` and they fall back to
 -- the hall. The path/address rules are plain Lua so test/route_test.lua can run them under LuaJIT.
 local M = {}
@@ -202,6 +206,29 @@ function M.initial(allow_rooms, start_landing)
 end
 
 function M.enabled() return enabled end
+
+-- The game an address opens, or nil: only one of ours, and only in the room it is played in.
+local GAMES = { odyssey = "hall", fishing = "pond" }
+function M.game_of(path, search)
+  local name = query_value(search, "play")
+  local room = GAMES[name]
+  if not room then return nil end
+  if M.parse(path, search).room == room or room == "hall" and path_of(path) == "/" and test_page(path, search) then return name end
+  return nil
+end
+
+-- The game this page was opened with. M.playing is the one the address names now, still downloading or open.
+function M.game()
+  local loc = decode(run("JSON.stringify(window.__tmRoute&&window.__tmRoute.initial||null)"))
+  M.playing = type(loc) == "table" and M.game_of(loc.path, loc.search) or nil
+  return M.playing
+end
+
+-- Names the open game in the address, or takes it out (nil).
+function M.set_game(name)
+  M.playing = name
+  run("window.__tmRoute&&window.__tmRoute.play(" .. encode(name or "") .. ")")
+end
 
 local function write(path, mode)
   if not enabled then return end

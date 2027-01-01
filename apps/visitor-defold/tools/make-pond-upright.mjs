@@ -1,5 +1,5 @@
-// Draws the art of upright fishing (main/pond/upright.lua) from the pond's own pictures: the pond seen from its edge,
-// each character's paw on the rod, and the handheld's round button. Usage: node tools/make-pond-upright.mjs
+// Draws the art of upright fishing (main/pond/upright.lua) from the pond's own pictures: the far bank and the
+// pond seen from its edge, each character's paw on the rod, and the round button. Usage: node tools/make-pond-upright.mjs
 import { readFileSync, mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -9,15 +9,18 @@ const uri = (f) => `data:image/png;base64,${readFileSync(new URL(`${f}.png`, pon
 const im = (f, x, y, w, h, c = '') => `<image href="${uri(f)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none" ${c}/>`
 const draw = (name, w, h, k, body) => sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w * k}" height="${h * k}" viewBox="0 0 ${w} ${h}">${body}</svg>`), { unlimited: true }).png().toFile(`${out}${name}.png`)
 
-// The pond, 366 x 410: lua/pondupright.lua's points are in these px.
-const shore = 'M0 156C40 134 110 130 183 130S326 134 366 156V410H0Z'
+// The far bank, and the pond in its grass: main/pond/upright.lua stretches the second down to the window's bottom edge.
+await draw('up-back', 366, 312, 2, im('scene', -216, -62, 958.6, 647.5))
 // The pond room's water strokes, stretched over this pond.
-const strokes = await sharp(fileURLToPath(new URL('scene.png', pond))).extract({ left: 560, top: 915, width: 900, height: 190 }).resize(852, 568, { fit: 'fill' }).png().toBuffer()
-await draw('up-pond', 366, 410, 2, `<defs><linearGradient id="w" x2="0" y2="1"><stop stop-color="#9be6fa"/><stop offset=".55" stop-color="#5cc9ee"/><stop offset="1" stop-color="#3b9fd6"/></linearGradient><clipPath id="c"><path d="${shore}"/></clipPath></defs>
-${im('scene', -116, -128, 599, 405)}${im('bridge', 92, 48, 182, 84)}<path d="${shore}" fill="#47702b" transform="translate(0 -6)"/>
-<g clip-path="url(#c)"><rect y="126" width="366" height="284" fill="url(#w)"/><image href="data:image/png;base64,${strokes.toString('base64')}" x="-30" y="126" width="426" height="284" preserveAspectRatio="none" opacity=".55"/></g>
-${im('lily-variety', 46, 148, 44, 19)}${im('lily-pad', 248, 144, 62, 36)}${im('lily-variety', 300, 238, 78, 38)}${im('lily-pad', -34, 202, 104, 64)}
-${im('amb-cattail', -12, 98, 50, 66)}${im('amb-cattail', 330, 98, 50, 66)}${im('amb-front-0-1', -30, 358, 426, 66)}`)
+const strokes = await sharp(fileURLToPath(new URL('scene.png', pond))).extract({ left: 560, top: 915, width: 900, height: 190 }).resize(852, 1000, { fit: 'fill' }).png().toBuffer()
+const grass = await sharp(fileURLToPath(new URL('scene.png', pond))).extract({ left: 0, top: 760, width: 350, height: 589 }).png().toBuffer()
+const png = (b) => `data:image/png;base64,${b.toString('base64')}`
+const edge = 'M183 46C262 44 330 62 348 130C366 210 364 330 340 410C318 474 250 494 183 494S48 474 26 410C2 330 0 210 18 130C36 62 104 44 183 46Z'
+await draw('up-pond', 366, 620, 2, `<defs><linearGradient id="w" x2="0" y2="1"><stop stop-color="#9be6fa"/><stop offset=".55" stop-color="#5cc9ee"/><stop offset="1" stop-color="#3b9fd6"/></linearGradient><linearGradient id="f" x2="0" y2="1"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".07" stop-color="#fff"/></linearGradient><mask id="m"><rect width="366" height="620" fill="url(#f)"/></mask><clipPath id="c"><path d="${edge}"/></clipPath></defs>
+<image href="${png(grass)}" width="366" height="620" preserveAspectRatio="none" mask="url(#m)"/><path d="${edge}" fill="#47702b" transform="translate(0 -7)"/>
+<g clip-path="url(#c)"><rect width="366" height="620" fill="url(#w)"/><image href="${png(strokes)}" x="-30" y="46" width="426" height="450" preserveAspectRatio="none" opacity=".55"/></g>
+${im('lily-variety', 60, 84, 48, 21)}${im('lily-pad', 262, 92, 62, 37)}${im('lily-variety', 286, 300, 74, 36)}${im('lily-pad', 8, 232, 84, 52)}
+${im('amb-cattail', 0, 36, 50, 70)}${im('amb-cattail', 318, 352, 54, 84)}${im('amb-cattail', -8, 380, 54, 84)}`)
 
 // Paws: the arm in each angler picture, cut off at the shoulder and turned to come up from the bottom of the screen.
 // box: where the arm is in the picture; cut, tip and root are in px of that box drawn three times larger.

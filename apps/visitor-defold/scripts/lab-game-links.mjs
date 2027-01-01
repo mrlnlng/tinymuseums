@@ -134,17 +134,17 @@ const fishing = (name, size, sheet, upright) => run(name, '/museum/pond?play=fis
   await page.waitForTimeout(1500); await shot('open')
   check(!lines.some((l) => /^TM_TURN upright/.test(l)), `${name}: no asking to hold the phone upright on the way`)
   check(playing() === 'fishing', `${name}: the address names the game`, page.url())
-  // Upright: the handheld's boxes are in its screen's px. One whole catch is played on its big button.
-  const [left, top, f, button] = upright ? (await until(/^TM_FISH upright/)).match(/[\d.]+/g).map(Number) : []
-  const screen = ([x, y, w, h]) => [(left + x) * f, (top + y) * f, w * f, h * f]
+  // Upright: boxes are in px of a window 366 wide. One whole catch is played on its big button.
+  const [f, bx, by] = upright ? (await until(/^TM_FISH upright/)).match(/[\d.]+/g).map(Number) : []
+  const screen = ([x, y, w, h]) => [x * f, y * f, w * f, h * f]
   if (upright) {
-    const [x, y] = screen([183, button, 0, 0])
+    const [x, y] = screen([bx, by, 0, 0])
     await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(450); await shot('cast'); await page.waitForTimeout(130); await page.mouse.up()
     await until(/^TM_FISH phase waiting/); await shot('wait')
-    await until(/^TM_FISH phase bite/); await page.mouse.down(); await shot('bite')
-    await page.evaluate(() => { window.__tmFishAuto = 1 })
+    await until(/^TM_FISH phase bite/); await page.evaluate(() => { window.__tmFishAuto = 1 })
+    await page.mouse.down(); await page.mouse.up(); await shot('bite')
     await until(/^TM_FISH phase reeling/); await page.waitForTimeout(700); await shot('reel')
-    await until(/^TM_FISH card/); await page.mouse.up(); await page.waitForTimeout(600); await shot('caught')
+    await until(/^TM_FISH card/); await page.waitForTimeout(600); await shot('caught')
     check(true, `${name}: a fish is caught with the one big button`)
   }
   const seen = lines.length
@@ -172,6 +172,11 @@ await odyssey('odyssey-upright', [390, 844], true)
 await fishing('fishing-desk', [1366, 768], false)
 await fishing('fishing-phone', [844, 390], true)
 await fishing('fishing-upright', [390, 844], true, true)
+// The fishing link without /pond: still the game, not the hall.
+await run('fishing-short', '/museum?play=fishing&tm=1', [390, 844], true, async ({ page, until, playing, direct }) => {
+  await until(/^TM_FISH open/); await direct('TM_FISH open', 'the fishing pond')
+  check(playing() === 'fishing' && new URL(page.url()).pathname === '/museum/pond', 'fishing-short: opens the game at the pond', page.url())
+})
 await browser.close()
 console.log(failed ? `${failed} failed` : 'all passed')
 process.exit(failed ? 1 : 0)

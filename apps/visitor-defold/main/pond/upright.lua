@@ -1,5 +1,5 @@
 -- Draws fishing in an upright window for main/pond/fishing.gui_script: the pond from its edge, the rod in the visitor's
--- paw, the handheld round them, and the catch card. Where things are: lua/pondupright.lua.
+-- paw, and the catch card. Where things are: lua/pondupright.lua.
 local U = require "lua.pondupright"
 local G = require "lua.pondgame"
 local V = require "lua.pondview"
@@ -20,7 +20,9 @@ function M.build(self, kit)
   local n = {}
   self.upn = n
   local first = #self.all + 1
-  n.pond = art(self, "up-pond")
+  n.back, n.pond = art(self, "up-back"), art(self, "up-pond")
+  n.bridge = K.node(self, "props", "bridge")
+  n.hanging = K.node(self, "fish", "fish-pond-sign")
   n.sign = K.node(self, "fish", "fish-count-sign")
   n.sign_title = K.text(self, "count", K.rgb(0x6b3a22))
   n.sign_count = K.text(self, "count", K.rgb(0x6b3a22))
@@ -47,58 +49,35 @@ function M.build(self, kit)
   n.rod_pivot = K.node(self); gui.set_color(n.rod_pivot, vmath.vector4(0))
   n.rod = K.node(self, "fish", "fish-rod", n.rod_pivot)
   n.paw = art(self, "up-paw-bunny")
-  n.shell = art(self, "cozy-hh-shell")
-  n.top = K.node(self); gui.set_color(n.top, K.rgb(0x5a1730))
-  n.grille = art(self, "cozy-hh-grille")
-  n.pills, n.pill_words = {}, {}
-  for i = 1, 2 do n.pills[i] = art(self, "cozy-hh-pill"); n.pill_words[i] = K.text(self, "ui", K.rgb(0x8f183c)) end
   n.first, n.last = first, #self.all
-end
-
--- The frame lies over the cards, so their square corners stay under its round ones. Called last.
-function M.build_frame(self)
-  local n = self.upn
-  n.bezel = art(self, "cozy-hh-bezel")
-  gui.set_slice9(n.bezel, vmath.vector4(100, 100, 100, 100))
-  n.brand = K.text(self, "title", K.rgb(0xf7c9d5))
 end
 
 function M.hide(self)
   local n = self.upn
   for i = n.first, n.last do gui.set_enabled(self.all[i], false) end
-  gui.set_enabled(n.bezel, false); gui.set_enabled(n.brand, false)
   gui.set_rotation(self.d_button_icon, vmath.vector3())
 end
 
--- The sign stands on the far bank, but under the tip where the screen is short.
-function M.sign_y(H) return math.max(48, H - 404 + 58) end
+-- The count's sign stands on the far bank, under the meter.
+local function sign_y(self) return math.max(self.up.tip + 94, self.H * 0.27) end
 
 -- What stays put: laid out when the window changes.
 function M.layout_frame(self)
   local n, up, H = self.upn, self.up, self.H
-  local k, win = up.k, up.window
   local function put(node, r) K.place(self, node, r); K.show(node, true) end
-  put(n.pond, { x = 0, y = H - U.ART_H, w = U.W, h = U.ART_H })
-  local sy = M.sign_y(H)
-  put(n.sign, { x = 298, y = sy, w = 58, h = 67 })
-  K.put_text(self, n.sign_title, "CAUGHT", 327, sy + 9, 10)
+  local shore = H * 0.315
+  put(n.back, { x = 0, y = shore - 312, w = U.W, h = 312 })
+  put(n.pond, { x = 0, y = H * 0.25, w = U.W, h = H * 0.75 })
+  put(n.bridge, { x = 92, y = shore - 84, w = 182, h = 84 })
+  put(n.hanging, up.sign)
+  local sy = sign_y(self)
+  put(n.sign, { x = 300, y = sy, w = 58, h = 67 })
+  K.put_text(self, n.sign_title, "CAUGHT", 329, sy + 9, 10)
   gui.set_rotation(n.sign_title, vmath.vector3(0, 0, -6)); gui.set_rotation(n.sign_count, vmath.vector3(0, 0, -6))
   local kind = self.look and self.look.kind or "bunny"
   if not pcall(gui.play_flipbook, n.paw, "up-paw-" .. kind) then gui.play_flipbook(n.paw, "up-paw-bunny") end
-  put(n.shell, { x = win.x, y = up.base - 1, w = win.w, h = win.y + win.h - up.base + 1 })
-  put(n.top, { x = win.x, y = win.y, w = win.w, h = math.max(1, -12 * k - win.y + 1) })
-  put(n.grille, { x = win.x + win.w - 74 * k, y = up.settings.y - 12 * k, w = 60 * k, h = 44 * k })
-  for i, r in ipairs({ up.settings, up.leave }) do
-    put(n.pills[i], r)
-    K.put_text(self, n.pill_words[i], i == 1 and "Settings" or "Leave", r.x + r.w / 2, r.y + 35 * k, 15 * k)
-  end
-  local s, b = self.scale * k / 2, { x = win.x, y = -12 * k, w = win.w, h = up.base + 12 * k }
-  put(n.bezel, b)
-  gui.set_size(n.bezel, vmath.vector3(b.w * self.scale / s, b.h * self.scale / s, 0))
-  gui.set_scale(n.bezel, vmath.vector3(s, s, 1))
-  K.put_text(self, n.brand, "Tiny Museum", win.x + win.w / 2, up.base - 16 * k, 15 * k)
-  local b = self.up.hit.leave
-  K.probe(("TM_FISH upright %.2f,%.2f scale=%.4f button=%.1f leave=%.1f,%.1f"):format(-win.x, -win.y, up.f, up.controls + 73 * k, b.x + b.w / 2, b.y + b.h / 2))
+  local b = self.layout and self.layout.button or { x = 234, y = H - 138 - up.bottom, w = 118 }
+  K.probe(("TM_FISH upright scale=%.4f button=%.1f,%.1f"):format(up.f, b.x + b.w / 2, b.y + b.w / 2))
 end
 
 local function oval(self, n, x, y, w, h, alpha)
@@ -121,18 +100,25 @@ local function hold(self, lean, net)
   local a = math.rad(rod.turn)
   if not net then
     local r, s = U.ROD, self.scale
+    local size = rod.scale * s
     gui.set_position(n.rod_pivot, vmath.vector3(self.ox + rod.x * s, self.oy + (H - rod.y) * s, 0))
     gui.set_rotation(n.rod_pivot, vmath.vector3(0, 0, -rod.turn))
-    gui.set_scale(n.rod_pivot, vmath.vector3(-r.scale * s, r.scale * s, 1))
+    gui.set_scale(n.rod_pivot, vmath.vector3(-size, size, 1))
     gui.set_size(n.rod, vmath.vector3(r.w, r.h, 0))
     gui.set_position(n.rod, vmath.vector3(r.w / 2 - r.grip.x, r.grip.y - r.h / 2, 0))
   end
-  -- The paw closes a little way up the handle.
+  -- The paw closes on the handle, under the reel, its arm turned to come up from the bottom edge.
   local dx, dy = rod.tip.x - rod.x, rod.tip.y - rod.y
   local len = math.sqrt(dx * dx + dy * dy)
-  local px, py = rod.x + dx / len * 34 - 24, rod.y + dy / len * 34 - 14
-  if net then px, py = 252, H - 46 end
-  K.place(self, n.paw, { x = px - 24, y = py - 24, w = 150, h = 170 })
+  local k, up = 1.25, 44 * rod.scale
+  local px, py = rod.x + dx / len * up - 26, rod.y + dy / len * up - 12
+  if net then px, py = 206, H - 84 end
+  -- Its picture's fingertip, (24, 24) of 150 x 170, stays there as the arm turns.
+  local t = math.rad(24)
+  local ox, oy = -51 * k, -61 * k
+  local cx, cy = px - (ox * math.cos(t) - oy * math.sin(t)), py - (ox * math.sin(t) + oy * math.cos(t))
+  K.place(self, n.paw, { x = cx - 75 * k, y = cy - 85 * k, w = 150 * k, h = 170 * k })
+  gui.set_rotation(n.paw, vmath.vector3(0, 0, -math.deg(t)))
   K.show(n.paw, true)
   return rod.tip, a
 end
@@ -150,7 +136,7 @@ local function net_scene(self)
   -- The net reaches from the paw to the ring; a scoop dips it. Its handle starts at the picture's left, 119 of 204 down.
   hold(self, 28, true)
   local dip = self.net_dip_until and self.clock < self.net_dip_until
-  local hx, hy, tx, ty = 276, H - 20, x, y + (dip and 6 or -34)
+  local hx, hy, tx, ty = 232, H - 58, x, y + (dip and 6 or -34)
   local size = math.sqrt((tx - hx) ^ 2 + (ty - hy) ^ 2) / 130 * self.scale
   gui.set_position(n.net, vmath.vector3(self.ox + hx * self.scale, self.oy + (H - hy) * self.scale, 0))
   gui.set_size(n.net, vmath.vector3(200, 204, 0))
@@ -163,7 +149,6 @@ local IN_WATER = { waiting = true, bite = true, reeling = true, landing = true }
 -- The water, the line and the rod, every frame.
 function M.layout_scene(self)
   local n, s, H, calm = self.upn, self.s, self.H, K.still(self)
-  local low = H - 404
   for _, list in ipairs({ n.net_fish, n.rings, n.splashes, n.dashes, n.line, n.glints, n.ambient }) do K.hide(list) end
   K.hide({ n.target, n.scoop, n.event, n.focus, n.float, n.bubble, n.bang, n.bang_edge, n.bang_mark })
   local pop = self.score_at and self.clock - self.score_at < 0.6 and V.score_pop(self.clock - self.score_at, calm) or 1
@@ -171,13 +156,13 @@ function M.layout_scene(self)
     if #self.kept > 0 and self.score_seen then self.score_at = self.clock end
     self.score_seen = #self.kept
   end
-  K.put_text(self, n.sign_count, tostring(#self.kept), 326, M.sign_y(H) + 23, 20 * pop)
+  K.put_text(self, n.sign_count, tostring(#self.kept), 328, sign_y(self) + 23, 20 * pop)
   for i, node in ipairs(n.glints) do
     local g = self.glint_specs and self.glint_specs[i]
     if g then
       local dx, sx, a = V.glint((self.clock - g.delay) / g.duration, calm)
       local w = 34 + 30 * (i % 3)
-      oval(self, node, 24 + (i * 61) % 320 + dx * w, low + 176 + (i * 47) % 160, w * sx, 2.6, 0.55 * a)
+      oval(self, node, 50 + (i * 61) % 260 + dx * w, H * (0.38 + (i * 0.11) % 0.36), w * sx, 2.6, 0.55 * a)
     end
   end
   for i, node in ipairs(n.ambient) do
@@ -185,7 +170,7 @@ function M.layout_scene(self)
     if a then
       local turn = (self.clock + a.delay) / a.duration * math.pi * 2
       local t = calm and 0 or math.sin(turn)
-      shadow(self, node, 60 + i * 62 + t * 46, low + 168 + i * 34 + (calm and 0 or math.cos(turn * 0.7) * 6), 26 + i * 13, not calm and math.cos(turn) < 0)
+      shadow(self, node, 50 + i * 52 + t * 40, H * (0.37 + i * 0.075) + (calm and 0 or math.cos(turn * 0.7) * 6), 26 + i * 13, not calm and math.cos(turn) < 0)
     end
   end
   for i, node in ipairs(n.splashes) do
@@ -294,28 +279,30 @@ function M.layout_card(self, v, o)
   local H = self.H
   local m = math.min(1, H / 396)
   local ox = (U.W - 366 * m) / 2
+  local oy = (H - 396 * m) / 2
   local function X(x) return ox + x * m end
+  local function Y(y) return oy + y * m end
   K.place(self, self.dim, { x = 0, y = 0, w = U.W, h = H }); K.show(self.dim, true)
   K.place(self, self.card_water, { x = 0, y = 0, w = U.W, h = H })
   gui.set_color(self.card_water, K.rgb(0xffffff, 0.42)); K.show(self.card_water, true)
-  local card = { x = X(10), y = 10 * m, w = 346 * m, h = 242 * m }
+  local card = { x = X(10), y = Y(10), w = 346 * m, h = 242 * m }
   self.boxes.card = card
   K.skin(self, self.card, "box_cream", card)
   local catch = V.catch_of(v.species, v.variant)
-  K.place_art(self, self.card_art_frame, "card-wood", X(95), 104 * m, 164 * m, 140 * m)
-  K.place_art(self, self.catch_art, "catch-" .. catch.id, X(95), 90 * m, 82 * m, 88 * m)
+  K.place_art(self, self.card_art_frame, "card-wood", X(95), Y(104), 164 * m, 140 * m)
+  K.place_art(self, self.catch_art, "catch-" .. catch.id, X(95), Y(90), 82 * m, 88 * m)
   local function words(n, s, x, y, px, color, pivot, wrap)
     gui.set_pivot(n, pivot or gui.PIVOT_W); gui.set_color(n, K.rgb(color))
-    K.put_text(self, n, s, X(x), y * m, px * m, wrap and wrap * m)
+    K.put_text(self, n, s, X(x), Y(y), px * m, wrap and wrap * m)
   end
-  K.place_art(self, self.card_fish_icon, "icon-fish", X(186), 36 * m, 15 * m, 15 * m)
+  K.place_art(self, self.card_fish_icon, "icon-fish", X(186), Y(36), 15 * m, 15 * m)
   words(self.card_kicker, "YOU CAUGHT", 198, 36, 13, 0x7a2a3a)
   words(self.catch_name, catch.name, 178, 62, 24, 0x3a2418)
   local nw = K.width_of(self, self.catch_name) / m
   if nw > 166 then words(self.catch_name, catch.name, 178, 62, 24 * 166 / nw, 0x3a2418) end
   words(self.catch_size, ("%.1f cm"):format(v.size_cm or 0), 178, 88, 16, 0x6a4a3a)
   if v.trophy then
-    K.place_art(self, self.crown, "trophy-crown", X(178) + K.width_of(self, self.catch_size) + 12 * m, 88 * m, 15 * m, 18 * m)
+    K.place_art(self, self.crown, "trophy-crown", X(178) + K.width_of(self, self.catch_size) + 12 * m, Y(88), 15 * m, 18 * m)
     gui.set_color(self.crown, K.rgb(0xc99528))
   end
   local cx, cy = 178, 102
@@ -323,7 +310,7 @@ function M.layout_card(self, v, o)
     words(n, label, 0, 0, 14, ink, gui.PIVOT_CENTER)
     local w = K.width_of(self, n) / m + 18
     if cx > 178 and cx + w > 346 then cx, cy = 178, cy + 29 end
-    K.place_round(self, pill, { x = X(cx), y = cy * m, w = w * m, h = 24 * m }, 12 * m)
+    K.place_round(self, pill, { x = X(cx), y = Y(cy), w = w * m, h = 24 * m }, 12 * m)
     gui.set_color(pill, K.rgb(color)); K.show(pill, true)
     words(n, label, cx + w / 2, cy + 12, 14, ink, gui.PIVOT_CENTER)
     cx = cx + w + 6
@@ -333,11 +320,11 @@ function M.layout_card(self, v, o)
   if not v.guest then chip(self.pearl_pill, self.pearl_count, "In your bucket", 0xf3c2d6, 0x5a1a28) end
   if o.extra ~= "" then
     local junk = v.treasure and v.treasure.kind == "junk"
-    if junk then K.place_art(self, self.treasure_icon, T.treasure_art(v.treasure), X(36), 204 * m, 18 * m, 18 * m) end
+    if junk then K.place_art(self, self.treasure_icon, T.treasure_art(v.treasure), X(36), Y(204), 18 * m, 18 * m) end
     words(self.breakdown, o.extra, junk and 52 or 28, 194, 14, 0x8a6a50, gui.PIVOT_NW, junk and 288 or 312)
   end
   local function pill(plate, n, skin, label, x, y, w, h, px)
-    local r = { x = X(x), y = y * m, w = w * m, h = h * m }
+    local r = { x = X(x), y = Y(y), w = w * m, h = h * m }
     K.skin_plate(self, plate, skin, r, true)
     words(n, label, x + w / 2, y + h * 0.44, px, K.INK, gui.PIVOT_CENTER)
     return r

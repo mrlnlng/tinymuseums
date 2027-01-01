@@ -3589,6 +3589,9 @@
 	     ============================================================================ -->
 	<script id='tm-route' type='text/javascript'>
 		(function () {
+			// Fishing is played at the pond: its link without /pond opens it too, not the hall.
+			if (/^\/museum\/?$/.test(window.location.pathname) && /[?&]play=fishing(&|$)/.test(window.location.search))
+				window.history.replaceState(window.history.state, '', '/museum/pond' + window.location.search);
 			var path = window.location.pathname;
 			var routed = path === '/museum' || path.indexOf('/museum/') === 0;
 

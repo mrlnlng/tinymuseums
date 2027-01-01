@@ -8,7 +8,7 @@
 local G = require "lua.pondgame"
 local V = require "lua.pondview"
 local U = require "lua.pondupright"
-local Up = require "main.pond.upright" -- an upright window plays from the pond's edge, in a handheld
+local Up = require "main.pond.upright" -- an upright window plays from the pond's edge
 local P = require "lua.pondthumb"
 local Orientation = require "lua.orientation"
 local Castbar = require "lua.castbar"
@@ -785,7 +785,6 @@ local function build(self)
   self.n_label = text(self, "ui", rgb(0xfff8ee))
   self.n_sub = text(self, "body", rgb(0xfff8ee))
   self.native_cast_nodes = { self.n_face, self.n_icon, self.n_label, self.n_sub }
-  Up.build_frame(self)
   for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
 end
 
@@ -1181,7 +1180,7 @@ end
 local function layout_hud(self)
   local saved = push_view(self, self.hud_view)
   local f = self.boost
-  -- The handheld's tip or meter is at the top of its screen: the purse and the chips go under a tip, and away for a meter or a bite.
+  -- Upright, the tip or meter is at the top: the purse and the chips go under a tip, and away for a meter or a bite.
   local covered = self.up and (meter_kind(self.s) ~= nil or self.s.phase == "bite")
   local m = member(self) and not covered
   local specs = covered and {} or chip_specs(self)
@@ -1205,7 +1204,7 @@ local function layout_hud(self)
   end
   -- The toolbar pill (and the chat under it) owns the top-right corner: the gear and X sit below it.
   local _, corner_b = Screen.toolbar_corner()
-  if self.up then safe = { top = self.boxes.tutorial and 56 or 44 }
+  if self.up then safe = { top = self.up.tip + (self.boxes.tutorial and 46 or 34) }
   elseif corner_b then
     safe = { left = safe and safe.left or 0, right = safe and safe.right or 0, top = safe and safe.top or 0,
       bottom = safe and safe.bottom or 0, corner = corner_b * self.H }
@@ -1215,6 +1214,11 @@ local function layout_hud(self)
   local target = self.phone and 48 or 32
   if not html5 and not self.phone and Screen.coarse() then target = math.max(target, 120 / self.scale) end
   local h = V.hud(self.W, m, pw, widths, target, safe)
+  if self.up then -- the gear and X keep the top corner
+    h.gear = { x = self.W - 52, y = self.up.top + 10, w = 40, h = 40 }
+    h.close = { x = self.W - 100, y = h.gear.y, w = 40, h = 40 }
+    h.settings.y = h.gear.y + 54
+  end
   for _, n in ipairs(plate_nodes(self.stamps)) do show(n, false) end
   show(self.stamps_icon, m); show(self.stamps_count, m)
   if m then
@@ -1251,12 +1255,8 @@ local function layout_hud(self)
   local close_icon = { x = h.close.x - 3, y = h.close.y - 3, w = h.close.w + 6, h = h.close.h + 6 }
   place(self, self.gear, gear_icon)
   place(self, self.close, close_icon)
-  show(self.gear, not self.up); show(self.close, not self.up)
+  show(self.gear, true); show(self.close, true)
   self.boxes.gear, self.boxes.close, self.boxes.close_icon = base_rect(h.gear, f), base_rect(h.close, f), base_rect(close_icon, f)
-  if self.up then
-    self.boxes.gear, self.boxes.close, self.boxes.close_icon = self.up.hit.settings, self.up.hit.leave, self.up.leave
-    h.settings.x, h.settings.y = (self.W - h.settings.w) / 2, 60
-  end
   -- The settings card under the gear.
   local open = self.settings_open
   for _, n in ipairs({ self.settings_title, self.settings_small, self.settings_note, self.check_mark }) do show(n, false) end
@@ -1513,7 +1513,7 @@ local function layout_controls2(self)
   local c = P.layout(self.W, self.H, { u = u, safe = self.safe_layout, phase = s.phase, owns_net = owns_net(self),
     member = m, reel = s.reel, easy = self.easy, power = s.power,
     bar_top = not self.up and Screen.toolbar_top(self.base) or nil })
-  if self.up then U.dock(c, self.up, m) end
+  if self.up then U.dock(c, self.up) end
   self.layout = c
 
   -- The old tray, meter and picker-of-the-tray never draw in the thumb dock.
@@ -1539,7 +1539,7 @@ local function layout_controls2(self)
     show(self.snap_flash, false)
   end
   -- The wager picker is modal: hide the thumb dock under it rather than depend on GUI node order.
-  if self.picker_open and not self.up then
+  if self.picker_open then
     hide(self.d_meter_nodes)
     hide({ self.d_button, self.d_button_icon, self.d_button_label, self.d_button_sub, self.d_bait,
       self.d_bait_art, self.d_bait_badge, self.d_bait_badge_text, self.d_bait_badge_inf,
@@ -1587,7 +1587,7 @@ local function layout_controls2(self)
     local pad_l, pad_r, dot, gap = 12 * tu, 14 * tu, 10 * tu, 8 * tu
     local w = math.min(340 * tu, pad_l + dot + gap + math.max(tw1, tw2) + pad_r)
     local h = (copy.note and 42 or 30) * tu
-    local r = self.up and { x = (self.W - w) / 2, y = 10, w = w, h = h } or Tutorial.box_above(self.W, self.safe_layout, u, w, h, ring)
+    local r = self.up and { x = (self.W - w) / 2, y = self.up.tip, w = w, h = h } or Tutorial.box_above(self.W, self.safe_layout, u, w, h, ring)
     r.x = r.x + shx
     skin_plate(self, self.tut, "btn_soft_cream", r, true)
     place(self, self.tut_dot, { x = r.x + pad_l, y = r.y + (h - dot) / 2, w = dot, h = dot })
@@ -1620,14 +1620,14 @@ local function layout_controls2(self)
     put_text(self, self.d_tip_text, tip_text, 0, 0, 13 * tu)
     gui.set_pivot(self.d_tip_text, gui.PIVOT_W)
     local tw = width_of(self, self.d_tip_text)
-    if self.up then -- a long notice shrinks to the handheld's screen
+    if self.up then -- a long notice shrinks to the window
       local fit = math.min(1, (self.W - 16) / ((P.TIP_PAD_L + P.TIP_DOT + P.TIP_GAP + P.TIP_PAD_R) * tu + tw))
       tu, tw = tu * fit, tw * fit
     end
     local th = c.tip.h * tu / u
     -- The helper sits right above the big button, its right edge in line with the button's ring.
     local pw = (P.TIP_PAD_L + P.TIP_DOT + P.TIP_GAP) * tu + tw + P.TIP_PAD_R * tu
-    local pill = self.up and { x = (self.W - pw) / 2, y = 10, w = pw, h = th } or Tutorial.box_above(self.W, self.safe_layout, u, pw, th, ring)
+    local pill = self.up and { x = (self.W - pw) / 2, y = self.up.tip, w = pw, h = th } or Tutorial.box_above(self.W, self.safe_layout, u, pw, th, ring)
     pill.x = pill.x + shx
     if notice then
       place(self, self.d_notice, pill)
@@ -1652,7 +1652,7 @@ local function layout_controls2(self)
   local a, pressed = st.alpha, st.pressed
   local pulse = self.tutorial and s.phase == "idle" and not self.unavailable and not self.reveal and not net and not must_buy(self)
   local ink = self.up and 0xfff1d2 or Dobo.INK
-  -- The handheld's button is larger, and its words with it.
+  -- The upright button is larger, and its words with it.
   local dock_u = u
   if self.up then u = c.button.w / P.BUTTON * 0.9 end
   local grow = (pulse and not still(self)) and (0.5 + 0.5 * math.sin(self.clock * 7)) * 5 * u or 0
@@ -1663,7 +1663,7 @@ local function layout_controls2(self)
     gui.set_texture(self.d_button_icon, "fishing_ui")
     place_art(self, self.d_button_icon, "reel-wheel", c.button_cx + shx, c.button_cy + dy, size, size)
     gui.set_color(self.d_button_icon, rgb(0xffffff))
-    -- On the handheld the reel turns while it is held.
+    -- Upright, the reel turns while it is held.
     if self.up and self.holding and not still(self) then self.reel_turn = ((self.reel_turn or 0) + (self.frame_dt or 0) * 420) % 360 end
     if self.up then -- about the reel's hub, which is left of and below the picture's middle
       local a = math.rad(self.reel_turn or 0)
@@ -1713,7 +1713,7 @@ local function layout_controls2(self)
     end
   end
   u = dock_u
-  if self.up then u = self.up.k end -- the bait and the rod/net switch
+  if self.up then u = 1 end -- the bait and the rod/net switch
   local css_per_layout = self.base.dpr / self.base.page_dpr
   local target = self.touch and math.max(c.button.w, 44 / css_per_layout) or c.button.w
   local hit_pad = (target - c.button.w) / 2
@@ -1755,10 +1755,9 @@ local function layout_controls2(self)
     local show_name = self.up ~= nil or c.name.x + width_of(self, self.d_bait_name) + 4 * u < c.ring.x
     show(self.d_bait_name, show_name)
     if show_name then
-      put_text(self, self.d_bait_name_shadow, nm, c.name.x + u, c.name.y + u, 12 * u)
+      put_text(self, self.d_bait_name_shadow, nm, c.name.x + u, c.name.y + u, (self.up and 15 or 12) * u)
       gui.set_color(self.d_bait_name_shadow, rgb(0x2b1c16, 0.7 * dalpha))
       gui.set_color(self.d_bait_name, rgb(0xfff8ee, dalpha))
-      if self.up then show(self.d_bait_name_shadow, false); gui.set_color(self.d_bait_name, rgb(0x8f183c, dalpha)) end
     end
     self.boxes.summary = br
     if owns_net(self) then
@@ -1800,7 +1799,7 @@ local function layout_controls2(self)
     -- The browser scales the whole game down on sideways phones. Keep this readout legible.
     local u = math.max(u, 0.9 / css_per_layout)
     if self.up then u = 1 end
-    local r = self.up and { x = 10, y = 10, w = self.W - 20, h = meter.progress and 88 or 72 }
+    local r = self.up and { x = 10, y = self.up.tip, w = self.W - 20, h = meter.progress and 88 or 72 }
       or P.balance_box(self.W, self.safe_layout, c, meter.progress ~= nil, action, u)
     local frame = { x = r.x + 10 * u, y = r.y + 29 * u, w = r.w - 20 * u, h = 34 * u }
     place_round(self, self.d_meter_plate, r, 13 * u)
@@ -3388,7 +3387,7 @@ local function begin_charge(self)
   self.picker_open, self.pouch_open = false, false
   if must_buy(self) then return buy_bait(self, self.bait) end
   self.press_at = self.clock
-  self.tap_cast = self.touch and not self.up -- the handheld's button is held, as its words say
+  self.tap_cast = self.touch and not self.up -- the upright button is held, as its words say
   apply(self, G.start_charge(self.s))
 end
 
@@ -3913,16 +3912,15 @@ local function set_screen(self, S)
     top = (safe.top or 0) * S.css_h / vh, bottom = (safe.bottom or 0) * S.css_h / vh,
   }
   self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
-  -- Upright: every layout below runs in the handheld's screen, as if it were the window.
+  -- Upright: every layout below runs in a window U.W px wide.
   self.up = U.frame(S.css_w, S.css_h, S.safe)
   if not self.up then return end
   self.was_up = true
-  local c, f = self.up.c.screen, self.up.f
+  local f = self.up.f
   local v = {}
   for key, value in pairs(S) do v[key] = value end
   v.css, v.css_w, v.css_h, v.visible_w, v.visible_h = S.css * f, U.W, self.up.H, U.W, self.up.H
-  v.left, v.bottom = S.left + c.x * S.css, S.bottom + (S.css_h - c.y - c.h) * S.css
-  v.boost, v.panel_boost, v.sideways, v.safe = 1, 1, false, { top = 0, right = 0, bottom = 0, left = 0 }
+  v.boost, v.panel_boost, v.sideways, v.safe = 1, 1, false, { top = self.up.top, right = 0, bottom = self.up.bottom, left = 0 }
   self.base, self.hud_view, self.panel_view, self.boost, self.panel_boost, self.phone = v, v, v, 1, 1, false
   self.W, self.H, self.scale, self.ox, self.oy = v.css_w, v.css_h, v.css, v.left, v.bottom
   self.safe_layout = v.safe
@@ -4477,7 +4475,6 @@ function on_input(self, action_id, action)
   end
   local x, y = css_press(self, action)
   if action.pressed then set_cursor(self, over_control(self, x, y)) end
-  if self.up and action.pressed and inside(self.boxes.close, x, y) then close(self) return true end -- over any card
   if self.found[1] then
     if action.pressed and inside(self.boxes.found, x, y) then
       table.remove(self.found, 1)
@@ -4501,8 +4498,6 @@ function on_input(self, action_id, action)
   end
   if action.pressed then
     if tap_ui(self, x, y) then return true end
-    -- The handheld's shell is not the water: only its button and its screen play.
-    if self.up and y > self.H and not inside(self.boxes.action, x, y) then return true end
     press(self)
   elseif action.released then
     release_press(self)

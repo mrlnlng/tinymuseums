@@ -104,7 +104,10 @@ test('a release carries the files the live one uses, checked, and lets old ones 
   await keepLastRelease(join(root, 'a'), undefined, { now: start })
 
   put('b', 'pack.bin', 'pack b'); put('b', 'same.png', 'same')
-  const result = await keepLastRelease(join(root, 'b'), 'https://live.test', { now: start + 30 * day, get: site('a', bad) })
+  let drops = 2 // a connection the host drops is asked for again
+  const live = site('a', bad)
+  const get = (url) => { if (/raw/.test(url) && drops-- > 0) throw new Error('terminated'); return live(url) }
+  const result = await keepLastRelease(join(root, 'b'), 'https://live.test', { now: start + 30 * day, get })
   assert.deepEqual(result, { own: 2, releases: 1, copied: 2 })
   assert.equal(readFileSync(join(root, 'b', oldPack), 'utf8'), 'pack a')
   assert.ok(existsSync(join(root, 'b', oldNpc)) && existsSync(join(root, 'b', same)))

@@ -46,15 +46,8 @@ applications:
               )
             # SSR compute does not receive build-time variables; Next.js loads .env.production at runtime.
             - (cd ../.. && env | grep -E '^(DATABASE_URL|SESSION_SECRET|MEDIA_BASE_URL|MEDIA_ORIGIN_URL|PUBLIC_BASE_URL|STORAGE_DRIVER|S3_BUCKET|AWS_REGION|MAIL_TRANSPORT|MAIL_FROM|SES_REGION|SES_CONFIGURATION_SET|MAIL_POSTAL_ADDRESS|SNS_TOPIC_ARN|HALL_OWNER_EMAIL|PRESENCE_URL|PRESENCE_SECRET)=' > apps/web/.env.production && echo DEFOLD_BUNDLE_DIR=defold-page >> apps/web/.env.production)
-            # The npm cache steps out of the repo while next build runs, for the same reason, and is back to be cached.
-            - |
-              (
-                away="$(cd ../../.. && pwd)/amplify-npm-away"
-                if [ -d .amplify-npm ]; then mv .amplify-npm "$away" || exit 1; fi
-                (cd ../.. && npm run build --workspace @tiny/web); status=$?
-                if [ -d "$away" ]; then mv "$away" .amplify-npm || exit 1; fi
-                exit $status
-              )
+            # The npm cache is over 500 MB of files, out of the repo by now for the same reason.
+            - rm -rf .amplify-npm && (cd ../.. && npm run build --workspace @tiny/web)
             # With NEXT_PUBLIC_STATIC_BASE_URL set, the pages reference the CDN, so a failed upload must fail the build.
             - |
               (
@@ -67,21 +60,26 @@ applications:
                 set -f
                 # s3 cp guesses content types from the build image, which lacks several of these.
                 TYPES="js:text/javascript css:text/css json:application/json wasm:application/wasm otf:font/otf ttf:font/ttf woff:font/woff woff2:font/woff2 webp:image/webp avif:image/avif png:image/png jpg:image/jpeg svg:image/svg+xml ktx2:image/ktx2 mp3:audio/mpeg"
+                # Hashed names never change, so only new ones are sent, where the build may list the bucket.
+                new="cp --recursive"
+                if aws s3 ls "s3://$S3_BUCKET/static/immutable/" > /dev/null 2>&1; then new="sync --size-only"; fi
                 push() {
                   rest=""
                   for pair in $TYPES; do
-                    aws s3 cp "$1" "s3://$S3_BUCKET/static/$2" --recursive --only-show-errors --cache-control "$3" \
+                    [ -n "$(find "$1" -type f -name "*.${pair%%:*}" -print -quit)" ] || continue
+                    aws s3 $4 "$1" "s3://$S3_BUCKET/static/$2" --only-show-errors --cache-control "$3" \
                       --exclude '*' --include "*.${pair%%:*}" --content-type "${pair#*:}" || return 1
                     rest="$rest --exclude *.${pair%%:*}"
                   done
-                  aws s3 cp "$1" "s3://$S3_BUCKET/static/$2" --recursive --only-show-errors --cache-control "$3" \
+                  aws s3 $4 "$1" "s3://$S3_BUCKET/static/$2" --only-show-errors --cache-control "$3" \
                     $rest --exclude '*.md' || return 1
                 }
-                push apps/web/.next/static _next/static "public, max-age=31536000, immutable" || exit 1
-                push apps/web/public/immutable immutable "public, max-age=31536000, immutable" || exit 1
-                push apps/web/public/audio audio "public, max-age=86400, stale-while-revalidate=604800" || exit 1
+                push apps/web/.next/static _next/static "public, max-age=31536000, immutable" "$new" & a=$!
+                push apps/web/public/immutable immutable "public, max-age=31536000, immutable" "$new" & b=$!
+                push apps/web/public/audio audio "public, max-age=86400, stale-while-revalidate=604800" "cp --recursive" & c=$!
                 # Unhashed art some code still asks the CDN for by path (fish journal, rules board, doors).
-                push apps/web/public/assets assets "public, max-age=86400, stale-while-revalidate=604800" || exit 1
+                push apps/web/public/assets assets "public, max-age=86400, stale-while-revalidate=604800" "cp --recursive" & d=$!
+                for job in $a $b $c $d; do wait $job || exit 1; done
                 echo "Static files uploaded to s3://$S3_BUCKET/static/"
                 # Already uploaded or bundled; left in public/, Amplify would keep serving them.
                 # public/assets stays: the studio and door art reference it by plain path, not the CDN.
@@ -93,6 +91,5 @@ applications:
           - '**/*'
       cache:
         paths:
-          - .amplify-npm/_cacache/**/*
+          # Only paths inside apps/web: Amplify allows none with "..".
           - .next/cache/**/*
-          - ../visitor-defold/toolchain/**/*

@@ -23,6 +23,18 @@ const stagedFiles = (bundle) => readdirSync(join(bundle, 'immutable/raw'), { rec
   .filter((path) => PATH.test(path) && !BOOT.test(path))
   .sort()
 
+/** A file's bytes, or null. Hosting drops a connection now and then when asked for many files at once: ask again. */
+async function bytes(get, url) {
+  for (let tries = 1; ; tries++) {
+    try {
+      const file = await get(url)
+      return file.ok ? Buffer.from(await file.arrayBuffer()) : null
+    } catch (error) {
+      if (tries === 4) throw error
+    }
+  }
+}
+
 export async function keepLastRelease(bundle, live, { now = Date.now(), get = (url) => fetch(url, { signal: AbortSignal.timeout(60_000) }) } = {}) {
   const own = stagedFiles(bundle)
   const kept = []
@@ -33,21 +45,22 @@ export async function keepLastRelease(bundle, live, { now = Date.now(), get = (u
     // Before the first release with a list there is nothing to keep.
     const releases = answer.ok && /json/.test(answer.headers.get('content-type') ?? '') ? await answer.json() : []
     for (const release of releases.filter((r, i) => i === 0 || now - r.at < KEEP_MS).slice(0, KEEP)) {
-      const files = []
-      for (const path of release.files) {
-        const hash = PATH.exec(path)?.[1]
-        if (!hash) continue
-        if (!existsSync(join(bundle, path))) {
-          const file = await get(base + path)
-          if (!file.ok) continue
-          const data = Buffer.from(await file.arrayBuffer())
-          if (createHash('sha256').update(data).digest('hex').slice(0, 32) !== hash) continue
-          mkdirSync(dirname(join(bundle, path)), { recursive: true })
-          writeFileSync(join(bundle, path), data)
-          copied++
+      const paths = release.files.filter((path) => PATH.test(path)), there = new Set()
+      const left = [...paths]
+      // Eight at a time: one by one, hundreds of files held each deploy up half a minute.
+      await Promise.all(Array.from({ length: 8 }, async () => {
+        for (let path; (path = left.pop());) {
+          if (!existsSync(join(bundle, path))) {
+            const data = await bytes(get, base + path)
+            if (!data || createHash('sha256').update(data).digest('hex').slice(0, 32) !== PATH.exec(path)[1]) continue
+            mkdirSync(dirname(join(bundle, path)), { recursive: true })
+            writeFileSync(join(bundle, path), data)
+            copied++
+          }
+          there.add(path)
         }
-        files.push(path)
-      }
+      }))
+      const files = paths.filter((path) => there.has(path))
       // When this release takes over is when the last one's tabs start to age.
       kept.push({ at: kept.length ? release.at : now, files })
     }

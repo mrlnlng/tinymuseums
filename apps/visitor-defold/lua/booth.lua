@@ -6,9 +6,10 @@ local M = {}
 
 M.X = -4.4 -- in the straight hall; only lua/npc_places.lua still reads it
 
+local REACH_IN = 430 * Plan.U -- either side of its stage
 function M.inside(plan, x, y)
-  local room = plan.room_at(x, y)
-  return room ~= nil and room.id == "party"
+  local at = plan.places.photo
+  return y >= at.y and math.abs(x - at.x) < REACH_IN
 end
 
 -- The props, by their bit in the number presence sends. A head takes one hat.

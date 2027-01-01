@@ -63,8 +63,8 @@ local function open_rooms(plan, size)
     if r.balcony then go_to(room, r.balcony, UP, r.balcony.cell) end
   end
   for i, r in ipairs(Data.rooms) do add(i - 1, r) end
-  for c = 0, size.doors - 1 do add(ROOMS + c, ANNEX.door, { id = "doors-" .. c, annex = "door", column = c, cell = { -1 - c, 2 } }) end
-  for c = 0, M.columns(size.slots) - 1 do add(art_index(c), ANNEX.art, { id = "annex-" .. c, annex = "art", column = c, cell = { 3 + c, 2 } }) end
+  for c = 0, size.doors - 1 do add(ROOMS + c, ANNEX.door, { id = "doors-" .. c, annex = "door", column = c, cell = { -1 - c, 1 } }) end
+  for c = 0, M.columns(size.slots) - 1 do add(art_index(c), ANNEX.art, { id = "annex-" .. c, annex = "art", column = c, cell = { 3 + c, 1 } }) end
   return by_index
 end
 
@@ -166,6 +166,14 @@ function M.new(size)
     return out
   end
   plan.stands, plan.wall_art, plan.signs = each(Data.stands, true), each(Data.wall_art), each(Data.signs)
+  -- A signpost, each board with the place it leads to.
+  plan.posts = {}
+  for i, p in ipairs(Data.posts) do
+    local post = put { id = "post-" .. i, room = p.room, x = p.x, balcony = p.balcony, deep = Data.deep }
+    post.floor, post.name, post.to = p.balcony and UP or by_id[p.room].y0, by_id[p.room].name, {}
+    for n, b in ipairs(p.to) do post.to[n] = { text = b[1], place = b[2], colour = b[3] } end
+    plan.posts[i] = post
+  end
   plan.sconces = {}
   for i, s in ipairs(Data.sconces) do plan.sconces[i] = put { id = "sconce-" .. i, room = s[1], x = s[2], up = s[3], balcony = s.balcony } end
   for i, s in ipairs(plan.stands) do s.z = Z.prop + 0.001 * i end

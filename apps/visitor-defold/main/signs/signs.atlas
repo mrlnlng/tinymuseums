@@ -1,16 +1,61 @@
 images {
-  image: "/assets/signs/post.png"
-}
-images {
-  image: "/assets/signs/arrow.png"
-}
-images {
   image: "/assets/dobo/label_cream.png"
 }
 images {
   image: "/assets/dobo/arrow_down_yellow.png"
 }
 images {
+  image: "/assets/dobo/arrow_up_red.png"
+}
+images {
+  image: "/assets/dobo/arrow_down_red.png"
+}
+images {
   image: "/assets/hall-fx/glow.png"
+}
+images {
+  image: "/assets/signs/marquee.png"
+}
+images {
+  image: "/assets/signs/pole.png"
+}
+images {
+  image: "/assets/signs/pole-foot.png"
+}
+images {
+  image: "/assets/signs/blade-red-left.png"
+}
+images {
+  image: "/assets/signs/blade-red-right.png"
+}
+images {
+  image: "/assets/signs/blade-green-left.png"
+}
+images {
+  image: "/assets/signs/blade-green-right.png"
+}
+images {
+  image: "/assets/signs/blade-navy-left.png"
+}
+images {
+  image: "/assets/signs/blade-navy-right.png"
+}
+images {
+  image: "/assets/signs/blade-yellow-left.png"
+}
+images {
+  image: "/assets/signs/blade-yellow-right.png"
+}
+images {
+  image: "/assets/signs/blade-pink-left.png"
+}
+images {
+  image: "/assets/signs/blade-pink-right.png"
+}
+images {
+  image: "/assets/signs/blade-sky-left.png"
+}
+images {
+  image: "/assets/signs/blade-sky-right.png"
 }
 extrude_borders: 2

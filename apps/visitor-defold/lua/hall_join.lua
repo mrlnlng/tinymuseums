@@ -1,7 +1,10 @@
 -- The hall's rooms side by side and cross-faded: which rooms fill which part of the screen, and the way between where
 -- a thing stands in the world and where it is seen. Rooms stand apart in the world; nothing in it moves. No Defold calls.
 local Plan = require "lua.hall_plan"
+local Data = require "lua.hall_plan_data"
 local M = {}
+
+local CURVE = 0.39 -- lua/hall_shell.lua arch: how high its curve is, in its widths
 
 local UP = Plan.UPSTAIRS
 local caches = setmetatable({}, { __mode = "k" })
@@ -39,12 +42,39 @@ end
 -- How much of the upper room shows this far up a stair (0..1).
 function M.climb(k) return math.max(0, math.min(1, (k - 0.1) / 0.6)) end
 
+-- Going through an arch the view goes with the visitor: the front room grows out of sight round the arch, and the back one,
+-- seen small through it, comes up to its own size. Walking out again is the same backwards. `q`: 0 in front, 1 in the back.
+-- Returns both zooms { s, tx, ty } (a place at x is drawn at x * s + tx), the opening as it is drawn, and how large the
+-- visitor is: a little smaller while they are ahead of the view.
+local FOOT, BEYOND, FAR = Data.back * Plan.U, 30 * Plan.U, 0.5
+function M.doorway(cam, x, y, w, h, q)
+  local e = q * q * (3 - 2 * q)
+  local foot = y + FOOT
+  local mid, top = foot + 0.42 * (y + h - foot), y + h
+  -- The curve has passed every corner of the view at the end.
+  local most = 1.5 * math.max(cam.w / w, cam.h / 2 / (mid - foot), cam.h / 2 / (top - mid))
+  local s = most ^ e
+  local front = { s, x + (cam.x - x) * e - x * s, mid + (cam.y - mid) * e - mid * s }
+  local low = math.max(foot * s + front[3], cam.y - cam.h) -- below the view it does not matter how far
+  local stands = foot + (low + BEYOND - foot) * (1 - e)
+  local opens = top * s + front[3]
+  -- Never so small that the dark over its cornice shows.
+  local b = math.max(FAR ^ (1 - e), (math.min(opens, cam.y + cam.h / 2) - stands) / (Plan.WALL - FOOT))
+  local back = { b, x - x * b, stands - foot * b }
+  return front, back, { x = x * s + front[2], foot = foot * s + front[3], top = opens, half = w / 2 * s, curve = CURVE * w * s,
+    alpha = math.min(1, q / 0.14), past = e }, 1 - 0.14 * math.sin(math.pi * q)
+end
+
+-- The part of the world a zoomed picture shows.
+local function within(cam, z) return { x = (cam.x - z[2]) / z[1], y = (cam.y - z[3]) / z[1], w = cam.w / z[1], h = cam.h / z[1] } end
+
 -- One floor's rooms across the whole view, from `room` seen shifted by `dx`. Neighbours share the very same edge.
-local function group(c, out, cam, room, dx, floor, alpha, over)
+local function group(c, out, cam, room, dx, floor, alpha, over, zoom)
+  if zoom then cam = within(cam, zoom) end
   local x0, x1 = cam.x - cam.w / 2, cam.x + cam.w / 2
   local left, right = c.left[floor], c.right[floor]
   local function add(r, at, from, to)
-    out[#out + 1] = { room = r.id, dx = at, dy = 0, x0 = math.max(x0, from or x0), x1 = math.min(x1, to or x1), alpha = alpha, over = over }
+    out[#out + 1] = { room = r.id, dx = at, dy = 0, x0 = math.max(x0, from or x0), x1 = math.min(x1, to or x1), alpha = alpha, over = over, zoom = zoom }
   end
   local from, to = left[room.id] and room.x0 + dx, right[room.id] and room.x1 + dx
   add(room, dx, from, to)
@@ -65,13 +95,29 @@ local function group(c, out, cam, room, dx, floor, alpha, over)
 end
 
 -- What is on screen: the visitor's own room first, then the rooms beside it, then the picture fading in or out over them.
-function M.strips(plan, cam, visitor, crossing)
+-- Going through an arch the front room comes first, whichever one the visitor is in.
+-- With `still` (reduced motion) a way through an arch is a fade. `door` of the list: the opening of one that is not.
+function M.strips(plan, cam, visitor, crossing, still)
   local c, out, room = cache(plan), {}, plan.room_at(visitor.x)
   if not room then return out end
   local from = crossing and c.portals[crossing.from]
   local to = from and c.portals[crossing.to]
   if to and (room.id == from.room or room.id == to.room) then
     local k = crossing.k
+    if from.kind ~= "stair" and not still then
+      local arch, runner, q = from, to, k
+      if from.kind == "runner" then arch, runner, q = to, from, 1 - k end
+      local x = room.id == arch.room and arch.x or runner.x -- where both are seen
+      local front, back, door, size = M.doorway(cam, x, arch.y, arch.w, arch.h, q)
+      door.visitor = { size, x - x * size, arch.y * (1 - size) }
+      local there = plan.by_id[runner.room]
+      local outer = plan.by_id[arch.room]
+      group(c, out, cam, outer, x - arch.x, M.floor(outer, arch.y), 1, false, front)
+      -- From half way on the back room is the one that counts (lua/hall_level.lua live).
+      group(c, out, cam, there, x - runner.x, M.floor(there, runner.y), q >= 0.5 and 1 or 0.4, true, back)
+      out.door = door
+      return out
+    end
     local share = from.kind == "stair" and (from.side == "up" and M.climb(k) or 1 - M.climb(1 - k)) or k * k * (3 - 2 * k)
     local here, there = from, to
     if room.id == to.room then here, there, share = to, from, 1 - share end

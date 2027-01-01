@@ -97,9 +97,9 @@ test("hall plan: doors, signs, props and arches do not hide each other", functio
   end
 end)
 
-test("hall mounts: three or four to an ordinary room, and four more to each extra one", function()
+test("hall mounts: every slot has its room, and four more to each extra one", function()
   local count = {}
   for i = 0, 59 do local room = Mounts.place(i, 1, 1.4).room; count[room] = (count[room] or 0) + 1 end
-  for room, n in pairs { great = 2, green = 2, pond = 3, westbay = 4, bluewest = 4, blue = 4, blueeast = 3, foyer = 2, cafe = 1, fun = 1, ["annex-0"] = 4, ["annex-8"] = 2 } do eq(count[room], n, room) end
+  for room, n in pairs { great = 2, pond = 4, west = 7, east = 6, foyer = 3, cafe = 2, fun = 2, ["annex-0"] = 4, ["annex-8"] = 2 } do eq(count[room], n, room) end
   for slots, columns in pairs { [0] = 0, [26] = 0, [27] = 1, [30] = 1, [31] = 2, [60] = 9 } do eq(Mounts.columns(slots), columns) end
 end)

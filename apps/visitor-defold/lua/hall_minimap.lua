@@ -4,6 +4,7 @@ local M = {}
 
 M.HEAD, M.FOOT, M.GAP = 26, 24, 16 -- a floor's heading, the entrance under the ground floor, between the floors
 M.WALL = 5
+local ROWS = 2 -- on each floor
 
 -- `w`, `h`: the window the map shows through; `wide`: the ground floor beside Upstairs instead of under it; `least`: the
 -- smallest a tile may be. The three main columns fill the window; extra rooms make the map longer.
@@ -12,7 +13,7 @@ function M.new(plan, w, h, wide, least)
   for _, d in ipairs(plan.destinations) do
     lo[d.floor], hi[d.floor] = math.min(lo[d.floor], d.column), math.max(hi[d.floor], d.column + d.columns - 1)
   end
-  local across, down = wide and 6 or 3, wide and 3 or 6
+  local across, down = wide and 6 or 3, wide and ROWS or 2 * ROWS
   local cw = (w - M.WALL - 2 - (wide and M.GAP or 0)) / across
   local ch = (h - M.HEAD * (wide and 1 or 2) - M.FOOT - (wide and 0 or M.GAP / 2)) / down
   ch = math.max(least, math.min(ch, cw * 1.1))
@@ -23,17 +24,17 @@ function M.new(plan, w, h, wide, least)
   if wide then
     ground = { x = edge - lo[1] * cw, y = M.HEAD }
     upper = { x = ground.x + (hi[1] + 1 - lo[2]) * cw + M.GAP, y = M.HEAD }
-    map.w, map.h = upper.x + (hi[2] + 1) * cw + edge, M.HEAD + 3 * ch + M.FOOT
+    map.w, map.h = upper.x + (hi[2] + 1) * cw + edge, M.HEAD + ROWS * ch + M.FOOT
   else
     local first = math.min(lo[1], lo[2])
     upper = { x = edge - first * cw, y = M.HEAD }
-    ground = { x = upper.x, y = M.HEAD + 3 * ch + M.GAP / 2 + M.HEAD }
-    map.w, map.h = ground.x + (math.max(hi[1], hi[2]) + 1) * cw + edge, ground.y + 3 * ch + M.FOOT
+    ground = { x = upper.x, y = M.HEAD + ROWS * ch + M.GAP / 2 + M.HEAD }
+    map.w, map.h = ground.x + (math.max(hi[1], hi[2]) + 1) * cw + edge, ground.y + ROWS * ch + M.FOOT
   end
   map.floors = { ground, upper }
   for _, d in ipairs(plan.destinations) do
     local f = map.floors[d.floor]
-    local t = { id = d.id, name = d.name, tint = d.tint, place = d, x = f.x + d.column * cw, y = f.y + (3 - d.row - d.rows) * ch,
+    local t = { id = d.id, name = d.name, tint = d.tint, place = d, x = f.x + d.column * cw, y = f.y + (ROWS - d.row - d.rows) * ch,
       w = d.columns * cw, h = d.rows * ch }
     map.tiles[#map.tiles + 1], map.by_id[d.id] = t, t
   end

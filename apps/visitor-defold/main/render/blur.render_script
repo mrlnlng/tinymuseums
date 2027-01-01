@@ -213,12 +213,15 @@ local function screen_space()
 end
 
 -- The world's depths `range` in the window's pixels px0..px1, seen dx, dy aside of where it stands.
-local function draw_layer(self, state, cam, px0, px1, range, dx, dy)
+local function draw_layer(self, state, cam, px0, px1, range, dx, dy, zoom)
     if px1 <= px0 then return end
     local view, proj = camera.get_view(cam), camera.get_projection(cam)
     local scale, shift = Strip.cut(px0, px1, state.window_width)
     proj.m00, proj.m03 = proj.m00 * scale, proj.m03 * scale + shift
     proj.m22, proj.m23 = Strip.depth(range[1], range[2], -view.m23)
+    if zoom then -- a place at x is drawn at x * zoom[1] + zoom[2], and its y by zoom[3]
+        view.m00, view.m11, dx, dy = view.m00 * zoom[1], view.m11 * zoom[1], dx * zoom[1] + zoom[2], dy * zoom[1] + zoom[3]
+    end
     view.m03, view.m13 = view.m03 + dx, view.m13 + dy
     render.set_viewport(px0, 0, px1 - px0, state.window_height)
     render.set_view(view)
@@ -235,14 +238,14 @@ local function draw_rooms(self, state, cam, spans, layers, margin, over)
     for i, s in ipairs(list) do
         if (s.over == true) == over and spans[i][2] > spans[i][1] then
             local px0, px1 = Strip.widen(spans[i], Strip.BLEED, width)
-            draw_layer(self, state, cam, px0, px1, layers.back, s.dx, s.dy)
+            draw_layer(self, state, cam, px0, px1, layers.back, s.dx, s.dy, s.zoom)
         end
     end
     for i = #list, 1, -1 do -- the visitor's own room is the first: its figures go over the neighbours'
         local s = list[i]
         if (s.over == true) == over and spans[i][2] > spans[i][1] then
             local px0, px1 = Strip.widen(spans[i], margin, width)
-            draw_layer(self, state, cam, px0, px1, layers.front, s.dx, s.dy)
+            draw_layer(self, state, cam, px0, px1, layers.front, s.dx, s.dy, s.zoom)
         end
     end
 end
@@ -297,12 +300,20 @@ local function draw_strips(self, state, cam, target)
         render.set_viewport(0, 0, width, height)
         screen_space()
         render.enable_texture("scene", self.fade_target, graphics.BUFFER_TYPE_COLOR0_BIT)
-        self.constant.texel = vmath.vector4(0, 0, 0, 0)
-        self.constant.blur = vmath.vector4(0, 3, alpha, 0)
+        local door = self.strips.door
+        if door then -- only inside the doorway the visitor is going through
+            local h = 2 / proj.m11
+            local at, foot = Strip.opening(door, -view.m03 - (1 + proj.m03) / proj.m00, -view.m13 - (1 + proj.m13) / proj.m11, seen, h)
+            self.constant.texel = vmath.vector4(at[1], at[2], at[3], at[4])
+            self.constant.blur = vmath.vector4(foot, 4, door.alpha, door.past)
+        else
+            self.constant.texel = vmath.vector4(0, 0, 0, 0)
+            self.constant.blur = vmath.vector4(0, 3, alpha, 0)
+        end
         render.draw(self.predicates.blur, { constants = self.constant })
         render.disable_texture("scene")
     end
-    if layers.visitor then draw_layer(self, state, cam, 0, width, layers.visitor, 0, 0) end
+    if layers.visitor then draw_layer(self, state, cam, 0, width, layers.visitor, 0, 0, self.strips.door and self.strips.door.visitor) end
     draw_layer(self, state, cam, 0, width, layers.screen, 0, 0)
 end
 

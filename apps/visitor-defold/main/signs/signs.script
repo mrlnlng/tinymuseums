@@ -1,6 +1,6 @@
--- The hall's signs (lua/signs.lua): the boards over the doors, and the words on them and on
--- the signpost. main/hall.script posts "signs" after each rebuild; the list is View.scene.signs, too long for a
+-- The hall's signs (lua/signs.lua): the boards over the doors with their words, and the signposts. main/hall.script posts "signs" after each rebuild; the list is View.scene.signs, too long for a
 -- message. Only the signs near the camera exist.
+local Plan = require "lua.hall_plan"
 local Signs = require "lua.signs"
 local View = require "lua.hall_view"
 local Sight = require "lua.hall_sight"
@@ -26,19 +26,49 @@ local function picture(ids, kind, image, x, y, z, w, h, scale)
   return url
 end
 
+local function width(self, line, style) return resource.get_text_metrics(self.font, line, style).width / FONT_EM end
+
+local function words(ids, line, x, y, z, em)
+  local id = factory.create("#labels", vmath.vector3(x, y, z), nil, nil, em / FONT_EM)
+  label.set_text(msg.url(nil, id, "label"), line)
+  ids[#ids + 1] = id
+end
+
+local function post(self, s)
+  local P, ids, z = Signs.POST, {}, s.z
+  picture(ids, "#marks", "pole", s.x, (s.foot + s.top) / 2, z, P.pole * P.k, s.top - s.foot)
+  picture(ids, "#marks", "pole-foot", s.x, s.foot + P.foot.h * P.k / 2, z + 0.01, P.foot.w * P.k, P.foot.h * P.k)
+  for _, b in ipairs(s.blades) do
+    local k = P.blade.k
+    picture(ids, "#blades", ("blade-%s-%s"):format(b.colour, b.way < 0 and "left" or "right"), b.x, b.y, z + 0.02, b.w / k, P.blade.h, k)
+    -- The face's middle: off the point, and above the board's thickness. A small arrow says it is upstairs or down.
+    local mark = b.climb ~= 0 and 20 * Plan.U or 0
+    local x, y, room = b.x - b.way * 6 * Plan.U, b.y + 2 * Plan.U, b.w - 50 * Plan.U - mark
+    local em = math.min(P.em, room / width(self, b.words, TRACKED))
+    words(ids, b.words, x + mark / 2, y, z + 0.03, em)
+    if mark > 0 then
+      local left = x + mark / 2 - width(self, b.words, TRACKED) * em / 2
+      picture(ids, "#marks", b.climb > 0 and "arrow_up_red" or "arrow_down_red", left - 13 * Plan.U, y, z + 0.03, 15 * Plan.U, 10 * Plan.U)
+    end
+  end
+  local M = P.marquee
+  picture(ids, "#marks", "marquee", s.x, s.top, z + 0.04, M.w * P.k, M.h * P.k)
+  local x, y, face = s.x + M.x * P.k, s.top + M.y * P.k, M.face * P.k
+  words(ids, "YOU ARE HERE", x, y + 18 * Plan.U, z + 0.05, 11 * Plan.U)
+  words(ids, s.name, x, y - 5 * Plan.U, z + 0.05, math.min(30 * Plan.U, face / width(self, s.name, TRACKED)))
+  return ids
+end
+
 local function make(self, s)
+  if s.kind == "post" then return post(self, s) end
   local ids = {}
   if s.glow then
     local G = Signs.GLOW
     local url = picture(ids, "#marks", "glow", s.x, s.y, Signs.BOARD_Z - 0.1, s.w * G.w, s.h * G.h)
     go.set(url, "tint", vmath.vector4(G.color[1], G.color[2], G.color[3], G.color[4]))
   end
-  local z = s.z
-  if s.kind ~= "post" then
-    local k = Signs.BOARD_PX
-    picture(ids, "#plaques", "label_cream", s.x, s.y, Signs.BOARD_Z, s.w / k, s.h / k, k)
-    z = Signs.WORDS_Z
-  end
+  local k, z = Signs.BOARD_PX, Signs.WORDS_Z
+  picture(ids, "#plaques", "label_cream", s.x, s.y, Signs.BOARD_Z, s.w / k, s.h / k, k)
   local longest = 0.1
   for _, line in ipairs(s.lines) do
     longest = math.max(longest, resource.get_text_metrics(self.font, line, s.tracking and TRACKED or PLAIN).width / FONT_EM)
@@ -48,10 +78,6 @@ local function make(self, s)
     local id = factory.create(s.tracking and "#labels" or "#plain_labels", vmath.vector3(s.x, Signs.line_y(s, i, em), z), nil, nil, em / FONT_EM)
     label.set_text(msg.url(nil, id, "label"), line)
     ids[#ids + 1] = id
-  end
-  local a = s.arrow
-  if a then
-    picture(ids, "#marks", "arrow", a.x, a.y, a.z, a.w, a.h)
   end
   local out = s.exit
   if out then

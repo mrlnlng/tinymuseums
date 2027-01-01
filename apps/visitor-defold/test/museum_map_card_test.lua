@@ -1,6 +1,6 @@
 local Stub, Plan, Arrival, Overlays = require "test.map_card_stub", require "lua.hall_plan", require "lua.hall_arrival", require "lua.overlays"
 
-local MAIN = { "foyer", "great", "cafe", "green", "gift", "pond", "fun", "balcony", "westbay", "blueeast", "party", "bluewest", "blue" }
+local MAIN = { "foyer", "great", "cafe", "pond", "fun", "balcony", "west", "east" }
 local function opened(w, h, o, fn)
   o = o or {}
   local plan = Plan.new { slots = o.slots or 26, doors = o.doors or 0 }
@@ -21,7 +21,7 @@ local function rect(s, what)
   return tonumber(x), tonumber(y), tonumber(w), tonumber(h)
 end
 
-test("map card: a tap goes to each of the thirteen rooms, in the hall at once and from elsewhere by its door", function()
+test("map card: a tap goes to each of the eight rooms, in the hall at once and from elsewhere by its door", function()
   for _, size in ipairs { { 320, 568 }, { 1280, 720 } } do
     for _, id in ipairs(MAIN) do
       opened(size[1], size[2], nil, function(s)
@@ -44,17 +44,17 @@ end)
 
 test("map card: a drag slides the longer map and never travels; six px is still a tap", function()
   opened(390, 844, { slots = 40 }, function(s)
-    local x, y, w, h = rect(s, "room green")
+    local x, y, w, h = rect(s, "room great")
     local was = s.self.x
     s.press(x + w / 2, y + h / 2, -60, 0)
     ok(s.self.open and #s.entered == 0, "still open"); near(s.self.x, was + 60, 1e-6)
-    near(select(1, rect(s, "room green")), x - 60, 0.11)
+    near(select(1, rect(s, "room great")), x - 60, 0.11)
     s.press(x - 60 + w / 2, y + h / 2, 0, 7)
     s.press(x - 60 + w / 2, y + h / 2, 7, 0)
     ok(s.self.open, "seven px is a drag, though this map does not slide that way")
-    x = rect(s, "room green")
+    x = rect(s, "room great")
     s.press(x + w / 2, y + h / 2, 6, 0)
-    ok(not s.self.open, "six px is a tap"); eq(s.posts[#s.posts].message.room, "green")
+    ok(not s.self.open, "six px is a tap"); eq(s.posts[#s.posts].message.room, "great")
   end)
 end)
 

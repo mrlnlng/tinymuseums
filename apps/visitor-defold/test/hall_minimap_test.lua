@@ -6,10 +6,10 @@ local function each(plan, fn)
 end
 local function floor_of(map, t) return t.place.floor end
 
-test("map: thirteen tiles as the plan has them, big enough to tap and inside the window", function()
+test("map: eight tiles as the plan has them, big enough to tap and inside the window", function()
   local plan = Plan.new { slots = 26, doors = 0 }
   each(plan, function(map, name, wide)
-    eq(#map.tiles, 13, name)
+    eq(#map.tiles, 8, name)
     for _, a in ipairs(map.tiles) do
       ok(a.w >= 40 and a.h >= 40, name .. " " .. a.id)
       eq(Map.hit(map, a.x + a.w / 2, a.y + a.h / 2), a, name)
@@ -24,13 +24,13 @@ test("map: thirteen tiles as the plan has them, big enough to tap and inside the
     end
     ok(map.w <= map.view_w + 1e-6 and map.h <= map.view_h + 1e-6, name .. " fits: " .. map.w .. "x" .. map.h)
     -- The front right cell is empty on both floors.
-    for _, f in ipairs(map.floors) do eq(Map.hit(map, f.x + 2.5 * map.cw, f.y + 2.5 * map.ch), nil, name) end
+    for _, f in ipairs(map.floors) do eq(Map.hit(map, f.x + 2.5 * map.cw, f.y + 1.5 * map.ch), nil, name) end
   end)
 end)
 
-test("map: thirteen openings on the walls they are in, both ends of three stairs, and the entrance", function()
+test("map: seven openings on the walls they are in, both ends of three stairs, and the entrance", function()
   each(Plan.new { slots = 26, doors = 0 }, function(map, name)
-    eq(#map.openings, 13, name)
+    eq(#map.openings, 7, name)
     local names = {}
     for _, o in ipairs(map.openings) do
       names[o.from .. "-" .. o.to] = o.upright
@@ -42,11 +42,11 @@ test("map: thirteen openings on the walls they are in, both ends of three stairs
       end
       for _, t in ipairs { a, b } do ok(o.x >= t.x and o.x <= t.x + t.w and o.y >= t.y and o.y <= t.y + t.h, name .. " " .. o.from .. " " .. o.to) end
     end
-    for _, n in ipairs { "foyer-cafe", "cafe-gift", "great-green", "green-pond", "fun-party", "balcony-westbay", "westbay-bluewest", "blueeast-blue" } do eq(names[n], false, n) end
-    for _, n in ipairs { "foyer-great", "cafe-green", "fun-balcony", "westbay-blueeast", "bluewest-blue" } do eq(names[n], true, n) end
+    for _, n in ipairs { "foyer-cafe", "great-pond", "balcony-west" } do eq(names[n], false, n) end
+    for _, n in ipairs { "foyer-great", "cafe-pond", "fun-balcony", "west-east" } do eq(names[n], true, n) end
     local ends = {}
     for _, s in ipairs(map.stairs) do ends[#ends + 1] = s.n .. s.tile.id .. (s.up and "^" or "v") end
-    eq(table.concat(ends, " "), "1great^ 1balconyv 2cafe^ 2funv 3pond^ 3bluev", name)
+    eq(table.concat(ends, " "), "1great^ 1balconyv 2cafe^ 2funv 3pond^ 3eastv", name)
     local foyer = map.by_id.foyer
     ok(map.entrance.x > foyer.x and map.entrance.x < foyer.x + foyer.w, name); eq(map.entrance.y, foyer.y + foyer.h)
   end)
@@ -75,11 +75,11 @@ test("map: the pin is on the visitor's tile, and moves all the way up a stair", 
   end)
 end)
 
-test("map: extra rooms lengthen it, leave the thirteen their size, and slide into view", function()
+test("map: extra rooms lengthen it, leave the eight their size, and slide into view", function()
   local small, big = Plan.new { slots = 26, doors = 0 }, Plan.new { slots = 66, doors = 8 }
   each(big, function(map, name, wide)
     local before = Map.new(small, map.view_w, map.view_h, wide, 40)
-    eq(#map.tiles, 13 + 8 + 10, name); eq(#map.openings, 13 + 18, name)
+    eq(#map.tiles, 8 + 8 + 10, name); eq(#map.openings, 7 + 18, name)
     ok(map.w > map.view_w, name)
     for _, t in ipairs(before.tiles) do near(map.by_id[t.id].w, t.w, 1e-6, name); near(map.by_id[t.id].h, t.h, 1e-6, name) end
     for _, t in ipairs(map.tiles) do

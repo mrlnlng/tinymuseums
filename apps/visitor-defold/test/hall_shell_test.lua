@@ -91,7 +91,7 @@ end)
 
 test("hall shell: wallpaper, boards, skirting and tinsel run on in phase from room to room", function()
   for _, hall in ipairs(HALLS) do
-    ok(#hall.plan.joins >= 5)
+    ok(#hall.plan.joins >= 4)
     for _, j in ipairs(hall.plan.joins) do
       local l, r = by_id(hall, j.left), by_id(hall, j.right)
       -- What ends at the join, by page and height: its u there and the v of its lower and upper edge.
@@ -212,7 +212,7 @@ test("hall shell: no cloth on any floor: light falls in over the front at each w
       end)
     end
   end
-  eq(ways, 8)
+  eq(ways, 3)
 end)
 
 test("hall shell: a stair that leaves its room ends at a doorway between its posts, under the tinsel, and comes up through the floor", function()
@@ -254,7 +254,7 @@ test("hall shell: the stair's picture stands over every stair, and in the upper 
     local r = plan.by_id[s.room]
     ok(s.x - s.w / 2 > r.x0 and s.x + s.w / 2 < r.x1, s.room)
   end
-  for _, id in ipairs { "great", "cafe", "fun", "pond", "blue" } do eq(seen[id], 1, id) end
+  for _, id in ipairs { "great", "cafe", "fun", "pond", "east" } do eq(seen[id], 1, id) end
   -- Its top posts close the gap in the rail.
   near(stairs[1].x, (plan.rail.gap0 + plan.rail.gap1) / 2, 1 * U)
 end)

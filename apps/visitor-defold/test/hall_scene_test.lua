@@ -138,7 +138,7 @@ test("hall scene: number 1 hangs beside the Odyssey door and number 3 is the her
   eq(by.p1.room, "pond"); eq(by.od.room, "pond"); eq(by.op.room, "pond")
   ok(by.p1.x < by.od.x and by.od.x < by.op.x)
   -- Low and wide, to sit under the balcony: its lower edge at 152, at most 205 high, so that its title fits too.
-  local x, y = Plan.from_room({ x0 = 4000 * U, y0 = 0 }, 500, 152 + 102.5)
+  local x, y = Plan.from_room({ x0 = 5000 * U, y0 = 0 }, 680, 152 + 102.5)
   eq(by.p3.room, "great"); near(by.p3.x, x, 1e-9); near(by.p3.y, y, 1e-9)
   near(by.p3.h, 205 * U, 0.02); near(by.p2.h, 463 * U, 1e-9)
 end)
@@ -150,13 +150,13 @@ test("hall scene: a painting's visitor stands at its own place, on the balcony f
     eq(it.approach.x, at.x); eq(it.approach.y, at.y)
   end
   near(s.by_key.p8.approach.y, Plan.UPSTAIRS, 1e-9)
-  near(s.by_key.p18.approach.x, plan.by_id.blue.x0 + 2115 * U, 1e-9)
+  near(s.by_key.p18.approach.x, plan.by_id.east.x0 + 3285 * U, 1e-9)
   near(s.by_key.p3.approach.y, 0, 1e-9)
 end)
 
 test("hall scene: every way through has its label and a box to tap; an arch shows the next room", function()
   local slots = slots_of(26)
-  slots[4] = nil -- the one beyond the great hall's arch
+  slots[1] = nil -- the one beyond the great hall's arch
   local s, plan = build(26, { slots = slots })
   for _, p in ipairs(plan.portals) do
     if p.kind ~= "stair" then
@@ -184,21 +184,20 @@ test("hall scene: every way through has its label and a box to tap; an arch show
       if seen.name:find("^piece") or seen.name:find("^frame") then ok(seen.y - seen.h / 2 > p.y + 126.5 * U, "over the far skirting " .. p.id) end
     end
   end
-  eq(s.by_key["glimpse-great-green"].name, "frame")
+  eq(s.by_key["glimpse-great-pond"].name, "frame")
   local full, few = build(26).by_key, build(8).by_key
-  eq(full["glimpse-great-green"].name, full.p4.name)
-  eq(few["glimpse-green-pond"].name, few.p1.name)
+  eq(full["glimpse-great-pond"].name, full.p1.name)
   -- Nothing hangs in the first works' cafe, and never anything in the gift shop or by the photo booth.
-  eq(few["glimpse-foyer-cafe"].name, "cafe-front"); eq(full["glimpse-foyer-cafe"].name, full.p25.name)
-  eq(full["glimpse-cafe-gift"].name, "gift-shop"); eq(full["glimpse-fun-party"].sheet, "booth")
-  local gone = slots_of(8); gone[4] = { index = 3, withdrawn = true }
-  ok(build(8, { slots = gone }).by_key["glimpse-great-green"].name ~= "frame", "a withdrawn place is no glimpse")
+  eq(few["glimpse-foyer-cafe"].name, "cafe-front"); eq(full["glimpse-foyer-cafe"].name, full.p13.name)
+  eq(full["glimpse-great-west"].name, full.p2.name)
+  local gone = slots_of(8); gone[1] = { index = 0, withdrawn = true }
+  ok(build(8, { slots = gone }).by_key["glimpse-great-pond"].name ~= "frame", "a withdrawn place is no glimpse")
 end)
 
 test("hall scene: every stair can be tapped in each of its rooms, and says where it leads", function()
   local s, plan = build(8)
   local function names(n) return sign(s, "up-" .. n).text .. "/" .. sign(s, "down-" .. n).text end
-  eq(names(1), "Great hall balcony/Great hall"); eq(names(2), "Fun Zone/Museum café"); eq(names(3), "Blue gallery/Pond bay")
+  eq(names(1), "Great hall balcony/Great hall"); eq(names(2), "Fun Zone/Café & gift shop"); eq(names(3), "East gallery/Pond gallery")
   for n, st in ipairs(plan.stairs) do
     local foot, top = s.by_key["stair-" .. n], s.by_key["stair-" .. n .. "-top"]
     eq(foot.stair, n); eq(foot.room, st.room); near(foot.approach.x, st.x, 1e-9); near(foot.approach.y, 0, 1e-9)
@@ -220,12 +219,12 @@ test("hall scene: only what is on the visitor's floor responds, on through the r
   local function answers(key, id) local x, y = at(id); return Scene.responds(plan, by[key], x, y) end
   ok(answers("p3", "great") and answers("p3", "foyer") and not answers("p3", "balcony") and not answers("p3", "fun"))
   ok(answers("p8", "balcony") and answers("p8", "fun") and not answers("p8", "great") and not answers("p8", "foyer"))
-  ok(answers("p4", "cafe") and not answers("p4", "great"), "an arch joins no floors")
-  ok(not answers("g1", "pond") and not answers("booth-santa", "bluewest") and not answers("b1", "westbay"), "a closed wall")
-  ok(answers("way-great-green", "great") and not answers("way-great-green", "balcony"))
-  ok(answers("way-great-westbay", "balcony") and not answers("way-great-westbay", "great"))
+  ok(answers("p4", "cafe") and answers("g1", "pond") and not answers("p4", "great"), "an arch joins no floors")
+  ok(not answers("booth-santa", "west") and not answers("p6", "balcony"), "a closed wall")
+  ok(answers("way-great-pond", "great") and not answers("way-great-pond", "balcony"))
+  ok(answers("way-great-west", "balcony") and not answers("way-great-west", "great"))
   for _, id in ipairs { "great", "foyer", "balcony", "fun" } do ok(answers("stair-1", id), id) end
-  ok(not answers("stair-1", "green"))
+  ok(not answers("stair-1", "pond"))
   ok(answers("stair-2", "cafe") and not answers("stair-2", "fun") and answers("stair-2-top", "fun") and not answers("stair-2-top", "cafe"))
   local st = plan.stairs[1]
   ok(Scene.responds(plan, by.p3, st.x + 9 * U, 100 * U) and Scene.responds(plan, by.p8, st.x + 27 * U, 300 * U), "half-way up, the floor changes")
@@ -430,4 +429,20 @@ test("hall scene: rebuilding for 60 paintings is quick", function()
   args.slots[2] = { index = 1, withdrawn = true }
   local after = Scene.build(args).by_key
   ok(before.p2.piece_id and after.p2.withdrawn and not after.q2); eq(after.p1, kept.p1)
+end)
+
+test("hall scene: every signpost's boards point the way their walk sets off, and a tap on one goes to its place", function()
+  local s, plan = build(26)
+  eq(#plan.posts, 8)
+  for i, post in ipairs(plan.posts) do
+    ok(plan.surface_at(post.x, post.floor), post.id)
+    for n, to in ipairs(post.to) do
+      local it, place = s.by_key[post.id .. "-" .. n], plan.places[to.place]
+      ok(place and it, post.id .. " " .. to.text)
+      near(it.go.x, place.x, 1e-9) near(it.go.y, place.y, 1e-9)
+      local x, tx = post.x, Floor.path(plan, post.x, post.floor, place.x, place.y)
+      for _, leg in ipairs(tx) do if math.abs(leg.x - x) > U then eq(it.x < x, leg.x < x, post.id .. " " .. to.text) break end end
+      eq(Hit.pick(s.items, it.x, it.y), it, post.id .. " " .. to.text)
+    end
+  end
 end)

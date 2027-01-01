@@ -1,0 +1,18 @@
+embedded_components {
+  id: "sprite"
+  type: "sprite"
+  data: "default_animation: \"blade-red-right\"\n"
+  "material: \"/builtins/materials/sprite.material\"\n"
+  "size_mode: SIZE_MODE_MANUAL\n"
+  "slice9 {\n"
+  "  x: 48.0\n"
+  "  y: 0.0\n"
+  "  z: 48.0\n"
+  "  w: 0.0\n"
+  "}\n"
+  "textures {\n"
+  "  sampler: \"texture_sampler\"\n"
+  "  texture: \"/main/signs/signs.atlas\"\n"
+  "}\n"
+  ""
+}

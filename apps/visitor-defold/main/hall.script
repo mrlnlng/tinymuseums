@@ -1292,11 +1292,11 @@ end
 function show_strips(self, cx, cy, vw, fh)
   local cam = View.camera
   cam.x, cam.y, cam.w, cam.h = cx, cy, vw, fh
-  local strips = Join.strips(self.plan, cam, self.t, self.t.crossing)
+  local strips = Join.strips(self.plan, cam, self.t, self.t.crossing, self.t.still)
   View.strips = strips
   if #strips > 1 or self.t.crossing then
     self.stripped = true
-    msg.post("@render:", "strips", { list = strips, split = Plan.Z.wall + 0.5, visitor_z = self.t.crossing and CROSSING_Z or nil })
+    msg.post("@render:", "strips", { list = strips, split = Plan.Z.wall + 0.5, visitor_z = self.t.crossing and CROSSING_Z or nil, door = strips.door })
   elseif self.stripped then
     self.stripped = false
     msg.post("@render:", "strips", {})
@@ -1311,7 +1311,7 @@ end
 -- room.ts recordDisplayView / recordProgress, every 250 ms: the nearest painting within 3 units counts
 -- once (POST /api/events display_view, and the visit's painting count); the cafe, board and shop once reached.
 local VIEWED_WITHIN = 220 * Plan.U
-local LANDMARKS = { cafe = "cafe", gift = "gift_shop" }
+local SHOP_REACH = 450 * Plan.U -- either side of the gift shop, in the café's room
 local function record_progress(self, dt)
   self.view_check = (self.view_check or 0) - dt
   if self.view_check > 0 then return end
@@ -1335,7 +1335,9 @@ local function record_progress(self, dt)
     end
   end
   local room, board = self.plan.room_at(t.x, t.y), self.scene.by_key.b3
-  if room and LANDMARKS[room.id] then Visit.reach_landmark(LANDMARKS[room.id]) end
+  if room and room.id == "cafe" then
+    Visit.reach_landmark(math.abs(t.x - self.plan.places.gift.x) < SHOP_REACH and "gift_shop" or "cafe")
+  end
   local far = board and Floor.reach(self.plan, t.x, t.y, board.approach.x, board.approach.y)
   if far and far < VIEWED_WITHIN then Visit.reach_landmark("guest_board") end
 end
@@ -1407,7 +1409,7 @@ local function start(self)
   -- Beyond that the ticket route answers 400 and the presence client retries the ticket with backoff
   -- (H2-31's boot lab counted 4-5 POSTs), which also leaves Here.status not "open" and breaks Enter on a
   -- focused link (it then opens the link instead of the chat).
-  local room = "hall-e5" -- lower numbers are older halls: the same x and y are other places there
+  local room = "hall-e6" -- lower numbers are older halls: the same x and y are other places there
   if Session.hooks then room = "hall-e" .. math.random(1, 999999999) end
   msg.post("presence#presence", "join", { room = room })
   self.facing = Traversal.FIRST_FACING
@@ -1567,7 +1569,7 @@ local function focus_spec(self, ww, wh, fh, cx)
     for _, it in ipairs(self.items or {}) do
       local seen_x = Sight.at(View.strips, self.plan, it)
       local kind = seen_x and Scene.responds(self.plan, it, self.t.x, self.t.y) and (it.url and "link" or (it.name == "door-guide" and it.guide) and "guide"
-        or (it.odyssey or it.standalone_art or it.portal or it.stair or it.to and not it.guide) and "cue") or nil
+        or (it.odyssey or it.standalone_art or it.portal or it.stair or it.go or it.to and not it.guide) and "cue") or nil
       if kind then
         local x, y, w, h = rect(seen_x, it.y, it.w, it.h)
         if x + w > 0 and x < S.css_w and y + h > 0 and y < S.css_h then
@@ -2219,6 +2221,7 @@ function item_tap(self, item, wx, wy)
   local beyond = item and item.portal and side_beyond(self.plan, item.portal)
   if beyond then return t:go(beyond.x, beyond.y) end
   if item and item.portal then return t:use_portal(item.portal) end
+  if item and item.go then return t:go(item.go.x, item.go.y) end -- a signpost's board: all the way there
   -- A stair is taken to its other end.
   if item and item.stair then
     local s = self.plan.stairs[item.stair]
@@ -2291,7 +2294,7 @@ end
 -- Something out of reach is walked to, then opened. Doors and the booth do that themselves. False when it is near;
 -- true when it is not, even if the visitor cannot set off now.
 function walk_first(self, item)
-  if item.stair or item.portal and side_beyond(self.plan, item.portal) then return false end -- walked from anywhere
+  if item.stair or item.go or item.portal and side_beyond(self.plan, item.portal) then return false end -- walked from anywhere
   if not item.approach or item.to or item.odyssey or item.member_door or item.guide then return false end
   if within(self, item.approach) then return false end
   if self.t:go(item.approach.x, item.approach.y) then self.going_to = item end

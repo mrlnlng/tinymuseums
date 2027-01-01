@@ -16,8 +16,8 @@ test("museum map: the card, its tiles and its places fit every screen and can be
     within(card.window, card, "window"); within(card.close, card, "close")
     ok(card.close.y + card.close.h <= card.window.y + 1e-6 or card.close.x >= card.window.x + card.window.w, name .. " close is over no tile")
     near(card.window.y + card.window.h, card.y + card.h - Card.PAD)
-    eq(#card.places, w / px >= 1280 and 5 or 0, name)
-    local rooms = { personal = "foyer", atelier = "foyer", odyssey = "pond", ["lily-pond"] = "pond", ochre = "gift" }
+    eq(#card.places, w >= 1280 and 5 or 0, name)
+    local rooms = { personal = "foyer", atelier = "foyer", odyssey = "pond", ["lily-pond"] = "pond", ochre = "cafe" }
     for _, p in ipairs(card.places) do
       local tile = card.map.by_id[rooms[p.id]]
       within(p, tile, p.id)

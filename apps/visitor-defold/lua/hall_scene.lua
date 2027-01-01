@@ -63,7 +63,6 @@ local LOOKS = {
   ["gift-right"] = { key = "hall-gift-right", name = "hall-gift-right", art = art(201, 187, 4, 3, 193, 180) },
   ["help-cat"] = { key = "help-cat-1", name = "help-cat-1", art = art(419, 460), interactive = true },
   ["help-center"] = { key = "help-center", name = "help-center", art = art(811, 1039, 14, 2, 782, 1037), blocks = true },
-  signpost = { key = "signpost", name = "post", sheet = "signs", art = art(480, 466) },
   ["atelier-column"] = { key = "pl", name = "atelier-column", art = art(549, 629) },
   ["atelier-rule-book"] = { key = "pc", name = "atelier-rule-book", art = art(502, 394) },
   ["booth-stage"] = booth("stage", art(931, 879)),
@@ -179,18 +178,29 @@ local function wall_sign(key, text, x, bottom, w, h, named)
     x = x, y = bottom + h / 2, w = w, h = h, z = Z.wall_art + ON_WALL, glow = named }
 end
 
--- The signpost's words and the arrow under them, pointing on to the great hall, on its panel (lua/signs.lua lobby).
-local function post_sign(post, text)
-  local per = post.w / Signs.POST_BOX.width
-  local x = post.x + (Signs.POST_PANEL.x - Signs.POST_BOX.width / 2) * per
-  local y = post.y + post.h / 2 - Signs.POST_PANEL.y * post.h / Signs.POST_BOX.height
-  local w = Signs.POST_PANEL.width * per
-  local em = w * 0.136
-  local words, arrow = 1.1 * em, 0.6 * 1.15 * em
-  local total = words + 0.1 * em + arrow
-  local z = post.z + LAYER / 2
-  return { key = "to-exhibition", kind = "post", text = text, lines = { text }, em = em, x = x, y = y + total / 2 - words / 2, w = w, h = words, z = z,
-    arrow = { x = x, y = y - total / 2 + arrow / 2, w = 1.15 * em, h = arrow, z = z } }
+-- A signpost: a marquee with the room's name over a board for each place, pointing the way the walk there sets off.
+-- Returns the sign (main/signs/signs.script draws it), and its boards, which are tapped to walk there.
+local function signpost(plan, post)
+  local P = Signs.POST
+  local top = post.y + P.first + P.step * (#post.to - 1) + 24 * U + P.marquee.h * P.k / 2
+  local s = { key = post.id, kind = "post", lines = {}, text = post.name, name = (post.name:upper():gsub("é", "É")), room = post.room,
+    x = post.x, foot = post.y, top = top, w = P.marquee.w * P.k, z = Z.prop + 0.2, blades = {} }
+  for i, to in ipairs(post.to) do
+    local goal = plan.places[to.place]
+    local way = 1
+    for _, leg in ipairs(Floor.path(plan, post.x, post.floor, goal.x, goal.y)) do
+      if math.abs(leg.x - post.x) > U then way = leg.x < post.x and -1 or 1 break end
+    end
+    local words = (to.text:upper():gsub("é", "É"))
+    local climb = goal.y > post.floor and 1 or goal.y < post.floor and -1 or 0
+    local w = math.max(P.blade.least, measure(words) * P.em + P.blade.pad + (climb ~= 0 and 20 * U or 0))
+    s.blades[i] = { key = post.id .. "-" .. i, text = to.text, words = words, colour = to.colour, way = way, climb = climb, go = goal,
+      x = post.x + way * P.blade.lean, y = post.y + P.first + P.step * (#post.to - i), w = w, h = P.blade.h * P.blade.k }
+    s.w = math.max(s.w, w + 2 * P.blade.lean)
+  end
+  s.h = top + P.marquee.h * P.k / 2 - post.y
+  s.y = post.y + s.h / 2
+  return s
 end
 
 -- What never changes ----------------------------------------------------------------------------------
@@ -346,7 +356,6 @@ local function build_fixed(plan)
         item.stand = s.stand
         F.stands[s.stand + 1] = { item = item, half = half }
       end
-      if s.sprite == "signpost" then sign(post_sign(item, s.text)) end
     end
   end
   for n = 2, 4 do
@@ -415,6 +424,14 @@ local function build_fixed(plan)
     end
   end
   for _, s in ipairs(plan.stairs) do stairs(add, sign, plan, s) end
+  for _, post in ipairs(plan.posts) do
+    local s = signpost(plan, post)
+    sign(s)
+    for _, b in ipairs(s.blades) do
+      local it = add(box(b.key, "signpost", { fy = post.floor, room = post.room, approach = b.go }, b.x, b.y, b.w, b.h, s.z))
+      it.go, it.title, it.interactive, it.pick_only, it.mask = b.go, "Walk to " .. b.text, true, true, false
+    end
+  end
   name_plates(F, add, sign, plan)
   return F
 end

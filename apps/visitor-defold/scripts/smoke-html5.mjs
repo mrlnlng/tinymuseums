@@ -6,9 +6,9 @@
 //     hall.script logs for each tap;
 //   - walks on into the great hall and taps its painting once it has arrived (TM_PICK piece-<id>), checks the painting
 //     viewer opens on it (TM_VIEWER: its picture and the artist's wall) and closes on Escape;
-//   - goes through the arch to the green gallery, expecting a TM_ART line for the painting there too;
+//   - goes through the arch to the pond gallery, expecting a TM_ART line for the painting there too;
 //   - then reloads with that first painting's URL answering 404, expecting TM_ART_FAIL for it, its bundled placeholder
-//     frame on screen, the arch still working and the green gallery's painting still arriving;
+//     frame on screen, the arch still working and the pond gallery's painting still arriving;
 //   - then reloads as a signed-in member whose outfit slot says Kiki (dress and bow), expecting the rig to
 //     wear it (TM_RIG outfit kiki kiki -) and screenshotting it;
 //   - then as members wearing the cat, the otter and Bruce, expecting that body's rig (TM_RIG ready <kind>)
@@ -82,9 +82,9 @@ end
 local Landing = require "lua.landing"
 local B = Landing.boxes(${W}, ${H})
 local function painting(index) local it = by_key["p" .. index + 1]; return find(it.key, it.name) end
-io.write('{"view":{"w":', vw, ',"h":', vh, '},"points":{"first":', painting(2), ',"second":', painting(3),
+io.write('{"view":{"w":', vw, ',"h":', vh, '},"points":{"first":', painting(2), ',"second":', painting(0),
   ',"door":', find("door", "door"), ',"cat":', find("help-cat-1", "help-cat-1"), ',"booth":', find("help-cat-1", "none"),
-  ',"arch":', find("way-great-green", "way"),
+  ',"arch":', find("way-great-pond", "way"),
   string.format(',"start":{"x":%.4f,"y":%.4f}}}', B.start.x + B.start.w / 2, B.start.y + B.start.h / 2))
 `], { encoding: 'utf8' }))
 
@@ -280,9 +280,9 @@ async function tap(name, point, walk = true) {
   return check(got === `TM_PICK ${point.name}` && at && Math.hypot(at[0] - point.x, at[1] - point.y) < 0.05, `${name} at css (${x.toFixed(1)}, ${y.toFixed(1)}): ${got}`)
 }
 
-// Through the great hall's arch, by a tap on it, to the green gallery.
+// Through the great hall's arch, by a tap on it, to the pond gallery.
 async function toGreen() {
-  passed = (await tap('the arch to the green gallery', points.arch)) && passed
+  passed = (await tap('the arch to the pond gallery', points.arch)) && passed
   camera = null
 }
 

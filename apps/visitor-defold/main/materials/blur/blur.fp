@@ -11,7 +11,8 @@ uniform fs_uniforms
     // Gaussian pass: xy = one target texel, zw = pass direction (1,0) or (0,1).
     // Solid pass: rgb = the scrim colour, a = its alpha.
     mediump vec4 texel;
-    // x = Gaussian sigma in target pixels, y = 0 blur, 1 opaque composite, 2 solid colour, 3 the scene at alpha z.
+    // x = Gaussian sigma in target pixels, y = 0 blur, 1 opaque composite, 2 solid colour, 3 the scene at alpha z,
+    // 4 the scene at alpha z inside an arch: x = its foot, w = how far its shade is gone, texel = its middle, half its width, where its curve starts, its top.
     mediump vec4 blur;
 };
 
@@ -24,6 +25,16 @@ const int RADIUS = 8;
 void main()
 {
     mediump vec2 uv = var_texcoord0.xy;
+
+    if (blur.y > 3.5) {
+        // The next room, through the doorway the view is going through, in the shade of its edge.
+        mediump float rise = max(0.0, uv.y - texel.z) / max(texel.w - texel.z, 0.0001);
+        mediump vec2 off = vec2((uv.x - texel.x) / texel.y, rise);
+        mediump float inside = 1.0 - length(off);
+        mediump float a = blur.z * step(blur.x, uv.y) * smoothstep(0.0, 0.015, inside);
+        out_fragColor = vec4(texture(scene, uv).rgb * mix(mix(0.45, 1.0, blur.w), 1.0, smoothstep(0.0, 0.3, inside)) * a, a);
+        return;
+    }
 
     if (blur.y > 2.5) {
         // The hall's fading rooms, one whole picture over the other.

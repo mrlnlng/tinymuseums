@@ -13,7 +13,7 @@ M.__index = M
 
 local U, UP = Plan.U, Plan.UPSTAIRS
 M.SPEED = 300 * U
-M.STEP_SECONDS = 0.7          -- through an arch; twice that with reduced motion
+M.STEP_SECONDS = 0.95         -- through an arch; twice that with reduced motion
 local REACH = 90 * U          -- a tapped arch is taken from this near
 local HOLD_SECONDS = 0.13     -- a push this long at an arch takes it
 local DEPTH_SPEED = 0.6 * M.SPEED

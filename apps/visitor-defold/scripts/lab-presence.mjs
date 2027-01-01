@@ -33,7 +33,7 @@ const W = 390
 const H = 844
 const SECRET = 'lab-presence-secret'
 const ROOM_PORT = Number(process.env.ROOM_PORT ?? 8797)
-const ROOM = 'hall-e5'
+const ROOM = 'hall-e6'
 mkdirSync(out, { recursive: true })
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png' }
@@ -225,14 +225,14 @@ async function hall(visitor, waitFor) {
     await misses(a, b, 'ArrowLeft', 'a floor apart'); await misses(b, a, 'ArrowRight', 'a floor apart')
     await place(a, at('great', 700)); await place(b, at('great', 800, UP / U))
     await sees(a, b, 'ArrowLeft', 'from under the balcony')
-    // Through the arch from the great hall to the green gallery: gone from one, and at the runner in the other without a slide.
+    // Through the arch from the great hall to the pond gallery: gone from one, and at the runner in the other without a slide.
     const arch = plan.portals.find((q) => q.room === 'great' && q.kind === 'arch' && q.y === 0), end = plan.portals.find((q) => q.id === arch.to).arrive
     await place(b, [arch.x, arch.y]); await place(a, [end.x + 150 * U, end.y])
     await misses(a, b, 'ArrowRight', 'before the arch')
     from = a.lines.length
     await b.page.keyboard.down('ArrowUp'); await b.page.waitForTimeout(1500); await b.page.keyboard.up('ArrowUp'); await b.page.waitForTimeout(2500)
     const through = (await world(b)).me, want = await expected(a, through), path = await drawn(a, b.name, from)
-    check(plan.rooms.find((q) => q.id === 'green').x0 <= through[0] && through[0] < plan.rooms.find((q) => q.id === 'green').x1, 'B goes through the arch')
+    check(plan.rooms.find((q) => q.id === 'pond').x0 <= through[0] && through[0] < plan.rooms.find((q) => q.id === 'pond').x1, 'B goes through the arch')
     check(want && path.length > 0 && path.every(([x]) => Math.abs(x - want[0]) < 60 * want[2]), `and is at the new place at once, with no slide: ${path.map(([x]) => x.toFixed(0)).join(' ')} for ${want?.[0].toFixed(0)}`)
     await a.page.screenshot({ path: join(out, `hall-arch-${size}.png`) })
     // The same after a trip from far off (the map's): the pond bay to A's side.

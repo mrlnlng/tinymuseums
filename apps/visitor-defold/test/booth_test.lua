@@ -38,14 +38,11 @@ test("booth: every prop answers a tap on its middle", function()
   eq(Booth.prop_at(scene, 0, 1), nil)
 end)
 
-test("booth: a visitor is in it from one end of its room to the other", function()
+test("booth: a visitor is in it from one balloon to the other, not in the rest of the Fun Zone", function()
   local place = plan.places.photo
   ok(Booth.inside(plan, place.x, place.y))
-  local room, on = plan.room_at(place.x, place.y), 0
-  for _, s in ipairs(plan.surfaces) do
-    if s.room == room.id then on = on + 1; ok(Booth.inside(plan, s.x0, s.y0) and Booth.inside(plan, s.x1, s.y1)) end
-  end
-  eq(on, 1, "nothing above or below it")
+  for _, key in ipairs { "booth-balloon-yellow", "booth-table", "booth-balloon-pink" } do ok(Booth.inside(plan, scene.by_key[key].x, place.y), key) end
+  ok(not Booth.inside(plan, plan.places.fun.x, place.y)); ok(not Booth.inside(plan, place.x, 0), "nothing below it")
   ok(not Booth.inside(plan, plan.places.entrance.x, plan.places.entrance.y)); ok(not Booth.inside(plan, -50, 0))
 end)
 

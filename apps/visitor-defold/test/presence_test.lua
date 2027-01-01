@@ -493,7 +493,7 @@ test("presence peers: a walk on through every side opening and shared stair is o
       ok(steps > 60)
     end
   end
-  eq(n, 2 * (5 + 2 + 1 + 2), "five openings, two stairs, and the extra rooms")
+  eq(n, 2 * (4 + 2 + 1 + 2), "four openings, two stairs, and the extra rooms")
 end)
 
 test("presence peers: after an arch or a trip by the map they are at the new place at once", function()
@@ -519,9 +519,9 @@ test("presence peers: steps past what was heard stop at a closed wall and go on 
     t:settle(plan, v)
     return v
   end
-  local green, cafe = plan.by_id.green, plan.by_id.cafe
-  ok(last(green, green.x1 - 61 * U, 900 * U).x <= green.x1)
+  local pond, cafe, west = plan.by_id.pond, plan.by_id.cafe, plan.by_id.west
+  ok(last(west, west.x0 + 61 * U, -900 * U).x >= west.x0)
   local v = last(cafe, cafe.x1 - 10 * U, 200 * U)
-  near(v.x, green.x0 + 40 * U, 1e-6); eq(v.y, 0)
-  eq(last({ y0 = 100 * U }, green.x0 + 900 * U, 0).y, nil, "in the air: another version's hall")
+  near(v.x, pond.x0 + 40 * U, 1e-6); eq(v.y, 0)
+  eq(last({ y0 = 100 * U }, pond.x0 + 900 * U, 0).y, nil, "in the air: another version's hall")
 end)

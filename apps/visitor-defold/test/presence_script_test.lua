@@ -117,7 +117,7 @@ test("hall presence: walk smoothly on into the next room, appear at once past an
       env.update(self, 1 / 60)
       return pose
     end
-    local great, green, foyer = plan.by_id.great, plan.by_id.green, plan.by_id.foyer
+    local great, pond, foyer = plan.by_id.great, plan.by_id.pond, plan.by_id.foyer
     local dx = foyer.x1 - great.x0
     show({ "foyer", 0 }, { "great", dx })
     here.self.x = foyer.x1
@@ -129,10 +129,10 @@ test("hall presence: walk smoothly on into the next room, appear at once past an
     near(draw(0.35).x, great.x0 + 0.25)
     eq(here.visitors[1].y, 0)
     ok(here.visitors[1].behind, "right beside the visitor, though the plan has them far off")
-    send(3, green.x0 + 3, 0)
+    send(3, pond.x0 + 3, 0)
     eq(draw(0.36), nil, "that room is not on screen"); eq(#here.visitors, 0); eq(here.here, 2)
-    show({ "great", 0 }, { "green", 0 })
-    near(draw(0.37).x, green.x0 + 3)
+    show({ "great", 0 }, { "pond", 0 })
+    near(draw(0.37).x, pond.x0 + 3)
     local at = plan.stances[7]
     send(4, at.x, at.y)
     local loft = draw(0.38)
@@ -143,8 +143,8 @@ test("hall presence: walk smoothly on into the next room, appear at once past an
     local back = draw(0.4)
     near(back.y, 40 * Plan.U)
     ok(back.z < Plan.Z.prop, "as far back as the furniture, they stand behind it")
-    send(2, green.x1 - 0.5, 0, 8)
-    ok(draw(1).x <= green.x1)
+    send(2, pond.x1 - 0.5, 0, 8)
+    ok(draw(1).x <= pond.x1)
     view.strips = strips
     view.plan = before
   end)

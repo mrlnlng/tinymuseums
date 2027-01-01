@@ -34,9 +34,9 @@ test("signs: every sign's words stay on its board, clear of the ribbon's tails, 
   end
 end)
 
-test("signs: short words do not outgrow a door's sign; the signpost keeps its own size", function()
+test("signs: short words do not outgrow a door's sign", function()
   for _, s in ipairs(scene.signs) do
-    ok(Signs.em(s, 0.5) == s.em, s.key)
+    ok(s.kind == "post" or Signs.em(s, 0.5) == s.em, s.key)
   end
 end)
 
@@ -50,7 +50,7 @@ end)
 test("signs: the balcony's names are hidden from the ground floor under it, and theirs from up there", function()
   local hidden = 0
   for _, s in ipairs(scene.signs) do
-    if plan.room_at(s.x).id == "great" then
+    if s.kind ~= "post" and plan.room_at(s.x).id == "great" then
       ok(Signs.hidden(s, plan, true) ~= Signs.hidden(s, plan, false), s.key .. " belongs to one floor")
       if Signs.hidden(s, plan, true) then hidden = hidden + 1; ok(s.y > Plan.UPSTAIRS, s.key) end
       if s.key == "up-1" then ok(not Signs.hidden(s, plan, true), "the stair's own name, over its opening") end

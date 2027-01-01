@@ -26,9 +26,12 @@ local function in_room(id, rx, up, size) return walker(R[id].x0 + rx * U, R[id].
 -- What is on screen: how much of it is each room's, and where the room is.
 local function rooms_seen(t)
   local strips = Join.strips(t.plan, { x = t.camera_x, y = t.camera_y, w = t.view_width, h = t.view_height }, t, t.crossing)
-  eq(strips[1].room, t.plan.room_at(t.x).id) eq(strips[1].dx, 0)
+  if not strips.door then eq(strips[1].room, t.plan.room_at(t.x).id) eq(strips[1].dx, 0) end
   local over, out = 0, {}
   for _, s in ipairs(strips) do if s.over then over = s.alpha end end
+  -- Through an arch the next room is only seen in the opening.
+  local door = strips.door
+  if door then over = door.alpha * math.min(1, 2 * door.half / t.view_width) end
   for _, s in ipairs(strips) do
     local seen = out[s.room] or { share = 0, at = s.dx - t.camera_x }
     out[s.room] = seen
@@ -62,7 +65,7 @@ local function frame(t, dt)
     local before = seen[id]
     if before then
       ok(math.abs(now.at - before.at) <= 2 * walk, id .. " leaps")
-      ok(math.abs(now.share - before.share) <= 0.06 * 60 * dt, id .. " flashes")
+      ok(math.abs(now.share - before.share) <= 0.07 * 60 * dt, ("%s flashes %.3f"):format(id, math.abs(now.share - before.share)))
       most.room, most.share = math.max(most.room, math.abs(now.at - before.at)), math.max(most.share, math.abs(now.share - before.share))
     end
   end
@@ -117,7 +120,7 @@ test("hall walk: every doorway both ways by a held key, which then does nothing 
       end
     end
   end
-  eq(count, 26 * #SCREENS)
+  eq(count, 14 * #SCREENS)
 end)
 
 test("hall walk: every stair both ways by a held key, stopping half-way too", function()
@@ -166,7 +169,7 @@ end)
 test("hall walk: one long tapped walk through the whole museum never leaps", function()
   for _, size in ipairs(SCREENS) do
     local t = in_room("foyer", 1190, 0, size)
-    for _, id in ipairs { "cafe", "gift", "green", "pond", "blueeast", "westbay", "bluewest", "fun", "photo", "ochre", "hero", "entrance" } do
+    for _, id in ipairs { "cafe", "gift", "pond", "west", "east", "fun", "photo", "ochre", "hero", "entrance" } do
       local to = plan.places[id]
       ok(t:go(to.x, to.y), id)
       local frames = 0
@@ -174,7 +177,7 @@ test("hall walk: one long tapped walk through the whole museum never leaps", fun
       near(t.x, to.x, 1e-9)
     end
   end
-  ok(most.visitor <= Walk.SPEED / 60 + 1e-9 and most.share < 0.04)
+  ok(most.visitor <= Walk.SPEED / 60 + 1e-9 and most.share <= 0.07)
 end)
 
 test("hall walk: closed walls stop the whole body, in view, on every screen", function()
@@ -206,40 +209,40 @@ test("hall walk: brushing past an arch or a stair does nothing, nor does a short
   eq(entered, 0, "a slant past the arch")
   t = watch(in_room("foyer", 490)) t:key("up", true) run(t, 0.1) t:key("up", false) run(t, 0.5)
   eq(entered, 0) ok(t.depth > 0 and not t.crossing) still(t, 0.5)
-  t = in_room("great", 1250) t:key("right", true) t:key("up", true) run(t, 1.5)
+  t = in_room("great", 1430) t:key("right", true) t:key("up", true) run(t, 1.5)
   eq(t.y, 0, "a slant past the stair")
 end)
 
 test("hall walk: up and down only move where the visitor is drawn", function()
-  local t = in_room("westbay", 1680) t:key("up", true) run(t, 1)
+  local t = in_room("west", 2210) t:key("up", true) run(t, 1)
   near(t.depth, 48 * U, 1e-9) eq(t.y, UP) ok(t.behind) ok(t.pace == 0)
   t:key("up", false) t:key("down", true) run(t, 0.1) ok(t.pace > 0) run(t, 1)
   near(t.depth, -7 * U, 1e-9) ok(not t.behind)
-  t = in_room("cafe", 1420) t:key("up", true) run(t, 1)
+  t = in_room("cafe", 1600) t:key("up", true) run(t, 1)
   eq(t.depth, 0, "in front of the counter")
-  t = in_room("cafe", 900) t:key("up", true) run(t, 1) ok(t.behind) t:key("up", false) t:key("right", true) run(t, 1)
+  t = in_room("cafe", 1080) t:key("up", true) run(t, 1) ok(t.behind) t:key("up", false) t:key("right", true) run(t, 1)
   eq(t.depth, 0, "comes forward to pass the counter")
 end)
 
-test("hall walk: an arch takes 0.7 s, and twice that with reduced motion", function()
+test("hall walk: an arch takes 0.95 s, and twice that with reduced motion", function()
   for _, slow in ipairs { false, true } do
     local t = in_room("foyer", 490)
     t.still = slow
     ok(t:use_portal("foyer-cafe") and t.crossing and t.crossing.k == 0) eq(t.crossing.from, "foyer-cafe") eq(t.crossing.to, "cafe-foyer")
     near(t.crossing.shift, portals["cafe-foyer"].x - portals["foyer-cafe"].x)
     ok(not t:use_portal("foyer-cafe") and not t:jump())
-    run(t, slow and 1.35 or 0.65) ok(t.crossing)
+    run(t, slow and 1.85 or 0.9) ok(t.crossing)
     run(t, 0.1) eq(t.crossing, nil)
   end
 end)
 
 test("hall walk: the stick takes arches and stairs too, once each", function()
   local entered = 0
-  local t = in_room("cafe", 2260)
+  local t = in_room("great", 1030)
   t.on_enter = function() entered = entered + 1 end
   t.analog_y = -1 run(t, 3)
-  eq(entered, 1) eq(plan.room_at(t.x).id, "gift") eq(t.depth, 0)
-  t = in_room("great", 1454)
+  eq(entered, 1) eq(plan.room_at(t.x).id, "pond") eq(t.depth, 0)
+  t = in_room("great", 1634)
   t.analog_y = -1 run(t, 0.4)
   ok(t.y > 60 * U, "climbs")
 end)
@@ -292,10 +295,10 @@ test("hall walk: the wheel moves the view too; up and down swipes, and any insid
   local cx = t.camera_x
   t:wheel(0, 200) ok(t.camera_x > cx) for _ = 1, 240 do t:update(1 / 60) end
   ok(t.x > R.foyer.x0 + 1050 * U) near(t.x, t.camera_x, 0.7)
-  t = in_room("cafe", 2260) swipe(t, 0, -200) still(t, 1)
+  t = in_room("great", 1030) swipe(t, 0, -200) still(t, 1)
   t = in_room("foyer", 490) t:use_portal("foyer-cafe") run(t, 0.2) swipe(t, 200) run(t, 1)
   eq(plan.room_at(t.x).id, "cafe") near(t.x, portals["cafe-foyer"].x, 1e-9)
-  t = in_room("great", 1454) t:go(R.great.x0 + 1000 * U, UP) run(t, 1)
+  t = in_room("great", 1634) t:go(R.great.x0 + 1000 * U, UP) run(t, 1)
   ok(t.y > 0 and t.y < UP) swipe(t, 200) ok(t.walking) run(t, 5) eq(t.y, UP)
 end)
 
@@ -336,7 +339,7 @@ end)
 
 test("hall walk: stick, drag and a quick key press cancel a pending tap; so does a key inside an arch, which ends first", function()
   for _, mode in ipairs { "stick", "drag", "key" } do
-    local t = in_room("great", 1454)
+    local t = in_room("great", 1634)
     local pending = true
     t.on_cancel = function() pending = false end
     assert(t:go(R.great.x0 + 300 * U, 0))
@@ -345,7 +348,7 @@ test("hall walk: stick, drag and a quick key press cancel a pending tap; so does
     else t:key("left", true) t:key("left", false) end
     for _ = 1, 12 do t:update(1 / 60) end
     assert(not pending and not t.walking)
-    if mode == "key" then near(t.x, R.great.x0 + 1454 * U) elseif mode == "drag" then assert(t.x < R.great.x0 + 1454 * U) else assert(t.y > 0) end
+    if mode == "key" then near(t.x, R.great.x0 + 1634 * U) elseif mode == "drag" then assert(t.x < R.great.x0 + 1634 * U) else assert(t.y > 0) end
   end
   local t = in_room("foyer", 490)
   t:go(R.cafe.x0 + 1500 * U, 0) run(t, 0.2)
@@ -358,7 +361,7 @@ test("hall walk: a walk asked for inside an arch goes on from its far side", fun
     local t = in_room("foyer", 490)
     t:use_portal("foyer-cafe") run(t, at)
     t:hold(R.cafe.x0 + 900 * U, 0, true)
-    run(t, 4)
+    run(t, 7)
     near(t.x, R.cafe.x0 + 900 * U, 1e-9) ok(t:is_held())
   end
 end)

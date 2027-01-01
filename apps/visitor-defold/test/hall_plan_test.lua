@@ -25,17 +25,16 @@ end
 
 local PEOPLE = "percy moss kip pip opal bram button tuck sorrel"
 
-test("hall plan: twelve rooms on two floors are thirteen places to go to", function()
-  local want = { foyer = "1 0 0 1 1 3560", great = "1 1 0 1 1 1700", cafe = "1 0 1 1 1 2640", green = "1 1 1 2 1 1950", gift = "1 0 2 1 1 1500",
-    pond = "1 1 2 2 1 3420", fun = "2 0 0 1 2 3020", balcony = "2 1 0 1 1 1700", westbay = "2 1 1 1 1 2760", blueeast = "2 2 1 1 1 2260",
-    party = "2 0 2 1 1 1620", bluewest = "2 1 2 1 1 2560", blue = "2 2 2 1 1 2950" }
-  eq(#BASE.rooms, 12) eq(#BASE.destinations, 13)
+test("hall plan: seven rooms on two floors are eight places to go to", function()
+  local want = { foyer = "1 0 0 1 1 4200", great = "1 1 0 1 1 1880", cafe = "1 0 1 1 1 4250", pond = "1 1 1 2 1 4270",
+    fun = "2 0 0 1 2 4120", balcony = "2 1 0 1 1 1880", west = "2 1 1 1 1 4170", east = "2 2 1 1 1 4170" }
+  eq(#BASE.rooms, 7) eq(#BASE.destinations, 8)
   local cells = {}
   for _, d in ipairs(BASE.destinations) do
     eq(("%d %d %d %d %d %d"):format(d.floor, d.column, d.row, d.columns, d.rows, (d.x1 - d.x0) / U + 0.5), want[d.id], d.id)
     for c = d.column, d.column + d.columns - 1 do for r = d.row, d.row + d.rows - 1 do
       local cell = d.floor .. " " .. c .. " " .. r
-      ok(not cells[cell] and c < 3 and r < 3, d.id .. " is on another room at " .. cell)
+      ok(not cells[cell] and c < 3 and r < 2, d.id .. " is on another room at " .. cell)
       cells[cell] = d.id
     end end
     eq(BASE.destination_at((d.x0 + d.x1) / 2, d.y), d)
@@ -44,17 +43,16 @@ test("hall plan: twelve rooms on two floors are thirteen places to go to", funct
   -- Saved doors go by a room's place in the list.
   local order = {}
   for i, r in ipairs(BASE.rooms) do order[i] = r.id end
-  eq(table.concat(order, " "), "foyer great green pond westbay bluewest blue blueeast cafe fun party gift")
+  eq(table.concat(order, " "), "foyer great pond west east cafe fun")
   near(164 * U, 1.36) near(Plan.UPSTAIRS, 400 * U) near(Plan.WALL, 740 * U)
 end)
 
 -- front room, arch x, back room, runner x
-local ARCHES = { { "foyer", 490, "cafe", 540 }, { "cafe", 2260, "gift", 950 }, { "great", 850, "green", 700 }, { "green", 1080, "pond", 1348 },
-  { "fun", 2600, "party", 1130 }, { "great", 1068, "westbay", 1320 }, { "westbay", 190, "bluewest", 190 }, { "blueeast", 1470, "blue", 1800 } }
-local SIDES = { { "foyer", "great" }, { "cafe", "green" }, { "fun", "great" }, { "westbay", "blueeast" }, { "bluewest", "blue" } }
+local ARCHES = { { "foyer", 490, "cafe", 2470 }, { "great", 1030, "pond", 1190 }, { "great", 1248, "west", 1690 } }
+local SIDES = { { "foyer", "great" }, { "cafe", "pond" }, { "fun", "great" }, { "west", "east" } }
 
-test("hall plan: thirteen doorways and three stairs, both ways, and no others", function()
-  eq(#BASE.portals, 13 * 2 + 2 * 2) -- the great hall's own stair leaves no room
+test("hall plan: seven doorways and three stairs, both ways, and no others", function()
+  eq(#BASE.portals, 7 * 2 + 2 * 2) -- the great hall's own stair leaves no room
   local function both(a, b, kinds, sides, xa, xb)
     local p, q = find(BASE.portals, a .. "-" .. b), find(BASE.portals, b .. "-" .. a)
     eq(p.to, q.id) eq(q.to, p.id) eq(p.kind .. " " .. q.kind, kinds) eq(p.side .. " " .. q.side, sides)
@@ -67,9 +65,9 @@ test("hall plan: thirteen doorways and three stairs, both ways, and no others", 
     near(p.y, BASE.by_id[a[3]].y0) near(p.w, 200 * U) near(p.h, 280 * U)
   end
   for _, s in ipairs(SIDES) do both(s[1], s[2], "side side", "right left", BASE.by_id[s[1]].w, 0) end
-  eq(#BASE.joins, 5)
+  eq(#BASE.joins, 4)
   eq(#BASE.stairs, 3)
-  for n, want in ipairs { { "great", "great", 1454, 1490 }, { "cafe", "fun", 210, 348 }, { "pond", "blue", 2950, 2730 } } do
+  for n, want in ipairs { { "great", "great", 1634, 1670 }, { "cafe", "fun", 390, 348 }, { "pond", "east", 3800, 3950 } } do
     local s = BASE.stairs[n]
     eq(s.room, want[1]) eq(s.to, want[2])
     near((s.x - BASE.by_id[s.room].x0) / U, want[3], 1e-6) near((s.top_x - BASE.by_id[s.to].x0) / U, want[4], 1e-6)
@@ -84,8 +82,8 @@ end)
 test("hall plan: a place tells its room, and a crossing lands on a surface", function()
   each_size(function(plan, _, _, name)
     for i, r in ipairs(plan.rooms) do
-      near(r.x0, r.index * 4000 * U, 1e-9, name .. r.id)
-      ok(r.w <= 3900 and r.name, name .. r.id)
+      near(r.x0, r.index * 5000 * U, 1e-9, name .. r.id)
+      ok(r.w <= 4800 and r.name, name .. r.id)
       eq(plan.room_at((r.x0 + r.x1) / 2), r) eq(plan.room_at(r.x0), r) eq(plan.room_at(r.x1), r)
       eq(plan.room_at(r.x1 + 0.1), nil)
       for j = i + 1, #plan.rooms do ok(plan.rooms[j].id ~= r.id and plan.rooms[j].index ~= r.index, name .. r.id) end
@@ -108,9 +106,8 @@ test("hall plan: a closed wall stops the feet short, an open side does not", fun
     end
   end
   local up = Plan.UPSTAIRS
-  for id, want in pairs { foyer = "true false", cafe = "true false", green = "false true", gift = "false true", pond = "true false", fun = "true false",
-    westbay = "true false", blueeast = "false true", party = "true true", bluewest = "true false", blue = "false true", ["annex-0"] = "false true",
-    ["doors-0"] = "true false" } do
+  for id, want in pairs { foyer = "true false", cafe = "false false", pond = "false false", fun = "true false", west = "true false", east = "false true",
+    ["annex-0"] = "false true", ["doors-0"] = "true false" } do
     local a, b = ends(id, plan.by_id[id].y0)
     eq(tostring(a) .. " " .. tostring(b), want, id)
   end
@@ -123,14 +120,14 @@ test("hall plan: nothing the hall had is missing", function()
     for _, item in ipairs(list) do ok(not seen[item.id], name .. " " .. item.id) seen[item.id] = true end
     for id in want:gmatch("%S+") do ok(seen[id], name .. " " .. id) end
   end
-  ids(BASE.stands, "christmas-tree gift-left gift-right help-cat help-center signpost atelier-column atelier-rule-book booth-stage "
+  ids(BASE.stands, "christmas-tree gift-left gift-right help-cat help-center atelier-column atelier-rule-book booth-stage "
     .. "booth-santa booth-balloon-pink booth-balloon-yellow booth-table booth-party booth-glasses booth-moustache booth-bow cafe-cat-1 cafe-front "
     .. "guestboard-sit-area npc-sothebys sothebys-desk coin gift-shop npc-ochre", "stand")
   ids(BASE.wall_art, "entrance-door member-door member-padlock atelier-door atelier-sign odyssey-door pond-forest-door cafe-sign cafe-buy-matcha "
     .. "cafe-menu cafe-thanks-board guestboard-board gift-shop-button", "wall art")
   ids(BASE.signs, "visitor-center your-room the-odyssey-dash lily-pond fun-zone-sign gift-shop-sign gift-shop-note", "sign")
-  eq(#BASE.stands, 37) eq(#BASE.sconces, 21)
-  for id in ("entrance atelier home help photo hero cafe fun auction odyssey pond green westbay bluewest blueeast gift ochre"):gmatch("%S+") do
+  eq(#BASE.stands, 36) eq(#BASE.sconces, 20)
+  for id in ("entrance atelier home help photo hero cafe fun auction odyssey pond west east gift ochre"):gmatch("%S+") do
     ok(BASE.places[id], id)
   end
   for id in PEOPLE:gmatch("%S+") do ok(BASE.people[id], id) end
@@ -174,14 +171,16 @@ test("hall plan: everyone and everything to go to is on a surface, clear of the 
     for i = 0, math.max(26, slots) - 1 do clear(plan.stances[i], "stance " .. i, 0) end
   end)
   local e = BASE.places.entrance
-  near((e.x - BASE.by_id.foyer.x0) / U, 1620) eq(e.room, "foyer")
+  near((e.x - BASE.by_id.foyer.x0) / U, 2030) eq(e.room, "foyer")
 end)
 
-test("hall plan: the first eight paintings give each gallery one and the great hall two", function()
-  local want = { [0] = "pond 820 695 0", "bluewest 540 415 400", "great 500 375 0", "green 520 395 0", "blueeast 1080 955 400", "westbay 590 465 400",
-    "blue 1660 1535 400", "great 600 475 400", "green 1480 1355 0", "foyer 1245 1120 0", "westbay 1170 1045 400", "westbay 1740 1615 400", "pond 300 175 0",
-    "pond 2400 2275 0", "westbay 2250 2125 400", "blue 500 375 400", "blue 1080 955 400", "blue 2240 2115 400", "fun 2130 2005 400", "bluewest 1050 925 400",
-    "bluewest 1560 1435 400", "bluewest 2070 1945 400", "foyer 2920 2795 0", "blueeast 500 375 400", "cafe 690 815 0", "blueeast 1950 1825 400" }
+test("hall plan: every painting slot keeps its place", function()
+  local want = { [0] = "pond 1700 1575 0", "west 2210 2085 400", "great 680 555 0", "pond 320 195 0", "east 870 745 400",
+    "west 320 195 400", "east 2830 2705 400", "great 780 655 400", "pond 900 775 0", "foyer 1245 1120 0",
+    "west 900 775 400", "west 1410 1285 400", "cafe 3960 3835 0", "pond 3250 3125 0", "fun 3830 3705 400",
+    "east 1450 1325 400", "east 2030 1905 400", "east 3410 3285 400", "fun 2130 2005 400", "west 2790 2665 400",
+    "west 3300 3175 400", "west 3880 3755 400", "foyer 3330 3205 0", "east 290 165 400", "cafe 870 995 0",
+    "foyer 3910 3785 0" }
   for i = 0, 25 do
     local m, at = Mounts.place(i, 1, 1.4), BASE.stances[i]
     local x0 = BASE.by_id[m.room].x0

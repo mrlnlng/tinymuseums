@@ -5,7 +5,7 @@ local U = Plan.U
 
 test("hall level: rooms that adjoin are one floor; arches, closed walls and the storey above are not", function()
   local plan = Plan.new { slots = 34, doors = 2 }
-  local floors = { "foyer great", "cafe green", "fun balcony", "westbay blueeast", "bluewest blue", "doors-1 doors-0 gift", "pond annex-0 annex-1", "party" }
+  local floors = { "foyer great", "doors-1 doors-0 cafe pond annex-0 annex-1", "fun balcony", "west east" }
   local of, count = {}, 0
   for i, list in ipairs(floors) do for id in list:gmatch("%S+") do of[id] = i end end
   for _, a in ipairs(plan.destinations) do
@@ -14,7 +14,7 @@ test("hall level: rooms that adjoin are one floor; arches, closed walls and the 
       eq(Level.apart(plan, (a.x0 + a.x1) / 2, a.y, (b.x0 + b.x1) / 2, b.y) ~= nil, of[a.id] == of[b.id], a.id .. " " .. b.id)
     end
   end
-  eq(count, 17)
+  eq(count, 12)
 end)
 
 test("hall level: the way across a join is measured as it is walked", function()

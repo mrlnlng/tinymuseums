@@ -9,9 +9,8 @@ local FONT_PX = 32 -- ui.font's own size
 local WALL = Map.WALL
 -- What stands for a room where its tile is large enough: animation, width over height, tint.
 local PICTURES = {
-  foyer = { "help-center", 811 / 1039 }, cafe = { "cup", 1, 0x8a4b2f }, gift = { "gift", 193 / 185 },
-  green = { "lyre", 338 / 460 }, pond = { "koi", 2 }, fun = { "balloon", 121 / 306 }, party = { "stage", 931 / 879 },
-  westbay = { "owl", 338 / 460 }, bluewest = { "frame", 415 / 294 }, blue = { "frame", 415 / 294 }, blueeast = { "helmet", 291 / 460 },
+  foyer = { "help-center", 811 / 1039 }, cafe = { "cup", 1, 0x8a4b2f }, pond = { "koi", 2 }, fun = { "balloon", 121 / 306 },
+  west = { "frame", 415 / 294 }, east = { "helmet", 291 / 460 },
 }
 
 local function rgb(hex, a)
@@ -113,13 +112,13 @@ end
 -- The two empty corners say what the marks mean.
 local function key(root, map, stairs)
   local cw, ch = map.cw, map.ch
-  local x, y = map.floors[1].x + 2 * cw + 10, map.floors[1].y + 2 * ch
+  local x, y = map.floors[1].x + 2 * cw + 10, map.floors[1].y + ch
   local px, most = math.max(11, math.min(15, ch * 0.13)), cw - 38
   local pin = M.picture(root, "pin", x + 10, y + ch * 0.3, 22, 22)
   M.text(root, "you are here", x + 25, y + ch * 0.3, px, INK, most, "left")
   opening(root, { x = x + 10, y = y + ch * 0.7 }, false, 14)
   M.text(root, "way through", x + 25, y + ch * 0.7, px, INK, most, "left")
-  x, y = map.floors[2].x + 2 * cw + 10, map.floors[2].y + 2 * ch
+  x, y = map.floors[2].x + 2 * cw + 10, map.floors[2].y + ch
   if cw < 150 or ch < 90 then
     return M.text(root, "Stairs join\nmatching\nnumbers", x, y + ch / 2 + 2, math.min(px, (ch - 6) / 3), INK, cw - 14, "left"), pin
   end

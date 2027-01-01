@@ -72,12 +72,12 @@ test("advent: every hall treat stands on the floor in view, near where a visitor
       ok(not o.interactive or math.abs(o.x - it.x) > tap or math.abs(o.y - it.y) > tap, name .. " leaves " .. o.key .. " its tap")
     end
   end
-  ok(count >= 8, "spread through the building")
+  ok(count >= 6, "spread through the building")
 end)
 
 test("advent: a treat on the deck is not taken from the floor right below it, nor one from another room", function()
   local plan = Plan.new { slots = 26, doors = 0 }
-  local deck, other = plan.stances[7], plan.places.green
+  local deck, other = plan.stances[7], plan.places.pond
   local treat = { at = { x = deck.x, y = deck.y } }
   ok(Floor.contains(plan, deck.x, 0), "there is floor below")
   ok(not A.in_reach(plan, treat, deck.x, 0)); ok(not A.in_reach(plan, treat, other.x, other.y))

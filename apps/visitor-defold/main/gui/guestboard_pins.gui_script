@@ -53,7 +53,7 @@ function update(self, dt)
   if cam and board then
     -- Where its room is shown (lua/hall_join.lua), if it is.
     local at, _, strip = Join.seen(View.strips or {}, View.plan, board.x, board.y)
-    if at and Level.live(View.strips, strip, at) then
+    if at and not strip.zoom and Level.live(View.strips, strip, at) then
       local s = self.shown
       s.x, s.y, s.w, s.h = at, board.y, board.w, board.h
       x, y, w, h = G.hall_box(s, cam, W, H)

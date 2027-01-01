@@ -16,7 +16,7 @@ local FOOT, SKIRT, CROWN = Data.back, 20, 36 -- the wall meets the floor behind 
 local EDGE = 8 -- the balcony's front edge, below its feet
 local DEEP = 1060 -- how far below the feet a tall screen may see the floor
 local ABOVE = 1500 -- the dark over a room
-local PITCH = 4000 -- from one room's left end to the next one's
+local PITCH = Data.pitch -- from one room's left end to the next one's
 local DARK, LIGHT = "#1d0b0e", "#ffe8ac"
 
 -- The pictures (assets/hall): room units to a pixel, and sizes in pixels.

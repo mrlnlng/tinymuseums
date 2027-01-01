@@ -33,22 +33,22 @@ local function follow(plan, x, y, gx, gy)
 end
 
 test("hall floor: sideways passes the foot of a stair, only a clear push along it climbs", function()
-  local x, y = at("great", 1300)
+  local x, y = at("great", 1480)
   for _, d in ipairs { { 1, 0 }, { 0.8, 0.6 }, { 0.71, 0.7 } } do
     local nx, ny = x, y
     for _ = 1, 600 do nx, ny = Floor.advance(PLAN, nx, ny, d[1], d[2], U) end
     eq(ny, 0)
-    ok(nx > R.great.x0 + 1600 * U, "past it")
+    ok(nx > R.great.x0 + 1780 * U, "past it")
   end
-  local nx, ny = Floor.advance(PLAN, at("great", 1400), 0, 0, 1, (54 + 100) * U)
+  local nx, ny = Floor.advance(PLAN, at("great", 1580), 0, 0, 1, (54 + 100) * U)
   near(ny, 100 * U * 400 / math.sqrt(36 ^ 2 + 400 ^ 2), 1e-6)
   eq(select(3, Floor.advance(PLAN, x, y, 0, 1, U)), 0, "out of reach of the stair")
-  x, y = at("great", 1454)
+  x, y = at("great", 1634)
   eq(select(3, Floor.advance(PLAN, x, y, 0, -1, U)), 0, "down on the floor")
-  x, y = at("great", 1490, 400)
+  x, y = at("great", 1670, 400)
   eq(select(3, Floor.advance(PLAN, x, y, 0, 1, U)), 0, "up at the top")
   nx, ny = Floor.advance(PLAN, x, y, -1, 0, 50 * U)
-  is(nx, ny, "great", 1440, 400, "along the balcony")
+  is(nx, ny, "great", 1620, 400, "along the balcony")
 end)
 
 test("hall floor: held up climbs each stair without a stop, down goes back", function()
@@ -125,12 +125,12 @@ end)
 
 test("hall floor: reach counts side doorways and stairs as floor, and an arch as a second and a half", function()
   local ponyo = PLAN.stances[7]
-  local gx, gy = at("great", 590)
+  local gx, gy = at("great", 770)
   near(Floor.reach(PLAN, gx, gy, ponyo.x, ponyo.y), (864 + 1015) * U + STAIR, 1e-6)
   near(Floor.reach(PLAN, ponyo.x - 0.5, ponyo.y, ponyo.x, ponyo.y), 0.5)
   near(Floor.reach(PLAN, R.fun.x1 - 50 * U, UP, R.great.x0 + 30 * U, UP), 80 * U, 1e-9)
   near(Floor.reach(PLAN, PLAN.stairs[2].x, 0, PLAN.stairs[2].top_x, UP), STAIR, 1e-9)
-  near(Floor.reach(PLAN, R.foyer.x0 + 500 * U, 0, R.cafe.x0 + 540 * U, 0), 460 * U, 1e-9)
+  near(Floor.reach(PLAN, R.foyer.x0 + 500 * U, 0, R.cafe.x0 + 2470 * U, 0), 460 * U, 1e-9)
   eq(Floor.reach(PLAN, gx, 3, gx, 0), nil)
   eq(Floor.reach(PLAN, gx, 0, 1e6, 0), nil)
 end)
@@ -144,7 +144,7 @@ test("hall floor: a route takes each doorway and stair that leads there", functi
   end
   local up = PLAN.stances[7]
   local legs = Floor.path(PLAN, R.great.x0 + 300 * U, 0, up.x, up.y)
-  eq(#legs, 3) is(legs[1].x, legs[1].y, "great", 1454) is(legs[2].x, legs[2].y, "great", 1490, 400)
+  eq(#legs, 3) is(legs[1].x, legs[1].y, "great", 1634) is(legs[2].x, legs[2].y, "great", 1670, 400)
 end)
 
 test("hall floor: a route between any two places as long as reach says, and none off the surfaces", function()
@@ -179,7 +179,7 @@ test("hall floor: contains and nearest keep to the surfaces of the point's own r
   nx, ny = Floor.nearest(PLAN, x, y * 0.4)
   is(nx, ny, "great", 800, 0)
   nx, ny = Floor.nearest(PLAN, R.great.x1 + 5, 0)
-  is(nx, ny, "great", 1640)
+  is(nx, ny, "great", 1820)
   nx, ny = Floor.nearest(PLAN, -500, 40)
   is(nx, ny, "foyer", 60)
 end)
@@ -192,10 +192,10 @@ test("hall floor: a tap goes to the balcony for its boards from up there, and fo
   end
   goes("great", 800, 420, 400, "great", 800, 400) goes("great", 800, 365, 400, "great", 800, 400) goes("great", 800, 200, 400, "great", 800, 0)
   goes("great", 800, 420, 0, "great", 800, 0) goes("great", 800, 600, 0, "great", 800, 400) goes("great", 800, -20, 0, "great", 800, 0)
-  goes("great", 1500, 10, 0, "great", 1454, 0) goes("great", 1400, 390, 0, "great", 1490, 400) goes("great", 1400, 200, 0, "great", 1472, 200)
-  goes("cafe", 250, 390, 0, "fun", 348, 0)
-  goes("great", 5, -20, 0, "great", 5, 0) goes("great", 1699, -20, 0, "great", 1640, 0) goes("party", 5, 430, 400, "party", 60, 0)
-  local x, y = Floor.tap(PLAN, "cafe", R.cafe.x0 + 300 * U, 300 * U, 0)
+  goes("great", 1680, 10, 0, "great", 1634, 0) goes("great", 1580, 390, 0, "great", 1670, 400) goes("great", 1580, 200, 0, "great", 1652, 200)
+  goes("cafe", 430, 390, 0, "fun", 348, 0)
+  goes("great", 5, -20, 0, "great", 5, 0) goes("great", 1879, -20, 0, "great", 1820, 0) goes("west", 5, 430, 400, "west", 60, 0)
+  local x, y = Floor.tap(PLAN, "cafe", R.cafe.x0 + 480 * U, 300 * U, 0)
   eq(PLAN.room_at(x).id, "fun") near(y, 300 * U) ok(PLAN.surface_at(x, y))
   local sx, sy = Floor.tap(PLAN, "fun", x, 100 * U, UP)
   eq(PLAN.room_at(sx).id, "cafe") ok(PLAN.surface_at(sx, sy))
@@ -203,13 +203,13 @@ end)
 
 test("hall floor: a visitor stands back beside plants, and never behind a desk or a stair's foot", function()
   local function back(id, rx, up) local x, y = at(id, rx, up) return Floor.back(PLAN, x, y) / U end
-  near(back("foyer", 330), 48) near(back("cafe", 1420), 0) near(back("fun", 1290), 0) near(back("great", 1454), 0)
-  near(back("great", 1490, 400), 48, 1e-9, "at the top there is nothing to stand behind")
+  near(back("foyer", 330), 48) near(back("cafe", 1600), 0) near(back("fun", 1290), 0) near(back("great", 1634), 0)
+  near(back("great", 1670, 400), 48, 1e-9, "at the top there is nothing to stand behind")
   for _, a in ipairs(PLAN.portals) do if a.kind == "arch" then near(Floor.back(PLAN, a.x, a.y), 48 * U, 1e-9, a.id) end end
 end)
 
 test("hall floor: standing and stepping make no garbage", function()
-  local x, y = at("great", 1454)
+  local x, y = at("great", 1634)
   Floor.reach(PLAN, x, y, x, 0) Floor.back(PLAN, x, y)
   jit.off()
   collectgarbage() collectgarbage("stop")

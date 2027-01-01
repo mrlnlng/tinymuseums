@@ -11,6 +11,7 @@ local Audio = require "lua.audio"
 local Screen = require "lua.screen"
 local ScreenScale = require "lua.screen_scale"
 local Session = require "main.session"
+local HallView = require "lua.hall_view"
 local Net = require "lua.net"
 local Site = require "main.site"
 local Account = require "main.account"
@@ -38,6 +39,26 @@ local A = { top = 436, head = 445, head_h = 20, btn = 469, btn_h = 40, gap = 6, 
 local SOFT = vmath.vector4(0x9a / 255, 0x73 / 255, 0x61 / 255, 1) -- --ink-soft
 local WHITE = vmath.vector4(1, 1, 1, 1)
 local INK = vmath.vector4(0x50 / 255, 0x2d / 255, 0x27 / 255, 1) -- Dobo.INK, the label colour on cream
+
+
+-- The cover of a room change (self.passage, shut when passage_alpha is 1): an iris that closes on the visitor and opens
+-- on them again, or a plain fade where motion is reduced. Over the whole window, not the design column.
+local function draw_passage(self)
+  local S, shut = Screen.live(), self.passage_alpha
+  local w, h = S.right - S.left, S.top - S.bottom
+  local x, y = 0.5, 0.35 -- shares of the window
+  local cam, me = HallView.camera, HallView.player
+  if Session.room == "hall" and cam and me and me.y then
+    x = math.max(0.1, math.min(0.9, (me.x - cam.x) / cam.w + 0.5))
+    y = math.max(0.1, math.min(0.9, (me.y - cam.y) / cam.h + 0.5))
+  end
+  local far = math.sqrt((math.max(x, 1 - x) * w) ^ 2 + (math.max(y, 1 - y) * h) ^ 2) * 1.02
+  gui.set_position(self.passage, vmath.vector3(S.left + x * w, S.bottom + y * h, 0))
+  gui.set_size(self.passage, vmath.vector3(2 * far, 2 * far, 0))
+  local ease = shut * shut * (3 - 2 * shut)
+  gui.set_inner_radius(self.passage, HallView.still and 0 or far * (1 - ease))
+  gui.set_color(self.passage, vmath.vector4(58 / 255, 7 / 255, 7 / 255, HallView.still and shut or 1))
+end
 
 local function probe(line)
   if not Session.hooks then return end
@@ -306,11 +327,7 @@ local function layout(self)
       self.people_sig = nil
     end
   end
-  -- The room change's floor cover now covers the whole visible window, not the design column. Its
-  -- pivot is NW, so it hangs from the top-left corner (at S.bottom it would extend off-screen).
-  gui.set_position(self.passage, vmath.vector3(S.left, S.top, 0))
-  gui.set_size(self.passage, vmath.vector3(S.right - S.left, S.top - S.bottom, 0))
-  gui.set_scale(self.passage, vmath.vector3(1, 1, 1))
+  draw_passage(self)
   for _, t in ipairs(self.text_nodes) do
     local s = t.px / TEXT
     gui.set_scale(t.node, vmath.vector3(s, s, 1))
@@ -611,12 +628,10 @@ function init(self)
   self.chat_sub = false
   place_chat(self)
 
-  -- The room change's floor cover (room-passage.ts dip: #3a0707), above everything.
-  self.passage = gui.new_box_node(vmath.vector3(), vmath.vector3())
-  gui.set_texture(self.passage, "sheets")
-  gui.play_flipbook(self.passage, "dot")
-  gui.set_pivot(self.passage, gui.PIVOT_NW)
-  gui.set_color(self.passage, vmath.vector4(58 / 255, 7 / 255, 7 / 255, 0))
+  -- The room change's cover (room-passage.ts: #3a0707), above everything: draw_passage.
+  self.passage = gui.new_pie_node(vmath.vector3(), vmath.vector3(1, 1, 0))
+  gui.set_perimeter_vertices(self.passage, 72)
+  gui.set_outer_bounds(self.passage, gui.PIEBOUNDS_ELLIPSE)
   gui.set_enabled(self.passage, false)
   self.passage_alpha, self.passage_on = 0, false
 
@@ -679,7 +694,7 @@ function update(self, dt)
       if not gui.is_enabled(self.panel) then toggle_panel(self) end
     end
   end
-  -- The web times the floor transition with CSS (0.45 s in, 0.22 s out). The engine can stall for a
+  -- The web times the floor transition with CSS (0.45 s in; here as long out). The engine can stall for a
   -- whole frame while a room loads, and dt would then finish the fade in two frames; wall time keeps
   -- the dip visible at the web's length whatever the frame rate (H2-7).
   local now = socket.gettime()
@@ -687,7 +702,7 @@ function update(self, dt)
     self.passage_t0 = self.passage_t0 or now
     -- A dip re-shown mid fade-out continues from the alpha already drawn (no flash to 0).
     self.passage_alpha = math.min(1, (self.passage_from or 0) + (now - self.passage_t0) / 0.45)
-    gui.set_color(self.passage, vmath.vector4(58 / 255, 7 / 255, 7 / 255, self.passage_alpha))
+    draw_passage(self)
     -- The room controller swaps only once the dip is *fully* dark (H2-7): its own timer can expire
     -- a frame before this fade reaches 1. rooms.script waits for this message instead.
     if self.passage_alpha >= 1 and not self.passage_dark then
@@ -696,8 +711,8 @@ function update(self, dt)
     end
   elseif self.passage_alpha > 0 then
     self.passage_t1 = self.passage_t1 or now
-    self.passage_alpha = math.max(0, (1 - (now - self.passage_t1) / 0.22) * (self.passage_from or 1))
-    gui.set_color(self.passage, vmath.vector4(58 / 255, 7 / 255, 7 / 255, self.passage_alpha))
+    self.passage_alpha = math.max(0, (1 - (now - self.passage_t1) / 0.45) * (self.passage_from or 1))
+    draw_passage(self)
     if self.passage_alpha == 0 then gui.set_enabled(self.passage, false) end
   end
   -- D2-4: the computer's full-window card (the minigames GUI's scrim at render order 1) draws over

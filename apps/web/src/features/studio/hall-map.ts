@@ -15,7 +15,7 @@ export interface HallMapRoom {
   tint: string
 }
 
-const PITCH = 4000
+const PITCH = 5000
 
 const room = (id: string, name: string, floor: 1 | 2, [column, row]: [number, number], tint: string, [columns, rows] = [1, 1]): HallMapRoom =>
   ({ id, name, floor, column, row, columns, rows, tint })
@@ -24,34 +24,29 @@ const room = (id: string, name: string, floor: 1 | 2, [column, row]: [number, nu
 const ROOMS = [
   room('foyer', 'Foyer', 1, [0, 0], '#fbd9cb'),
   room('great', 'Great hall', 1, [1, 0], '#c4e2b1'),
-  room('green', 'Green gallery', 1, [1, 1], '#d7e6bf', [2, 1]),
-  room('pond', 'Pond bay', 1, [1, 2], '#cbe6e2', [2, 1]),
-  room('westbay', 'West bay', 2, [1, 1], '#cddef4'),
-  room('bluewest', 'Blue west bay', 2, [1, 2], '#cddef4'),
-  room('blue', 'Blue gallery', 2, [2, 2], '#cddef4'),
-  room('blueeast', 'Blue east bay', 2, [2, 1], '#cddef4'),
-  room('cafe', 'Museum café', 1, [0, 1], '#fbd9cb'),
+  room('pond', 'Pond gallery', 1, [1, 1], '#cbe6e2', [2, 1]),
+  room('west', 'West gallery', 2, [1, 1], '#cddef4'),
+  room('east', 'East gallery', 2, [2, 1], '#cddef4'),
+  room('cafe', 'Café & gift shop', 1, [0, 1], '#fbd9cb'),
   room('fun', 'Fun Zone', 2, [0, 0], '#fbd9cb', [1, 2]),
-  room('party', 'Photo booth', 2, [0, 2], '#fbd9cb'),
-  room('gift', 'Gift shop', 1, [0, 2], '#fbd9cb'),
 ]
 const BALCONY = room('balcony', 'Great hall balcony', 2, [1, 0], '#fdf1dc')
 
 const WAYS: [string, string][] = [
   // Front room, back room.
-  ['foyer', 'cafe'], ['cafe', 'gift'], ['great', 'green'], ['green', 'pond'], ['fun', 'party'], ['balcony', 'westbay'], ['westbay', 'bluewest'], ['blueeast', 'blue'],
+  ['foyer', 'cafe'], ['great', 'pond'], ['balcony', 'west'],
   // Left room, right room.
-  ['foyer', 'great'], ['cafe', 'green'], ['fun', 'balcony'], ['westbay', 'blueeast'], ['bluewest', 'blue'],
+  ['foyer', 'great'], ['cafe', 'pond'], ['fun', 'balcony'], ['west', 'east'],
 ]
 
 export const HALL_STAIRS = [
   { n: 1, foot: 'great', top: 'balcony', end: 'right' },
   { n: 2, foot: 'cafe', top: 'fun', end: 'left' },
-  { n: 3, foot: 'pond', top: 'blue', end: 'right' },
+  { n: 3, foot: 'pond', top: 'east', end: 'right' },
 ] as const
 
 /** Where the front door is, along the Foyer's front wall. */
-export const HALL_ENTRANCE = { room: 'foyer', x: 1620 }
+export const HALL_ENTRANCE = { room: 'foyer', x: 2030 }
 
 export interface HallMapWay {
   from: HallMapRoom
@@ -66,13 +61,13 @@ export interface HallMapWay {
 /** Every room and doorway, with the rooms that `doorRooms` columns of extra doors and `artRooms` of extra paintings open. */
 export function hallMap(doorRooms = 0, artRooms = 0): { rooms: HallMapRoom[]; ways: HallMapWay[] } {
   const extra = (count: number, id: string, name: string, column: (n: number) => number, tint: string) =>
-    Array.from({ length: count }, (_, n) => room(`${id}-${n}`, n ? `${name} ${n + 1}` : name, 1, [column(n), 2], tint))
+    Array.from({ length: count }, (_, n) => room(`${id}-${n}`, n ? `${name} ${n + 1}` : name, 1, [column(n), 1], tint))
   const doors = extra(doorRooms, 'doors', 'Doors', (n) => -1 - n, '#eadcc9')
   const art = extra(artRooms, 'annex', 'New gallery', (n) => 3 + n, '#cbe6e2')
   const rooms = [...ROOMS, BALCONY, ...doors, ...art]
   const pairs = [
     ...WAYS,
-    ...doors.map((each, n) => [each.id, n ? `doors-${n - 1}` : 'gift']),
+    ...doors.map((each, n) => [each.id, n ? `doors-${n - 1}` : 'cafe']),
     ...art.map((each, n) => [n ? `annex-${n - 1}` : 'pond', each.id]),
   ]
   const ways = pairs.map(([a, b]) => {

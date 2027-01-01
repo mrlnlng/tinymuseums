@@ -48,3 +48,9 @@ embedded_components {
   data: "prototype: \"/main/signs/placard-wrap.go\"\n"
   ""
 }
+embedded_components {
+  id: "blades"
+  type: "factory"
+  data: "prototype: \"/main/signs/blade.go\"\n"
+  ""
+}

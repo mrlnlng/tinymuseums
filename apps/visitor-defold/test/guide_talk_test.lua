@@ -9,7 +9,7 @@ test("guide talk: the guide by the door, the invite a guest hears, the offer (do
   local deck = plan.stances[7]
   local up = { fx = deck.x, fy = deck.y }
   eq(G.near(plan, up, deck.x - 100 * Plan.U, deck.y), true); eq(G.near(plan, up, deck.x, 0), false, "right below")
-  eq(G.near(plan, up, deck.x + 180 * Plan.U, deck.y), false); eq(G.near(plan, up, plan.places.green.x, 0), false, "in another room")
+  eq(G.near(plan, up, deck.x + 180 * Plan.U, deck.y), false); eq(G.near(plan, up, plan.places.pond.x, 0), false, "in another room")
   local lines = G.lines({ lines = { "Hi." } }, false)
   eq(#lines, 2); eq(lines[2], G.ACCOUNT_INVITE)
   eq(#G.lines({ lines = { "Hi." } }, true), 1)

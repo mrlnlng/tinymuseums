@@ -4,8 +4,10 @@ local Plan = require "lua.hall_plan"
 local M = {}
 
 M.SIGN = { width = 1.977, height = 0.427 } -- config.ts lobby.sign
-M.POST_BOX = { width = 240, height = 233 }
-M.POST_PANEL = { x = 120, y = 88, width = 190 }
+-- A signpost (assets/signs, 2 px to a room unit before `k`): heights above its foot, the lowest board's first.
+local PU = Plan.U
+M.POST = { k = 0.85 * PU / 2, first = 150 * PU, step = 50 * PU, blade = { h = 108, k = 0.9 * PU / 2, pad = 74 * PU, least = 150 * PU, lean = 16 * PU },
+  marquee = { w = 560, h = 248, x = 35, y = 36, face = 360 }, pole = 32, foot = { w = 128, h = 44 }, em = 21 * PU }
 -- A name a member chose (a door's `fit` flag) stays readable on a phone: past FIT_FULL characters (what the
 -- plaque holds at the web's size; the longest fixed sign, "Costume Atelier", has 15) it wraps onto two lines
 -- of a taller plaque, at no less than FIT_MIN of that size, and a line still too long is cut with "...".
@@ -55,7 +57,6 @@ local AIR = 6 * Plan.U
 
 -- The size of a sign's words, from its longest line's real width in ems: as large as its board holds.
 function M.em(s, longest)
-  if s.kind == "post" then return s.em end
   local fits = (s.w - 2 * (TAIL + AIR)) / longest
   return math.min(s.em, fits)
 end
@@ -69,7 +70,7 @@ end
 -- the ground floor's, and which names that hides. `ground`: a name for down there that hangs higher.
 function M.low(cam) return cam.y + cam.h / 2 < Plan.WALL + Plan.UPSTAIRS / 2 end
 function M.hidden(s, plan, low)
-  local room = plan.room_at(s.x)
+  local room = s.kind ~= "post" and plan.room_at(s.x)
   if not (room and room.balcony) then return false end
   return (s.ground or s.y < room.balcony) ~= low
 end

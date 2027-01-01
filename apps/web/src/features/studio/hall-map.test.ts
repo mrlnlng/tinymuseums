@@ -87,10 +87,10 @@ for (const [slots, doors] of [[26, 0], [33, 3]]) {
   })
 }
 
-test('the museum has 13 rooms and 13 doorways, each in a wall its two rooms share', () => {
+test('the museum has 8 rooms and 7 doorways, each in a wall its two rooms share', () => {
   const { rooms, ways } = hallMap()
-  assert.equal(rooms.length, 13)
-  assert.equal(ways.length, 13)
+  assert.equal(rooms.length, 8)
+  assert.equal(ways.length, 7)
   for (const { from, to, x, y, side } of ways) {
     const name = `${from.id}-${to.id}`
     assert.equal(from.floor, to.floor, name)

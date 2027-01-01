@@ -515,7 +515,7 @@ local function update_interface(self, dt)
     local function seen(v)
       if not strips or not v.y then return v.x end
       local at, _, strip = Join.seen(strips, HallView.plan, v.x, v.y)
-      return at and Level.live(strips, strip, at) and at or nil
+      return at and not strip.zoom and Level.live(strips, strip, at) and at or nil
     end
     for _, v in ipairs(Here.visitors or {}) do
       keep[v.pid] = true

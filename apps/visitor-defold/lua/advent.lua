@@ -287,14 +287,14 @@ M.SPOTS = {
   hall = {
     { day = 1, room = "foyer", rx = 621, up = 45, s = 58 }, -- between the café's arch and the Atelier's door
     { day = 11, room = "foyer", rx = 1010, up = 45, s = 58 }, -- beside the rule book's column
-    { day = 7, room = "foyer", rx = 2700, up = 43, s = 55 }, -- beside the Christmas tree's presents
-    { day = 20, room = "green", rx = 926, up = 45, s = 51 }, -- beside the green gallery's statue
-    { day = 13, room = "cafe", rx = 1165, up = 45, s = 58 }, -- beside the cafe counter
+    { day = 7, room = "foyer", rx = 3120, up = 43, s = 55 }, -- beside the Christmas tree's presents
+    { day = 20, room = "pond", rx = 706, up = 45, s = 51 }, -- beside the pond gallery's first statue
+    { day = 13, room = "cafe", rx = 1345, up = 45, s = 58 }, -- beside the cafe counter
     { day = 3, room = "fun", rx = 1005, up = 43, s = 58 }, -- beside the beanbag
-    { day = 16, room = "pond", rx = 1400, up = 45, s = 55 }, -- between the Odyssey's door and the paper boat
-    { day = 19, room = "bluewest", rx = 795, up = 45, s = 55 }, -- between two of the blue west bay's paintings
-    { day = 17, room = "blueeast", rx = 1745, up = 33, s = 58 }, -- beside the blue east bay's statue
-    { day = 15, room = "gift", rx = 1000, up = 45, s = 58 }, -- beside the gift shop
+    { day = 16, room = "pond", rx = 2270, up = 45, s = 55 }, -- between the Odyssey's door and the paper boat
+    { day = 19, room = "west", rx = 1155, up = 45, s = 55 }, -- between two of the west gallery's paintings
+    { day = 17, room = "east", rx = 1245, up = 33, s = 58 }, -- beside one of the east gallery's statues
+    { day = 15, room = "cafe", rx = 3300, up = 45, s = 58 }, -- beside the gift shop
   },
   atelier = {
     { day = 12, x = -0.66, y = 1.12, s = 0.42, z = 0.26 }, -- on the cabinet

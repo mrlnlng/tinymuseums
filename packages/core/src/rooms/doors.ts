@@ -194,19 +194,18 @@ export interface PlacedDoor<D extends HallDoorRecord = MuseumDoor> extends HallP
 /** The two main doors: each belongs to one destination, and `id` names the record that first claims it. */
 export const MAIN_ANCHORS: readonly ({ to: DoorRoom; id: string } & HallPlace)[] = [
   { to: 'atelier', id: 'atelier', x: 750, wall: 0, stand: { x: 750, y: 0 } },
-  { to: 'pond', id: 'hall-pond-1', x: 13910, wall: 0, stand: { x: 13910, y: 0 } },
+  { to: 'pond', id: 'hall-pond-1', x: 12780, wall: 0, stand: { x: 12780, y: 0 } },
 ]
 
 function roomRect(index: number, width: number): readonly [number, number, number, number] {
-  const left = index * 4000
+  const left = index * 5000
   return [left, 0, left + width, 1000]
 }
 
 /** West to east along the arches. World indices stay fixed when the hall expands. */
 export const HALL_PLAN = [
-  roomRect(11, 1500), roomRect(10, 1620), roomRect(9, 3020), roomRect(8, 2640),
-  roomRect(0, 3560), roomRect(1, 1700), roomRect(2, 1950), roomRect(3, 3420),
-  roomRect(4, 2760), roomRect(5, 2560), roomRect(6, 2950), roomRect(7, 2260),
+  roomRect(6, 4120), roomRect(5, 4250), roomRect(0, 4200), roomRect(1, 1880),
+  roomRect(2, 4270), roomRect(3, 4170), roomRect(4, 4170),
 ] as const
 
 export function annexRoom(column: number): readonly [number, number, number, number] {

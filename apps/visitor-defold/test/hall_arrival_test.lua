@@ -3,8 +3,7 @@ local U = Plan.U
 
 test("hall arrival: every destination is reached where the layout says", function()
   local plan = Plan.new { slots = 26, doors = 0 }
-  local want = { foyer = 1797, great = 556, green = 1278, pond = 1710, cafe = 1337, gift = 750, balcony = 834,
-    westbay = 942, bluewest = 1297, blue = 1459, blueeast = 1114, fun = 1527, party = 810 }
+  local want = { foyer = 2117, great = 616, balcony = 924, pond = 2119, west = 2102, east = 2069, cafe = 2142, fun = 2077 }
   local seen = 0
   for _, d in ipairs(plan.destinations) do
     local at = Arrival.place(plan, d.id)
@@ -13,12 +12,12 @@ test("hall arrival: every destination is reached where the layout says", functio
     eq(plan.destination_at(at.x, at.y).id, d.id)
     seen = seen + 1
   end
-  eq(seen, 13)
+  eq(seen, 8)
 end)
 
 test("hall arrival: extra rooms too, always on the floor and clear of every way", function()
   local plan = Plan.new { slots = 40, doors = 8 }
-  eq(#plan.destinations, 13 + 4 + 8)
+  eq(#plan.destinations, 8 + 4 + 8)
   for _, d in ipairs(plan.destinations) do
     ok(Arrival.valid(plan, d.id), d.id)
     local at = Arrival.place(plan, d.id)

@@ -20,13 +20,22 @@ function M.spans(strips, left, w, width)
     exact[#exact + 1], whole[#whole + 1] = px, math.floor(px + 0.5)
     return whole[#whole]
   end
-  for i, s in ipairs(strips) do spans[i] = { edge(s.x0), edge(s.x1) } end
+  for i, s in ipairs(strips) do
+    local z = s.zoom
+    spans[i] = z and { edge(s.x0 * z[1] + z[2]), edge(s.x1 * z[1] + z[2]) } or { edge(s.x0), edge(s.x1) }
+  end
   return spans
 end
 
 -- A span with `by` more pixels each side, inside the window.
 function M.widen(span, by, width)
   return math.max(0, span[1] - by), math.min(width, span[2] + by)
+end
+
+-- An opening (lua/hall_join.lua doorway) in shares of the window, for a camera that sees w x h from left, bottom:
+-- { middle, half its width, where its curve starts, its top }, and its foot.
+function M.opening(door, left, bottom, w, h)
+  return { (door.x - left) / w, door.half / w, (door.top - door.curve - bottom) / h, (door.top - bottom) / h }, (door.foot - bottom) / h
 end
 
 -- What turns the whole window's clip x into the span's: x * scale + shift.

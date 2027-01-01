@@ -263,12 +263,12 @@ local function release_spot(self)
   self.active_spot, self.claiming = nil, nil
 end
 
--- Fishing needs landscape from the moment it is asked for: intent is the spot being walked to or waited
--- at, until the view opens (which then holds the need itself) or the attempt ends.
+-- Fishing plays either way up, so from the moment it is asked for the page does not ask a phone to turn. Intent is the
+-- spot being walked to or waited at, until the view opens or the attempt ends.
 local function drop_intent(self)
   if not self.intent then return end
-  self.intent, self.waiting_turn = nil, nil
-  Orientation.need_landscape(false)
+  self.intent, self.arrived_at = nil, nil
+  Orientation.either(false)
 end
 
 local function walk_to(self, x, depth, then_fn, heading, via)
@@ -380,11 +380,10 @@ end
 
 local function fish(self, index)
   if busy(self) or not spot_free(self, index) then return end
-  -- Step onto the spot, then claim it; the view opens once the room grants it (update). A phone held
-  -- upright is asked to turn first and claims nothing until it has.
-  walk_to(self, W.SPOTS[index].x, 0, function() self.waiting_turn = index end)
+  -- Step onto the spot, then claim it; the view opens once the room grants it (update).
+  walk_to(self, W.SPOTS[index].x, 0, function() self.arrived_at = index end)
   self.intent = index -- after walk_to, which drops the previous request
-  Orientation.need_landscape(true)
+  Orientation.either(true)
 end
 
 local function claim(self, index)
@@ -393,28 +392,18 @@ local function claim(self, index)
   probe("TM_POND claim " .. index)
 end
 
--- Called every frame while fishing is asked for but not yet open: Back on the turn card cancels the walk
--- or the wait; once the phone is sideways the spot is claimed.
+-- Called every frame while fishing is asked for but not yet open: once at the spot, it is claimed.
 local function settle_intent(self)
   if not self.intent then return end
-  if Orientation.take_back() then
-    probe("TM_POND fish cancelled")
-    self.arrival, self.heading = nil, nil
-    self.walker:walk_to(self.walker:x(), self.walker:depth())
-    release_spot(self)
-    drop_intent(self)
-    self.link_back = true
-    return
-  end
-  local index = self.waiting_turn
-  if not index or Orientation.blocked() then return end
-  self.waiting_turn = nil
+  local index = self.arrived_at
+  if not index then return end
+  self.arrived_at = nil
   if busy(self) or not spot_free(self, index) then return drop_intent(self) end
   claim(self, index)
 end
 
 -- Opened by a fishing link: the visitor starts at the nearest free ripple and the view opens by itself. One someone
--- else wins meanwhile is swapped for the next; with none left, or Back on the turn card, they are in the pond.
+-- else wins meanwhile is swapped for the next; with none left they are in the pond.
 local function link_done(self)
   self.due = false
   Route.set_game(nil)
@@ -422,7 +411,7 @@ local function link_done(self)
 end
 local function settle_link(self)
   if not self.due or not self.shown or self.intent or self.claiming or busy(self) then return end
-  local i = not self.link_back and Panels.nearest_free(W.SPOTS, self.walker:x(), function(n) return spot_free(self, n) end)
+  local i = Panels.nearest_free(W.SPOTS, self.walker:x(), function(n) return spot_free(self, n) end)
   if not i then return link_done(self) end
   self.walker:place(W.SPOTS[i].x, 0)
   self.camera_x = W.SPOTS[i].x

@@ -129,19 +129,28 @@ const odyssey = (name, size, sheet) => run(name, '/museum?play=odyssey&tm=1', si
 
 const fishing = (name, size, sheet, upright) => run(name, '/museum/pond?play=fishing&tm=1', size, sheet, async (v, secs) => {
   const { page, lines, until, press, shot, playing } = v
-  if (upright) {
-    await until(/^TM_TURN sideways/); await shot('turn')
-    check(!lines.some((l) => /^TM_COVER off/.test(l)), `${name}: with the curtain still behind the card`)
-    check(true, `${name}: an upright phone is asked to turn`)
-    await page.setViewportSize({ width: size[1], height: size[0] })
-  }
   await until(/^TM_FISH open/); console.log(`${name}: open after ${secs()} s`)
   await v.direct('TM_FISH open', 'the fishing pond')
   await page.waitForTimeout(1500); await shot('open')
   check(!lines.some((l) => /^TM_TURN upright/.test(l)), `${name}: no asking to hold the phone upright on the way`)
   check(playing() === 'fishing', `${name}: the address names the game`, page.url())
+  // Upright: the handheld's boxes are in its screen's px. One whole catch is played on its big button.
+  const [left, top, f, button] = upright ? (await until(/^TM_FISH upright/)).match(/[\d.]+/g).map(Number) : []
+  const screen = ([x, y, w, h]) => [(left + x) * f, (top + y) * f, w * f, h * f]
+  if (upright) {
+    const [x, y] = screen([183, button, 0, 0])
+    await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(450); await shot('cast'); await page.waitForTimeout(130); await page.mouse.up()
+    await until(/^TM_FISH phase waiting/); await shot('wait')
+    await until(/^TM_FISH phase bite/); await page.mouse.down(); await shot('bite')
+    await page.evaluate(() => { window.__tmFishAuto = 1 })
+    await until(/^TM_FISH phase reeling/); await page.waitForTimeout(700); await shot('reel')
+    await until(/^TM_FISH card/); await page.mouse.up(); await page.waitForTimeout(600); await shot('caught')
+    check(true, `${name}: a fish is caught with the one big button`)
+  }
+  const seen = lines.length
   await page.evaluate(() => { window.__tmFishForce = 'reveal crab uncommon shiny 14.2' })
-  const at = (await until(/^TM_FISH rect share/)).split(' ').slice(3).map(Number)
+  let at = (await until(/^TM_FISH rect share/, seen)).split(' ').slice(3).map(Number)
+  if (upright) at = screen(at)
   await page.waitForTimeout(600); await shot('card')
   await page.waitForTimeout(4500)
   await press(at[0] + at[2] / 2, at[1] + at[3] / 2)
@@ -163,13 +172,6 @@ await odyssey('odyssey-upright', [390, 844], true)
 await fishing('fishing-desk', [1366, 768], false)
 await fishing('fishing-phone', [844, 390], true)
 await fishing('fishing-upright', [390, 844], true, true)
-// Back on the turn card: the pond, not fishing.
-await run('fishing-back', '/museum/pond?play=fishing&tm=1', [390, 844], true, async ({ page, lines, until, playing }) => {
-  await until(/^TM_TURN sideways/); await page.waitForTimeout(500)
-  await page.locator('#tm-turn-back').click(); await until(/^TM_POND fish cancelled/); await page.waitForTimeout(1500)
-  check(!await page.locator('#tm-turn').isVisible() && playing() === null, 'fishing-back: Back leaves them in the pond', page.url())
-  check(!lines.some((l) => /^TM_FISH open/.test(l)), 'fishing-back: and nothing opens')
-})
 await browser.close()
 console.log(failed ? `${failed} failed` : 'all passed')
 process.exit(failed ? 1 : 0)

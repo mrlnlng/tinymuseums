@@ -47,7 +47,10 @@ end
 -- The reel line folds in the old first-hook tip ("keep holding ... green zone").
 -- tapped: the charge began with a quick tap or click (the game's tap_cast), so it waits for a second one
 -- and "let go" would ask for what the player already did.
-function M.copy(id, touch, tapped)
+-- upright: the handheld (lua/pondupright.lua), which has a button to hold.
+function M.copy(id, touch, tapped, upright)
+  if upright and id == "cast" then return { title = "First cast", note = "Hold Cast. Let go in the gold." } end
+  if upright and id == "bite" then return { title = "Bite! Tap now", note = "Tap the button to hook it." } end
   if id == "cast" then
     if touch then return { title = "First cast", note = "Tap the water. Tap again in the gold." } end
     return { title = "First cast", note = "Hold the water or Space. Let go in the gold." }

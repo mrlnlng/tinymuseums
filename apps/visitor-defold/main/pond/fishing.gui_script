@@ -7,6 +7,8 @@
 -- rolls locally (lua/pondtables.lua) and keeps nothing. Layout: lua/pondview.lua, in CSS pixels with y down.
 local G = require "lua.pondgame"
 local V = require "lua.pondview"
+local U = require "lua.pondupright"
+local Up = require "main.pond.upright" -- an upright window plays from the pond's edge, in a handheld
 local P = require "lua.pondthumb"
 local Orientation = require "lua.orientation"
 local Castbar = require "lua.castbar"
@@ -381,6 +383,7 @@ end
 
 -- Building ---------------------------------------------------------------------------------------------
 
+local net_mode
 local function build(self)
   self.all = {}
   -- Test-build text probes: every text node gets a stable name and its last laid-out rect.
@@ -457,6 +460,9 @@ local function build(self)
   self.bang_edge = node(self, "fish", "disc"); gui.set_color(self.bang_edge, rgb(0x50291d))
   self.bang = node(self, "fish", "disc"); gui.set_color(self.bang, rgb(0xffd84d))
   self.bang_mark = text(self, "title", rgb(0xb3261e))
+  Up.build(self, { node = node, text = text, rgb = rgb, place = place, place_round = place_round, place_art = place_art,
+    put_text = put_text, width_of = width_of, show = show, hide = hide, skin = skin, skin_plate = skin_plate,
+    still = still, net_mode = function(v) return net_mode(v) end, probe = probe, INK = Dobo.INK })
   -- Blossom let go from the trees on the left (.pond-petal), over everything in the water.
   self.petal_nodes = {}
   for i = 1, 9 do self.petal_nodes[i] = node(self, "fish", "disc"); gui.set_color(self.petal_nodes[i], rgb(0xffc9de)) end
@@ -779,6 +785,7 @@ local function build(self)
   self.n_label = text(self, "ui", rgb(0xfff8ee))
   self.n_sub = text(self, "body", rgb(0xfff8ee))
   self.native_cast_nodes = { self.n_face, self.n_icon, self.n_label, self.n_sub }
+  Up.build_frame(self)
   for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
 end
 
@@ -788,7 +795,7 @@ local function member(self) return PondNet.member ~= nil end
 local function account_ask() return Letters.account_invite_ready(Session.letters) end
 local function pond(self) return member(self) and PondNet.state or nil end
 local function owns_net(self) local st = pond(self) return st ~= nil and st.ownsNet == true end
-local function net_mode(self) return owns_net(self) and self.tool == "net" end
+function net_mode(self) return owns_net(self) and self.tool == "net" end
 local function chain_of(self) local st = pond(self) return st and type(st.chain) == "table" and st.chain or { level = 0, pot = 0 } end
 local function bait_count(self, id)
   if id == "worm" or not member(self) then return math.huge end
@@ -880,7 +887,22 @@ local function layout_angler_layers(self, af, spec, kind)
   end
 end
 
+-- The sideways view's picture: shown when it opens, and again when an upright window is turned.
+local function show_world(self, on)
+  for _, n in ipairs({ self.backdrop, self.scene, self.right, self.grass, self.bridge, self.sign, self.score, self.score_title, self.score_count,
+    self.sparkles, self.lily, self.bucket, self.angler_shadow, self.angler, self.angler_paw, self.paw_clip }) do gui.set_enabled(n, on) end
+  for _, n in ipairs(self.lefts) do gui.set_enabled(n, on) end
+  for _, n in ipairs(self.grass_fade) do gui.set_enabled(n, on) end
+end
+
 local function layout_world(self)
+  if self.up then
+    for i = 1, self.upn.first - 1 do gui.set_enabled(self.all[i], false) end
+    self.world = V.world(self.W, self.H, true, 0)
+    Up.layout_frame(self)
+    return
+  end
+  if self.was_up then self.was_up = false; Up.hide(self); show_world(self, true) end
   local W, H = self.W, self.H
   local portrait = H > W
   local w = V.world(W, H, portrait, V.CONTROLS * (self.panel_boost or 1))
@@ -1159,8 +1181,10 @@ end
 local function layout_hud(self)
   local saved = push_view(self, self.hud_view)
   local f = self.boost
-  local m = member(self)
-  local specs = chip_specs(self)
+  -- The handheld's tip or meter is at the top of its screen: the purse and the chips go under a tip, and away for a meter or a bite.
+  local covered = self.up and (meter_kind(self.s) ~= nil or self.s.phase == "bite")
+  local m = member(self) and not covered
+  local specs = covered and {} or chip_specs(self)
   local widths = {}
   for i, c in ipairs(specs) do
     local n = self.chips[i].label
@@ -1174,14 +1198,15 @@ local function layout_hud(self)
   -- Percy (the toolbar's mail, top-left of the frame) owns that corner: the plate and chips start
   -- just right of him.
   local safe = self.safe_layout
-  local mail_r = Screen.toolbar_mail()
+  local mail_r = not self.up and Screen.toolbar_mail()
   if mail_r then
     local sl = math.max((safe and safe.left) or 0, mail_r * self.W - 4)
     safe = { left = sl, right = safe and safe.right or 0, top = safe and safe.top or 0, bottom = safe and safe.bottom or 0 }
   end
   -- The toolbar pill (and the chat under it) owns the top-right corner: the gear and X sit below it.
   local _, corner_b = Screen.toolbar_corner()
-  if corner_b then
+  if self.up then safe = { top = self.boxes.tutorial and 56 or 44 }
+  elseif corner_b then
     safe = { left = safe and safe.left or 0, right = safe and safe.right or 0, top = safe and safe.top or 0,
       bottom = safe and safe.bottom or 0, corner = corner_b * self.H }
   end
@@ -1226,8 +1251,12 @@ local function layout_hud(self)
   local close_icon = { x = h.close.x - 3, y = h.close.y - 3, w = h.close.w + 6, h = h.close.h + 6 }
   place(self, self.gear, gear_icon)
   place(self, self.close, close_icon)
-  show(self.gear, true); show(self.close, true)
+  show(self.gear, not self.up); show(self.close, not self.up)
   self.boxes.gear, self.boxes.close, self.boxes.close_icon = base_rect(h.gear, f), base_rect(h.close, f), base_rect(close_icon, f)
+  if self.up then
+    self.boxes.gear, self.boxes.close, self.boxes.close_icon = self.up.hit.settings, self.up.hit.leave, self.up.leave
+    h.settings.x, h.settings.y = (self.W - h.settings.w) / 2, 60
+  end
   -- The settings card under the gear.
   local open = self.settings_open
   for _, n in ipairs({ self.settings_title, self.settings_small, self.settings_note, self.check_mark }) do show(n, false) end
@@ -1483,7 +1512,8 @@ local function layout_controls2(self)
   -- The shared bar owns the bottom of the frame: the dock's discs and reel end 8 px above its top.
   local c = P.layout(self.W, self.H, { u = u, safe = self.safe_layout, phase = s.phase, owns_net = owns_net(self),
     member = m, reel = s.reel, easy = self.easy, power = s.power,
-    bar_top = Screen.toolbar_top(self.base) })
+    bar_top = not self.up and Screen.toolbar_top(self.base) or nil })
+  if self.up then U.dock(c, self.up, m) end
   self.layout = c
 
   -- The old tray, meter and picker-of-the-tray never draw in the thumb dock.
@@ -1509,7 +1539,7 @@ local function layout_controls2(self)
     show(self.snap_flash, false)
   end
   -- The wager picker is modal: hide the thumb dock under it rather than depend on GUI node order.
-  if self.picker_open then
+  if self.picker_open and not self.up then
     hide(self.d_meter_nodes)
     hide({ self.d_button, self.d_button_icon, self.d_button_label, self.d_button_sub, self.d_bait,
       self.d_bait_art, self.d_bait_badge, self.d_bait_badge_text, self.d_bait_badge_inf,
@@ -1538,10 +1568,10 @@ local function layout_controls2(self)
   show(self.tut_dot, false); show(self.tut_title, false); show(self.tut_note, false)
   -- The browser scales the whole game down on sideways phones: the tips keep readable words there (12 CSS px).
   -- With the big button off in the side bar, they sit in the corner nearest it, below the bucket.
-  local tu = math.max(u, 1 / (self.base.dpr / self.base.page_dpr))
+  local tu = self.up and 1.25 or math.max(u, 1 / (self.base.dpr / self.base.page_dpr))
   local ring = (self.dom_cast or not html5) and Tutorial.corner(self.W, self.H, self.safe_layout, u) or c.ring
   local step = self.tutorial and not self.unavailable and not net and Tutorial.step(s.phase) or nil
-  local copy = step and Tutorial.copy(step, self.touch, self.tap_cast) or nil
+  local copy = step and Tutorial.copy(step, self.touch, self.tap_cast, self.up ~= nil) or nil
   -- A real notice (out of bait, a lost fish) wins over the lesson.
   local notice = self.notice and self.clock < self.notice_until
   local show_tut = copy ~= nil and not modal and not notice and not meter
@@ -1557,7 +1587,7 @@ local function layout_controls2(self)
     local pad_l, pad_r, dot, gap = 12 * tu, 14 * tu, 10 * tu, 8 * tu
     local w = math.min(340 * tu, pad_l + dot + gap + math.max(tw1, tw2) + pad_r)
     local h = (copy.note and 42 or 30) * tu
-    local r = Tutorial.box_above(self.W, self.safe_layout, u, w, h, ring)
+    local r = self.up and { x = (self.W - w) / 2, y = 10, w = w, h = h } or Tutorial.box_above(self.W, self.safe_layout, u, w, h, ring)
     r.x = r.x + shx
     skin_plate(self, self.tut, "btn_soft_cream", r, true)
     place(self, self.tut_dot, { x = r.x + pad_l, y = r.y + (h - dot) / 2, w = dot, h = dot })
@@ -1590,10 +1620,14 @@ local function layout_controls2(self)
     put_text(self, self.d_tip_text, tip_text, 0, 0, 13 * tu)
     gui.set_pivot(self.d_tip_text, gui.PIVOT_W)
     local tw = width_of(self, self.d_tip_text)
+    if self.up then -- a long notice shrinks to the handheld's screen
+      local fit = math.min(1, (self.W - 16) / ((P.TIP_PAD_L + P.TIP_DOT + P.TIP_GAP + P.TIP_PAD_R) * tu + tw))
+      tu, tw = tu * fit, tw * fit
+    end
     local th = c.tip.h * tu / u
     -- The helper sits right above the big button, its right edge in line with the button's ring.
     local pw = (P.TIP_PAD_L + P.TIP_DOT + P.TIP_GAP) * tu + tw + P.TIP_PAD_R * tu
-    local pill = Tutorial.box_above(self.W, self.safe_layout, u, pw, th, ring)
+    local pill = self.up and { x = (self.W - pw) / 2, y = 10, w = pw, h = th } or Tutorial.box_above(self.W, self.safe_layout, u, pw, th, ring)
     pill.x = pill.x + shx
     if notice then
       place(self, self.d_notice, pill)
@@ -1614,23 +1648,47 @@ local function layout_controls2(self)
   -- The action button: face and words per phase.
   local st = cast_draw_state(self)
   local label, sub, icon = st.label, st.sub, st.icon ~= "" and st.icon or nil
+  if self.up then label, sub = U.words(st, s) end
   local a, pressed = st.alpha, st.pressed
   local pulse = self.tutorial and s.phase == "idle" and not self.unavailable and not self.reveal and not net and not must_buy(self)
-  local ink = Dobo.INK
+  local ink = self.up and 0xfff1d2 or Dobo.INK
+  -- The handheld's button is larger, and its words with it.
+  local dock_u = u
+  if self.up then u = c.button.w / P.BUTTON * 0.9 end
   local grow = (pulse and not still(self)) and (0.5 + 0.5 * math.sin(self.clock * 7)) * 5 * u or 0
   local b = { x = c.button.x - grow + shx, y = c.button.y - grow, w = c.button.w + grow * 2, h = c.button.h + grow * 2 }
   local dy = pressed and 3 * u or 0
   if st.wheel then
-    local size = b.w * (pressed and 0.92 or 1)
+    local size = b.w * (pressed and 0.92 or 1) * (self.up and 1.05 or 1)
     gui.set_texture(self.d_button_icon, "fishing_ui")
     place_art(self, self.d_button_icon, "reel-wheel", c.button_cx + shx, c.button_cy + dy, size, size)
     gui.set_color(self.d_button_icon, rgb(0xffffff))
+    -- On the handheld the reel turns while it is held.
+    if self.up and self.holding and not still(self) then self.reel_turn = ((self.reel_turn or 0) + (self.frame_dt or 0) * 420) % 360 end
+    if self.up then -- about the reel's hub, which is left of and below the picture's middle
+      local a = math.rad(self.reel_turn or 0)
+      local hx, hy = -0.074 * size, 0.03 * size
+      local w, h = size * 0.99, size
+      place(self, self.d_button_icon, { x = c.button_cx - (hx * math.cos(a) - hy * math.sin(a)) - w / 2,
+        y = c.button_cy - (hx * math.sin(a) + hy * math.cos(a)) - h / 2, w = w, h = h })
+    end
+    gui.set_rotation(self.d_button_icon, vmath.vector3(0, 0, self.up and -(self.reel_turn or 0) or 0))
     hide({ self.d_button, self.d_button_label, self.d_button_sub })
     probe_image(self, "action.reel", "reel-wheel", b, "fishing_ui")
   else
+    gui.set_rotation(self.d_button_icon, vmath.vector3())
     local face_rect = { x = b.x, y = b.y + dy, w = b.w, h = b.h }
     local face_art = Castbar.skin(label, pressed)
-    skin(self, self.d_button, face_art, face_rect, false, a)
+    if self.up then
+      face_rect.h = b.h * 167 / 158
+      gui.set_texture(self.d_button, "upright"); gui.play_flipbook(self.d_button, "up-button")
+      gui.set_slice9(self.d_button, vmath.vector4()); gui.set_scale(self.d_button, vmath.vector3(1, 1, 1))
+      place(self, self.d_button, face_rect); show(self.d_button, true)
+      local lit = pressed and 0.92 or 1
+      gui.set_color(self.d_button, vmath.vector4(lit, lit, lit, a))
+    else
+      skin(self, self.d_button, face_art, face_rect, false, a)
+    end
     probe_image(self, "action.face", face_art, face_rect, "dobo")
     local cx, cy = c.button_cx + shx, c.button_cy + dy - 4 * u
     local has_icon, has_sub = icon ~= nil, sub ~= ""
@@ -1654,6 +1712,8 @@ local function layout_controls2(self)
       show(self.d_button_sub, false)
     end
   end
+  u = dock_u
+  if self.up then u = self.up.k end -- the bait and the rod/net switch
   local css_per_layout = self.base.dpr / self.base.page_dpr
   local target = self.touch and math.max(c.button.w, 44 / css_per_layout) or c.button.w
   local hit_pad = (target - c.button.w) / 2
@@ -1689,13 +1749,16 @@ local function layout_controls2(self)
     end
     local row = T.BAIT_BY_ID[self.bait]
     local nm = row and row.name or "Bait"
-    put_text(self, self.d_bait_name, nm, c.name.x, c.name.y, 12 * u)
-    local show_name = c.name.x + width_of(self, self.d_bait_name) + 4 * u < c.ring.x
+    gui.set_pivot(self.d_bait_name, self.up and gui.PIVOT_CENTER or gui.PIVOT_W)
+    gui.set_pivot(self.d_bait_name_shadow, self.up and gui.PIVOT_CENTER or gui.PIVOT_W)
+    put_text(self, self.d_bait_name, nm, c.name.x, c.name.y, (self.up and 15 or 12) * u)
+    local show_name = self.up ~= nil or c.name.x + width_of(self, self.d_bait_name) + 4 * u < c.ring.x
     show(self.d_bait_name, show_name)
     if show_name then
       put_text(self, self.d_bait_name_shadow, nm, c.name.x + u, c.name.y + u, 12 * u)
       gui.set_color(self.d_bait_name_shadow, rgb(0x2b1c16, 0.7 * dalpha))
       gui.set_color(self.d_bait_name, rgb(0xfff8ee, dalpha))
+      if self.up then show(self.d_bait_name_shadow, false); gui.set_color(self.d_bait_name, rgb(0x8f183c, dalpha)) end
     end
     self.boxes.summary = br
     if owns_net(self) then
@@ -1725,6 +1788,7 @@ local function layout_controls2(self)
   end
 
   hide(self.d_meter_nodes)
+  u = dock_u
   if meter then
     local action = self.boxes.action
     if not html5 then
@@ -1735,7 +1799,9 @@ local function layout_controls2(self)
     end
     -- The browser scales the whole game down on sideways phones. Keep this readout legible.
     local u = math.max(u, 0.9 / css_per_layout)
-    local r = P.balance_box(self.W, self.safe_layout, c, meter.progress ~= nil, action, u)
+    if self.up then u = 1 end
+    local r = self.up and { x = 10, y = 10, w = self.W - 20, h = meter.progress and 88 or 72 }
+      or P.balance_box(self.W, self.safe_layout, c, meter.progress ~= nil, action, u)
     local frame = { x = r.x + 10 * u, y = r.y + 29 * u, w = r.w - 20 * u, h = 34 * u }
     place_round(self, self.d_meter_plate, r, 13 * u)
     show(self.d_meter_plate, true)
@@ -1794,7 +1860,7 @@ local function layout_controls2(self)
   end
 
   -- The dashed landing marker on the water while charging.
-  local land = s.phase == "charging" and G.landing_for_power(s.power) or nil
+  local land = not self.up and s.phase == "charging" and G.landing_for_power(s.power) or nil
   for _, n in ipairs(self.landing_dashes) do show(n, false) end
   if land then
     local lx, ly = V.point(self.world, land)
@@ -2767,6 +2833,18 @@ local function layout_card2(self)
     if v.guest then extras[#extras + 1] = "Guest catch · the bucket is kept for members" end
   end
   local extra_text = table.concat(extras, " · ")
+  if self.up then
+    local card = Up.layout_card(self, v, { extra = extra_text, variant = variant_label, tier = tier_label, can_chain = can_chain })
+    if Session.hooks and self.reveal_probed ~= v then
+      self.reveal_probed = v
+      probe(("TM_FISH card %s %s %s card=%.1f,%.1f,%.1f,%.1f upright"):format(tostring(v.tier), tostring(v.variant), tostring(v.species), card.x, card.y, card.w, card.h))
+      for _, name in ipairs({ "bank", "journal", "share", "use_bait" }) do
+        local b = self.boxes[name]
+        if b then probe(("TM_FISH rect %s %.1f %.1f %.1f %.1f"):format(name, b.x, b.y, b.w, b.h)) end
+      end
+    end
+    return
+  end
   local treasure_icon = v.treasure and v.treasure.kind == "junk"
   local extra_lines = extra_text ~= "" and lines_of(self, self.breakdown, extra_text, 12, 252) or 0
   local pu = P.card_scale(u, self.H, self.W, extra_lines, false)
@@ -3310,7 +3388,7 @@ local function begin_charge(self)
   self.picker_open, self.pouch_open = false, false
   if must_buy(self) then return buy_bait(self, self.bait) end
   self.press_at = self.clock
-  self.tap_cast = self.touch
+  self.tap_cast = self.touch and not self.up -- the handheld's button is held, as its words say
   apply(self, G.start_charge(self.s))
 end
 
@@ -3396,7 +3474,7 @@ cast_draw_state = function(self)
     unavailable = self.unavailable, reveal = self.reveal, net = net_mode(self), cooling = cooling(self),
     net_busy = s.phase ~= "idle", must_buy = must_buy(self), buy_cost = row and row.cost,
     nibble = s.nibble_active, picker_open = self.picker_open or self.settings_open or self.pouch_open,
-    tap_cast = self.tap_cast, touch = self.touch,
+    tap_cast = self.tap_cast, touch = self.touch and not self.up,
     tutorial = self.tutorial and true or false,
     found = self.found and self.found[1] and true or false,
   })
@@ -3659,7 +3737,7 @@ end
 local function set_open(self, on)
   for _, n in ipairs(self.all) do gui.set_enabled(n, false) end
   self.open = on
-  Orientation.need_landscape(on) -- fishing is the one screen a phone must hold sideways
+  if on then Orientation.either(true) end -- the room gives it up when the view has closed
   -- The page's big cast button lives only while this view is up. Hiding it here also covers closing
   -- before the first frame of the next visit had a chance to publish a state.
   if not on and html5 and self.cast_published then
@@ -3677,11 +3755,7 @@ local function set_open(self, on)
   end
   msg.post(HUD, "cover", { on = on })
   if not on then return end
-  for _, n in ipairs({ self.backdrop, self.scene, self.right, self.grass, self.bridge, self.sign, self.score, self.score_title, self.score_count,
-    self.sparkles, self.lily, self.bucket, self.angler_shadow, self.angler, self.angler_paw, self.paw_clip, self.hat, self.panel_shadow, self.panel_edge,
-    self.panel, self.action_ring, self.action_low, self.action, self.action_label, self.action_sub }) do gui.set_enabled(n, true) end
-  for _, n in ipairs(self.lefts) do gui.set_enabled(n, true) end
-  for _, n in ipairs(self.grass_fade) do gui.set_enabled(n, true) end
+  show_world(self, true)
 end
 
 function close(self)
@@ -3816,7 +3890,7 @@ function final(self)
   Cursor.stops(OWNER, nil, nil)
   if html5 and self.cast_published then pcall(html5.run, Castbar.close_script()) end
   self.cast_published, self.dom_cast = false, false
-  if self.open then msg.post(HUD, "cover", { on = false }); Orientation.need_landscape(false) end
+  if self.open then msg.post(HUD, "cover", { on = false }) end
   Overlays.set_pond_fish_modal(false)
 end
 
@@ -3839,6 +3913,19 @@ local function set_screen(self, S)
     top = (safe.top or 0) * S.css_h / vh, bottom = (safe.bottom or 0) * S.css_h / vh,
   }
   self.sig = ("%d %d %.3f"):format(S.w, S.h, S.dpr)
+  -- Upright: every layout below runs in the handheld's screen, as if it were the window.
+  self.up = U.frame(S.css_w, S.css_h, S.safe)
+  if not self.up then return end
+  self.was_up = true
+  local c, f = self.up.c.screen, self.up.f
+  local v = {}
+  for key, value in pairs(S) do v[key] = value end
+  v.css, v.css_w, v.css_h, v.visible_w, v.visible_h = S.css * f, U.W, self.up.H, U.W, self.up.H
+  v.left, v.bottom = S.left + c.x * S.css, S.bottom + (S.css_h - c.y - c.h) * S.css
+  v.boost, v.panel_boost, v.sideways, v.safe = 1, 1, false, { top = 0, right = 0, bottom = 0, left = 0 }
+  self.base, self.hud_view, self.panel_view, self.boost, self.panel_boost, self.phone = v, v, v, 1, 1, false
+  self.W, self.H, self.scale, self.ox, self.oy = v.css_w, v.css_h, v.css, v.left, v.bottom
+  self.safe_layout = v.safe
 end
 
 function init(self)
@@ -3922,7 +4009,7 @@ end
 local force_state
 
 function update(self, dt)
-  self.clock = self.clock + dt
+  self.clock, self.frame_dt = self.clock + dt, dt
   local due = {}
   for i = #self.timers, 1, -1 do
     if self.clock >= self.timers[i].at then due[#due + 1] = table.remove(self.timers, i) end
@@ -3943,18 +4030,10 @@ function update(self, dt)
     local cmd = html5.run("var r=window.__tmFishForce||'';window.__tmFishForce='';r")
     if cmd ~= "" then force_state(self, cmd) end
   end
-  -- Back on the turn card (polled a few times a second; the card waits for the close).
-  self.back_wait = (self.back_wait or 0) - dt
-  if self.back_wait <= 0 then
-    self.back_wait = 0.2
-    if Orientation.take_back() then close(self) return end
-    -- The turn card swallows the finger lifting: let go now. The line and its timers carry on.
-    if Orientation.blocked() then self.holding = false end
-  end
   -- A modal card (the wager picker, the catch card, a keepsake) owns the whole stage: the shared bar
   -- stands down under it rather than clipping its buttons. The open fishing view itself keeps the bar
   -- and only lifts its dock above it (layout_controls2).
-  local modal = self.picker_open or self.reveal ~= nil or self.found[1] ~= nil
+  local modal = self.up ~= nil or self.picker_open or self.reveal ~= nil or self.found[1] ~= nil
   if modal ~= self.bar_modal then
     self.bar_modal = modal
     Overlays.set_pond_fish_modal(modal)
@@ -4009,7 +4088,7 @@ function update(self, dt)
     self.oy + (self.H - lily.y - lily.h / 2 + (calm and 0 or 1.2 * math.sin(self.clock * 1.4))) * self.scale, 0))
   gui.set_color(self.sparkles, vmath.vector4(1, 1, 1, calm and 0.75 or 0.7 + 0.25 * math.sin(self.clock / 1.7)))
   if Session.hooks then
-    local steps = { { "water", layout_water }, { "tackle", layout_tackle }, { "controls", layout_controls2 },
+    local steps = { { "water", self.up and Up.layout_scene or layout_water }, { "tackle", self.up and function() end or layout_tackle }, { "controls", layout_controls2 },
       { "hud", layout_hud }, { "options", layout_options2 }, { "picker", layout_picker2 }, { "card", layout_card2 },
       { "found", layout_found }, { "native_cast", layout_native_cast } }
     for _, step in ipairs(steps) do
@@ -4017,8 +4096,7 @@ function update(self, dt)
       if not ok then probe("TM_FISH err " .. step[1] .. " " .. tostring(err)) end
     end
   else
-    layout_water(self)
-    layout_tackle(self)
+    if self.up then Up.layout_scene(self) else layout_water(self); layout_tackle(self) end
     layout_controls2(self)
     layout_hud(self)
     layout_options2(self)
@@ -4055,6 +4133,7 @@ function update(self, dt)
     else local e = (t - 0.7) / 0.3; lift, k, a = 1.3 + 0.35 * e, 1 - 0.04 * e, 1 - e end
     local progress = self.s.reel and self.s.reel.progress or 0
     local px, py = V.point(self.world, { x = self.s.landing.x - progress * 0.2, y = self.s.landing.y + progress * 0.012 - 0.07 })
+    if self.up then px, py = U.water({ x = self.s.landing.x - progress * 0.2 }, self.H); py = py - 34 end
     put_text(self, self.pop, self.pop_msg, 0, 0, 15 * k)
     local pw, ph = (width_of(self, self.pop) + 24 * k + 5), (15 * 1.2 + 6) * k + 5
     local r = { x = px - pw / 2, y = py - ph * lift, w = pw, h = ph }
@@ -4067,7 +4146,7 @@ function update(self, dt)
   if Session.hooks and html5 then
     -- Test builds: hide the angler and hat to measure the floor shadow alone.
     self.shadow_only = html5.run("window.__tmFishShadowOnly?1:0") == "1"
-    if self.shadow_only ~= self.shadow_hidden then
+    if not self.up and self.shadow_only ~= self.shadow_hidden then
       self.shadow_hidden = self.shadow_only
       for _, n in ipairs({ self.angler, self.angler_paw }) do show(n, not self.shadow_only) end
       -- The hook must not undo the web's hat rule: it is worn only with no costume and no top (P2-9).
@@ -4398,6 +4477,7 @@ function on_input(self, action_id, action)
   end
   local x, y = css_press(self, action)
   if action.pressed then set_cursor(self, over_control(self, x, y)) end
+  if self.up and action.pressed and inside(self.boxes.close, x, y) then close(self) return true end -- over any card
   if self.found[1] then
     if action.pressed and inside(self.boxes.found, x, y) then
       table.remove(self.found, 1)
@@ -4421,6 +4501,8 @@ function on_input(self, action_id, action)
   end
   if action.pressed then
     if tap_ui(self, x, y) then return true end
+    -- The handheld's shell is not the water: only its button and its screen play.
+    if self.up and y > self.H and not inside(self.boxes.action, x, y) then return true end
     press(self)
   elseif action.released then
     release_press(self)

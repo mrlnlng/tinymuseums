@@ -1,0 +1,36 @@
+images {
+  image: "/assets/pond/upright/up-pond.png"
+}
+images {
+  image: "/assets/pond/upright/up-button.png"
+}
+images {
+  image: "/assets/pond/upright/up-paw-bunny.png"
+}
+images {
+  image: "/assets/pond/upright/up-paw-cat.png"
+}
+images {
+  image: "/assets/pond/upright/up-paw-otter.png"
+}
+images {
+  image: "/assets/pond/upright/up-paw-bruce.png"
+}
+images {
+  image: "/assets/pond/upright/up-paw-cheese.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-hh-bezel.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-hh-shell.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-hh-pill.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-hh-grille.png"
+}
+margin: 0
+extrude_borders: 2
+inner_padding: 0

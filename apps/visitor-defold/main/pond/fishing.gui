@@ -48,6 +48,10 @@ textures {
   texture: "/assets/pond/fishing-ui/water.atlas"
 }
 textures {
+  name: "upright"
+  texture: "/assets/pond/pond_upright.atlas"
+}
+textures {
   name: "angler"
   texture: "/assets/pond/pond_angler.atlas"
 }

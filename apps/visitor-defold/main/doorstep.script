@@ -1,0 +1,29 @@
+-- What a game's link opens in place of the hall (scripts/gen-web-input.mjs, the small build): nothing to see, only
+-- what The Odyssey Dash takes from the hall, which is who the visitor is and that it is ready. The fishing link
+-- goes to the pond, which asks for itself. Leaving the game loads the museum (lua/route.lua set_game).
+local HallState = require "lua.hall_state"
+local PondNet = require "main.pond.pondnet"
+local Session = require "main.session"
+local ASK_FOR = 3 -- seconds: a slow answer is not worth a longer curtain
+
+local function ready(self)
+  if not self.ready then self.ready = true; HallState.ready_now() end
+end
+
+function init(self)
+  HallState.begin()
+  self.waited = 0
+  PondNet.start(function(id)
+    if not id then return ready(self) end
+    PondNet.outfit(function(doc)
+      if doc and not Session.outfit then Session.outfit = { member = id, doc = doc } end
+      ready(self)
+    end)
+  end)
+end
+
+function update(self, dt)
+  PondNet.update(dt)
+  self.waited = self.waited + dt
+  if self.waited > ASK_FOR then ready(self) end
+end

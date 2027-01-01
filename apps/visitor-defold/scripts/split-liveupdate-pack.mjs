@@ -8,13 +8,16 @@
 // The characters are packs too, one for each body but the default bunny's and one for each costume on each body, in
 // <out-dir>/characters, with a list for each character beside it (characters-<kind>.json, lua/character_packs.lua).
 //
-// Usage: node scripts/split-liveupdate-pack.mjs <bob.zip> <game.graph.json> <out-dir> <engine-version>
+// Usage: node scripts/split-liveupdate-pack.mjs <bob.zip> <game.graph.json> <out-dir> <engine-version> [<pack>,<pack>]
+// With packs named (the build a game's link opens) only those are made, and what two of them use is in both: that page
+// opens one of them.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { digestOf } from './pack-hash.mjs'
 import { join } from 'node:path'
 import { PACK_ORDER, PACK_ROOTS } from './pack-shape.mjs'
 
-const [zipPath, graphPath, outDir, engine] = process.argv.slice(2)
+const [zipPath, graphPath, outDir, engine, named] = process.argv.slice(2)
+const order = named?.split(',') ?? PACK_ORDER
 if (!zipPath || !graphPath || !outDir || !engine) {
   console.error('usage: split-liveupdate-pack.mjs <bob.zip> <game.graph.json> <out-dir> <engine-version>')
   process.exit(2)
@@ -104,7 +107,7 @@ const graph = JSON.parse(readFileSync(graphPath, 'utf8'))
 const byPath = new Map(graph.map((n) => [n.path, n]))
 
 // The pack each deferred node belongs to, by walking only deferred nodes from each pack root.
-const owner = new Map()
+const owner = new Map() // path -> its packs
 function claim(root, pack) {
   const node = byPath.get(root)
   if (!node) throw new Error(`graph has no ${root}`)
@@ -114,18 +117,18 @@ function claim(root, pack) {
     const n = stack.pop()
     if (n.isInMainBundle !== false) continue // a base resource is not part of the pack
     const seen = owner.get(n.path)
-    if (seen && seen !== pack) {
+    if (seen && !seen.includes(pack) && !named) {
       throw new Error(`shared deferred resource ${n.path} is needed by packs ${seen} and ${pack}; reference it from a base logic collection`)
     }
-    if (seen) continue
-    owner.set(n.path, pack)
+    if (seen?.includes(pack)) continue
+    owner.set(n.path, [...(seen ?? []), pack])
     for (const child of n.children ?? []) {
       const c = byPath.get(child)
       if (c) stack.push(c)
     }
   }
 }
-for (const pack of PACK_ORDER) {
+for (const pack of order) {
   for (const root of PACK_ROOTS[pack] ?? []) claim(root, pack)
 }
 
@@ -151,7 +154,7 @@ for (const [name, found] of characters) {
   const body = name.includes('-') && characters.get(name.split('-')[0])
   for (const path of found) {
     if (body && body.has(path)) { found.delete(path); continue } // a costume is only ever put on its own body
-    if (owner.has(path)) throw new Error(`${path} is in the ${owner.get(path)} pack and in the character ${name}`)
+    if (owner.has(path) && !named) throw new Error(`${path} is in the ${owner.get(path)} pack and in the character ${name}`)
     worn.add(path)
   }
 }
@@ -172,16 +175,16 @@ for (const e of zip.entries) byHash.set(e.name, e)
 // copy; it names the split's resources, and a pack's own entries are the ones that exist in it.
 const archiveManifest = byHash.get('liveupdate.game.dmanifest')
 if (!archiveManifest) throw new Error('bob zip has no liveupdate.game.dmanifest')
-const buckets = Object.fromEntries(PACK_ORDER.map((p) => [p, []]))
+const buckets = Object.fromEntries(order.map((p) => [p, []]))
 const used = new Set()
-for (const [path, pack] of owner) {
+for (const [path, packs] of owner) {
   const digest = byPath.get(path)?.hexDigest
   if (!digest) throw new Error(`deferred node ${path} has no digest`)
   const e = byHash.get(digest)
   if (!e) throw new Error(`zip has no entry ${digest} for ${path}`)
   if (used.has(digest)) throw new Error(`zip entry ${digest} assigned twice (${path})`)
   used.add(digest)
-  buckets[pack].push(e)
+  for (const pack of packs) buckets[pack].push(e)
 }
 const wornEntries = new Map([...characters].map(([name, paths]) => {
   const digests = [...new Set([...paths].map((path) => byPath.get(path).hexDigest))].sort()
@@ -200,7 +203,7 @@ for (const e of zip.entries) {
 }
 
 mkdirSync(outDir, { recursive: true })
-for (const pack of PACK_ORDER) {
+for (const pack of order) {
   const entries = buckets[pack]
   if (!entries.length) throw new Error(`pack ${pack} has no entries`)
   entries.push(archiveManifest)

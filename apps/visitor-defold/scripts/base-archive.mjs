@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url'
 const PACKED_ART = [/^\/main\/(odyssey|bakery|landing)\/.*\.texturec$/, /^\/main\/room\/decor\.texturec$/,
   /^\/main\/characters\/wear\//, /^\/(assets|main)\/characters\/(cat|otter|bruce|cheese)[/._].*(texturec|meshsetc|animationsetc)$/]
 /** The first download's ceiling in bytes. Raise it on purpose, not by accident. */
-export const BUDGET = 39_000_000
+export const BUDGET = process.env.GAME_LINK ? 11_000_000 : 39_000_000 // GAME_LINK: the small build (scripts/build.sh)
 
 const PLAIN = 0xffffffff // compressed size of an entry stored as it is
 

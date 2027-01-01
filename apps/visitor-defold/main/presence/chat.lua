@@ -723,6 +723,7 @@ end
 -- A panel or full-screen view owns the stage: the bar stands down rather than covering its controls.
 -- The settings panel is top-right and only collides on a short window, where it is hidden.
 local function toolbar_hidden()
+  if Session.game_link then return true end -- its buttons open the museum's cards, which are not here
   if Here.covered == true and not Overlays.toolbar_dim then return true end
   -- The home page has its own buttons and no bar on a fresh load; coming back to it from the hall
   -- (presence still running) used to leave the bar on it, over the desk.

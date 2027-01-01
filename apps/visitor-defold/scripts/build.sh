@@ -18,6 +18,9 @@ case "${1:-}" in
   ios)     platform=arm64-ios ;;
   *) echo "usage: $0 <html5|windows|android|ios> [out-dir]" >&2; exit 2 ;;
 esac
+# html5 ends with a second, small build for the links that open a game (GAME_LINK=1, scripts/gen-web-input.mjs), in
+# <out-dir>/game-link: scripts/stage-amplify-web.mjs serves it to them in place of the museum.
+kind="${GAME_LINK:+-game-link}"
 native=()
 web=()
 live=()
@@ -29,21 +32,21 @@ if [ "$1" = html5 ]; then
   # studio proxies excluded and non-loaded logic proxies that keep every script, GUI script and Lua
   # module in the first download. The checked-in main/rooms.go and every native build are untouched.
   node scripts/gen-web-input.mjs
-  web=(--settings web-input/bootstrap.settings)
+  web=(--settings "web-input/${GAME_LINK:+game-link/}bootstrap.settings")
   # Bob publishes the excluded resources into build/liveupdate; the bundle step below moves the zip
   # beside index.html and writes packs/manifest.json for the client. Bob writes that zip only when the
   # archive changes, so keep the previous one for the no-op incremental build (same inputs, same zip).
   previous_pack=""
-  if [ -d build/liveupdate ]; then
-    previous_pack="$(find build/liveupdate -maxdepth 1 -name '*.zip' -print -quit)"
+  if [ -d "build/liveupdate$kind" ]; then
+    previous_pack="$(find "build/liveupdate$kind" -maxdepth 1 -name '*.zip' -print -quit)"
     if [ -n "$previous_pack" ]; then
-      cp -f "$previous_pack" build/liveupdate-previous.zip
-      previous_pack="$(pwd)/build/liveupdate-previous.zip"
+      cp -f "$previous_pack" "build/liveupdate$kind-previous.zip"
+      previous_pack="$(pwd)/build/liveupdate$kind-previous.zip"
     fi
   fi
-  rm -rf build/liveupdate
-  mkdir -p build/liveupdate
-  printf '[liveupdate]\nmode = Zip\nzip-filepath = %s\n' "$(pwd)/build/liveupdate" > liveupdate.settings
+  rm -rf "build/liveupdate$kind"
+  mkdir -p "build/liveupdate$kind"
+  printf '[liveupdate]\nmode = Zip\nzip-filepath = %s\n' "$(pwd)/build/liveupdate$kind" > liveupdate.settings
   trap 'rm -f liveupdate.settings' EXIT
   live=(--liveupdate yes)
 else
@@ -69,7 +72,7 @@ set -x
 # iOS build's shaders end up in an HTML5 bundle (the sprite shader failed to load).
 bob() {
   toolchain/java -jar toolchain/bob.jar --platform "$platform" --variant "${VARIANT:-release}" --archive \
-    --output "build/$platform" \
+    --output "build/$platform$kind" \
     "${native[@]}" "${web[@]}" "${live[@]}" \
     ${SETTINGS:+--settings "$SETTINGS"} ${TEST_SWITCHES:+--settings settings/test-switches.settings} \
     --bundle-output "$out" "$@"
@@ -85,7 +88,7 @@ if [ "$1" != android ]; then
     packs="$out/TinyMuseums/packs"
     rm -rf "$packs"
     mkdir -p "$packs"
-    pack="$(find build/liveupdate -maxdepth 1 -name '*.zip' -print -quit)"
+    pack="$(find "build/liveupdate$kind" -maxdepth 1 -name '*.zip' -print -quit)"
     if [ -z "$pack" ] && [ -n "$previous_pack" ] && [ -f "$previous_pack" ]; then
       pack="$previous_pack"
       echo "bob republished no liveupdate zip (no resource change); reusing $pack"
@@ -93,14 +96,15 @@ if [ "$1" != android ]; then
     [ -n "$pack" ] || { echo "bob published no liveupdate pack" >&2; exit 2; }
     # Line A: Bob publishes one zip for the whole split. game.graph.json says which deferred resource
     # belongs to which pack (scripts/pack-shape.mjs documents them).
-    node scripts/split-liveupdate-pack.mjs "$pack" "build/$platform/game.graph.json" "$packs" "$DEFOLD_VERSION"
-    rm -f build/liveupdate-previous.zip
+    node scripts/split-liveupdate-pack.mjs "$pack" "build/$platform$kind/game.graph.json" "$packs" "$DEFOLD_VERSION" ${GAME_LINK:+pond,odyssey}
+    rm -f "build/liveupdate$kind-previous.zip"
     for pack in "$packs"/*.zip; do
       node scripts/liveupdate-manifest.mjs "$pack" "$(basename "$pack" .zip)" "$DEFOLD_VERSION" "$packs/manifest.json"
     done
     # The same resources in the same places every build, so a release leaves most of a visitor's copy good.
-    node scripts/order-archive.mjs "$out/TinyMuseums" "build/$platform/game.graph.json"
-    node scripts/base-archive.mjs "$out/TinyMuseums" "build/$platform/game.graph.json" --check
+    node scripts/order-archive.mjs "$out/TinyMuseums" "build/$platform$kind/game.graph.json"
+    node scripts/base-archive.mjs "$out/TinyMuseums" "build/$platform$kind/game.graph.json" --check
+    if [ -n "${GAME_LINK:-}" ]; then exit; fi
     # Beside index.html (bob writes the bundle into $out/TinyMuseums), as the page asks for audio/music/<name>.ogg.
     music="$out/TinyMuseums/audio/music"
     mkdir -p "$music"
@@ -132,6 +136,7 @@ if [ "$1" != android ]; then
     mkdir -p "$fishing_ui"
     cp -f assets/pond/fishing-ui/{reel-wheel,icon-hook,icon-rod}.png assets/pond/fish-net.png "$fishing_ui/"
     cp -f assets/dobo/btn_round_{pink,turquoise,yellow}.png "$fishing_ui/"
+    GAME_LINK=1 scripts/build.sh html5 "$out/game-link"
   fi
   exit
 fi

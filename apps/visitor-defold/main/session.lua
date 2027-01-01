@@ -1,7 +1,8 @@
 -- State that outlives a room ([script] shared_state = 1 shares modules across collections).
 -- gen: moves on every room change; anything asynchronous records it and drops its result if it moved.
 -- hooks: test builds only (tiny.test_hooks = 1).
-local M = { gen = 0, hooks = sys.get_config_int("tiny.test_hooks", 0) == 1 }
+-- game_link: the small web build a game's link opens (scripts/gen-web-input.mjs), which has that game and no museum.
+local M = { gen = 0, hooks = sys.get_config_int("tiny.test_hooks", 0) == 1, game_link = sys.get_config_int("tiny.game_link", 0) == 1 }
 
 -- GET /api/me once per account change, shared by every script that asks (H2-31: the hall, the economy and
 -- the account sheets each asked at boot, three requests for one answer). version is main/account.lua's

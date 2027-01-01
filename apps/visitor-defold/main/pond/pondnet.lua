@@ -5,6 +5,7 @@ local Net = require "lua.net"
 local Session = require "main.session"
 local Site = require "main.site"
 local Account = require "main.account"
+local Outfit = require "lua.outfit"
 
 local M = { net = nil, member = nil, state = nil, wallet = nil, ready = false, version = 0 }
 
@@ -98,6 +99,18 @@ function M.start(on_member)
       M.version = M.version + 1
       probe("TM_POND state " .. (M.state and tostring(M.state.stamps) or "none"))
     end })
+  end })
+end
+
+-- The member's saved outfit, or nil.
+function M.outfit(done)
+  M.request({ path = "api/me/slots", done = function(r)
+    local ok, doc = pcall(function()
+      local stored = json.decode(r.body, { decode_null_as_userdata = true }).slots.outfit
+      for _, field in pairs(stored.doc) do if field.v == json.null then field.v = Outfit.NULL end end
+      return Outfit.upgrade(stored.version, stored.doc)
+    end)
+    done(ok and doc or nil)
   end })
 end
 

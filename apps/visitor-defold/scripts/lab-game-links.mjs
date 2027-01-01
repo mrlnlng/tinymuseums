@@ -74,8 +74,15 @@ async function run(name, path, [width, height], sheet, fn) {
     check(!over, `${name}: none of the room's buttons show over it`, over)
     check(said.length > 1 && said.every((t, i) => t.includes(game) && (!i || parseInt(t.match(/\d+/)) >= parseInt(said[i - 1].match(/\d+/)))), `${name}: and only ever named it, counting up once`, said.join(' | '))
   }
+  // A first visit by a game's link downloads the small build, and the museum only once the game is left.
+  const first = () => page.evaluate(() => [!!window.__tmGameLink, performance.getEntriesByType('resource').filter((r) => /arcd/.test(r.name)).reduce((n, r) => n + r.encodedBodySize, 0) / 1e6])
+  const small = async () => { const [link, mb] = await first(); check(link && mb > 5 && mb < 12, `${name}: without the museum's download`, `${mb.toFixed(1)} MB`) }
+  const museum = async () => {
+    await page.waitForFunction(() => window.__tmRoute && !window.__tmGameLink, null, { timeout: 20000 }); await until(/^TM_ROOM enter/, lines.length - 1)
+    const [, mb] = await first(); check(mb > 20, `${name}: leaving it loads the museum`, `${mb.toFixed(1)} MB`)
+  }
   const v = {
-    direct,
+    direct, small, museum,
     page, lines, until, press,
     shot: (n) => page.screenshot({ path: join(out, `${name}-${n}.png`) }),
     playing: () => new URL(page.url()).searchParams.get('play'),
@@ -98,6 +105,7 @@ const odyssey = (name, size, sheet) => run(name, '/museum?play=odyssey&tm=1', si
   const { page, lines, until, press, shot, playing } = v
   await until(/^TM_ODYSSEY open/); console.log(`${name}: open after ${secs()} s`)
   await v.direct('TM_ODYSSEY open', 'The Odyssey Dash')
+  await v.small()
   await page.waitForTimeout(1000); await shot('open')
   check(!lines.some((l) => /^TM_WELCOME (open|show)/.test(l)), `${name}: no welcome card under the game`)
   check(playing() === 'odyssey', `${name}: the address names the game`, page.url())
@@ -122,7 +130,7 @@ const odyssey = (name, size, sheet) => run(name, '/museum?play=odyssey&tm=1', si
   const list = await v.shared()
   check(gave(list, sheet, new RegExp(`I scored ${points.toLocaleString('en-US')} points`), `${v.origin}/museum?play=odyssey`), `${name}: Share hands over the score and the link`, JSON.stringify(list))
   await page.waitForTimeout(400); await shot('shared')
-  await hit(size[0] < size[1] ? 'close' : 'museum'); await until(/^TM_ODYSSEY close/); await page.waitForTimeout(1000)
+  await hit(size[0] < size[1] ? 'close' : 'museum'); await until(/^TM_ODYSSEY close/); await v.museum()
   check(playing() === null, `${name}: leaving takes the game out of the address`, page.url())
   await until(/^TM_WELCOME (open|show)/); check(true, `${name}: Peanut's welcome comes once the hall is back`)
 })
@@ -131,6 +139,7 @@ const fishing = (name, size, sheet, upright) => run(name, '/museum/pond?play=fis
   const { page, lines, until, press, shot, playing } = v
   await until(/^TM_FISH open/); console.log(`${name}: open after ${secs()} s`)
   await v.direct('TM_FISH open', 'the fishing pond')
+  await v.small()
   await page.waitForTimeout(1500); await shot('open')
   check(!lines.some((l) => /^TM_TURN upright/.test(l)), `${name}: no asking to hold the phone upright on the way`)
   check(playing() === 'fishing', `${name}: the address names the game`, page.url())
@@ -159,7 +168,7 @@ const fishing = (name, size, sheet, upright) => run(name, '/museum/pond?play=fis
   await page.waitForTimeout(400); await shot('shared')
   check(!lines.some((l) => /^TM_FISH kept/.test(l)), `${name}: sharing leaves the card up`)
   const from = lines.length
-  await page.evaluate(() => { window.__tmFishClose = '1' }); await until(/^TM_POND fishing closed/, from); await page.waitForTimeout(600); await shot('pond')
+  await page.evaluate(() => { window.__tmFishClose = '1' }); await until(/^TM_POND fishing closed/, from); await v.museum(); await until(/^TM_ROOM enter pond/, from); await page.waitForTimeout(600); await shot('pond')
   check(playing() === null && new URL(page.url()).pathname === '/museum/pond', `${name}: leaving it is the pond, with a plain address`, page.url())
   check(lines.filter((l) => /^TM_FISH open /.test(l)).length === 1, `${name}: it opened once`)
   await page.evaluate(() => { window.__tmPond = 'spot 2' }); await until(/^TM_FISH open/, from)

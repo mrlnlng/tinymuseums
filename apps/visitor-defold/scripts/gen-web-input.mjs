@@ -92,5 +92,24 @@ writeFileSync(join(out, 'bootstrap.collection'),
   bootstrap.replace('/main/rooms.go', '/web-input/rooms_web.go').replace('/main/pack.go', '/web-input/pack_web.go').replace('/main/odyssey/odyssey.go', '/web-input/odyssey_web.go').replace('/main/bakery/bakery.go', '/web-input/bakery_web.go').replace('/main/audio/audio.go', '/web-input/audio_web.go'))
 writeFileSync(join(out, 'bootstrap.settings'), '[bootstrap]\nmain_collection = /web-input/bootstrap.collectionc\n')
 
+// The small build a game's link opens (GAME_LINK in scripts/build.sh): the pond and The Odyssey Dash with the cards, sounds
+// and stamps they use, and main/doorstep.collection where the hall would be.
+const small = join(out, 'game-link')
+mkdirSync(small, { recursive: true })
+const KEPT = ['rooms', 'pack', 'audio', 'a11y', 'account', 'sheets', 'odyssey', 'curtain', 'hud', 'economy', 'quests']
+const web = readFileSync(join(out, 'bootstrap.collection'), 'utf8').split(/^(?=instances \{)/m)
+const kept = web.slice(1).filter((block) => KEPT.includes(block.match(/id: "([^"]+)"/)[1]))
+if (kept.length !== KEPT.length) throw new Error('the game link build misses one of its parts')
+writeFileSync(join(small, 'bootstrap.collection'), (web[0] + kept.map((block) => block.slice(0, block.indexOf('\n}\n') + 3)).join('') + (/scale_along_z/.test(web[0]) ? '' : 'scale_along_z: 0\n'))
+  .replace('/web-input/rooms_web.go', '/web-input/game-link/rooms.go').replace('/web-input/audio_web.go', '/web-input/game-link/audio.go'))
+const only = (source, split, ids) => {
+  const blocks = source.split(split)
+  return blocks[0] + blocks.slice(1).filter((block) => ids(block.match(/\n  id: "([^"]+)"/)[1])).map((block) => split + block).join('')
+}
+writeFileSync(join(small, 'rooms.go'), only(readFileSync(join(out, 'rooms_web.go'), 'utf8'), 'embedded_components {', (id) => ['hall', 'pond', 'pond_logic'].includes(id))
+  .replace('/main/hall.collection', '/main/doorstep.collection'))
+writeFileSync(join(small, 'audio.go'), only(readFileSync(join(out, 'audio_web.go'), 'utf8'), 'components {', (id) => id !== 'music-hall'))
+writeFileSync(join(small, 'bootstrap.settings'), '[bootstrap]\nmain_collection = /web-input/game-link/bootstrap.collectionc\n[tiny]\ngame_link = 1\n')
+
 const names = Object.keys(PACKS)
 console.log(`web input: ${names.join(', ')} excluded (packs: ${[...new Set(names.map((n) => PACKS[n].pack))].join(', ')}); logic proxies kept`)

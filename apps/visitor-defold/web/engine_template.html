@@ -1734,7 +1734,7 @@
 			// A game's link has two downloads on one bar: the engine's (~45 MB), then the game's own (~10 MB).
 			var ENGINE_SHARE = 0.8;
 			CUSTOM_PARAMETERS.update_progress = function (percentage) {
-				if (percentage >= 100) { try { localStorage.setItem(DOWNLOADED, '1'); } catch (e) {} }
+				if (percentage >= 100) { try { if (!window.__tmGameLink) localStorage.setItem(DOWNLOADED, '1'); } catch (e) {} }
 				bootProgress((percentage || 0) * (window.__tmBootGame ? ENGINE_SHARE : 1));
 			};
 			// The game's own download (main/pack_driver.lua ui_progress), 0-100: true when this curtain shows it.
@@ -3639,11 +3639,15 @@
 				},
 				// ?play=<game> is in the address while that game is open over the hall, and only then.
 				play: function (name) {
-					window.__tmBootHide(); // the game a link asked for is open, or called off
+					// A game's link opened the small download (scripts/stage-amplify-web.mjs): the museum comes once the game is left.
+					var leaving = !name && window.__tmGameLink;
+					if (!leaving) window.__tmBootHide(); // the game a link asked for is open, or called off
 					if (name && window.__tmRoute.pop) return;
 					var query = pairs(window.location.search, function (k) { return k !== 'play' });
 					if (name) query.push('play=' + name);
-					window.history.replaceState(window.history.state, '', window.location.pathname + (query.length ? '?' + query.join('&') : '') + window.location.hash);
+					var address = window.location.pathname + (query.length ? '?' + query.join('&') : '');
+					if (leaving) return window.location.replace(address);
+					window.history.replaceState(window.history.state, '', address + window.location.hash);
 				},
 				take: function () {
 					var pop = window.__tmRoute.pop;

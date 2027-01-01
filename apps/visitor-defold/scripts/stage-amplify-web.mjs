@@ -42,48 +42,57 @@ const engineDirectory = `immutable/raw/${digest(enginePayloads.map(digest).join(
 for (const [index, file] of engineFiles.entries()) write(`${engineDirectory}/${file}`, enginePayloads[index])
 const loader = stage('dmloader.js', readFileSync(join(source, 'dmloader.js')))
 
-// The loader puts a file together from pieces at any offsets, so the list names our cuts by their own paths.
-const archive = readArchive(source)
-const archiveFiles = stage('archive_files.json', JSON.stringify({
-  total_size: Object.values(archive).reduce((n, data) => n + data.length, 0), // dmloader.js works out the progress card's percentage from it
-  content: Object.entries(archive).map(([name, data]) => ({
-    name,
-    size: data.length,
-    pieces: (name === 'game.arcd' ? archivePieces(archive['game.arci'], data) : [{ offset: 0, data }])
-      .map((piece) => ({ name: stage(name, piece.data), offset: piece.offset })),
-  })),
-}))
+// A build's archive and packs: the address of its archive list, and its packs' lists by name. plain: under their plain names too.
+function stageBuild(source, plain) {
+  // The loader puts a file together from pieces at any offsets, so the list names our cuts by their own paths.
+  const archive = readArchive(source)
+  const archiveFiles = stage('archive_files.json', JSON.stringify({
+    total_size: Object.values(archive).reduce((n, data) => n + data.length, 0), // dmloader.js works out the progress card's percentage from it
+    content: Object.entries(archive).map(([name, data]) => ({
+      name,
+      size: data.length,
+      pieces: (name === 'game.arcd' ? archivePieces(archive['game.arci'], data) : [{ offset: 0, data }])
+        .map((piece) => ({ name: stage(name, piece.data), offset: piece.offset })),
+    })),
+  }))
 
-const packs = JSON.parse(readFileSync(join(source, 'packs', 'manifest.json'), 'utf8'))
-for (const pack of Object.values(packs.packs)) {
-  const bytes = readFileSync(join(source, pack.file))
-  const filename = pack.file.split('/').at(-1)
-  if (bytes.length !== pack.bytes || digest(bytes) !== pack.sha256) throw new Error(`Pack does not match its manifest: ${pack.file}`)
-  pack.file = stage(filename, bytes)
-  pack.parts = packPieces(bytes).map((piece) => ({ file: stage('pack.bin', piece.data), bytes: piece.data.length }))
+  const packs = JSON.parse(readFileSync(join(source, 'packs', 'manifest.json'), 'utf8'))
+  for (const pack of Object.values(packs.packs)) {
+    const bytes = readFileSync(join(source, pack.file))
+    const filename = pack.file.split('/').at(-1)
+    if (bytes.length !== pack.bytes || digest(bytes) !== pack.sha256) throw new Error(`Pack does not match its manifest: ${pack.file}`)
+    pack.file = stage(filename, bytes)
+    pack.parts = packPieces(bytes).map((piece) => ({ file: stage('pack.bin', piece.data), bytes: piece.data.length }))
+  }
+  const packList = JSON.stringify(packs) + '\n'
+  if (plain) write('packs/manifest.json', packList)
+
+  const named = { 'packs/manifest.json': stage('packs.json', packList) }
+
+  // The characters: a list for each, its packs as pieces numbered in one table (lua/character_packs.lua).
+  const lists = readdirSync(join(source, 'packs')).filter((name) => /^characters-\w+\.json$/.test(name))
+  const outfits = Object.fromEntries(lists.map((name) => [name, JSON.parse(readFileSync(join(source, 'packs', name), 'utf8'))]))
+  const cut = characterPieces(Object.fromEntries(Object.values(outfits).flatMap((list) => Object.entries(list.packs)
+    .map(([name, pack]) => [name, readFileSync(join(source, pack.file))]))))
+  for (const [file, list] of Object.entries(outfits)) {
+    const pieces = []
+    const numbered = (path) => (pieces.includes(path) ? pieces.indexOf(path) : pieces.push(path) - 1)
+    const packed = Object.fromEntries(Object.entries(list.packs).map(([name, { bytes, digest }]) =>
+      [name, { bytes, digest, parts: cut[name].map((piece) => numbered(stage('pack.bin', piece.data))) }]))
+    const text = JSON.stringify({ format: list.format, engine: list.engine, pieces, packs: packed }) + '\n'
+    if (plain) write(`packs/${file}`, text)
+    named[`packs/${file}`] = stage(file, text)
+  }
+  return { archiveFiles, named }
 }
-const packList = JSON.stringify(packs) + '\n'
-write('packs/manifest.json', packList)
 
 // What the running game asks for by name (lua/hall.lua, main/npcs/npcs.script, lua/viewer.lua, main/audio/audio.script,
 // web/engine_template.html), and where this build has it. The plain names stay for a page that has no such table.
 // The pack list is here too: a tab left open over a release goes on opening its own build's rooms.
-const named = { 'packs/manifest.json': stage('packs.json', packList) }
-
-// The characters: a list for each, its packs as pieces numbered in one table (lua/character_packs.lua).
-const lists = readdirSync(join(source, 'packs')).filter((name) => /^characters-\w+\.json$/.test(name))
-const outfits = Object.fromEntries(lists.map((name) => [name, JSON.parse(readFileSync(join(source, 'packs', name), 'utf8'))]))
-const cut = characterPieces(Object.fromEntries(Object.values(outfits).flatMap((list) => Object.entries(list.packs)
-  .map(([name, pack]) => [name, readFileSync(join(source, pack.file))]))))
-for (const [file, list] of Object.entries(outfits)) {
-  const pieces = []
-  const numbered = (path) => (pieces.includes(path) ? pieces.indexOf(path) : pieces.push(path) - 1)
-  const packed = Object.fromEntries(Object.entries(list.packs).map(([name, { bytes, digest }]) =>
-    [name, { bytes, digest, parts: cut[name].map((piece) => numbered(stage('pack.bin', piece.data))) }]))
-  const text = JSON.stringify({ format: list.format, engine: list.engine, pieces, packs: packed }) + '\n'
-  write(`packs/${file}`, text)
-  named[`packs/${file}`] = stage(file, text)
-}
+const { archiveFiles, named } = stageBuild(source, true)
+// The small build for the links that open a game (scripts/build.sh): what it lists, unless the browser has the museum.
+const small = resolve(source, '..', 'game-link', engine)
+const game = existsSync(small) ? stageBuild(small, false) : null
 for (const folder of ['audio', 'fishing-ui', 'pieces', 'toolbar']) {
   for (const entry of readdirSync(join(source, folder), { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue
@@ -103,7 +112,7 @@ html = replaceRequired(html, 'src="dmloader.js"></script>', `src="${loader}"></s
   <script>
     (function () {
       CUSTOM_PARAMETERS.archive_location_filter = function (path, attempt) {
-        var url = path === '/archive_files.json' ? '${archiveFiles}' : path.slice(1);
+        var url = path === '/archive_files.json' ? (window.__tmGameLink ? '${game?.archiveFiles}' : '${archiveFiles}') : path.slice(1);
         return attempt ? FileLoader.addCacheBuster(url, attempt) : url;
       };
     })();
@@ -136,5 +145,10 @@ html = replaceRequired(html, "<script id='tm-named'", `${fonts.join('\n\t')}\n\t
 const body = html.indexOf('<body>')
 html = html.replace(/<script id='([\w-]+)' type='text\/javascript'>([\s\S]*?)<\/script>/g, (tag, id, code, at) =>
   at < body || code.length < 4096 ? tag : `<script id='${id}' type='text/javascript' src="${stage(`${id}.js`, code)}"></script>`)
-html = replaceRequired(html, 'window.__tmNamed = {};', `window.__tmNamed = ${JSON.stringify(named)};`)
+html = replaceRequired(html, 'window.__tmNamed = {};', `window.__tmNamed = ${JSON.stringify(named)};` + (game ? `
+		try {
+			window.__tmGameLink = /^\\/museum(\\/?\\?(.*&)?play=(odyssey|fishing)|\\/pond\\/?\\?(.*&)?play=fishing)(&|$)/.test(location.pathname + location.search)
+				&& localStorage.getItem('tiny-museum:downloaded') !== '1';
+		} catch (e) {}
+		if (window.__tmGameLink) Object.assign(window.__tmNamed, ${JSON.stringify(game.named)});` : ''))
 write('index.html', html)

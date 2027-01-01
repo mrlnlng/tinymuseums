@@ -78,7 +78,7 @@ local function place_actions(L, widths, x, avail, y)
   end
 end
 
--- GameDesktop. blurb_lines: each app's blurb, in lines of 16.25 px. top10_w: the Top 10 button's width; without it
+-- GameDesktop. blurb_lines: each app's blurb, in lines of 16.25 px. top10_w: the leaderboard button's width; without it
 -- the web's hint line closes the card.
 function M.desktop(W, H, blurb_lines, top10_w)
   local apps = {}
@@ -132,7 +132,7 @@ function M.board(W, H, tab_w)
   return L
 end
 
--- The small Top 10 pill left of a card's close button, in a header line `h` tall.
+-- The small leaderboard pill left of a card's close button, in a header line `h` tall.
 function M.top10_pill(L, w)
   return { x = L.close.x - 14 - w, y = L.header.y + (L.header.h - 26) / 2, w = w, h = 26 }
 end

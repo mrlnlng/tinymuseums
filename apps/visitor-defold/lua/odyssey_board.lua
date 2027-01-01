@@ -1,4 +1,4 @@
--- The Odyssey Dash's Top 10 (GET /api/odyssey/leaderboard, POST /api/odyssey/score), without Defold calls:
+-- The Odyssey Dash's leaderboard (GET /api/odyssey/leaderboard, POST /api/odyssey/score), without Defold calls:
 -- what the server's answer becomes on the logbook's two pages.
 local M = {}
 M.PAGE = 5 -- rows on each page of the logbook
@@ -44,7 +44,7 @@ end
 -- What the game-over card says about the place a run earned, or nil to say nothing.
 function M.place_line(rank, improved)
   if not (rank and improved) then return nil end
-  return rank <= 10 and ("You're %s on the Top 10!"):format(M.ordinal(rank)) or ("You're %s of all sailors."):format(M.ordinal(rank))
+  return rank <= 10 and ("You're %s on the leaderboard!"):format(M.ordinal(rank)) or ("You're %s of all sailors."):format(M.ordinal(rank))
 end
 
 return M

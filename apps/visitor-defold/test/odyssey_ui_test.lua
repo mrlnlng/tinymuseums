@@ -81,6 +81,6 @@ test("odyssey ui: the game-over card's row is centred, fits the mock's width and
     for i = 2, n do ok(row[i].x > row[i - 1].x + row[i - 1].w, "a gap") end
     near(row[1].x + row[n].x + row[n].w, 2 * 683, 1e-9)
     ok(row[1].x > 0 and row[n].x + row[n].w < 1366)
-    eq(row[n].w, U.ROW.widths[4]) -- Top 10 stays last
+    eq(row[n].w, U.ROW.widths[4]) -- leaderboard stays last
   end
 end)

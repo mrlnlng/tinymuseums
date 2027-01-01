@@ -56,8 +56,8 @@ function M.button_pair(cx, cy, m)
   return left, right
 end
 
--- The game-over card's row: try again, Share (not in the installed app), Back to museum, Top 10.
-M.ROW = { widths = { 250, 150, 270, 170 }, h = 74, gap = 18 }
+-- The game-over card's row: try again, Share (not in the installed app), Back to museum, leaderboard.
+M.ROW = { widths = { 250, 150, 270, 230 }, h = 74, gap = 18 }
 function M.button_row(cx, cy, m, share)
   local widths = share and M.ROW.widths or { M.ROW.widths[1], M.ROW.widths[3], M.ROW.widths[4] }
   local gap, total = M.ROW.gap * m, -M.ROW.gap * m

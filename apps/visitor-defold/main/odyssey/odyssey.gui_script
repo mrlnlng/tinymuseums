@@ -22,7 +22,6 @@ local Wardrobe = require "lua.wardrobe"
 local Owned = require "lua.owned"
 local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
-local Orientation = require "lua.orientation"
 local Session = require "main.session"
 local Account = require "main.account"
 local Site = require "main.site"
@@ -34,6 +33,7 @@ local ellipsis = require("lua.guestboard").ellipsis
 local AUDIO, HUD, LOADER = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "bootstrap:/odyssey#loader"
 local ECONOMY = "bootstrap:/economy#economy"
 local PRESS, BACK, ENTER, JUMP, UP, DOWN = hash("press"), hash("back"), hash("enter"), hash("jump"), hash("up"), hash("down")
+local TOUCH = hash("paint_touch") -- every finger on the screen
 local SIZE = { ui = 32, body = 32, title = 48 } -- the fonts' design sizes (main/gui/*.font)
 
 local function hex(s, a)
@@ -153,7 +153,8 @@ end
 local function apply_sheet(self)
   local S = self.S
   gui.set_scale(self.sheet, vmath.vector3(S.css, S.css, 1))
-  gui.set_position(self.sheet, vmath.vector3(S.left, S.top, 0))
+  local at = self.up and self.up.screen or { x = 0, y = 0 }
+  gui.set_position(self.sheet, vmath.vector3(S.left + at.x * S.css, S.top - at.y * S.css, 0))
   gui.set_alpha(self.sheet, self.alpha)
 end
 
@@ -162,22 +163,63 @@ local function sync(self)
   local sig = ("%.2f %.2f %.4f"):format(S.css_w, S.css_h, S.css)
   if sig == self.screen_sig then return false end
   self.screen_sig, self.S, self.W, self.H = sig, S, S.css_w, S.css_h
+  -- Upright: W x H and the sheet are the handheld's screen, not the window.
+  self.up = UI.handheld(S.css_w, S.css_h, S.safe)
+  if self.up then self.W, self.H = self.up.screen.w, self.up.screen.h end
   apply_sheet(self)
   return true
 end
 
 -- Design px (the sea scene's 4804x2023 canvas) to CSS px, and the CSS px from the window's top to the scene's
 -- top: by height on a 16:9 or wider window, by width on a narrower one, sat on the bottom (lua/odyssey_ui.lua).
-local function sea_scale(self) return UI.sea_fit(self.W, self.H, CFG.canvas.height) end
+-- Third: CSS px the boat and what floats is moved by (the handheld tucks the boat to the left).
+local function sea_scale(self)
+  if self.up then return UI.upright_fit(self.W, self.H, CFG.canvas.height) end
+  local s, top = UI.sea_fit(self.W, self.H, CFG.canvas.height)
+  return s, top, 0
+end
+
+-- Design px of sea the rules look ahead: on the handheld as far as on a sideways window, so a run is the same one.
+local function view_w(self)
+  local w = self.W / sea_scale(self)
+  return self.up and math.max(w, CFG.canvas.height * UI.SEA_MIN_ASPECT) or w
+end
 
 -- The landing composition: the 1366x768 mock, fitted and centred; m is CSS px per mock px.
+local UPRIGHT_MOCK = { w = 732, h = 808 }
 local function mock_fit(self)
+  if self.up then
+    local m = self.W / UPRIGHT_MOCK.w
+    return m, 0, self.H - UPRIGHT_MOCK.h * m
+  end
   local m = math.min(self.W / MOCK.width, self.H / MOCK.height)
   return m, (self.W - MOCK.width * m) / 2, (self.H - MOCK.height * m) / 2
 end
 
-local function landing_element(name)
-  for _, e in ipairs(Data.landing.elements) do if e.name == name then return e end end
+-- The beach on the handheld, in px of UPRIGHT_MOCK: what is not named stays away.
+local UPRIGHT_BEACH = {
+  wave_crest_right = { x = 380, y = 464, scale = 0.448 }, beach_sand = { x = -80, y = 524, scale = 0.861 },
+  sandcastle = { x = 132, y = 452, scale = 0.433 }, boat_sail = { x = 438, y = 314, scale = 0.28 }, boat_hull = { x = 370, y = 510, scale = 0.33 },
+  message_bottle = { x = 250, y = 648, scale = 0.45 }, hermit_crab = { x = 420, y = 654, w = 70, h = 62 },
+  player_character = { x = 28, y = 464, w = 168, h = 210 },
+}
+local upright_elements
+local function landing_elements(self)
+  if not self.up then return Data.landing.elements end
+  if not upright_elements then
+    upright_elements = {}
+    for _, e in ipairs(Data.landing.elements) do
+      local u = UPRIGHT_BEACH[e.name]
+      if u then
+        upright_elements[#upright_elements + 1] = { z = e.z, name = e.name, file = e.file, x = u.x, y = u.y, scale = u.scale, w = u.w, h = u.h }
+      end
+    end
+  end
+  return upright_elements
+end
+
+local function landing_element(self, name)
+  for _, e in ipairs(landing_elements(self)) do if e.name == name then return e end end
 end
 
 ---------------------------------------------------------------- boat geometry
@@ -201,17 +243,17 @@ end
 
 -- A boat part's rect in CSS px sailing in the sea, at a lane pose (dy design px down, scale k) and bob.
 local function play_rect(self, part, dy, k, bob)
-  local s, top = sea_scale(self)
+  local s, top, shift = sea_scale(self)
   local dx, ddy, w, h = part_geom(self, part)
   local px = BOAT.group_origin.x + PIVOT.x + (dx - PIVOT.x) * k
   local py = BOAT.group_origin.y + dy + bob + PIVOT.y + (ddy - PIVOT.y) * k
-  return { px * s, top + py * s, w * k * s, h * k * s }
+  return { px * s + shift, top + py * s, w * k * s, h * k * s }
 end
 
 -- The sail and hull on the beach (landing_scene.json: the sail and hull are scaled apart, no one inside).
 local function home_rect(self, name)
   local m, ox, oy = mock_fit(self)
-  local e = landing_element(name)
+  local e = landing_element(self, name)
   local L = Data.layers[PART_LAYER[name]]
   return { ox + e.x * m, oy + e.y * m, L.w * e.scale * m, L.h * e.scale * m }
 end
@@ -221,7 +263,84 @@ end
 -- The HUD: the timer pill top-left, "N x" and the life ring top-right, the points with the stamp meter under
 -- them, and the round button beside the timer: pause during a run, the way out otherwise (lua/odyssey_ui.lua
 -- hud_button). It keeps a floor size on small phones (lua/odyssey_ui.lua hud_scale).
+local function build_upright_hud(self)
+  local m = self.W / 366
+  self.hud_m = m
+  local stats = layer(self.hud)
+  self.hud_stats, self.hud_x, self.hud_pause = stats, nil, nil
+  kit_box(stats, "btn_rect_cream", 8 * m, 9 * m, 84 * m, 40 * m, true)
+  kit_box(stats, "i_timer", 14 * m, 15 * m, 23 * m, 25 * m)
+  self.timer_text = text(stats, Odyssey.clock(self.game.elapsed), 62 * m, 26 * m, 17 * m, "ui", BROWN)
+  box(stats, "cozy-score-plaque", 98 * m, 8 * m, 122 * m, 42 * m)
+  kit_box(stats, "i_star", 106 * m, 15 * m, 27 * m, 25 * m)
+  self.points_text = text(stats, "0", 173 * m, 29 * m, 20 * m, "ui", CREAM)
+  kit_box(stats, "btn_pill_yellow", 225 * m, 13 * m, 60 * m, 33 * m, true)
+  self.mult_text = text(stats, "x1", 255 * m, 27 * m, 16 * m, "ui", BROWN)
+  -- The rings left stand in front of the life ring.
+  self.rings_text = text(stats, tostring(self.game.rings), 302 * m, 29 * m, 28 * m, "body", NAVY)
+  box(stats, "cozy-life-ring", 316 * m, 7 * m, 42 * m, 44 * m)
+  local sx, my, sw, mh = 93 * m, 56 * m, 180 * m, 25 * m
+  box(stats, "cozy-stamp-tube", sx, my, sw, mh)
+  local clip = box(stats, nil, sx, my, 1, mh)
+  gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(clip, false)
+  box(clip, "cozy-stamp-tube-full", 0, 0, sw, mh)
+  self.meter_clip, self.meter_box = clip, { w = sw, h = mh }
+  self.meter_text = text(stats, "", self.W / 2, 91 * m, 15 * m, "body", NAVY)
+  self.hud_hits = {}
+end
+
+-- The handheld round the screen, over everything in it. Its rects are the window's; the sheet starts at the screen.
+local function build_console(self)
+  self.console = nil
+  local C = self.up
+  if not C then return end
+  local u, at, S = C.u, C.screen, self.S
+  local n = layer(self.root)
+  gui.set_position(n, vmath.vector3(-at.x, at.y, 0))
+  box(n, "cozy-hh-shell", 0, C.base - 1, S.css_w, S.css_h - C.base + 1)
+  if at.y > 12 * u then box(n, nil, 0, 0, S.css_w, at.y - 12 * u + 1, hex("5a1730")) end -- under a notch
+  local frame = box(n, "cozy-hh-bezel", 0, at.y - 12 * u, S.css_w * 2 / u, (C.base - at.y + 12 * u) * 2 / u)
+  gui.set_slice9(frame, vmath.vector4(100, 100, 100, 100))
+  gui.set_scale(frame, vmath.vector3(u / 2, u / 2, 1))
+  text(n, "Tiny Museum", S.css_w / 2, C.base - 16 * u, 15 * u, "title", hex("f7c9d5"))
+  box(n, "cozy-hh-grille", S.css_w - 74 * u, C.pause.y - 12 * u, 60 * u, 44 * u)
+  self.console = { node = n, steer = {} }
+  for dir, name in pairs({ [-1] = "up", [1] = "down" }) do
+    local r = C[name]
+    self.console.steer[dir] = box(n, "cozy-hh-" .. name, r.x - 6 * u, r.y - 6 * u, 158 * u, 167 * u)
+  end
+  for _, name in ipairs({ "pause", "leave" }) do
+    local r = C[name]
+    local pill = layer(n)
+    box(pill, "cozy-hh-pill", r.x, r.y, r.w, r.h)
+    text(pill, name == "pause" and "Pause" or "Leave", r.x + r.w / 2, r.y + 35 * u, 15 * u, "ui", hex("8f183c"))
+    self.console[name] = pill
+  end
+end
+
+-- What the handheld's buttons do now: steering and Pause belong to a run. Leave during one pauses it first, so a slip
+-- of the thumb does not end it.
+local function sync_console(self)
+  local C, g = self.console, self.game
+  if not C then return end
+  local running = g.phase == "playing" and not g.paused
+  for _, n in pairs(C.steer) do gui.set_alpha(n, running and 1 or 0.45) end
+  gui.set_enabled(C.pause, g.phase == "playing")
+  gui.set_enabled(C.leave, not self.tutorial)
+  local function hit(label, r, fn)
+    local u, at = self.up.u, self.up.screen
+    return { label = label, r = { x = r.x - at.x - 10 * u, y = r.y - at.y - 10 * u, w = r.w + 20 * u, h = r.h + 34 * u }, fn = fn }
+  end
+  self.hud_hits = { hit("close", self.up.leave, function() if running then self.pause_run(self) else self.leave(self) end end) }
+  if g.phase == "playing" then
+    self.hud_hits[2] = hit("pause", self.up.pause, function() if running then self.pause_run(self) else self.resume_run(self) end end)
+  end
+end
+
 local function build_hud(self)
+  self.timer_shown, self.points_shown, self.mult_shown, self.rings_shown, self.meter_shown, self.meter_frac = nil, nil, nil, nil, nil, nil
+  if self.up then return build_upright_hud(self) end
   local m = UI.hud_scale(mock_fit(self), self.W)
   self.hud_m = m
   local hud = self.hud
@@ -232,13 +351,11 @@ local function build_hud(self)
   kit_box(stats, "btn_rect_cream", px, py, pw, ph, true)
   kit_box(stats, "i_timer", px + 13 * m, py + 7 * m, 32 * m, 34 * m)
   self.timer_text = text(stats, Odyssey.clock(self.game.elapsed), px + 98 * m, py + ph * 0.43, 21 * m, "ui", BROWN)
-  self.timer_shown = nil
   -- The points, top middle, with the multiplier beside them.
   local sw, sx = 210 * m, self.W / 2 - 105 * m - 36 * m
   box(stats, "cozy-score-plaque", sx, py - 2 * m, sw, ph + 4 * m)
   kit_box(stats, "i_star", sx + 16 * m, py + 8 * m, 38 * m, 35 * m)
   self.points_text = text(stats, "0", sx + 132 * m, py + ph / 2, 24 * m, "ui", CREAM)
-  self.points_shown = nil
   -- Reveal the water through a mask so its bubbles and the wood frame keep their shape at any fill.
   local my, mh = py + ph + 25 * m, 31 * m
   box(stats, "cozy-stamp-tube", sx, my, sw, mh)
@@ -249,16 +366,13 @@ local function build_hud(self)
   self.meter_clip = clip
   self.meter_box = { w = sw, h = mh }
   self.meter_text = text(stats, "", sx + sw / 2, my - 11 * m, 18 * m, "body", NAVY)
-  self.meter_shown, self.meter_frac = nil, nil
   local bw, bx = 66 * m, sx + sw + 8 * m
   kit_box(stats, "btn_pill_yellow", bx, py + 5 * m, bw, ph - 10 * m, true)
   self.mult_text = text(stats, "x1", bx + bw / 2, py + ph * 0.44, 19 * m, "ui", BROWN)
-  self.mult_shown = nil
   local rw, rh = 60 * m, 63 * m
   local rx = self.W - 31 * m - rw
   box(stats, "cozy-life-ring", rx, 18 * m, rw, rh)
-  self.rings_text = text(stats, tostring(self.game.rings), rx + rw / 2, 18 * m + rh / 2, 27 * m, "body", NAVY)
-  self.rings_shown = nil
+  self.rings_text = text(stats, tostring(self.game.rings), rx - 20 * m, 18 * m + rh / 2, 36 * m, "body", NAVY) -- in front of the ring
   -- The round button: bigger than the old close button (a finger-sized target on a phone held sideways).
   local r = 27 * m
   local cx, cy = px + pw + 12 * m + r, py + ph / 2
@@ -270,6 +384,7 @@ end
 
 -- The round button's look and what a tap on it does, for the phase (lua/odyssey_ui.lua hud_button).
 local function sync_hud_button(self)
+  if self.up then return sync_console(self) end
   local kind = UI.hud_button(self.game.phase, self.game.paused)
   if not self.hud_x then return end
   gui.set_enabled(self.hud_x, kind == "leave")
@@ -297,7 +412,7 @@ end
 local function build_landing(self)
   local m, ox, oy = mock_fit(self)
   self.home_parts, self.twinkle = {}, {}
-  for _, e in ipairs(Data.landing.elements) do
+  for _, e in ipairs(landing_elements(self)) do
     if e.z < 20 and e.name ~= "bg_sky" then
       if e.name == "boat_sail" or e.name == "boat_hull" then
         local r = home_rect(self, e.name)
@@ -315,7 +430,7 @@ local function build_landing(self)
         self.twinkle[#self.twinkle + 1] = box(self.land, e.file, ox + e.x * m, oy + e.y * m, st.w * e.scale * m, st.h * e.scale * m)
       elseif e.file and Data.sizes[e.file] then
         local size = Data.sizes[e.file]
-        if e.name == "beach_sand" then edge_fills(self, m, ox, oy, e) end
+        if e.name == "beach_sand" and not self.up then edge_fills(self, m, ox, oy, e) end
         box(self.land, e.file, ox + e.x * m, oy + e.y * m, size.w * e.scale * m, size.h * e.scale * m)
       end
     end
@@ -394,7 +509,16 @@ local function build_tutorial(self)
   local w, h = 683, 399
   local m = math.min(self.W / w, self.H / h)
   local ox, oy = (self.W - w * m) / 2, (self.H - h * m) / 2
+  local mid, close = 341, { step == 0 and 578 or 633, step == 0 and 32 or 11 }
+  -- The handheld's screen shows the part of the picture that is being told about, at the full height.
+  if self.up then
+    m = self.H / h
+    local shown = self.W / m
+    local from = math.min(w - shown, ({ [0] = 160, 70, 290, 130 })[step])
+    ox, oy, mid, close = -from * m, 0, from + shown / 2, { from + shown - 46, 8 }
+  end
   local ink = hex("422920")
+  local aside = self.up and ({ [0] = 0, -160, -6, -195 })[step] or 0 -- the words move in with the picture
   local function art(name, x, y, width, height, color)
     return box(ui, name and ("tut-" .. name), ox + x * m, oy + y * m, width * m, height * m, color)
   end
@@ -411,7 +535,17 @@ local function build_tutorial(self)
   box(ui, nil, 0, 0, self.W, self.H, hex("274a64"))
   art(TUTORIAL_SEAS[step], 0, 0, w, h)
   art(nil, 0, 0, w, h, hex("1c304e", step == 0 and 0.4 or 0.19))
-  if step == 0 then
+  if step == 0 and self.up then
+    art("ribbon", mid - 150, 22, 300, 56)
+    label("How to Play", mid, 45, 24)
+    for i, row in ipairs({ { "boat", 56, 65, "Steer with the\ntwo buttons" }, { "star", 76, 55, "Catch stars" }, { "rock", 76, 58, "Dodge rocks:\nthe big ones cost a life" } }) do
+      local y = 92 + (i - 1) * 76
+      local card = box(ui, nil, ox + (mid - 160) * m, oy + y * m, 320 * m, 70 * m)
+      Dobo.skin(card, "btn_rect_cream", 320 * m, 70 * m, 1, true)
+      art(row[1], mid - 110 - row[2] / 2, y + 33 - row[3] / 2, row[2], row[3])
+      label(row[4], mid + 42, y + 31, 18)
+    end
+  elseif step == 0 then
     art("panel", 80, 42, 523, 275)
     art("ribbon", 196, 65, 290, 54)
     label("How to Play", 341, 86, 22)
@@ -434,36 +568,36 @@ local function build_tutorial(self)
     label("Dodge rocks", 489, 254, 15, CREAM)
   else
     for i = 1, 3 do
-      art("dot", 314 + (i - 1) * 20, 23, 14, 14, i == step and GOLD or CREAM)
+      art("dot", mid - 27 + (i - 1) * 20, 23, 14, 14, i == step and GOLD or CREAM)
     end
     if step == 1 then
-      art("bubble", 380, 76, 200, 91)
-      label("Swipe up or down to\nride a new wave!", 480, 115, 15)
+      art("bubble", 380 + aside, 76, 200, 91)
+      label(self.up and "Press a button to\nride a new wave!" or "Swipe up or down to\nride a new wave!", 480 + aside, 115, 15)
       local up = art("tri_up", 299, 166, 66, 36)
       local down = art("tri_down", 299, 296, 66, 36)
       local up_pos, down_pos = gui.get_position(up), gui.get_position(down)
       gui.animate(up, "position.y", up_pos.y + 8 * m, gui.EASING_INOUTSINE, 0.75, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
       gui.animate(down, "position.y", down_pos.y - 8 * m, gui.EASING_INOUTSINE, 0.75, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
     elseif step == 2 then
-      art("bubble", 440, 190, 199, 91)
-      art("check", 461, 214, 28, 27)
-      label("Catch the stars!", 553, 229, 17)
+      art("bubble", 440 + aside, 190, 199, 91)
+      art("check", 461 + aside, 214, 28, 27)
+      label("Catch the stars!", 553 + aside, 229, 17)
       for _, x in ipairs({ 452, 539, 627 }) do
         art("highlight", x - 51, 293, 102, 102)
       end
     else
-      art("bubble", 464, 101, 199, 91)
-      label("Rock ahead! Swipe\naway to dodge it.", 564, 139, 15)
+      art("bubble", 464 + aside, self.up and 46 or 101, 199, 91)
+      label(self.up and "Rock ahead! Steer\naway to dodge it." or "Rock ahead! Swipe\naway to dodge it.", 564 + aside, self.up and 84 or 139, 15)
       art("warn_red", 391, 149, 38, 40)
       art("tri_down", 294, 291, 55, 30)
     end
   end
 
-  local close_x, close_y = step == 0 and 578 or 633, step == 0 and 32 or 11
+  local close_x, close_y = close[1], close[2]
   art("x", close_x, close_y, 39, 41)
   hit("tutorial_close", close_x - 5, close_y - 5, 49, 51, self.dismiss_tutorial)
-  local cx = 341
-  local y, width, height = step == 0 and 298 or 333, step == 0 and 140 or 114, step == 0 and 62 or 51
+  local cx = self.up and step == 2 and mid - 118 or mid -- clear of the stars
+  local y, width, height = step == 0 and (self.up and 326 or 298) or 333, step == 0 and 140 or 114, step == 0 and 62 or 51
   art("btn_yellow", cx - width / 2, y, width, height)
   label(step == 0 and "Let's sail!" or step == 3 and "Go!" or "Next", cx, y + height * 0.45, 19)
   hit("tutorial_next", cx - width / 2, y, width, height, self.advance_tutorial)
@@ -511,6 +645,92 @@ local function build_board(self, m, oy)
   self.ui_hits[1] = { label = "board_close", r = r, fn = function() self:show_board(false) end }
 end
 
+-- The handheld's cards: one page, its lines and its buttons, in px of a 366 x 396 screen scaled to fit.
+local function card_fit(self)
+  local m = math.min(self.W / 366, self.H / 396)
+  return m, (self.W - 366 * m) / 2
+end
+
+local function page(ui, x, y, w, h, m)
+  local n = box(ui, "cozy-hh-page", x, y, w * 2 / m, h * 2 / m)
+  gui.set_slice9(n, vmath.vector4(40, 40, 40, 40))
+  gui.set_scale(n, vmath.vector3(m / 2, m / 2, 1))
+end
+
+local function build_upright_board(self)
+  local ui, board = self.ui, self.board
+  local m, ox = card_fit(self)
+  local function X(x) return ox + x * m end
+  page(ui, X(4), 2 * m, 358 * m, 332 * m, m)
+  text(ui, "Leaderboard", X(183), 32 * m, 28 * m, "title", NAVY)
+  local px = 17 * m
+  local function width(s) return resource.get_text_metrics(gui.get_font_resource("ui"), s).width * px / SIZE.ui end
+  for i, r in ipairs(board and board.rows or {}) do
+    local y = (64 + (i - 1) * 24) * m
+    if r.mine then gui.set_color(box(ui, nil, X(20), y - 12 * m, 326 * m, 24 * m), hex("f7b92b", 0.45)) end
+    text_at(ui, tostring(r.rank), X(46), y, px, "ui", BROWN, gui.PIVOT_E)
+    local score = thousands(r.points)
+    text_at(ui, score, X(338), y, px, "ui", NAVY, gui.PIVOT_E)
+    text_at(ui, ellipsis(r.name, 270 * m - width(score), width), X(58), y, px, "ui", NAVY, gui.PIVOT_W)
+  end
+  local note = Board.footer(self.board_state, board, self.member)
+  if note then
+    local empty = not board or #board.rows == 0
+    local n = text(ui, note, X(183), (empty and 170 or 306) * m, 15 * m, "body", BROWN)
+    gui.set_size(n, vmath.vector3(320 * SIZE.body / 15, 100, 0))
+    gui.set_line_break(n, true)
+  end
+  local r = button(ui, "Close", X(183), 364 * m, 220 * m, 52 * m, 0.8 * m, true)
+  self.ui_hits[1] = { label = "board_close", r = r, fn = function() self:show_board(false) end }
+end
+
+local function share_score(self, points)
+  play("click")
+  Share.send(Share.odyssey_text(thousands(points), Share.link(Share.PATHS.odyssey)))
+  self.sharing = true
+end
+
+local function build_upright_ui(self)
+  local g, ui = self.game, self.ui
+  local m, ox = card_fit(self)
+  local function X(x) return ox + x * m end
+  local function add(i, name, label, x, y, w, h, fn, size)
+    self.ui_hits[i] = { label = name, r = button(ui, label, X(x), y * m, w * m, h * m, (size or 0.8) * m, true), fn = fn }
+  end
+  local function board() self:show_board(true) end
+  if g.phase == "home" then
+    box(ui, "ui_title_scroll", X(18), 6 * m, 330 * m, 158 * m)
+    text(ui, "The Odyssey Dash", X(183), 61 * m, 25 * m, "title", NAVY)
+    text(ui, "Sail far, catch the treasure,\ndodge the rocks!", X(183), 106 * m, 16 * m, "body", NAVY)
+    add(1, "start", "START SAILING", 183, 198, 236, 60, function() self:start() end, 0.85)
+    add(2, "how_to_play", "How to Play", 96, 364, 158, 54, function() self:show_tutorial() end, 0.7)
+    add(3, "top10", "Leaderboard", 268, 364, 170, 54, board, 0.7)
+    return
+  end
+  local paused = g.phase == "playing" and g.paused
+  if g.phase ~= "game_over" and not paused then return end
+  local r = g.result or { points = g.points, seconds = math.floor(g.elapsed), stamps = 0 }
+  local per = Tuning.stamps.points_per_stamp
+  local stamps = paused and UI.pause_line(Odyssey.stamps_for(g.points), per) or UI.result_stamp_line(r.stamps, Odyssey.next_stamp(r.points), per)
+  page(ui, X(4), 2 * m, 358 * m, 246 * m, m)
+  text(ui, paused and "Paused" or r.best and r.points > 0 and "New best!" or "Good run!", X(183), 42 * m, 32 * m, "title", NAVY)
+  text(ui, thousands(r.points) .. " points", X(183), 86 * m, 28 * m, "body", NAVY)
+  text(ui, Odyssey.clock(r.seconds) .. " at sea", X(183), 120 * m, 18 * m, "body", NAVY)
+  local n = text(ui, (stamps:gsub("  ·  ", "\n")), X(183), 158 * m, 18 * m, "body", NAVY)
+  gui.set_size(n, vmath.vector3(300 * SIZE.body / 18, 100, 0))
+  gui.set_line_break(n, true)
+  text(ui, not paused and self.place_line or ("Best  %s"):format(thousands(g.best)), X(183), 206 * m, 18 * m, "body", RED)
+  if paused then
+    add(1, "resume", "Keep sailing", 183, 284, 300, 62, function() self:resume_run() end, 0.9)
+    self.ui_hits[2] = { label = "museum", r = button(ui, "Back to museum", X(183), 354 * m, 300 * m, 56 * m, 0.9 * m), fn = function() self.leave(self) end }
+    return
+  end
+  add(1, "retry", "Try again!", 183, 284, 330, 62, function() self:retry() end, 0.9)
+  local share = Share.available()
+  add(3, "top10", "Leaderboard", share and 261 or 183, 354, share and 174 or 330, 56, board, 0.75)
+  if share then add(2, "share", "Share", 93, 354, 150, 56, function() share_score(self, r.points) end, 0.75) end
+end
+
 -- The beach title scroll and the voyage log for a paused or finished run.
 local function build_ui(self)
   local g = self.game
@@ -518,9 +738,13 @@ local function build_ui(self)
   local ui = self.ui
   self.ui_hits = {}
   if self.tutorial then build_tutorial(self); return end
-  if self.board_open then build_board(self, m, oy); return end
+  if self.board_open then
+    if self.up then build_upright_board(self) else build_board(self, m, oy) end
+    return
+  end
+  if self.up then return build_upright_ui(self) end
   if g.phase == "home" then
-    local e = landing_element("ui_title_scroll")
+    local e = landing_element(self, "ui_title_scroll")
     box(ui, "ui_title_scroll", ox + e.x * m, oy + e.y * m, e.w * m, e.h * m)
     text(ui, "The Odyssey Dash", ox + 650 * m, oy + 203 * m, 40 * m, "title", NAVY)
     text(ui, "Sail as far as you can, catch the treasure,\ndodge the rocks! Points become stamps.", ox + 650 * m, oy + 285 * m, 22 * m, "body", NAVY)
@@ -577,11 +801,7 @@ local function build_ui(self)
     b, c = row[1], row[2]
     if s then
       local rs = button(ui, "Share", s.x + s.w / 2, s.y + s.h / 2, s.w, s.h, m, true)
-      self.ui_hits[4] = { label = "share", r = rs, fn = function()
-        play("click")
-        Share.send(Share.odyssey_text(thousands(r.points), Share.link(Share.PATHS.odyssey)))
-        self.sharing = true
-      end }
+      self.ui_hits[4] = { label = "share", r = rs, fn = function() share_score(self, r.points) end }
     end
     local rc = button(ui, "Leaderboard", c.x + c.w / 2, c.y + c.h / 2, c.w, c.h, m, true)
     self.ui_hits[3] = { label = "top10", r = rc, fn = function() self:show_board(true) end }
@@ -596,15 +816,19 @@ end
 local function probe_hits(self)
   if not Session.hooks then return end
   local parts = {}
+  local at = self.up and self.up.screen or { x = 0, y = 0 }
+  for name, steer in pairs(self.up and { up = self.up.up, down = self.up.down } or {}) do
+    parts[#parts + 1] = ("steer_%s:%.1f,%.1f,%.1f,%.1f"):format(name, steer.x, steer.y, steer.w, steer.h)
+  end
   for _, list in ipairs({ self.hud_hits, self.ui_hits }) do
-    for _, h in ipairs(list) do parts[#parts + 1] = ("%s:%.1f,%.1f,%.1f,%.1f"):format(h.label, h.r.x, h.r.y, h.r.w, h.r.h) end
+    for _, h in ipairs(list) do parts[#parts + 1] = ("%s:%.1f,%.1f,%.1f,%.1f"):format(h.label, h.r.x + at.x, h.r.y + at.y, h.r.w, h.r.h) end
   end
   probe(("TM_ODYSSEY_HITS %s %s"):format(self.game.phase, table.concat(parts, " ")))
 end
 
 local function new_ui_layer(self)
   if self.ui then gui.delete_node(self.ui) end
-  self.ui = layer(self.root)
+  self.ui = layer(self.content)
   build_ui(self)
   probe_hits(self)
 end
@@ -616,7 +840,10 @@ local function enter_scene(self)
   gui.set_enabled(self.sea, ph ~= "home")
   gui.set_enabled(self.ui, ph == "home" or ph == "game_over" or (ph == "playing" and self.game.paused))
   gui.set_alpha(self.ui, 1)
-  if self.hud_stats then gui.set_enabled(self.hud_stats, ph ~= "home" and ph ~= "intro") end
+  if self.hud_stats then
+    -- The handheld's cards cover the numbers.
+    gui.set_enabled(self.hud_stats, ph == "playing" and not (self.up and self.game.paused) or ph == "game_over" and not self.up)
+  end
   gui.set_enabled(self.hud, not self.tutorial)
   sync_hud_button(self)
   if self.tutorial then self.hud_hits = {} end
@@ -627,17 +854,18 @@ end
 local function build_all(self)
   if self.root then gui.delete_node(self.root) end
   local g = self.game
-  g.view_w = self.W / sea_scale(self)
+  g.view_w = view_w(self)
   self.root = layer(self.sheet)
+  self.content = layer(self.root)
   -- The sky covers the whole window, anchored to the top; it pans very slowly with the run.
   local SK = Data.layers.bg_sky
   self.sky_k = math.max(self.H / SK.h, self.W / SK.w)
-  self.sky = box(self.root, "01_bg_sky", 0, 0, SK.w * self.sky_k, SK.h * self.sky_k)
-  self.land = layer(self.root)
-  self.sea = layer(self.root)
-  self.hud = layer(self.root)
+  self.sky = box(self.content, "01_bg_sky", 0, 0, SK.w * self.sky_k, SK.h * self.sky_k)
+  self.land = layer(self.content)
+  self.sea = layer(self.content)
+  self.hud = layer(self.content)
   self.ui = nil
-  self.parts, self.objs, self.crab = {}, {}, nil
+  self.parts, self.objs, self.warn, self.crab = {}, {}, {}, nil
   build_landing(self)
   build_sea(self)
   self.boat_lane = 2
@@ -652,6 +880,7 @@ local function build_all(self)
     gui.set_enabled(self.parts.hero, false)
   end
   build_hud(self)
+  build_console(self)
   new_ui_layer(self)
   local m = mock_fit(self)
   -- Idle life on the beach: the crab scuttles, the stars twinkle.
@@ -754,11 +983,11 @@ end
 
 local function layout_objects(self)
   local g = self.game
-  local s, top = sea_scale(self)
+  local s, top, shift = sea_scale(self)
   local now = socket.gettime()
   local seen = {}
   for _, o in ipairs(g.objects) do
-    local x = (BOAT.screen_x + (o.x - g.distance)) * s
+    local x = (BOAT.screen_x + (o.x - g.distance)) * s + shift
     if x + o.w * s > -50 and x < self.W + 50 then
       local v = self.objs[o.id]
       if not v then v = new_object(self, o); self.objs[o.id] = v end
@@ -793,6 +1022,29 @@ local function layout_objects(self)
   end
   for id, v in pairs(self.objs) do
     if not seen[id] then delete_object(v); self.objs[id] = nil end
+  end
+end
+
+-- The handheld's signs for what is about to sail in (lua/odyssey_ui.lua warnings).
+local function layout_warnings(self)
+  if not self.up then return end
+  local g = self.game
+  local s, top = sea_scale(self)
+  local edge = UI.UPRIGHT.left + UI.UPRIGHT.view
+  local due = UI.warnings(g.objects, g.distance, BOAT.screen_x, edge, math.max(edge, CFG.canvas.height * UI.SEA_MIN_ASPECT))
+  local size = self.W * 0.1
+  for lane = 0, g:lane_count() - 1 do
+    local n, o = self.warn[lane], due[lane]
+    if not n then
+      n = box(self.sea, "warn_big", 0, 0, 1, 1)
+      self.warn[lane] = n
+    end
+    gui.set_enabled(n, o ~= nil)
+    if o then
+      gui.play_flipbook(n, MARK[o.kind].sign)
+      place(n, self.W - size - 6, top + (g:lane_y(lane) + 30) * s - size, size, size * 0.9)
+      gui.set_alpha(n, 0.7 + 0.3 * math.sin(socket.gettime() * 10))
+    end
   end
 end
 
@@ -904,7 +1156,7 @@ local function save_best(self) sys.save(SAVE, { best_points = self.game.best, tu
 -- A number that floats up from where it was earned or lost and fades: "+20" in gold, "-25" in red.
 local function float_points(self, points, x, y, find)
   if points == 0 then return end
-  local m = mock_fit(self)
+  local m = self.up and self.W / 520 or mock_fit(self)
   local n = text(self.sheet, (points > 0 and "+%d" or "%d"):format(points), x, y, (points >= 100 and 30 or 24) * m, "ui",
     points > 0 and PLUS or RED)
   gui.set_outline(n, points > 0 and BROWN or hex("ffffff"))
@@ -925,8 +1177,8 @@ local function toast(self, words, hold, tone)
   if self.toast_node then gui.delete_node(self.toast_node) end
   -- Under the points and the stamp meter.
   local n = layer(self.sheet)
-  gui.set_position(n, vmath.vector3(self.W / 2, -math.max(170 * m, 166 * (self.hud_m or m)), 0))
-  local px = math.max(12, 19 * m)
+  gui.set_position(n, vmath.vector3(self.W / 2, -(self.up and 122 * self.hud_m or math.max(170 * m, 166 * (self.hud_m or m))), 0))
+  local px = self.up and 17 * self.hud_m or math.max(12, 19 * m)
   local measured = resource.get_text_metrics(gui.get_font_resource("body"), words).width
   px = math.min(px, (self.W - 48) * SIZE.body / math.max(1, measured))
   local w, h = measured * px / SIZE.body + 32, math.max(30, 1.7 * px)
@@ -1015,7 +1267,6 @@ local function leave(self)
     probe(("TM_ODYSSEY left points=%d stamps=%d"):format(r.points, r.stamps))
   end
   Overlays.set("odyssey", false)
-  Orientation.need_landscape(false)
   msg.post(HUD, "cover", { on = false })
   audio_off()
   play("close")
@@ -1035,7 +1286,7 @@ local function on_events(self, events)
       if self.parts.hero then gui.set_enabled(self.parts.hero, false) end
       gui.set_enabled(self.parts.character, true)
       gui.set_enabled(self.parts.outfit_helmet_greek, true)
-      if not self.hinted then self.hinted = true; toast(self, UI.steer_hint(touch_screen()), 2.4) end
+      if not self.hinted then self.hinted = true; toast(self, UI.steer_hint(touch_screen(), self.up ~= nil), 2.4) end
       new_ui_layer(self)
       enter_scene(self)
       music("odyssey-sea")
@@ -1044,24 +1295,24 @@ local function on_events(self, events)
     elseif e.kind == "loot" then
       -- Pickups in a row climb the three coin sounds: the 1st, the 2nd, then the 3rd and on (a hit resets the chain).
       play("odyssey-coin-" .. math.min(e.chain or 1, 3))
-      local s, top = sea_scale(self)
-      local x, y = (BOAT.screen_x + 560) * s, top + (self.game:lane_y(e.lane) - 60) * s
+      local s, top, shift = sea_scale(self)
+      local x, y = (BOAT.screen_x + 560) * s + shift, top + (self.game:lane_y(e.lane) - 60) * s
       burst(self, x, y, e.points >= 50 and 9 or 5, GOLD)
       float_points(self, e.points, x, y - 140 * s, self.game.loot_by[e.loot])
     elseif e.kind == "bump" or e.kind == "bonk" then
       play(e.kind == "bump" and "blip" or "warning")
       self.shake_t = e.kind == "bump" and 0.35 or 0.5
-      local s, top = sea_scale(self)
-      float_points(self, e.points or 0, (BOAT.screen_x + 560) * s, top + (self.game:lane_y(e.lane) - 260) * s)
+      local s, top, shift = sea_scale(self)
+      float_points(self, e.points or 0, (BOAT.screen_x + 560) * s + shift, top + (self.game:lane_y(e.lane) - 260) * s)
     elseif e.kind == "close_call" then
       -- A dodge at the last moment (lua/odyssey.lua close_calls): a small reward for steering well.
       play("tick"); toast(self, "Close call!", 0.6, "warning")
-      local s, top = sea_scale(self)
-      float_points(self, e.points, (BOAT.screen_x + 560) * s, top + (self.game:lane_y(self.game:draw_lane()) - 260) * s)
+      local s, top, shift = sea_scale(self)
+      float_points(self, e.points, (BOAT.screen_x + 560) * s + shift, top + (self.game:lane_y(self.game:draw_lane()) - 260) * s)
     elseif e.kind == "chain" then
       play("success"); toast(self, ("%d in a row!"):format(e.count), 0.8, "success")
-      local s, top = sea_scale(self)
-      float_points(self, e.points, (BOAT.screen_x + 760) * s, top + (self.game:lane_y(e.lane) - 300) * s)
+      local s, top, shift = sea_scale(self)
+      float_points(self, e.points, (BOAT.screen_x + 760) * s + shift, top + (self.game:lane_y(e.lane) - 300) * s)
     elseif e.kind == "stamp" then
       -- The meter under the points fills up and empties for the next stamp; it pops when one is earned.
       play("coin")
@@ -1102,7 +1353,7 @@ function init(self)
   gui.set_inherit_alpha(self.sheet, true)
   sync(self)
   local saved = sys.load(SAVE) or {}
-  self.game = Odyssey.new({ view_w = self.W / sea_scale(self), best = tonumber(saved.best_points) or 0 })
+  self.game = Odyssey.new({ view_w = view_w(self), best = tonumber(saved.best_points) or 0 })
   self.crew = Crew.of(current_look())
   probe("TM_ODYSSEY crew " .. Crew.kind_of(current_look()))
   self.leave = leave
@@ -1179,7 +1430,6 @@ function init(self)
   gui.set_render_order(4)
   build_all(self)
   Overlays.set("odyssey", true)
-  Orientation.need_landscape(true, "sail")
   msg.post(HUD, "cover", { on = true })
   msg.post(".", "acquire_input_focus")
   play("open")
@@ -1208,25 +1458,22 @@ function final(self)
   if self.closing then return end
   audio_off()
   Overlays.set("odyssey", false)
-  Orientation.need_landscape(false)
   msg.post(HUD, "cover", { on = false })
 end
 
 function update(self, dt)
   if self.closing then return end
-  if sync(self) then build_all(self) end
-  if self.alpha < 1 then self.alpha = math.min(1, self.alpha + dt / 0.25); gui.set_alpha(self.sheet, self.alpha) end
-  self.dt = dt
-  if self.net then self.net:update(dt) end
-  if Orientation.take_back() then leave(self); return end
-  local g = self.game
-  -- A phone held upright sees the page's turn card: the run pauses, so turning back shows the pause card rather
-  -- than dropping the player straight back into the sea.
-  if Orientation.blocked() then
-    if g.phase == "playing" and not g.paused then self.pause_run(self) end
-  else
-    on_events(self, g:tick(math.min(dt, 0.1)))
+  local was_up = self.up ~= nil
+  if sync(self) then
+    build_all(self)
+    -- A phone turned mid-run waits on the pause card until its player has hold of it again.
+    if was_up ~= (self.up ~= nil) and self.game.phase == "playing" then self.pause_run(self) end
   end
+  if self.alpha < 1 then self.alpha = math.min(1, self.alpha + dt / 0.25); gui.set_alpha(self.sheet, self.alpha) end
+  self.dt, self.steered = dt, nil
+  if self.net then self.net:update(dt) end
+  local g = self.game
+  on_events(self, g:tick(math.min(dt, 0.1)))
   if self.closing then return end
   if self.sharing then
     local outcome = Share.outcome()
@@ -1255,6 +1502,7 @@ function update(self, dt)
     local shake = self.shake_t and math.sin(self.shake_t * 45) * 8 * sea_scale(self) * math.min(1, self.shake_t / 0.35) or 0
     layout_boat(self, shake)
     layout_objects(self)
+    layout_warnings(self)
   end
   local label = Odyssey.clock(g.elapsed)
   if label ~= self.timer_shown then self.timer_shown = label; gui.set_text(self.timer_text, label) end
@@ -1293,7 +1541,8 @@ end
 local SWIPE = 22 -- CSS px a drag has to travel to be a swipe
 
 local function point(self, action)
-  return (action.x or 0) * self.S.css_w / 390, self.S.css_h - (action.y or 0) * self.S.css_h / 844
+  local at = self.up and self.up.screen or { x = 0, y = 0 }
+  return (action.x or 0) * self.S.css_w / 390 - at.x, self.S.css_h - (action.y or 0) * self.S.css_h / 844 - at.y
 end
 
 local function inside(r, x, y) return x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h end
@@ -1315,6 +1564,26 @@ local function lane_change(self, dir)
   if self.game:lane_change(dir) then play("tick") end
 end
 
+-- The handheld's two buttons, for a finger or the mouse. Each finger counts, so one thumb may still be down when the
+-- other presses; a first finger is also reported as the mouse, and that second report is dropped.
+local function steer(self, x, y)
+  if not self.up or self.game.phase ~= "playing" or self.game.paused then return false end
+  local at = self.up.screen
+  for dir, r in pairs({ [-1] = self.up.up, [1] = self.up.down }) do
+    if inside(r, x + at.x, y + at.y) then
+      if self.steered ~= dir then
+        self.steered = dir
+        lane_change(self, dir)
+        local n = self.console.steer[dir]
+        gui.set_color(n, vmath.vector4(0.78, 0.7, 0.75, 1))
+        gui.animate(n, "color", vmath.vector4(1, 1, 1, 1), gui.EASING_INQUAD, 0.16)
+      end
+      return true
+    end
+  end
+  return false
+end
+
 -- Enter or Space/Up (jump). A paused run goes on only with Enter or the card's button: Up is also the steering
 -- key, and a run should not restart under a key pressed out of habit.
 local function primary(self, action_id)
@@ -1326,7 +1595,7 @@ local function primary(self, action_id)
 end
 
 function on_input(self, action_id, action)
-  if self.closing or Orientation.blocked() then return true end
+  if self.closing then return true end
   if self.tutorial then
     if action.pressed then
       if action_id == BACK then self:dismiss_tutorial()
@@ -1349,6 +1618,10 @@ function on_input(self, action_id, action)
     return true
   end
   if (action_id == ENTER or action_id == JUMP) and action.pressed then primary(self, action_id); return true end
+  if action_id == TOUCH then
+    for _, f in ipairs(action.touch or {}) do if f.pressed then steer(self, point(self, f)) end end
+    return true
+  end
   if action_id == nil then
     -- A swipe fires as soon as the finger has moved far enough, so the boat answers while it is still down.
     if self.drag and action.x ~= nil and g.phase == "playing" and not self.drag.used then
@@ -1365,7 +1638,7 @@ function on_input(self, action_id, action)
     local x, y = point(self, action)
     if action.pressed then
       self.drag = { x = x, y = y, used = false }
-      if press_button(self, x, y) then
+      if press_button(self, x, y) or steer(self, x, y) or self.up and y > self.H then
         if self.drag then self.drag.used = true end
       elseif g.phase == "intro" then g:skip_intro(); self.drag.used = true end
     elseif action.released then

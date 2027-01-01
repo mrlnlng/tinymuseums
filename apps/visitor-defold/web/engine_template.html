@@ -1343,7 +1343,7 @@
 			var kept = false;
 			try { kept = sessionStorage.getItem(KEPT) === '1'; } catch (e) {}
 
-			// 'sideways' blocks (fishing and the Odyssey Dash, with Back; the verb is theirs to name); 'upright' can be dismissed (everywhere else).
+			// 'sideways' blocks (fishing, with Back; the verb is the game's to name); 'upright' can be dismissed (everywhere else).
 			function wanted() {
 				if (!coarse.matches || Math.min(window.innerWidth, window.innerHeight) > 500) return '';
 				var v = window.__tmView;

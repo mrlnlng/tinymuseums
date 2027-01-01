@@ -84,3 +84,23 @@ test("odyssey ui: the game-over card's row is centred, fits the mock's width and
     eq(row[n].w, U.ROW.widths[4]) -- leaderboard stays last
   end
 end)
+
+test("odyssey ui: the handheld is for upright windows, and its screen and buttons fit without touching", function()
+  for _, wh in ipairs({ { 667, 375 }, { 1366, 768 }, { 1024, 768 }, { 900, 900 } }) do eq(U.handheld(wh[1], wh[2]), nil) end
+  for _, wh in ipairs({ { 390, 844 }, { 390, 664 }, { 375, 553 }, { 320, 480 }, { 430, 932 }, { 820, 1180 } }) do
+    local safe = { top = 20, bottom = 20 }
+    local c = U.handheld(wh[1], wh[2], safe)
+    local s = c.screen
+    ok(s.y >= 20 and s.x > 0 and s.x + s.w < wh[1] and s.h > s.w * 0.75, wh[1] .. " screen " .. s.w .. "x" .. s.h)
+    ok(c.up.y > c.base and c.up.x > 0 and c.down.x + c.down.w < wh[1] and c.up.x + c.up.w < c.down.x)
+    ok(c.up.w >= 90, "a button for a thumb")
+    ok(c.pause.y > c.up.y + c.up.h and c.pause.y + c.pause.h < wh[2] - 20, "the pills are under them")
+  end
+end)
+
+test("odyssey ui: the handheld signs each lane's nearest obstacle that is not on its screen yet", function()
+  local objects = { { lane = 0, kind = "big_obstacle", x = 3000 }, { lane = 0, kind = "minor_obstacle", x = 2600 }, { lane = 1, kind = "loot", x = 2600 },
+    { lane = 1, kind = "big_obstacle", x = 1000 }, { lane = 2, kind = "big_obstacle", x = 9000 } }
+  local w = U.warnings(objects, 0, 263, 2433, 3596)
+  eq(w[0], objects[2]); eq(w[1], nil); eq(w[2], nil)
+end)

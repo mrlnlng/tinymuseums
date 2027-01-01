@@ -20,16 +20,11 @@ V.__sub = function(a, b) return vec(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w) 
 -- Loads the script into a fresh environment. W x H is the window in CSS px (a phone held sideways by default).
 local function harness(W, H)
   W, H = W or 667, H or 375
-  local h = { posts = {}, probes = {}, clock = 100, nodes = {}, blocked = false, taken_back = false }
-  local names = { "lua.screen", "lua.orientation", "lua.wardrobe", "lua.owned", "main.session", "lua.overlays" }
+  local h = { posts = {}, probes = {}, clock = 100, nodes = {} }
+  local names = { "lua.screen", "lua.wardrobe", "lua.owned", "main.session", "lua.overlays" }
   local saved = {}
   for _, n in ipairs(names) do saved[n] = package.loaded[n] end
   package.loaded["lua.screen"] = { live = function() return { css_w = W, css_h = H, css = 1, left = 0, top = 0 } end }
-  package.loaded["lua.orientation"] = {
-    need_landscape = function() end,
-    blocked = function() return h.blocked end,
-    take_back = function() local t = h.taken_back; h.taken_back = false; return t end,
-  }
   package.loaded["lua.wardrobe"] = { look_of = function() return { kind = "bunny" } end }
   package.loaded["lua.owned"] = { owned_look = function(look) return look end }
   package.loaded["main.session"] = { hooks = true }
@@ -131,11 +126,16 @@ local function harness(W, H)
   function h.press(label)
     for _, list in ipairs({ h.self.ui_hits or {}, h.self.hud_hits or {} }) do
       for _, hit in ipairs(list) do
-        if hit.label == label then h.tap(hit.r.x + hit.r.w / 2, hit.r.y + hit.r.h / 2); return true end
+        if hit.label == label then
+          local at = h.self.up and h.self.up.screen or { x = 0, y = 0 }
+          h.tap(at.x + hit.r.x + hit.r.w / 2, at.y + hit.r.y + hit.r.h / 2)
+          return true
+        end
       end
     end
     error("nothing to tap labelled " .. label .. " in phase " .. h.self.game.phase)
   end
+  function h.turn() W, H = H, W; h.frame() end
   function h.labels()
     local out = {}
     for _, list in ipairs({ h.self.ui_hits or {}, h.self.hud_hits or {} }) do
@@ -306,20 +306,53 @@ test("odyssey script: Try again! starts a new run that is not paused", function(
   end)
 end)
 
-test("odyssey script: turning a phone upright mid-run pauses it", function()
+test("odyssey script: turning the phone mid-run pauses it, either way round", function()
   with(function(h)
     sailing(h)
-    h.blocked = true
-    h.frame()
-    ok(h.self.game.paused)
-    h.blocked = false
-    h.run(1)
-    ok(h.self.game.paused, "it stays paused until the player goes on")
+    for _ = 1, 2 do
+      h.turn()
+      ok(h.self.game.paused)
+      h.run(1)
+      ok(h.self.game.paused, "it stays paused until the player goes on")
+      h.press("resume")
+      eq(h.self.game.paused, false)
+    end
   end)
 end)
 
+test("odyssey script: upright, two fingers steer with the big buttons and a press counts once", function()
+  with(function(h)
+    sailing(h)
+    h.run(1)
+    local lanes = {}
+    h.self.game.lane_change = function(_, dir) lanes[#lanes + 1] = dir; return true end
+    local function at(name)
+      local r = h.self.up[name]
+      return { x = (r.x + r.w / 2) * 390 / 390, y = (664 - r.y - r.h / 2) * 844 / 664, pressed = true }
+    end
+    local up, down = at("up"), at("down")
+    h.env.on_input(h.self, "paint_touch", { touch = { up } })
+    h.env.on_input(h.self, "press", up) -- the same finger, reported as the mouse
+    h.frame()
+    eq(table.concat(lanes, ","), "-1")
+    h.env.on_input(h.self, "paint_touch", { touch = { { x = up.x, y = up.y }, down } }) -- the first still down
+    h.frame()
+    eq(table.concat(lanes, ","), "-1,1")
+  end, 390, 664)
+end)
+
+test("odyssey script: upright, Leave during a run pauses it first", function()
+  with(function(h)
+    sailing(h)
+    h.press("close")
+    ok(h.self.game.paused); ok(not h.posted("close"))
+    h.press("close")
+    ok(h.posted("close"))
+  end, 390, 664)
+end)
+
 test("odyssey script: a long run with steering on the keys and swipes never trips the script", function()
-  for _, size in ipairs({ { 667, 375 }, { 1280, 720 }, { 1024, 768 } }) do
+  for _, size in ipairs({ { 667, 375 }, { 1280, 720 }, { 1024, 768 }, { 390, 664 } }) do
     with(function(h)
       sailing(h)
       math.randomseed(7)

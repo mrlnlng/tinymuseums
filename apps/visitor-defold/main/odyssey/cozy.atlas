@@ -46,5 +46,26 @@ images {
 images {
   image: "/assets/odyssey/cozy/cozy-fish-squid.png"
 }
+images {
+  image: "/assets/odyssey/cozy/cozy-hh-bezel.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-hh-shell.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-hh-up.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-hh-down.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-hh-pill.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-hh-grille.png"
+}
+images {
+  image: "/assets/odyssey/cozy/cozy-hh-page.png"
+}
 margin: 2
 extrude_borders: 2

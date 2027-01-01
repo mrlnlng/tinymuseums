@@ -34,6 +34,46 @@ function M.sea_fit(w, h, canvas_h)
   return s, h - canvas_h * s
 end
 
+-- An upright window plays in a handheld (the owner, Jan 1): the sea is its screen and two big buttons under it steer.
+-- Rects are CSS px; u scales the shell. nil for a window that is not upright. safe: lua/screen.lua insets.
+function M.handheld(w, h, safe)
+  if w >= h * 0.8 then return nil end
+  local above, below = safe and safe.top or 0, safe and safe.bottom or 0
+  local u = math.min(w / 390, (h - above - below) / 664, 1.7)
+  local pad, strip, controls = 12 * u, 32 * u, 230 * u
+  local sw = w - 2 * pad
+  local sh = math.min(h - above - below - pad - strip - controls, sw * 1.12)
+  local base = above + pad + sh + strip
+  local d, spare = 146 * u, h - below - base - controls
+  local y = base + 20 * u + spare * 0.45
+  return {
+    u = u, screen = { x = pad, y = above + pad, w = sw, h = sh }, base = base,
+    up = { x = w / 2 - 13 * u - d, y = y, w = d, h = d }, down = { x = w / 2 + 13 * u, y = y, w = d, h = d },
+    pause = { x = w / 2 - 113 * u, y = h - below - 47 * u - spare * 0.15, w = 96 * u, h = 24 * u },
+    leave = { x = w / 2 + 17 * u, y = h - below - 47 * u - spare * 0.15, w = 96 * u, h = 24 * u },
+  }
+end
+
+-- The sea on the handheld's screen: about nine tenths of a sideways phone's size. `left` design px are cut off behind
+-- the boat, so more of the sea ahead shows.
+M.UPRIGHT = { view = 2218, left = 215 }
+function M.upright_fit(w, h, canvas_h)
+  local s = w / M.UPRIGHT.view
+  return s, h - canvas_h * s, -M.UPRIGHT.left * s
+end
+
+-- The handheld shows less sea ahead than a sideways window, so each lane's next obstacle is signed at the screen's edge
+-- while it is still past it, from where a sideways window would show it. Returns lane -> object.
+function M.warnings(objects, distance, screen_x, edge, far)
+  local out = {}
+  for _, o in ipairs(objects) do
+    local x = screen_x + o.x - distance
+    if (o.kind == "big_obstacle" or o.kind == "minor_obstacle") and x > edge and x < far
+      and (not out[o.lane] or o.x < out[o.lane].x) then out[o.lane] = o end
+  end
+  return out
+end
+
 M.CARD_LOCK_S = 0.9
 function M.card_ready(shown_at, now)
   return shown_at == nil or now - shown_at >= M.CARD_LOCK_S
@@ -107,8 +147,9 @@ function M.pause_line(stamps, per)
   return ("Leaving now still pays %d stamp%s."):format(stamps, stamps == 1 and "" or "s")
 end
 
--- What the first run of a visit says about steering, for a finger or for keys.
-function M.steer_hint(touch)
+-- What the first run of a visit says about steering, for a finger, for keys or for the handheld.
+function M.steer_hint(touch, upright)
+  if upright then return "Steer with the two buttons!" end
   return touch and "Swipe up or down to steer!" or "Steer with the up and down keys!"
 end
 

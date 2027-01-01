@@ -94,17 +94,13 @@ async function run(name, path, [width, height], sheet, fn) {
 
 const gave = (list, sheet, words, link) => list.length === 1 && list[0][0] === (sheet ? 'sheet' : 'clipboard') && words.test(list[0][1]) && list[0][1].endsWith('\n' + link)
 
-const odyssey = (name, size, sheet, upright) => run(name, '/museum?play=odyssey&tm=1', size, sheet, async (v, secs) => {
+const odyssey = (name, size, sheet) => run(name, '/museum?play=odyssey&tm=1', size, sheet, async (v, secs) => {
   const { page, lines, until, press, shot, playing } = v
   await until(/^TM_ODYSSEY open/); console.log(`${name}: open after ${secs()} s`)
   await v.direct('TM_ODYSSEY open', 'The Odyssey Dash')
   await page.waitForTimeout(1000); await shot('open')
   check(!lines.some((l) => /^TM_WELCOME (open|show)/.test(l)), `${name}: no welcome card under the game`)
   check(playing() === 'odyssey', `${name}: the address names the game`, page.url())
-  if (upright) {
-    check(/sideways to sail/.test(await page.locator('#tm-turn').innerText()), `${name}: an upright phone is asked to turn`)
-    await page.setViewportSize({ width: size[1], height: size[0] }); await page.waitForTimeout(1500)
-  }
   check(!lines.some((l) => /^TM_TURN upright/.test(l)), `${name}: no asking to hold the phone upright on the way`)
   check(!await page.locator('#tm-turn').isVisible(), `${name}: no turn card over the game`)
   const hit = async (label) => {
@@ -116,7 +112,8 @@ const odyssey = (name, size, sheet, upright) => run(name, '/museum?play=odyssey&
   await hit('start'); await page.waitForTimeout(700)
   await page.keyboard.press('Escape'); await page.waitForTimeout(700)
   await hit('start'); await until(/^TM_ODYSSEY intro/); await page.waitForTimeout(600)
-  await press(size[0] / 3, size[1] / 3); await until(/^TM_ODYSSEY run/)
+  await press(size[0] / 3, size[1] / 3); await shot('intro'); await until(/^TM_ODYSSEY run/)
+  await page.waitForTimeout(2500); await shot('run')
   await page.evaluate(() => { window.__tmOdyssey = 3 })
   const points = Number((await until(/^TM_ODYSSEY game_over/)).match(/points=(\d+)/)[1])
   await page.waitForTimeout(1600); await shot('card')
@@ -125,7 +122,7 @@ const odyssey = (name, size, sheet, upright) => run(name, '/museum?play=odyssey&
   const list = await v.shared()
   check(gave(list, sheet, new RegExp(`I scored ${points.toLocaleString('en-US')} points`), `${v.origin}/museum?play=odyssey`), `${name}: Share hands over the score and the link`, JSON.stringify(list))
   await page.waitForTimeout(400); await shot('shared')
-  await hit('museum'); await until(/^TM_ODYSSEY close/); await page.waitForTimeout(1000)
+  await hit(size[0] < size[1] ? 'close' : 'museum'); await until(/^TM_ODYSSEY close/); await page.waitForTimeout(1000)
   check(playing() === null, `${name}: leaving takes the game out of the address`, page.url())
   await until(/^TM_WELCOME (open|show)/); check(true, `${name}: Peanut's welcome comes once the hall is back`)
 })
@@ -162,7 +159,7 @@ const fishing = (name, size, sheet, upright) => run(name, '/museum/pond?play=fis
 
 await odyssey('odyssey-desk', [1366, 768], false)
 await odyssey('odyssey-phone', [844, 390], true)
-await odyssey('odyssey-upright', [390, 844], true, true)
+await odyssey('odyssey-upright', [390, 844], true)
 await fishing('fishing-desk', [1366, 768], false)
 await fishing('fishing-phone', [844, 390], true)
 await fishing('fishing-upright', [390, 844], true, true)

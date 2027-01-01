@@ -19,6 +19,7 @@ function init(self)
   self.again = false
   self.asked = 0
   self.due = Route.game() == "odyssey" -- the address asks for it
+  if self.due then Orientation.either(true) end
 end
 
 -- The game is not on, nor on its way: the address and the page's turn card are the hall's again.
@@ -80,6 +81,7 @@ function on_message(self, message_id, message, sender)
     if self.state == "idle" or self.state == "fetching" then
       if Pack.needs("odyssey") and Pack.status("odyssey") ~= "ready" then return fetch(self, message.linked) end
       self.state = "loading"
+      Orientation.either(true)
       msg.post("#odyssey", "async_load")
     elseif self.state == "closing" then
       self.again = true -- a tap during the unload: open once it is gone

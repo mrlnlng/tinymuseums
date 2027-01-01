@@ -41,9 +41,20 @@ applications:
                 # Tabs open over this release still ask for the live build's files.
                 node scripts/keep-last-release.mjs ../web/public/__defold "https://$AWS_BRANCH.$AWS_APP_ID.amplifyapp.com/__defold/" || exit 1
                 mkdir -p ../web/defold-page && cp -f ../web/public/__defold/index.html ../web/defold-page/ || exit 1
+                # next build lists every file in the repo once per route: left here, these run it out of memory.
+                rm -rf build dist
               )
             # SSR compute does not receive build-time variables; Next.js loads .env.production at runtime.
-            - (cd ../.. && env | grep -E '^(DATABASE_URL|SESSION_SECRET|MEDIA_BASE_URL|MEDIA_ORIGIN_URL|PUBLIC_BASE_URL|STORAGE_DRIVER|S3_BUCKET|AWS_REGION|MAIL_TRANSPORT|MAIL_FROM|SES_REGION|SES_CONFIGURATION_SET|MAIL_POSTAL_ADDRESS|SNS_TOPIC_ARN|HALL_OWNER_EMAIL|PRESENCE_URL|PRESENCE_SECRET)=' > apps/web/.env.production && echo DEFOLD_BUNDLE_DIR=defold-page >> apps/web/.env.production && npm run build --workspace @tiny/web)
+            - (cd ../.. && env | grep -E '^(DATABASE_URL|SESSION_SECRET|MEDIA_BASE_URL|MEDIA_ORIGIN_URL|PUBLIC_BASE_URL|STORAGE_DRIVER|S3_BUCKET|AWS_REGION|MAIL_TRANSPORT|MAIL_FROM|SES_REGION|SES_CONFIGURATION_SET|MAIL_POSTAL_ADDRESS|SNS_TOPIC_ARN|HALL_OWNER_EMAIL|PRESENCE_URL|PRESENCE_SECRET)=' > apps/web/.env.production && echo DEFOLD_BUNDLE_DIR=defold-page >> apps/web/.env.production)
+            # The npm cache steps out of the repo while next build runs, for the same reason, and is back to be cached.
+            - |
+              (
+                away="$(cd ../../.. && pwd)/amplify-npm-away"
+                if [ -d .amplify-npm ]; then mv .amplify-npm "$away" || exit 1; fi
+                (cd ../.. && npm run build --workspace @tiny/web); status=$?
+                if [ -d "$away" ]; then mv "$away" .amplify-npm || exit 1; fi
+                exit $status
+              )
             # With NEXT_PUBLIC_STATIC_BASE_URL set, the pages reference the CDN, so a failed upload must fail the build.
             - |
               (

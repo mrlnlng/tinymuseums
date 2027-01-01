@@ -22,6 +22,9 @@ images {
 images {
   image: "/assets/pond/upright/up-paw-cheese.png"
 }
+images {
+  image: "/assets/pond/upright/up-card.png"
+}
 margin: 0
 extrude_borders: 2
 inner_padding: 0

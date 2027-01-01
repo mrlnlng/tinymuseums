@@ -6,7 +6,7 @@ local M = {}
 M.W = 366
 M.ROD = { w = 420, h = 240, grip = { x = 22, y = 222 }, tip = { x = 415, y = 12 } } -- fish-rod.png
 local REACH = math.sqrt((M.ROD.tip.x - M.ROD.grip.x) ^ 2 + (M.ROD.tip.y - M.ROD.grip.y) ^ 2)
-local LINE_X = 142 -- the line hangs, and the fish comes in, down the middle
+local LINE_X = 205 -- the line hangs, and the fish comes in, here
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
@@ -21,19 +21,22 @@ function M.frame(w, h, safe)
     sign = { x = (M.W - sign) / 2, y = top, w = sign, h = sign * 0.85 } }
 end
 
--- The thumb dock (lua/pondthumb.lua layout) in the bottom corners: the big button right, and for a member the bait and
--- the rod/net switch left, with the pouch over them.
+-- The bottom of the window: the big button right, with a member's bait and rod/net switch over it and the pouch over
+-- those, and the banner that says what to do left.
 function M.dock(c, up)
   local d, low = 118, up.H - 20 - up.bottom
   c.button = { x = M.W - 14 - d, y = low - d, w = d, h = d }
   c.ring, c.button_cx, c.button_cy = c.button, c.button.x + d / 2, c.button.y + d / 2
-  c.toggle = { x = 12, y = low - 54, w = 108, h = 54 }
-  c.name = { x = 66, y = low - 68 }
-  c.bait = { x = 35, y = low - 142, w = 62, h = 62 }
-  c.badge = { x = 82, y = low - 146, w = 28, h = 24 }
+  c.banner = { x = 12, y = low - 74, w = c.button.x - 22, h = 74 }
+  local row = c.button.y - 64
+  c.toggle = { x = M.W - 14 - 108, y = row, w = 108, h = 54 }
+  c.bait = { x = c.toggle.x - 64, y = row, w = 54, h = 54 }
+  c.badge = { x = c.bait.x + 34, y = row - 8, w = 28, h = 24 }
+  c.name = { x = c.bait.x + 27, y = row + 64 }
   for i = 1, 2 do c.tools[i] = { x = c.toggle.x + 4 + (i - 1) * 52, y = c.toggle.y + 3, w = 48, h = 48 } end
-  c.pouch = { x = 8, y = low - 326, w = M.W - 16, h = 168, pad = 11, head = 26 }
+  c.pouch = { x = 8, y = row - 184, w = M.W - 16, h = 168, pad = 11, head = 26 }
   for i = 1, 4 do c.tiles[i] = { x = 19 + (i - 1) * 83, y = c.pouch.y + 46, w = 79, h = 110 } end
+  c.meter = { x = M.W - 58, y = up.H * 0.36, w = 44, h = c.button.y - 14 - up.H * 0.36 }
 end
 
 -- A point of the sideways view's water (lua/pondgame.lua landing_for_power) as it is seen from the edge: x, y and how
@@ -44,29 +47,44 @@ function M.water(p, H)
 end
 
 -- A point near the net's spot, spread so that the scoop's reach is easy to see.
-M.NET = { x = 150, across = 1500, down = 1500 }
-function M.net_y(H) return math.max(H * 0.5, H - 330) end
+M.NET = { x = 196, across = 1500, down = 1500 }
+function M.net_y(H) return math.max(H * 0.5, H - 360) end
 function M.net_point(p, spot, H)
   return M.NET.x + (p.x - spot.x) * M.NET.across, M.net_y(H) + (p.y - spot.y) * M.NET.down
 end
 
--- The rod for V.rod_angle's lean: its grip, size, turn in degrees clockwise, and where its tip is. The picture is mirrored.
+-- The rod for V.rod_angle's lean: where it is held, its size, its turn in degrees anticlockwise, and where its tip is.
 function M.rod(lean, H)
-  local turn, R = 55 + (lean - 28) * 0.4, M.ROD
-  local gx, gy = 206, H - 18
-  local scale = (gy - H * 0.37) / REACH
+  local R, gx, gy = M.ROD, 84, H - 108
+  local across, up = LINE_X - gx, gy - H * 0.37
+  local scale = math.sqrt(across * across + up * up) / REACH
+  local turn = math.deg(math.atan2(up, across)) - math.deg(math.atan2(R.grip.y - R.tip.y, R.tip.x - R.grip.x)) + (lean - 28) * 0.5
   local a = math.rad(turn)
-  local dx, dy = -(R.tip.x - R.grip.x) * scale, (R.tip.y - R.grip.y) * scale
+  local dx, dy = (R.tip.x - R.grip.x) * scale, (R.grip.y - R.tip.y) * scale
   return { x = gx, y = gy, scale = scale, turn = turn,
-    tip = { x = gx + dx * math.cos(a) - dy * math.sin(a), y = gy + dx * math.sin(a) + dy * math.cos(a) } }
+    tip = { x = gx + dx * math.cos(a) - dy * math.sin(a), y = gy - dx * math.sin(a) - dy * math.cos(a) } }
 end
 
--- What the big button says: the sideways view's words, for a button that is held.
-function M.words(st, s)
-  if st.label == "AIM" then return "CAST", "let go in gold" end
-  if st.label == "TAP!" then return "HOOK!", "tap now" end
-  if st.label == "CAST" and st.sub == "" and s.phase == "idle" then return "CAST", "hold" end
-  return st.label, st.sub
+-- What the big button says; the banner says the rest.
+local LABELS = { AIM = "Let go", CAST = "Cast", HOLD = "Cast", WAIT = "Wait", SCOOP = "Scoop" }
+function M.label(st) return LABELS[st.label] or st.label:sub(1, 1) .. st.label:sub(2):lower() end
+
+-- The banner's two lines. meter: what the meter shows (lua/pondthumb.lua balance); notice: a word the view has to say;
+-- tapped: a quick tap began this cast, and the next tap lets it go.
+function M.banner(s, meter, notice, net, tapped)
+  if notice then
+    local first, rest = notice:match("^(.-[.!])%s+(.+)$")
+    return first or notice, rest or ""
+  end
+  if s.phase == "charging" and tapped then return "Tap again", "Tap in the green" end
+  if s.phase == "charging" then return meter and meter.value >= meter.low and "Let go!" or "Keep holding", "Let go in the green" end
+  if s.phase == "flying" then return "Nice cast!", "Here it goes" end
+  if s.phase == "waiting" then return "Wait for a bite", "Watch the float" end
+  if s.phase == "bite" then return "Fish on!", "Tap the reel now" end
+  if s.phase == "landing" then return "Almost landed", "Here it comes" end
+  if s.phase == "reeling" then return meter and meter.warning and "Let go!" or "Reel it in!", "Hold the reel, stay in the green" end
+  if net then return "Scoop a fish", net end
+  return "Hold to cast", "Let go in the green"
 end
 
 return M

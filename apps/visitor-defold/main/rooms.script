@@ -7,6 +7,7 @@
 require "lua.http_ua"
 local Session = require "main.session"
 local Route = require "lua.route"
+local Orientation = require "lua.orientation"
 local Wheel = require "lua.wheel"
 local Pack = require "lua.pack"
 local PackDriver = require "main.pack_driver"
@@ -259,13 +260,20 @@ local function take_hall(self, sender, was)
   Session.room = was.room
 end
 
+-- The address names the door the visitor came in by, as the web's links do (M9). A fishing link whose pond did not
+-- open, or was left by the browser's Back, is over.
+local function arrived(self, was)
+  Route.entered(self.room, self.room_slug, was.source, was.from or Route.arrival(was.room, was.left, was.via))
+  if Route.playing == "fishing" and self.room ~= "pond" then Route.set_game(nil); Orientation.either(false) end
+end
+
 local function enable_loaded(self)
   local sender, was = self.enable_hall[1], self.enable_hall[2]
   self.enable_hall = nil
   msg.post(sender, "enable")
   Wheel.drain()
   probe("TM_ROOM enter " .. self.room .. " " .. Session.gen)
-  Route.entered(self.room, self.room_slug, was.source, was.from or Route.arrival(was.room, was.left, was.via))
+  arrived(self, was)
   -- A frame for the enable to land before the controller takes new requests (a disable posted first
   -- would be refused), then the room is shown.
   self.reveal, self.enable_wait = 0.2, 0
@@ -319,8 +327,7 @@ function on_message(self, message_id, message, sender)
     -- passage, the boot) is not this room's to apply (R6-3): the hall and the pond panels start from 0.
     Wheel.drain()
     probe("TM_ROOM enter " .. self.room .. " " .. Session.gen)
-    -- The address names the door the visitor came in by, as the web's links do (M9).
-    Route.entered(self.room, self.room_slug, was.source, was.from or Route.arrival(was.room, was.left, was.via))
+    arrived(self, was)
     -- A room reached directly (a room link, or the hall unloaded before its data finished) must not
     -- leave the opening curtain shut over it (R2-5): only the first boot into the hall waits for
     -- HallState.ready; every later change says the room is shown, and a first boot straight onto any

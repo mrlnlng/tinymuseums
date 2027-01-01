@@ -4,21 +4,34 @@
 -- here when the player leaves.
 -- On the web that art is its own download (lua/pack.lua), fetched the first time the game is opened, with the
 -- card that shows it over a hall the visitor can go on walking in. "give_up" is that card's Not now.
+-- ?play=odyssey in the address opens it once the hall is ready and stays there while the game is open, as Icing on
+-- Top's does (main/bakery/loader.script).
 local Session = require "main.session"
 local Pack = require "lua.pack"
 local Overlays = require "lua.overlays"
+local Orientation = require "lua.orientation"
+local HallState = require "lua.hall_state"
+local Route = require "lua.route"
 local OPEN = hash("open")
 
 function init(self)
   self.state = "idle" -- idle | fetching | loading | open | closing
   self.again = false
   self.asked = 0
+  self.due = Route.game() == "odyssey" -- the address asks for it
+end
+
+-- The game is not on, nor on its way: the address and the page's turn card are the hall's again.
+local function put_away()
+  Route.set_game(nil)
+  Orientation.either(false)
 end
 
 -- The answer comes in the pack script's context, so it is posted here; `asked` tells an old one from this one.
-local function fetch(self)
+-- `linked`: the address asked, so a card the hall shows by itself meanwhile does not call it off.
+local function fetch(self, linked)
   self.state, self.asked, self.gen = "fetching", self.asked + 1, Session.gen
-  self.under_overlay = Overlays.any()
+  self.under_overlay = linked or Overlays.any()
   local me, asked = msg.url("#"), self.asked
   -- A download that failed is asked for again, as the card's Try again does.
   if Pack.status("odyssey") == "failed" then Pack.retry("odyssey") end
@@ -29,6 +42,10 @@ end
 -- into the run (the speed-ups and the multiplier), so a lab does not have to
 -- walk the hall to the computer (scripts/lab-odyssey).
 function update(self, dt)
+  if self.due and Session.room and (Session.room ~= "hall" or HallState.ready) then
+    self.due = false
+    if Session.room == "hall" then msg.post("#", "open", { linked = true }) else put_away() end
+  end
   if not (Session.hooks and html5) then return end
   self.hook_t = (self.hook_t or 0) + dt
   if self.hook_t < 0.2 then return end
@@ -42,6 +59,7 @@ end
 
 local function unload(self)
   self.state = "closing"
+  put_away()
   msg.post(".", "release_input_focus")
   msg.post("#odyssey", "disable")
   msg.post("#odyssey", "final")
@@ -51,7 +69,7 @@ end
 function on_message(self, message_id, message, sender)
   if message_id == OPEN then
     if self.state == "idle" or self.state == "fetching" then
-      if Pack.needs("odyssey") and Pack.status("odyssey") ~= "ready" then return fetch(self) end
+      if Pack.needs("odyssey") and Pack.status("odyssey") ~= "ready" then return fetch(self, message.linked) end
       self.state = "loading"
       msg.post("#odyssey", "async_load")
     elseif self.state == "closing" then
@@ -61,15 +79,17 @@ function on_message(self, message_id, message, sender)
     if self.state ~= "fetching" or message.asked ~= self.asked then return end
     self.state = "idle"
     -- Someone who went to another room or opened something else meanwhile is not pulled into the game.
-    local elsewhere = Session.gen ~= self.gen or (Overlays.any() and not self.under_overlay)
-    if message.ok and not elsewhere then msg.post("#", "open") end
+    if not message.ok then return end
+    if Session.gen ~= self.gen or (Overlays.any() and not self.under_overlay) then return put_away() end
+    msg.post("#", "open")
   elseif message_id == hash("give_up") then
-    if self.state == "fetching" then self.state = "idle" end
+    if self.state == "fetching" or self.state == "idle" then self.state = "idle"; put_away() end
   elseif message_id == hash("proxy_loaded") then
     msg.post(sender, "init")
     msg.post(sender, "enable")
     msg.post(".", "acquire_input_focus") -- the proxied GUI gets input through this object
     self.state = "open"
+    Route.set_game("odyssey")
   elseif message_id == hash("close") then
     if self.state == "open" then unload(self) end
   elseif message_id == hash("proxy_unloaded") then

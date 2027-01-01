@@ -3,6 +3,7 @@
 -- fishing view opens, main/pond/fishing.gui_script), to a prop up its path (then its panel opens,
 -- main/pond/panels.gui_script), or to the forest gate and back to the hall.
 local Orientation = require "lua.orientation"
+local Route = require "lua.route"
 local W = require "lua.pondwalk"
 local Treats = require "main.advent.treats"
 local Camera = require "lua.camera"
@@ -364,6 +365,8 @@ end
 
 local function open_fishing(self, index)
   probe("TM_POND fish " .. index)
+  self.due = false
+  Route.set_game("fishing") -- the address opens this view again (lua/route.lua)
   self.active_spot, self.cast_wait = index, nil
   -- The otter's costume layers live in an atlas of their own; other bodies keep the pond's baked angler atlas. An
   -- otter whose clothes could not be fetched fishes without them.
@@ -400,6 +403,7 @@ local function settle_intent(self)
     self.walker:walk_to(self.walker:x(), self.walker:depth())
     release_spot(self)
     drop_intent(self)
+    self.link_back = true
     return
   end
   local index = self.waiting_turn
@@ -407,6 +411,22 @@ local function settle_intent(self)
   self.waiting_turn = nil
   if busy(self) or not spot_free(self, index) then return drop_intent(self) end
   claim(self, index)
+end
+
+-- Opened by a fishing link: the visitor starts at the nearest free ripple and the view opens by itself. One someone
+-- else wins meanwhile is swapped for the next; with none left, or Back on the turn card, they are in the pond.
+local function link_done(self)
+  self.due = false
+  Route.set_game(nil)
+  Orientation.either(false)
+end
+local function settle_link(self)
+  if not self.due or not self.shown or self.intent or self.claiming or busy(self) then return end
+  local i = not self.link_back and Panels.nearest_free(W.SPOTS, self.walker:x(), function(n) return spot_free(self, n) end)
+  if not i then return link_done(self) end
+  self.walker:place(W.SPOTS[i].x, 0)
+  self.camera_x = W.SPOTS[i].x
+  fish(self, i)
 end
 
 -- room.ts update(): a claim the room granted opens the view, one another visitor won is let go, and a spot
@@ -517,6 +537,7 @@ function init(self)
   end)
   self.greeting = 1
   self.marlow_line = "Evening! Worms are on the house."
+  self.due = Route.playing == "fishing"
   self.from = Session.from
   Session.from = nil
   W.set_doors({})
@@ -651,6 +672,7 @@ function update(self, dt)
   if self.jump_press and not self.up_press then t:jump() end
   self.jump_press, self.up_press = false, false
   move(self, dt)
+  settle_link(self)
   settle_intent(self)
   settle_claims(self)
   -- The outfit follows a change (another tab, the wallet arriving or a piece no longer kept).
@@ -981,6 +1003,8 @@ function on_message(self, message_id, message)
   if message_id == hash("special") then return show_special(self, message.art) end
   if message_id == hash("fishing_closed") then
     release_spot(self)
+    Route.set_game(nil)
+    Orientation.either(false)
     msg.post(HUD, "covered", { on = false })
     msg.post(CAMERA, "room_busy", { busy = false })
     PondNet.refresh()

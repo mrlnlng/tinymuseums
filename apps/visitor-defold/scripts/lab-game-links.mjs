@@ -1,0 +1,153 @@
+// The links a game shares (lua/share.lua) on a staged test-hook bundle (scripts/stage-amplify-web.mjs), for someone who was
+// never here before: each opens its own game by itself, its card's Share button hands over the score and the same link,
+// and leaving gives back a room with a plain address. The server is scripts/fixture-hall.mjs's guest.
+// Usage: node scripts/lab-game-links.mjs <staged hooks bundle> <out-dir>   (ONLY=odyssey-desk,... ; ANGLE=gl-egl with a GPU)
+import { mkdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { chromium } from 'playwright'
+import { artistPieces, bootstrap, hallPage } from './fixture-hall.mjs'
+import { serve } from './staged-server.mjs'
+
+const bundle = resolve(process.argv[2]), out = process.argv[3]
+mkdirSync(out, { recursive: true })
+const only = process.env.ONLY?.split(',')
+const browser = await chromium.launch({ args: [`--use-angle=${process.env.ANGLE ?? 'swiftshader'}`, '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
+let failed = 0
+const check = (ok, what, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${what}${ok ? '' : ' — ' + detail}`) }
+
+function api(path, req) {
+  const url = new URL(req.url.replace(/^\/__defold/, ''), 'http://x')
+  const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
+  const body = path === '/api/bootstrap' ? bootstrap() : path === '/api/hall' ? hallPage(url.href) : artist && artistPieces(artist[1])
+  if (body) return [200, JSON.parse(body)]
+  return path === '/api/me' ? [200, { member: null }] : [404, { error: 'not_found' }]
+}
+
+// `sheet`: the browser has a share sheet; without one the words go to the clipboard.
+async function run(name, path, [width, height], sheet, fn) {
+  if (only && !only.includes(name)) return
+  const site = await serve(bundle)
+  site.api = api
+  const phone = Math.min(width, height) < 500
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: phone, isMobile: phone })
+  await ctx.addInitScript((has) => {
+    window.__shared = []
+    // As a real browser: nothing is shared without a finished tap.
+    const take = (how) => async (d) => {
+      if (!navigator.userActivation.isActive) throw new DOMException('no tap', 'NotAllowedError')
+      window.__shared.push([how, d.text ?? d])
+    }
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: has ? () => true : undefined })
+    Object.defineProperty(navigator, 'share', { configurable: true, value: has ? take('sheet') : undefined })
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: take('clipboard') } })
+  }, sheet)
+  const page = await ctx.newPage(), lines = []
+  page.on('console', (m) => { const t = m.text(); lines.push(t); if (/^ERROR/.test(t)) check(false, `${name}: no script error`, t.slice(0, 300)) })
+  const until = async (re, from = 0, ms = 60000) => {
+    const end = Date.now() + ms
+    while (Date.now() < end) { const line = lines.slice(from).find((l) => re.test(l)); if (line) return line; await page.waitForTimeout(50) }
+    throw new Error(`no ${re}: ${lines.filter((l) => /^(TM_(PACK|ROOM|ODYSSEY|FISH (open|closed|phase)|POND|READY|TURN|SHARE)|ERROR)/.test(l)).slice(-12).join(' | ')}`)
+  }
+  const press = async (x, y) => {
+    // The game's CSS px: a sideways phone shows a larger page, shrunk.
+    const box = await page.locator('#canvas').boundingBox(), k = box.width / (await page.evaluate(() => window.__tmLayout.w))
+    x *= k; y *= k
+    if (phone) await page.touchscreen.tap(box.x + x, box.y + y)
+    else await page.mouse.click(box.x + x, box.y + y, { delay: 80 })
+  }
+  const v = {
+    page, lines, until, press,
+    shot: (n) => page.screenshot({ path: join(out, `${name}-${n}.png`) }),
+    playing: () => new URL(page.url()).searchParams.get('play'),
+    shared: async () => { await until(/^TM_SHARE (shared|copied)/); return page.evaluate(() => window.__shared) },
+    origin: site.base,
+  }
+  try {
+    const t = Date.now()
+    await page.goto(site.base + path, { waitUntil: 'domcontentloaded' })
+    await fn(v, () => ((Date.now() - t) / 1000).toFixed(1))
+  } catch (e) { check(false, name, String(e).slice(0, 1200)); await v.shot('failed').catch(() => {}) }
+  await ctx.close(); site.close()
+}
+
+const gave = (list, sheet, words, link) => list.length === 1 && list[0][0] === (sheet ? 'sheet' : 'clipboard') && words.test(list[0][1]) && list[0][1].endsWith('\n' + link)
+
+const odyssey = (name, size, sheet, upright) => run(name, '/museum?play=odyssey&tm=1', size, sheet, async (v, secs) => {
+  const { page, lines, until, press, shot, playing } = v
+  await until(/^TM_ODYSSEY open/); console.log(`${name}: open after ${secs()} s`)
+  await page.waitForTimeout(1000); await shot('open')
+  check(!lines.some((l) => /^TM_WELCOME (open|show)/.test(l)), `${name}: no welcome card under the game`)
+  check(playing() === 'odyssey', `${name}: the address names the game`, page.url())
+  if (upright) {
+    check(/sideways to sail/.test(await page.locator('#tm-turn').innerText()), `${name}: an upright phone is asked to turn`)
+    await page.setViewportSize({ width: size[1], height: size[0] }); await page.waitForTimeout(1500)
+  }
+  check(!lines.some((l) => /^TM_TURN upright/.test(l)), `${name}: no asking to hold the phone upright on the way`)
+  check(!await page.locator('#tm-turn').isVisible(), `${name}: no turn card over the game`)
+  const hit = async (label) => {
+    const at = lines.filter((l) => /^TM_ODYSSEY_HITS/.test(l)).at(-1).match(new RegExp(` ${label}:([\\d.,-]+)`))
+    if (!at) throw new Error(`no ${label}: ${lines.filter((l) => /^TM_ODYSSEY_HITS/.test(l)).at(-1)}`)
+    const [x, y, w, h] = at[1].split(',').map(Number)
+    await press(x + w / 2, y + h / 2)
+  }
+  await hit('start'); await page.waitForTimeout(700)
+  await page.keyboard.press('Escape'); await page.waitForTimeout(700)
+  await hit('start'); await until(/^TM_ODYSSEY intro/); await page.waitForTimeout(600)
+  await press(size[0] / 3, size[1] / 3); await until(/^TM_ODYSSEY run/)
+  await page.evaluate(() => { window.__tmOdyssey = 3 })
+  const points = Number((await until(/^TM_ODYSSEY game_over/)).match(/points=(\d+)/)[1])
+  await page.waitForTimeout(1600); await shot('card')
+  await page.waitForTimeout(4500) // the last tap no longer counts as the browser's "just tapped"
+  await hit('share')
+  const list = await v.shared()
+  check(gave(list, sheet, new RegExp(`I scored ${points.toLocaleString('en-US')} points`), `${v.origin}/museum?play=odyssey`), `${name}: Share hands over the score and the link`, JSON.stringify(list))
+  await page.waitForTimeout(400); await shot('shared')
+  await hit('museum'); await until(/^TM_ODYSSEY close/); await page.waitForTimeout(1000)
+  check(playing() === null, `${name}: leaving takes the game out of the address`, page.url())
+  await until(/^TM_WELCOME (open|show)/); check(true, `${name}: Peanut's welcome comes once the hall is back`)
+})
+
+const fishing = (name, size, sheet, upright) => run(name, '/museum/pond?play=fishing&tm=1', size, sheet, async (v, secs) => {
+  const { page, lines, until, press, shot, playing } = v
+  if (upright) {
+    await until(/^TM_TURN sideways/); await shot('turn')
+    check(true, `${name}: an upright phone is asked to turn`)
+    await page.setViewportSize({ width: size[1], height: size[0] })
+  }
+  await until(/^TM_FISH open/); console.log(`${name}: open after ${secs()} s`)
+  await page.waitForTimeout(1500); await shot('open')
+  check(!lines.some((l) => /^TM_TURN upright/.test(l)), `${name}: no asking to hold the phone upright on the way`)
+  check(playing() === 'fishing', `${name}: the address names the game`, page.url())
+  await page.evaluate(() => { window.__tmFishForce = 'reveal crab uncommon shiny 14.2' })
+  const at = (await until(/^TM_FISH rect share/)).split(' ').slice(3).map(Number)
+  await page.waitForTimeout(600); await shot('card')
+  await page.waitForTimeout(4500)
+  await press(at[0] + at[2] / 2, at[1] + at[3] / 2)
+  const list = await v.shared()
+  check(gave(list, sheet, /^My catch at the .* pond: .+, 14\.2 cm!/, `${v.origin}/museum/pond?play=fishing`), `${name}: Share hands over the catch and the link`, JSON.stringify(list))
+  await page.waitForTimeout(400); await shot('shared')
+  check(!lines.some((l) => /^TM_FISH kept/.test(l)), `${name}: sharing leaves the card up`)
+  const from = lines.length
+  await page.evaluate(() => { window.__tmFishClose = '1' }); await until(/^TM_POND fishing closed/, from); await page.waitForTimeout(600); await shot('pond')
+  check(playing() === null && new URL(page.url()).pathname === '/museum/pond', `${name}: leaving it is the pond, with a plain address`, page.url())
+  check(lines.filter((l) => /^TM_FISH open /.test(l)).length === 1, `${name}: it opened once`)
+  await page.evaluate(() => { window.__tmPond = 'spot 2' }); await until(/^TM_FISH open/, from)
+  check(playing() === 'fishing', `${name}: fishing opened by hand is in the address too`, page.url())
+})
+
+await odyssey('odyssey-desk', [1366, 768], false)
+await odyssey('odyssey-phone', [844, 390], true)
+await odyssey('odyssey-upright', [390, 844], true, true)
+await fishing('fishing-desk', [1366, 768], false)
+await fishing('fishing-phone', [844, 390], true)
+await fishing('fishing-upright', [390, 844], true, true)
+// Back on the turn card: the pond, not fishing.
+await run('fishing-back', '/museum/pond?play=fishing&tm=1', [390, 844], true, async ({ page, lines, until, playing }) => {
+  await until(/^TM_TURN sideways/); await page.waitForTimeout(500)
+  await page.locator('#tm-turn-back').click(); await until(/^TM_POND fish cancelled/); await page.waitForTimeout(1500)
+  check(!await page.locator('#tm-turn').isVisible() && playing() === null, 'fishing-back: Back leaves them in the pond', page.url())
+  check(!lines.some((l) => /^TM_FISH open/.test(l)), 'fishing-back: and nothing opens')
+})
+await browser.close()
+console.log(failed ? `${failed} failed` : 'all passed')
+process.exit(failed ? 1 : 0)

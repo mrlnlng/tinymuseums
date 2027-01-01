@@ -21,7 +21,9 @@
 -- `?hallRoom=<id>` opens the hall in one of its rooms (lua/hall_arrival.lua), once: only the address the page was opened
 -- with counts, and what the player writes never names it.
 --
--- `?play=bakery` opens that game over the hall (main/bakery/loader.script); an unknown name does nothing.
+-- `?play=bakery` and `?play=odyssey` open that game over the hall (main/bakery/loader.script, main/odyssey/loader.script),
+-- and /museum/pond?play=fishing the fishing view (main/pond/pond.script); an unknown name does nothing. They are the
+-- links a game shares (lua/share.lua).
 --
 -- Native builds have no html5.*: every browser call below is behind `if html5` and they fall back to
 -- the hall. The path/address rules are plain Lua so test/route_test.lua can run them under LuaJIT.
@@ -209,12 +211,13 @@ end
 
 function M.enabled() return enabled end
 
--- The game an address opens over the hall, or nil: only one of ours, and only where the hall is what opens.
-local GAMES = { bakery = true }
+-- The game an address opens, or nil: only one of ours, and only in the room it is played in.
+local GAMES = { bakery = "hall", odyssey = "hall", fishing = "pond" }
 function M.game_of(path, search)
   local name = query_value(search, "play")
-  if not GAMES[name] then return nil end
-  if M.parse(path, search).room == "hall" or path_of(path) == "/" and test_page(path, search) then return name end
+  local room = GAMES[name]
+  if not room then return nil end
+  if M.parse(path, search).room == room or room == "hall" and path_of(path) == "/" and test_page(path, search) then return name end
   return nil
 end
 

@@ -1321,7 +1321,9 @@
 			var keep = document.getElementById('tm-turn-keep');
 			var coarse = window.matchMedia('(pointer: coarse)');
 			var KEPT = 'tiny-museum:keep-sideways';
-			var needs = false, either = false, backed = false, shown = '', verb = 'fish';
+			// A link straight into a game (lua/route.lua ?play=): a phone held sideways is not asked to turn upright on the way.
+			var either = /[?&]play=(bakery|odyssey|fishing)(&|$)/.test(window.location.search);
+			var needs = false, backed = false, shown = '', verb = 'fish';
 			var kept = false;
 			try { kept = sessionStorage.getItem(KEPT) === '1'; } catch (e) {}
 

@@ -27,6 +27,7 @@ local SIZE = { ui = 32, body = 32, title = 48 }
 -- sets these fonts a little tighter than Chrome does (Sniglet by 3.7%, Inspiratiq by 1.7%), measured at 390 px.
 local TRACK = { ui = 0.026, body = 0.055, title = 0 }
 local function track(font, em) return TRACK[font] + 1.5 * (em or 0) end
+local Share = require "lua.share"
 local BRAND = "Inspiratiq’s Tiny Museum"
 
 local function hex(s, a)
@@ -957,10 +958,10 @@ draw_sketch = function(self)
     if self.place then notes[#notes] = self.place end
     for i, s in ipairs(notes) do text(self, s, L["note" .. i], { px = 16, color = SOFT, align = "center" }) end
     button(self, L.buttons[1], share_label, "red", function()
-      local s = SG.share_text(BRAND, game.mode, game.difficulty, game.scores, game.bonus, (self.base or "") .. "museum")
+      local s = SG.share_text(BRAND, game.mode, game.difficulty, game.scores, game.bonus, html5 and Share.link("/museum") or (self.base or "") .. "museum")
       Visit.track("sketch_share")
       if html5 then
-        html5.run(SG.share_js(s)); self.share_wait = true
+        Share.send(s); self.share_wait = true
       elseif clipboard then
         clipboard.copy(s); shared(self, "copied")
       else
@@ -1332,8 +1333,8 @@ function update(self, dt)
       end
     end
     if self.share_wait then
-      local outcome = html5.run("window.__tmShare||''")
-      if outcome ~= "" then self.share_wait = nil; shared(self, outcome) end
+      local outcome = Share.outcome()
+      if outcome then self.share_wait = nil; shared(self, outcome) end
     end
     if self.share_t then
       self.share_t = self.share_t - dt

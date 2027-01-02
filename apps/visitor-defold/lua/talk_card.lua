@@ -14,7 +14,6 @@ M.PEANUT = "PEANUT · VISITOR SERVICES"
 M.EXIT_LABEL, M.NEXT_LABEL, M.DONE_LABEL = "EXIT CHAT", "NEXT >", "DONE"
 M.REPORT = "Something not working? Tell us"
 
-local function clamp(lo, v, hi) return math.max(lo, math.min(hi, v)) end
 
 function M.page_text(page)
   return table.concat(page.paragraphs or {}, "\n\n")

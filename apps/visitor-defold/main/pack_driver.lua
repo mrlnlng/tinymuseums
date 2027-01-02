@@ -1,8 +1,5 @@
 -- Engine binding for lua/pack.lua (Line A). Only the HTML5 bundle has excluded proxies; a native build
 -- reports none, so Pack needs nothing and this module never makes a request there.
-local Pack = require "lua.pack"
-local Session = require "main.session"
-
 local M = {}
 
 local SAVE_APP = "tinymuseums"

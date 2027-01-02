@@ -108,11 +108,6 @@ function M.room_label(state, id)
   return spec and spec.label or tostring(id or "")
 end
 
-function M.style_label(state, id)
-  local style = M.style(id, state and state.styles)
-  return style and style.label or tostring(id or "")
-end
-
 function M.lower_room(state, id)
   return (M.room_label(state, id):gsub("^The ", "the "))
 end

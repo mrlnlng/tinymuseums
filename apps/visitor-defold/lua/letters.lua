@@ -431,14 +431,12 @@ end
 function M.account_invite_ready(progress)
   return type(progress) == "table" and contains(progress.delivered or {}, 4)
 end
-M.account_ask_ready = M.account_invite_ready
 
 -- True while letter 5 is the active quest: cleaning is free then, and paid otherwise.
 function M.room_cleaning_free(progress)
   local letter = M.current_letter(progress)
   return letter ~= nil and letter.id == 5 and not is_complete(progress, 5)
 end
-M.is_room_cleaning_free = M.room_cleaning_free
 
 function M.quest_view(progress, letter)
   local condition = letter.condition or {}

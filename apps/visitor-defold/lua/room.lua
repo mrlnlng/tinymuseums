@@ -472,11 +472,6 @@ function M.shade(light, right)
   return alpha, { x = (min_x + max_x) / 2, y = (S.top + S.bottom) / 2, w = max_x - min_x, h = S.top - S.bottom }
 end
 
--- personal/room.ts nameScale: long names shrink so they stay on the board.
-function M.name_scale(text)
-  return math.max(0.4, math.min(1, 7.5 / math.max(1, #text)))
-end
-
 -- cozy.ts placeGlows/update: an old bulb breathes and occasionally stutters. now is milliseconds.
 M.BULB = { color = { 1, 0xd5 / 255, 0x8a / 255 }, halo = 2.2, core_w = 0.42, core_h = 0.46 }
 M.AIR_MOTES = 70

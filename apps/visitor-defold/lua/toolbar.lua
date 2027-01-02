@@ -14,8 +14,6 @@ M.CHAT_PLACEHOLDER = "Say hi…"
 
 -- The pill's round buttons, in the owner's left-to-right order (the stamp chip follows them).
 M.ICONS = { "map", "home", "backpack", "camera", "settings" }
-M.PROBES = { map = true, home = true, backpack = true, camera = true, settings = true, mail = true }
-M.CHAT_EVENTS = { e = true, c = true, f = true, m = true, a = true, p = true, v = true }
 
 -- The pill's controls in the owner's left-to-right order (mock 2026-12-17): five round buttons, then
 -- the stamp count. Chat is no longer in the bar: it is the panel (or its minimized bubble) under it.

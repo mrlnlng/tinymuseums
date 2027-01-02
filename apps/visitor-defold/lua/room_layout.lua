@@ -12,7 +12,6 @@ M.FLOOR_Y = SPEC.floorY
 M.CEILING_Y = LAYOUT.ceilingY
 M.WALL = SPEC.zones.wall
 M.WALL_MIN_Y = SPEC.zones.wall.minY
-M.WALL_MAX_Y = SPEC.zones.wall.maxY
 M.WALL_CENTER = 2.3
 M.FEET_Y = C.character.centerY - C.character.height / 2
 

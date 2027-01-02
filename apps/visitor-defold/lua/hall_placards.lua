@@ -13,8 +13,6 @@ M.LINES = 5              -- .placard line-clamp; sizes() lowers it where five do
 M.LEADING = { plaque = 1.25, title = 1.15 }
 M.REVEAL = 0.9           -- seconds (.placard-title-ink transition)
 M.INSET = 0.04            -- share of the view's width a title must be inside before it is written: a frame in sight has its name
-M.PLAQUE_INK = { 0x6d / 255, 0x40 / 255, 0x2e / 255 } -- --plaque-ink
-M.HALL_INK = { 0xfd / 255, 0xeb / 255, 0xc8 / 255 }   -- --hall-ink
 
 -- The plaque's cream face (assets/hall/plaque.png): rows 5 to 367 of 400, so it stands 0.035 of the
 -- plaque's height above the sprite's middle (the rest is the board's shadow). The words keep inside

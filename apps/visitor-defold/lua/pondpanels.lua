@@ -514,25 +514,6 @@ function Painter:width(s, px, font)
   for _, r in ipairs(M.runs(s, font)) do total = total + (r[1] == "arrow" and px * 0.95 or self.measure(r[1], r[2], px)) end
   return total
 end
--- One line of body text with <strong> parts: parts = { "plain", { "bold" }, ... }. The fonts carry no bold
--- face, so a bold part is drawn twice, a third of a pixel apart. pivot "w" (default) or "c".
-function Painter:rich(parts, x, y, px, o)
-  o = o or {}
-  local total = 0
-  for _, part in ipairs(parts) do
-    local str = type(part) == "table" and part[1] or part
-    total = total + self:width(str, px) + (type(part) == "table" and 0.35 or 0)
-  end
-  local at = o.pivot == "c" and x - total / 2 or x
-  for _, part in ipairs(parts) do
-    local bold = type(part) == "table"
-    local str = bold and part[1] or part
-    self:text(str, at, y, px, { color = o.color })
-    if bold then self:text(str, at + 0.35, y, px, { color = o.color }) end
-    at = at + self:width(str, px) + (bold and 0.35 or 0)
-  end
-  return total
-end
 function Painter:height(s, px, font, wrap)
   font = font or "body"
   if font == "ui" then s = s:upper() end

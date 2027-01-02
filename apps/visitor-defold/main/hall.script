@@ -63,7 +63,6 @@ local Blur = require "lua.blur"
 local Cursor = require "lua.cursor"
 local NpcHit = require "lua.npc_hit"
 local Screen = require "lua.screen"
-local Layers = require "lua.layers"
 local Booth = require "lua.booth"
 local Worn = require "main.booth_worn"
 

@@ -33,15 +33,6 @@ function M.claim_swipe_hint()
   return true
 end
 
--- Peanut's three-line welcome shows on the first hall entry of a browser session (a reload keeps the
--- claim). The demo saves nothing else. A signed-in member is asked through M.decide_welcome instead.
-function M.claim_welcome()
-  if M.welcome_claimed or M.seen(M.WELCOME_KEY) then M.welcome_claimed = true; return false end
-  M.welcome_claimed = true
-  M.remember(M.WELCOME_KEY)
-  return true
-end
-
 -- Seconds the hall waits for the account's letters before it decides without them (no API, or a reply
 -- that never comes): a new player then still gets the welcome.
 M.WELCOME_WAIT = 5

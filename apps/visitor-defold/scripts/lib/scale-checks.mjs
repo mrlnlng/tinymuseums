@@ -186,7 +186,7 @@ export function scanFontSizes(files, min = 12) {
     const lines = src.split('\n')
     for (let n = 0; n < lines.length; n++) {
       const line = lines[n]
-      for (const call of ['p:text(', 'Painter:text(', 'p:rich(', 'put_text(']) {
+      for (const call of ['p:text(', 'Painter:text(', 'put_text(']) {
         let at = line.indexOf(call)
         while (at >= 0) {
           const start = at + call.length
@@ -195,7 +195,7 @@ export function scanFontSizes(files, min = 12) {
             const ch = line[i]
             if (ch === '(') { depth++; cur += ch } else if (ch === ')') { depth--; if (depth === 0) { args.push(cur); break } cur += ch } else if (ch === ',' && depth === 1) { args.push(cur); cur = '' } else cur += ch
           }
-          // put_text(self, n, s, x, y, px, wrap); p:text(s, x, y, px, o); p:rich(parts, x, y, px, o).
+          // put_text(self, n, s, x, y, px, wrap); p:text(s, x, y, px, o).
           const idx = call === 'put_text(' ? 5 : 3
           const a = (args[idx] || '').trim()
           if (/^[\d.*+\/\s]+$/.test(a) && !/[a-zA-Z]/.test(a)) {

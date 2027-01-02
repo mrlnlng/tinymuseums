@@ -176,11 +176,6 @@ function M.tab_index(id)
   return 1
 end
 
-function M.tab_id(index)
-  local t = M.TABS[index]
-  return t and t.id or "objects"
-end
-
 function M.count(m, tab) return (m.counts and m.counts[tab]) or #(m[tab] or {}) end
 
 -- Layout ----------------------------------------------------------------------------------------------

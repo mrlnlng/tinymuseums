@@ -28,7 +28,6 @@ M.PANEL_MARGIN = 8
 
 -- Corner-control sizing helpers are kept for the few callers that still pass phone sizes; a sideways
 -- phone now reports mode "desktop", so they resolve to the computer size.
-M.CORNER_REF = 56
 M.CORNER_PHONE = 48
 M.CORNER_MIN = 44
 M.CORNER_MAX = 52

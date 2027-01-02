@@ -60,9 +60,6 @@ function M.live(owner, on)
   return any
 end
 
-function M.is_live() return live_written end
-function M._reset_live() live_owners, live_written = {}, false end
-
 -- Bootstrap panels have their own vertical totals so room updates cannot consume their scroll.
 local READ_SHEET = "var s=window.__tmWheelSheet||0;window.__tmWheelSheet=0;''+s"
 function M.read_sheet()

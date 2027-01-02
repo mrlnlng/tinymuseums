@@ -3,7 +3,6 @@
 -- in shares of it (font sizes in cqw, of its width). No Defold calls.
 local M = {}
 
-M.BACKGROUND = 0xf8deba
 M.TITLE, M.TITLE_COLOR = "You found a coin!", 0x763719
 M.CODE, M.CODE_COLOR = { 'Use "tinymuseum"', "for 2$ OFF your order" }, 0x8c593c
 M.URN_ASPECT, M.URN_ALPHA = 821 / 1299, 0.45

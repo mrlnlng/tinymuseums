@@ -7,7 +7,6 @@ local Doors = require "lua.hall_doors"
 local Shell = require "lua.hall_shell"
 local Mounts = require "lua.hall_mounts"
 local Signs = require "lua.signs"
-local GuideTalk = require "lua.guide_talk"
 local Cast = require "lua.npc_cast"
 local Level = require "lua.hall_level"
 

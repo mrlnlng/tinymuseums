@@ -51,6 +51,4 @@ function M.guest(version)
   return known ~= nil and known.version == version and known.id == nil
 end
 
-function M._reset_me() me, known = nil, nil end
-
 return M

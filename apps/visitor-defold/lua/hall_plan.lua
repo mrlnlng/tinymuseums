@@ -20,7 +20,6 @@ local UP, WALL = Data.upstairs * U, Data.wall * U
 M.UPSTAIRS, M.WALL = UP, WALL
 
 function M.world(x, y, h) return x, y + (h or 0) end
-function M.unworld(wx, wy) return wx, wy end
 -- Room units, up from the room's own floor, to a place.
 function M.from_room(room, rx, up) return room.x0 + rx * U, room.y0 + (up or 0) * U end
 

@@ -328,8 +328,4 @@ function M.current(allow_rooms)
   return entrance(M.parse(loc.path, loc.search), allow_rooms) or { room = "hall" }
 end
 
--- Test seam: the plain rules without a browser.
-M._slug_of = slug_of
-M._query_value = query_value
-
 return M

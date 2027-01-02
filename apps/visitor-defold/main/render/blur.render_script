@@ -20,10 +20,6 @@
 local MSG_CLEAR_COLOR =         hash("clear_color")
 local MSG_WINDOW_RESIZED =      hash("window_resized")
 local MSG_SET_VIEW_PROJ =       hash("set_view_projection")
-local MSG_SET_CAMERA_PROJ =     hash("use_camera_projection")
-local MSG_USE_STRETCH_PROJ =    hash("use_stretch_projection")
-local MSG_USE_FIXED_PROJ =      hash("use_fixed_projection")
-local MSG_USE_FIXED_FIT_PROJ =  hash("use_fixed_fit_projection")
 local MSG_BLUR =                hash("blur")
 local MSG_BLUR_KEEP =           hash("blur_keep")
 local MSG_STRIPS =              hash("strips")
@@ -39,7 +35,6 @@ end
 
 local DEFAULT_NEAR = -1
 local DEFAULT_FAR =   1
-local DEFAULT_ZOOM =  1
 
 -- CSS blur(Npx) is a Gaussian with sigma N, not N/2: Chrome at DPR 1 draws blur(6px)'s 10-90
 -- edge about 16 px wide (2.56 sigma), and the web closet's backdrop measures the same. The blur
@@ -48,26 +43,6 @@ local DEFAULT_ZOOM =  1
 local BLUR_DOWNSCALE = 2
 local MAX_SIGMA_PX = 32
 
---
--- projection that centers content with maintained aspect ratio and optional zoom
---
-local function get_fixed_projection(camera, state)
-    camera.zoom = camera.zoom or DEFAULT_ZOOM
-    local projected_width = state.window_width / camera.zoom
-    local projected_height = state.window_height / camera.zoom
-    local left = -(projected_width - state.width) / 2
-    local bottom = -(projected_height - state.height) / 2
-    local right = left + projected_width
-    local top = bottom + projected_height
-    return vmath.matrix4_orthographic(left, right, bottom, top, camera.near, camera.far)
-end
---
--- projection that centers and fits content with maintained aspect ratio
---
-local function get_fixed_fit_projection(camera, state)
-    camera.zoom = math.min(state.window_width / state.width, state.window_height / state.height)
-    return get_fixed_projection(camera, state)
-end
 --
 -- projection that stretches content
 --
@@ -115,11 +90,10 @@ local function update_state(state)
     return true
 end
 
-local function init_camera(camera, projection_fn, near, far, zoom)
+local function init_camera(camera, projection_fn)
     camera.view = vmath.matrix4()
-    camera.near = near == nil and DEFAULT_NEAR or near
-    camera.far = far == nil and DEFAULT_FAR or far
-    camera.zoom = zoom == nil and DEFAULT_ZOOM or zoom
+    camera.near = DEFAULT_NEAR
+    camera.far = DEFAULT_FAR
     camera.projection_fn = projection_fn
 end
 
@@ -571,12 +545,6 @@ function init(self)
     -- Test builds only: a TM_RENDER probe with the blur passes' CPU submission time.
     self.hooks = sys.get_config_int("tiny.test_hooks", 0) == 1
 
-    -- default is stretch projection. copy from builtins and change for different projection
-    -- or send a message to the render script to change projection:
-    -- msg.post("@render:", "use_stretch_projection", { near = -1, far = 1 })
-    -- msg.post("@render:", "use_fixed_projection", { near = -1, far = 1, zoom = 2 })
-    -- msg.post("@render:", "use_fixed_fit_projection", { near = -1, far = 1 })
-
     local state = create_state()
     self.state = state
 
@@ -585,7 +553,7 @@ function init(self)
     local camera_gui = create_camera(state, "camera_gui")
     init_camera(camera_gui, get_gui_projection)
     -- Create a special camera that wraps camera components (if they exist)
-    -- It will take precedence over any other camera, and not change from messages
+    -- It will take precedence over any other camera
     local camera_component = create_camera(state, "camera_component")
     update_state(state)
 end
@@ -665,18 +633,6 @@ function on_message(self, message_id, message)
         if not self.strips then drop_fade_target(self) end
     elseif message_id == MSG_SET_VIEW_PROJ then
         camera.view = message.view
-        self.camera_projection = message.projection or vmath.matrix4()
-        update_camera(camera, state)
-    elseif message_id == MSG_SET_CAMERA_PROJ then
-        camera.projection_fn = function() return self.camera_projection end
-    elseif message_id == MSG_USE_STRETCH_PROJ then
-        init_camera(camera, get_stretch_projection, message.near, message.far)
-        update_camera(camera, state)
-    elseif message_id == MSG_USE_FIXED_PROJ then
-        init_camera(camera, get_fixed_projection, message.near, message.far, message.zoom)
-        update_camera(camera, state)
-    elseif message_id == MSG_USE_FIXED_FIT_PROJ then
-        init_camera(camera, get_fixed_fit_projection, message.near, message.far)
         update_camera(camera, state)
     end
 end

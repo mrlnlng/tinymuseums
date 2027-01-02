@@ -7,7 +7,6 @@
 --   start                  -- the hall's tree was tapped: the hunt is on, say so
 -- Found things stay gone for this visit in lua/seasonal.lua's shared table.
 local LABEL = { wreath = "winter wreath", star = "paper star", tree = "little tree" }
-local Session = require "main.session"
 local Screen = require "lua.screen"
 
 local AUDIO = "bootstrap:/audio#audio"

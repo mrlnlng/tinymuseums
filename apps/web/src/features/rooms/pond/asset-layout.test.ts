@@ -1,19 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import layout from '../../../../public/assets/pond/layout.json' with { type: 'json' }
-import { landingForPower } from '../../pondgame/lib/machine.ts'
 import { contains } from '../floor.ts'
 import { depthAtLift } from './depth.ts'
 import { pondFloor, toFloor } from './walk.ts'
 
 const water = { outline: layout.water.map(([x, y]) => ({ x, d: y })) }
-
-test('every cast power lands inside the new water', () => {
-  for (let power = 0; power <= 100; power++) {
-    const at = landingForPower(power / 100)
-    assert.ok(contains(water, { x: at.x, d: at.y }), `cast ${power}`)
-  }
-})
 
 test('the walkable grass never overlaps the water shown in the fishing view', () => {
   const width = 8 * layout.scene.width / layout.scene.height

@@ -1,10 +1,10 @@
-// The HUD pilot's repeatable check, beside the web at the three audit shapes:
+// The HUD pilot's repeatable check at the three audit shapes:
 //   1920x1080 DPR 1 (mouse), 375x667 DPR 2 (touch), 390x844 DPR 3 (touch).
 // For chat, the minimap fold, Home, the gear, every Settings row and the volume slider it taps the
 // centre, then each edge inset 3 px, and asserts the matching TM_ hook fires; a tap 10 px outside each
 // control must fire nothing. A drag from the minimap must not move the hall camera (D2-7), and the
-// chat page field must sit inside the drawn box at every size. Screenshots of web and Defold idle,
-// settings and chat are written for the report's side-by-sides.
+// chat page field must sit inside the drawn box at every size. Screenshots of idle,
+// settings and chat are written for the report.
 // Usage: node scripts/lab-screen.mjs [bundle-dir] [out-dir]
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -32,7 +32,6 @@ const SIZES = process.env.ONLY ? process.env.ONLY.split(',') : ['d1080', 'se', '
 const TOUCH = { se: true, ph: true, d1080: false }
 const failures = []
 let checks = 0
-const webChatFont = {}
 const check = (ok, what, detail = '') => {
   checks++
   if (ok) console.log('PASS ' + what)
@@ -217,26 +216,6 @@ let visitor = 0
 const net = () => ({ extraHTTPHeaders: { 'x-forwarded-for': `10.42.${Math.floor(visitor / 200)}.${(visitor++ % 200) + 1}` } })
 for (const vp of SIZES) {
   console.log(`\n=== ${vp} ===`)
-  const web = await open(b, 'web', vp, { settle: 9000, ctx: net() })
-  await web.shot('lab-idle')
-  const wg = await web.page.evaluate(() => { const e = document.querySelector('.settings-toggle'); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })
-  await web.page.mouse.move(wg.x, wg.y); await web.page.mouse.down(); await web.page.mouse.up(); await web.page.waitForTimeout(400)
-  await web.shot('lab-settings')
-  await web.page.keyboard.press('Escape'); await web.page.waitForTimeout(300)
-  const wc = await web.page.evaluate(() => { const e = document.querySelector('.chat-dock .chat-toggle'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })
-  if (wc) {
-    await web.page.mouse.move(wc.x, wc.y); await web.page.mouse.down(); await web.page.mouse.up(); await web.page.waitForTimeout(900)
-    let f = await web.page.evaluate(() => { const e = document.querySelector('.chat-input'); return e ? getComputedStyle(e).fontSize : null })
-    if (!f) {
-      // The sheet takes a moment longer to mount on a phone; one more toggle.
-      await web.page.mouse.move(wc.x, wc.y); await web.page.mouse.down(); await web.page.mouse.up(); await web.page.waitForTimeout(1200)
-      f = await web.page.evaluate(() => { const e = document.querySelector('.chat-input'); return e ? getComputedStyle(e).fontSize : null })
-    }
-    if (f) webChatFont[vp] = parseFloat(f)
-    await web.shot('lab-chat')
-  }
-  await web.ctx.close()
-
   const P = await open(b, 'defold', vp, { bundle, settle: 8000, ctx: net() })
   P.vp = vp
   const c = await pageRect(P)
@@ -290,13 +269,13 @@ for (const vp of SIZES) {
       const exp = { x: c.x + Number(fc[1]), y: c.y + Number(fc[2]), w: Number(fc[3]), h: Number(fc[4]) }
       const inside = dom && dom.x >= exp.x - 3 && dom.y >= exp.y - 3 && dom.x + dom.w <= exp.x + exp.w + 3 && dom.y + dom.h <= exp.y + exp.h + 3
       check(inside, `${vp} chat field inside the drawn box`, JSON.stringify({ dom, exp }))
-      // M1: the page field's font must be the canvas label's (both designs in design units), and the
-      // web's field font (16 CSS px) is the reference at a 390-wide/1x frame.
-      const canvasFont = Number(fc[5]), domFont = dom ? parseFloat(dom.fs) : NaN, webFont = webChatFont[vp] ?? 16
+      // M1: the page field's font must be the canvas label's (both designs in design units), 16 CSS px
+      // at a 390-wide/1x frame.
+      const canvasFont = Number(fc[5]), domFont = dom ? parseFloat(dom.fs) : NaN
       check(Number.isFinite(domFont) && Math.abs(domFont - canvasFont) <= 1,
         `${vp} chat field font-size matches the canvas label (${domFont} vs ${canvasFont})`)
-      check(Number.isFinite(domFont) && Number.isFinite(webFont) && Math.abs(domFont - webFont) <= 1,
-        `${vp} chat field font-size matches the web (${domFont} vs ${webFont})`)
+      check(Number.isFinite(domFont) && Math.abs(domFont - 16) <= 1,
+        `${vp} chat field font-size is 16 CSS px (${domFont})`)
       const hint = last(P, /TM_CHAT hint cw=([\d.]+) lines=(\d+)/)
       if (vp === 'd1080') check(Boolean(hint) && Number(hint[2]) >= 2,
         `${vp} chat description wraps inside the panel (${hint ? hint[0] : 'no hint line'})`)

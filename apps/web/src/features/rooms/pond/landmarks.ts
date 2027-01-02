@@ -1,6 +1,7 @@
-import type { PondPanelKind } from './room'
 import { PROP_DEPTH, type PondPath } from './depth.ts'
 import type { AssetName } from '@/shared/lib/assets'
+
+export type PondPanelKind = 'leaderboard' | 'bounties' | 'fishmonger' | 'fishdex'
 
 /** The woodland entrance shares the costume-gallery door's scale and interaction. */
 export const FOREST_GATE = { x: -5.6, arrivalX: -4.85, reach: 0.6 } as const

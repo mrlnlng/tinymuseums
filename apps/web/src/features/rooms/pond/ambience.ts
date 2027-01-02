@@ -2,7 +2,17 @@ import * as THREE from 'three'
 import layout from '../../../../public/assets/pond/layout.json'
 import { POND_LANDMARKS } from './landmarks'
 import { FAR_LIFT, depthAtLift, liftAt, pathHalfWidth, pathX, scaleAt } from './depth'
-import type { PondArt } from './art'
+
+/** The textures the living layers draw from. */
+export interface PondArt {
+  scene: THREE.Texture
+  left: THREE.Texture
+  bridge: THREE.Texture
+  lily: THREE.Texture
+  sparkles: THREE.Texture
+  cattail: THREE.Texture
+  gateSign: THREE.Texture
+}
 
 /** Where the painting sits in the world, so the living layers line up with it. */
 export interface PondGround {

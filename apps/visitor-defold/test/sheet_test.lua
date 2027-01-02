@@ -99,6 +99,18 @@ test("sheet: a sentence with a bold name wraps by words across the faces, as a <
   eq(lines[2].segs[2].text, ". With an account"); eq(lines[2].segs[2].x, 16); eq(lines[2].w, 33)
 end)
 
+test("sheet: links in a sentence stay separate segments, with the action only on the links", function()
+  local width = function(_, text) return #text end
+  local lines = Sheet.wrap_runs({ { text = "Terms", action = "terms" }, { text = " and" }, { text = " Privacy", action = "privacy" } }, 40, width)
+  eq(#lines, 1); eq(#lines[1].segs, 3); eq(lines[1].w, 17)
+  for i, want in ipairs({ { "Terms", "terms", 0 }, { " and", nil, 5 }, { " Privacy", "privacy", 9 } }) do
+    local seg = lines[1].segs[i]
+    eq(seg.text, want[1]); eq(seg.action, want[2]); eq(seg.x, want[3]); eq(seg.font, "body")
+  end
+  lines = Sheet.wrap_runs({ { text = "Terms", action = "terms" }, { text = " and" }, { text = " Privacy", action = "privacy" } }, 9, width)
+  eq(#lines, 2); eq(lines[2].segs[1].text, "Privacy"); eq(lines[2].segs[1].action, "privacy"); eq(lines[2].segs[1].x, 0)
+end)
+
 test("sheet: every account screen names its peek and its round buttons", function()
   local function chrome(s)
     local c = Flow.chrome(s)

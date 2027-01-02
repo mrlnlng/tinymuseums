@@ -261,34 +261,6 @@ local function wrap_text(self, font, text, px, w)
   return lines
 end
 
--- Like Sheet.wrap_runs, but keeps each word's action so the inline links stay tappable.
-local function runs_wrap(self, runs, px, w)
-  local words, space = {}, ""
-  for _, run in ipairs(runs) do
-    local text = space .. run.text
-    for word in text:gmatch("%s*%S+") do words[#words + 1] = { text = word, font = run.font or "body", action = run.action } end
-    space = text:match("%s*$")
-  end
-  local lines, line = {}, nil
-  for _, word in ipairs(words) do
-    local text = line and word.text or word.text:gsub("^%s+", "")
-    local ww = text_width(self, word.font, text, px)
-    if line and #line.segs > 0 and line.w + ww > w and word.text:match("^%s") then
-      text = word.text:gsub("^%s+", ""); ww = text_width(self, word.font, text, px); line = nil
-    end
-    if not line then line = { w = 0, segs = {} }; lines[#lines + 1] = line end
-    local last = line.segs[#line.segs]
-    if last and last.font == word.font and last.action == word.action then
-      last.text = last.text .. text
-      line.w = last.x + text_width(self, word.font, last.text, px)
-    else
-      line.segs[#line.segs + 1] = { text = text, font = word.font, action = word.action, x = line.w }
-      line.w = line.w + ww
-    end
-  end
-  return lines
-end
-
 local function measure_account(self, items, w)
   for _, it in ipairs(items) do
     if it.kind == "title" then
@@ -301,7 +273,7 @@ local function measure_account(self, items, w)
       it.h = #it.lines * it.px * 1.45
     elseif it.kind == "note_runs" then
       it.px = it.size or 16
-      it.wrapped = runs_wrap(self, it.runs, it.px, w)
+      it.wrapped = Sheet.wrap_runs(it.runs, w, function(font, text) return text_width(self, font, text, it.px) end)
       it.h = #it.wrapped * it.px * 1.45
     elseif it.kind == "progress" then
       it.px = 13
@@ -312,10 +284,10 @@ local function measure_account(self, items, w)
       it.error_h = 0
       if it.error then
         if it.error_link then
-          it.error_wrapped = runs_wrap(self, {
-            { text = it.error, font = "body" },
-            { text = " " .. it.error_link, font = "body", action = it.error_action or "sign_in" },
-          }, 14, w - 8)
+          it.error_wrapped = Sheet.wrap_runs({
+            { text = it.error },
+            { text = " " .. it.error_link, action = it.error_action or "sign_in" },
+          }, w - 8, function(font, text) return text_width(self, font, text, 14) end)
           it.error_h = #it.error_wrapped * 14 * 1.45
         else
           it.error_lines = wrap_text(self, "body", it.error, 14, w - 8)

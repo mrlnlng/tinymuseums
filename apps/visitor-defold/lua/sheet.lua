@@ -89,15 +89,16 @@ function M.shown(field)
   return field.text, false
 end
 
--- Runs of text in different faces ({ text, font }), word-wrapped into w as the browser wraps a <p> with a
--- <strong> in it. width(font, text) measures. Returns lines of { w, segs = { { text, font, x } } }.
+-- Runs of text in different faces ({ text, font = "body", action }), word-wrapped into w as the browser wraps a
+-- <p> with a <strong> or a link in it. width(font, text) measures. Returns lines of
+-- { w, segs = { { text, font, action, x } } }; a link stays its own segment, so only its words are tappable.
 function M.wrap_runs(runs, w, width)
   local words = {}
   local space = ""
   for _, run in ipairs(runs) do
     -- A word keeps the spaces before it (a run's trailing space goes to the next run's first word).
     local text = space .. run.text
-    for word in text:gmatch("%s*%S+") do words[#words + 1] = { text = word, font = run.font } end
+    for word in text:gmatch("%s*%S+") do words[#words + 1] = { text = word, font = run.font or "body", action = run.action } end
     space = text:match("%s*$")
   end
   local lines, line = {}, nil
@@ -109,8 +110,8 @@ function M.wrap_runs(runs, w, width)
     end
     if not line then line = { w = 0, segs = {} }; lines[#lines + 1] = line end
     local last = line.segs[#line.segs]
-    if last and last.font == word.font then last.text = last.text .. text; line.w = last.x + width(word.font, last.text)
-    else line.segs[#line.segs + 1] = { text = text, font = word.font, x = line.w }; line.w = line.w + ww end
+    if last and last.font == word.font and last.action == word.action then last.text = last.text .. text; line.w = last.x + width(word.font, last.text)
+    else line.segs[#line.segs + 1] = { text = text, font = word.font, action = word.action, x = line.w }; line.w = line.w + ww end
   end
   return lines
 end

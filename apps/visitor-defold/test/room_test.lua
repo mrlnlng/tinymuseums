@@ -10,7 +10,12 @@ test("the dark matches room-light.ts darknessAt", function()
   }
   for _, c in ipairs(cases) do near(Room.darkness(dirty, 6, c[1], c[2]), c[3], 1e-9, c[1] .. "," .. c[2]) end
   local clean = { gloom = 0, suns = dirty.suns, lamps = dirty.lamps }
-  for x = 0.5, 5.5, 0.5 do ok(Room.darkness(clean, 6, x, 1) < 0.15) end
+  for x = 0.5, 5.5, 0.5 do
+    ok(Room.darkness(clean, 6, x, 1) < 0.15)
+    ok(Room.darkness(dirty, 6, x, 1) < 0.65, "no part is lost to the dark, x " .. x)
+  end
+  ok(Room.darkness(clean, 6, 3, 1) < Room.darkness(dirty, 6, 3, 1), "clean is lighter than dirty")
+  ok(Room.darkness(dirty, 6, 3, 4.8) > Room.darkness(dirty, 6, 3, 4), "the ceiling is darker than the wall")
 end)
 
 test("the visitor dims in a dark room and keeps their own colours, with no yellow cast", function()

@@ -10,6 +10,7 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
+import { readFish } from './lib/scale-checks.mjs'
 import { bootstrap, hallPage } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
@@ -334,41 +335,24 @@ for (const [vp, opt] of Object.entries(VPS)) {
     }
   }
 
-  // NEW 3: on a touch screen the web hides the hint bar while charging, reeling and landing; the control
-  // panel grows its 2 px top border and the meter drops by the bar's 34.2 px. The desktop keeps the bar.
+  // The cast meter is visible while the dock's helper pill is hidden.
   await page.waitForTimeout(600)
+  const chargeFrom = lines.length
   await tap(W / 2, H * 0.45)
-  const charging = await waitLine('TM_FISH phase charging', 5000)
+  const charging = await waitLine('TM_FISH phase charging', 5000, chargeFrom)
   check(Boolean(charging), `${vp}: a tap starts the cast meter`)
-  const cbar = await waitLine((l) => /^TM_FISH bar h=.*phase=charging/.test(l), 3000)
-  const clay = await waitLine((l) => /^TM_FISH layout phase=charging/.test(l), 3000)
-  const cm = /h=([\d.]+) lines=\d+ phase=charging x=([\d.]+) y=([\d.]+) w=([\d.]+)/.exec(cbar ?? '')
-  const cl = /phase=charging touch=(\w+) bar=(\d) w=([\d.]+) panel_y=([\d.]+) panel_h=([\d.]+) meter_y=(-?[\d.]+) meter_h=([\d.]+)/.exec(clay ?? '')
+  const clay = await waitLine('TM_FISH layout phase=charging', 3000, chargeFrom)
+  const cast = readFish(clay ? [clay] : []).layout
+  check(cast && !cast.bar && cast.meter.h > 0 && cast.meter.y >= 0 && cast.meter.y + cast.meter.h <= cast.panel.y + cast.panel.h + 0.2,
+    `${vp}: the cast meter stays above the bottom of the dock and the helper pill is hidden (${clay})`)
   await shot('charging')
-  if (isTouch) {
-    check(!cbar, `${vp}: the touch control card hides the hint bar while charging (web is-touch.is-charging)`)
-    check(Boolean(cl) && cl[2] === '0', `${vp}: the charging layout reports no bar (${clay})`)
-    if (cl) {
-      // The panel stays anchored 8 px above the bottom and the meter 8 px above it; its height depends on
-      // the action button's wrap, so compare the web's layout rule, not one absolute top.
-      check(Math.abs((+cl[4] + +cl[5]) - (H - 8)) < 0.6, `${vp}: the bar-less charging panel stays bottom-anchored (${(+cl[4] + +cl[5]).toFixed(1)} vs ${H - 8})`)
-      check(Math.abs((+cl[6] + +cl[7] + 8) - +cl[4]) < 0.6, `${vp}: the cast meter keeps its 8 px gap above the panel (${(+cl[6] + +cl[7] + 8).toFixed(1)} vs ${(+cl[4]).toFixed(1)})`)
-    }
-    const mid = await stats(join(out, `charging-${vp}.png`), { x: W / 2 - 120, y: H - 260, w: 240, h: 18 })
-    check(mid.cream < 20, `${vp}: no bar text is drawn above the card while charging (cream px ${mid.cream})`)
-  } else {
-    check(Boolean(cbar) && /phase=charging/.test(cbar), `${vp}: the hint bar is drawn while charging (${cbar})`)
-    const mid = await stats(join(out, `charging-${vp}.png`), cm
-      ? { x: +cm[2] + 14, y: +cm[3] + 4, w: +cm[4] - 28, h: +cm[1] - 8 }
-      : { x: W / 2 - 120, y: H - 180, w: 240, h: 18 })
-    check(mid.cream >= 20, `${vp}: the charging hint text is drawn ("A Perfect cast hooks bigger fish", cream px ${mid.cream})`)
-  }
   await page.waitForTimeout(150)
   await tap(W / 2, H * 0.45)
   check(await waitLine('TM_FISH cast ', 8000), `${vp}: the second tap casts`)
 
-  // NEW 2: a long lost notice wraps to two lines, and its bar grows as the web's does.
+  // The dock reports why the fish got away.
   let spooked = false
+  const noticeFrom = lines.length
   const armed = await waitLine('TM_FISH armed', 12000)
   if (armed) {
     const nibFrom = lines.length
@@ -381,18 +365,9 @@ for (const [vp, opt] of Object.entries(VPS)) {
     }
   }
   check(spooked, `${vp}: tapping during a nibble spooks the fish`)
-  const lbar = await waitLine((l) => /^TM_FISH bar h=.*phase=lost/.test(l), 4000)
-  check(Boolean(lbar), `${vp}: the lost hint bar is reported (${lbar})`)
-  if (lbar) {
-    const h = +/h=([\d.]+)/.exec(lbar)[1], n = +/lines=(\d+)/.exec(lbar)[1]
-    const lm = /x=([\d.]+) y=([\d.]+) w=([\d.]+)/.exec(lbar)
-    if (vp === 'ph') check(n >= 2 && h > 44, `${vp}: the spooked notice wraps to ${n} lines and grows the bar to ${h}px (web 2 lines, 34.2 + 16.2)`)
-    await shot('spooked')
-    const text = await stats(join(out, `spooked-${vp}.png`), lm
-      ? { x: +lm[1] + 14, y: +lm[2] + 4, w: +lm[3] - 28, h: h - 8 }
-      : { x: W / 2 - 160, y: H - 200, w: 320, h: 80 })
-    check(text.cream >= 20, `${vp}: the spooked notice is drawn inside the bar (cream px ${text.cream})`)
-  }
+  const notice = await waitLine((l) => /^TM_FISH text \S+ "Too early .*got spooked/.test(l), 4000, noticeFrom)
+  check(Boolean(notice), `${vp}: the spooked notice is drawn (${notice})`)
+  await shot('spooked')
   await page.waitForTimeout(2200)
 
   // Clean idle view for the bite (NEW 5) and drag (NEW 6).
@@ -432,21 +407,16 @@ for (const [vp, opt] of Object.entries(VPS)) {
     // .pond-bang: 46..66 px gold disc in museum.css.
     const bang = await stats(join(out, `bite-${vp}.png`), { x: W / 2 - 100, y: H * 0.52, w: 200, h: 220 })
     check(bang.gold >= 60, `${vp}: the gold "!" badge is drawn (gold px ${bang.gold})`)
-    // NEW 3: the reel keeps the pond visible on touch: the bar is hidden, the control card drops to the
-    // web's body-only top and the reel meter sits 8 px above it (web 375x667 panel 561/meter 453.2;
-    // 390x844 panel 738/meter 630.2, measured live).
+    // The reel meter also stays within view while the helper pill is hidden.
     if (isTouch) {
       const reelFrom = lines.length
       await tap(W / 2, H * 0.45)
       const hooked = await waitLine('TM_FISH hooked', 3000, reelFrom)
-      const rlay = await waitLine((l) => /^TM_FISH layout phase=reeling/.test(l), 4000, reelFrom)
+      const rlay = await waitLine('TM_FISH layout phase=reeling', 4000, reelFrom)
       check(Boolean(hooked) && Boolean(rlay), `${vp}: the bite hooks into a reel (${hooked}, ${rlay})`)
-      const rl = /phase=reeling touch=(\w+) bar=(\d) w=([\d.]+) panel_y=([\d.]+) panel_h=([\d.]+) meter_y=(-?[\d.]+) meter_h=([\d.]+)/.exec(rlay ?? '')
-      check(Boolean(rl) && rl[2] === '0', `${vp}: the reel hides the "Hold anywhere to pull it in" bar (${rlay})`)
-      if (rl) {
-        check(Math.abs(+rl[4] - (H - 106)) < 0.6, `${vp}: the bar-less reel panel sits at the web's top (${(+rl[4]).toFixed(1)} vs ${H - 106})`)
-        check(Math.abs(+rl[6] - (H - 213.8)) < 0.6, `${vp}: the reel meter clears the pond (${(+rl[6]).toFixed(1)} vs ${H - 213.8})`)
-      }
+      const reel = readFish(rlay ? [rlay] : []).layout
+      check(reel && !reel.bar && reel.meter.h > 0 && reel.meter.y >= 0 && reel.meter.y + reel.meter.h <= reel.panel.y + reel.panel.h + 0.2,
+        `${vp}: the reel meter stays above the bottom of the dock and the helper pill is hidden (${rlay})`)
       await shot('reeling')
     }
   }

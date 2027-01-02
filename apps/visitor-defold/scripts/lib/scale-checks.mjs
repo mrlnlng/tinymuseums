@@ -70,10 +70,12 @@ export function readFish(lines) {
   const layers = last(lines, /TM_FISH angler_layers kind=(\S+) costume=(\S+) bow=(\S+) top=(\S+) hat=(\w+) n=(\d+) layers=(\S*) first=(\S+) rect=([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)/)
   if (layers) out.layers = { kind: layers[1], n: num(layers, 6), names: (layers[7] || '').split(',').filter(Boolean),
     first: layers[8], rect: r4([num(layers, 9), num(layers, 10), num(layers, 11), num(layers, 12)]) }
-  const rev = last(lines, /TM_FISH reveal_ui (\S+) variant=(\S+) gold=(\w+) premium=(\w+) crown=(\w+) confetti=(\d+) card=([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)/)
-  if (rev) out.reveal = { id: rev[1], card: r4([num(rev, 7), num(rev, 8), num(rev, 9), num(rev, 10)]) }
-  const bar = last(lines, /TM_FISH bar h=([\d.]+) lines=(\d+) phase=(\S+) x=([-\d.]+) y=([-\d.]+) w=([-\d.]+)/)
-  if (bar) out.bar = { h: num(bar, 1), lines: num(bar, 2), phase: bar[3], x: num(bar, 4), y: num(bar, 5), w: num(bar, 6) }
+  const card = last(lines, /TM_FISH card \S+ \S+ \S+ card=([-\d.]+),([-\d.]+),([-\d.]+),([-\d.]+)( upright)?/)
+  if (card) {
+    const upright = card[5] && last(lines, /TM_FISH upright .* side=([-\d.]+)/)
+    out.reveal = { card: r4([num(card, 1), num(card, 2), num(card, 3), num(card, 4)]),
+      side: upright ? num(upright, 1) : 0 }
+  }
   const ring = last(lines, /TM_FISH ring (\d+) (\S+)/)
   if (ring) out.ring = { vertices: num(ring, 1), kind: ring[2] }
   out.images = []
@@ -82,6 +84,20 @@ export function readFish(lines) {
     if (m) out.images.push({ name: m[1], texture: m[2], image: m[3], rect: r4([num(m, 4), num(m, 5), num(m, 6), num(m, 7)]) })
   }
   return out
+}
+
+export function readFishCardNodes(lines, canvas) {
+  const nodes = {}
+  for (const line of lines) {
+    const m = /^TM_FISH card_node (\w+) ([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)$/.exec(line)
+    if (!m) continue
+    nodes[m[1]] = {
+      rect: { x: canvas.x + num(m, 2) * canvas.w, y: canvas.y + num(m, 3) * canvas.h,
+        w: num(m, 4) * canvas.w, h: num(m, 5) * canvas.h },
+      colour: [num(m, 6), num(m, 7), num(m, 8)],
+    }
+  }
+  return nodes
 }
 
 // The last complete TM_FISH text block (printed once per changed frame by fishing.gui_script's
@@ -230,7 +246,9 @@ export function checkClipped({ screen, panel, fish, viewport, texts }) {
       if (r.x < -0.5 || r.y < -0.5 || r.x + r.w > viewport.w + 0.5 || r.y + r.h > viewport.h + 0.5) bad.push(`${name} ${fmt(r)} outside view ${viewport.w}x${viewport.h}`)
     }
     if (fish.reveal && fish.reveal.card) {
-      const c = fish.reveal.card
+      const { card, side } = fish.reveal
+      const scale = fish.layout ? viewport.w / (fish.layout.w + 2 * side) : 1
+      const c = { x: (card.x + side) * scale, y: card.y * scale, w: card.w * scale, h: card.h * scale }
       if (c.x < 8 || c.y < 8 || c.x + c.w > viewport.w - 8 || c.y + c.h > viewport.h - 8) bad.push(`catch card ${fmt(c)} outside view less 8 px`)
     }
   }

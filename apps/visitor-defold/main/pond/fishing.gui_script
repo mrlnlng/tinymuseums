@@ -197,11 +197,6 @@ local function base_rect(r, f)
   if not r then return nil end
   return { x = r.x * f, y = r.y * f, w = r.w * f, h = r.h * f }
 end
-local function base_rects(list, f)
-  local out = {}
-  for i, r in ipairs(list or {}) do out[i] = base_rect(r, f) end
-  return out
-end
 local function push_view(self, S)
   local saved = { self.W, self.H, self.scale, self.ox, self.oy }
   self.W, self.H, self.scale, self.ox, self.oy = S.css_w, S.css_h, S.css, S.left, S.bottom
@@ -807,20 +802,6 @@ local function build(self)
   for i = 1, 24 do self.found_runs[i] = text(self, "body", rgb(0x50291d), gui.PIVOT_W) end
   self.found_button = plate(self, rgb(0x50291d), rgb(0xf6b8d0))
   self.found_label = text(self, "ui", rgb(0x50291d))
-  -- Card content that pops in as one piece with the card (RevealCard's pond-card-in / pond-card-flip).
-  self.card_pop = {}
-  local function pop_add(n) if n then self.card_pop[#self.card_pop + 1] = n end end
-  for _, n in ipairs({ self.card_edge, self.card, self.tier_pill, self.tier, self.card_hint, self.rays, self.aura,
-    self.catch_art, self.gold_art, self.catch_name, self.variant_pill, self.variant, self.catch_size, self.crown,
-    self.stamp_edge, self.stamp_fill, self.stamp, self.breakdown, self.breakdown_line, self.pearl_pill_edge,
-    self.pearl_pill, self.pearl, self.pearl_plus, self.pearl_count, self.pearl_word, self.missed_line,
-    self.treasure_icon, self.treasure_line, self.room_rule, self.room_line, self.guest_note, self.chain_rule,
-    self.chain_line, self.bank_label, self.bait_label, self.wager_burst_big, self.wager_burst_small,
-    self.chain_burst_big, self.chain_burst_small }) do pop_add(n) end
-  for _, p in ipairs({ self.wager_burst, self.chain_burst, self.bank, self.bait_button }) do
-    for _, n in ipairs(plate_nodes(p)) do pop_add(n) end
-  end
-  for _, b in ipairs(self.badges) do pop_add(b.pill); pop_add(b.label) end
   build_angler_layers(self)
   -- The compact catch card's own nodes are created with the thumb dock, before the old reveal card. Lift
   -- them above the card fill so the kicker, fish plate and Journal/live-bait buttons are visible.
@@ -863,11 +844,6 @@ local function bait_count(self, id)
 end
 local function must_buy(self) return member(self) and self.bait ~= "worm" and bait_count(self, self.bait) <= 0 end
 local function cooling(self) return self.net_cool_until and self.clock < self.net_cool_until end
-
-local function word_opts(self)
-  return { touch = self.touch, tap_cast = self.tap_cast, unavailable = self.unavailable,
-    must_buy = must_buy(self) and T.BAIT_BY_ID[self.bait] or nil, net = net_mode(self) and { cooling = cooling(self) } or nil }
-end
 
 -- Layout -----------------------------------------------------------------------------------------------
 
@@ -1036,12 +1012,6 @@ local function layout_world(self)
     probe(("TM_FISH angler %s look=%s frame=%.1f,%.1f,%.1f,%.1f shadow=%.1f,%.1f paw=%.1f,%.1f"):format(
       art, tostring(self.look and self.look.kind or "bunny"), af.x, af.y, af.w, af.h, sw, sh, px, py))
   end
-end
-
-local function meter_kind(s)
-  if s.phase == "charging" then return "cast" end
-  if (s.phase == "reeling" or s.phase == "landing") and s.reel then return "reel" end
-  return nil
 end
 
 -- The water every frame: ambient shadows, the hooked fish's shadow, splashes, the bucket and its catch.
@@ -1360,227 +1330,6 @@ local function layout_hud(self)
       self.boxes.styles[i] = base_rect(rect, f)
     end
   end
-  pop_view(self, saved)
-end
-
--- The action button's label and sub-label, wrapped to its width (a member's button is narrow).
-local function action_words(self, a, label, sub, wide)
-  local tw = wide and a.w - 60 or a.w - 19
-  local ll = wide and 1 or lines_of(self, self.action_label, label, 22, tw)
-  local sl = wide and 1 or lines_of(self, self.action_sub, sub, 12, tw)
-  return ll, sl, tw
-end
-
-local function layout_controls(self)
-  local saved = push_view(self, self.panel_view)
-  local f = self.panel_boost
-  local s = self.s
-  local kind = meter_kind(s)
-  local m = member(self)
-  local label, sub, hint = V.words(s, self.stage, word_opts(self))
-  if self.notice and self.clock < self.notice_until then hint = V.notice_text(self.notice[1], self.notice[2]) end
-  -- BaitTray's hint bar is always drawn (also above the meter) and grows to two lines at phone widths: its
-  -- 12/13.5 px text has 16.2 px leading, so a wrapped bar is 16.2 px taller (NEW 2/NEW 3). On a touch screen
-  -- the web hides the bar while charging, reeling and landing (museum.css .pond-fishing.is-touch.is-reeling
-  -- .pond-panel-bar { display:none }, and the same for landing and charging), which drops the meter and its
-  -- hook tip by 34.2 px so the angler and pond stay visible (NEW 3).
-  local hide_bar = self.touch and (s.phase == "reeling" or s.phase == "landing" or s.phase == "charging")
-  local bar_w = math.min(580, self.W - 24) - 28
-  local hint_lines = lines_of(self, self.hint, hint, 13.5, bar_w)
-  local bar_h = hide_bar and 0 or (34.2 + (hint_lines - 1) * 16.2)
-  local bkey = ("%s %.1f %d %s %s"):format(s.phase, bar_h, hint_lines, tostring(hide_bar), tostring(self.touch))
-  local c, a
-  if m then
-    put_text(self, self.pouch_name, T.BAIT_BY_ID[self.bait].name, 0, 0, 13)
-    local count = bait_count(self, self.bait)
-    put_text(self, self.pouch_small, (count == math.huge and "" or tostring(count) .. " ") .. "· Bait pouch", 0, 0, 10)
-    local glyph_w = 33
-    local sw = math.max(88, 1.5 + 5 + glyph_w + 7 + math.max(width_of(self, self.pouch_name), width_of(self, self.pouch_small) + (count == math.huge and 12 or 0)) + 5 + 1.5)
-    local probe_c = V.tray(self.W, self.H, kind, { owns_net = owns_net(self), summary_w = sw, big = self.phone })
-    local ll, sl = action_words(self, probe_c.action, label, sub, false)
-    local ah = 8 + 22 * ll + 3 + 14 * math.max(2, sl) + 12
-    c = V.tray(self.W, self.H, kind, { owns_net = owns_net(self), summary_w = sw, action_h = ah, bar_h = bar_h,
-      bar_hidden = hide_bar, big = self.phone })
-    a = c.action
-    a.lines, a.sub_lines = ll, sl
-  else
-    c = V.controls(self.W, self.H, kind, bar_h, hide_bar)
-    a = c.action
-  end
-  self.layout = c
-  -- Test builds: the bar's drawn rect per phase, plus the panel/meter tops, so the parity lab can see the
-  -- touch reel rule above (NEW 3). The bar is nil while hidden.
-  if Session.hooks and bkey ~= self.bar_key then
-    self.bar_key = bkey
-    if c.bar then
-      probe(("TM_FISH bar h=%.1f lines=%d phase=%s x=%.1f y=%.1f w=%.1f"):format(c.bar.h, hint_lines, s.phase,
-        c.bar.x, c.bar.y, c.bar.w))
-    end
-    probe(("TM_FISH layout phase=%s touch=%s bar=%d w=%.1f panel_y=%.1f panel_h=%.1f meter_y=%.1f meter_h=%.1f"):format(
-      s.phase, tostring(self.touch), c.bar and 1 or 0, self.W, c.panel.y, c.panel.h,
-      c.meter and c.meter.y or -1, c.meter and c.meter.h or -1))
-  end
-  local p = c.panel
-  place_round(self, self.panel_shadow, { x = p.x - 2.5, y = p.y + 1.5, w = p.w + 5, h = p.h + 5 }, 18)
-  place_round(self, self.panel_edge, { x = p.x - 2.5, y = p.y - 2.5, w = p.w + 5, h = p.h + 5 }, 18)
-  place_round(self, self.panel, p, 16)
-  show(self.bar, c.bar); show(self.bar_square, c.bar); show(self.hint, c.bar)
-  self.boxes.bar = base_rect(c.bar, f)
-  if c.bar then
-    place_round(self, self.bar, c.bar, 16)
-    place(self, self.bar_square, { x = c.bar.x, y = c.bar.y + c.bar.h - 12, w = c.bar.w, h = 12 })
-    put_text(self, self.hint, hint, c.bar.x + 14, c.bar.y + c.bar.h / 2, 13.5, bar_w)
-  end
-  -- The pouch, the rod/net switch (members).
-  local idle = s.phase == "idle"
-  for _, n in ipairs({ self.pouch_glyph, self.pouch_name, self.pouch_small, self.pouch_inf }) do show(n, false) end
-  hide(plate_nodes(self.pouch)); hide(plate_nodes(self.toggle))
-  for _, t in ipairs(self.tools) do hide(plate_nodes(t.plate)); show(t.icon, false); show(t.label, false) end
-  self.boxes.summary, self.boxes.tools = nil, nil
-  if m then
-    local r = c.summary
-    place_plate(self, self.pouch, r, 10, 1.5)
-    local gw = place_art(self, self.pouch_glyph, "bait-" .. self.bait, r.x + 6.5 + 16.5, r.y + r.h / 2, 26, 33)
-    local tx = r.x + 6.5 + 33 + 7
-    put_text(self, self.pouch_name, T.BAIT_BY_ID[self.bait].name, tx, r.y + r.h / 2 - 7, 13)
-    local inf = bait_count(self, self.bait) == math.huge
-    local sx = tx
-    if inf then place_art(self, self.pouch_inf, "emoji-infinity", tx + 5, r.y + r.h / 2 + 10, 6, 10); sx = tx + 12 end
-    put_text(self, self.pouch_small, (inf and "" or tostring(bait_count(self, self.bait)) .. " ") .. "· Bait pouch", sx, r.y + r.h / 2 + 10, 10)
-    self.boxes.summary = base_rect(r, f)
-    local _ = gw
-    if c.toggle then
-      place_plate(self, self.toggle, c.toggle, 10, 1.5)
-      local alpha = idle and 1 or 0.5
-      self.boxes.tools = base_rects(c.tools, f)
-      for i, t in ipairs(self.tools) do
-        local active = (i == 1) == not net_mode(self)
-        local tr = c.tools[i]
-        if active then place_plate(self, t.plate, tr, 7, 1) end
-        put_text(self, t.label, i == 1 and "Rod" or "Net", 0, 0, 10)
-        local cw = 18 + 4 + width_of(self, t.label)
-        local x0 = tr.x + tr.w / 2 - cw / 2
-        place_art(self, t.icon, i == 1 and "icon-rod-disc" or "fish-net", x0 + 9, tr.y + tr.h / 2, 18, 18)
-        gui.set_color(t.label, active and INK2 or SOFT2)
-        put_text(self, t.label, i == 1 and "Rod" or "Net", x0 + 22, tr.y + tr.h / 2 + 0.5, 10)
-        for _, n in ipairs({ t.plate.edge, t.plate.fill, t.icon, t.label }) do local col = gui.get_color(n); col.w = alpha; gui.set_color(n, col) end
-      end
-    end
-  end
-  -- The action button.
-  local face, edge = V.action_colour(s)
-  gui.set_color(self.action, rgb(face)); gui.set_color(self.action_low, rgb(edge))
-  local pressed = self.holding and s.phase ~= "idle"
-  local dy = pressed and 2 or 0
-  place_round(self, self.action_ring, { x = a.x - 1.5, y = a.y + dy - 1.5, w = a.w + 3, h = a.h - dy + 3 }, 15.5)
-  place_round(self, self.action_low, { x = a.x, y = a.y + dy, w = a.w, h = a.h - dy }, 14)
-  place_round(self, self.action, { x = a.x, y = a.y + dy, w = a.w, h = a.h - 5 - (pressed and -3 or 0) - dy }, 14)
-  self.boxes.action = base_rect(a, f)
-  self.toggle_box = base_rect(c.toggle, f)
-  local net = net_mode(self)
-  if m then
-    -- The web's action is an icon and a stacked label for members too (P2-12): rod or net, then the words.
-    local tw = a.w - 19 - 40
-    local x = a.x + (a.w - (40 + tw)) / 2
-    local cy = a.y + dy + (a.h - 5) / 2
-    local top = cy - (22 * a.lines + 3 + 14 * math.max(2, a.sub_lines)) / 2
-    show(self.action_icon, true)
-    gui.play_flipbook(self.action_icon, net and "fish-net" or "icon-rod")
-    place(self, self.action_icon, { x = x, y = cy - 15, w = 30, h = 30 })
-    gui.set_pivot(self.action_label, gui.PIVOT_NW); gui.set_pivot(self.action_sub, gui.PIVOT_NW)
-    put_text(self, self.action_label, label, x + 40, top, 22, tw)
-    put_text(self, self.action_sub, sub, x + 40, top + 22 * a.lines + 3, 12, tw)
-    gui.set_line_break(self.action_label, true); gui.set_line_break(self.action_sub, true)
-  else
-    gui.set_pivot(self.action_label, gui.PIVOT_W); gui.set_pivot(self.action_sub, gui.PIVOT_W)
-    put_text(self, self.action_label, label, 0, 0, 20)
-    put_text(self, self.action_sub, sub, 0, 0, 12)
-    local tw = math.max(width_of(self, self.action_label), width_of(self, self.action_sub))
-    local x = a.x + a.w / 2 - (30 + 10 + tw) / 2
-    local cy = a.y + dy + (a.h - 5) / 2
-    show(self.action_icon, true)
-    gui.play_flipbook(self.action_icon, net and "fish-net" or "icon-rod")
-    place(self, self.action_icon, { x = x, y = cy - 15, w = 30, h = 30 })
-    put_text(self, self.action_label, label, x + 40, cy - 8.5, 20)
-    put_text(self, self.action_sub, sub, x + 40, cy + 11.5, 12)
-  end
-  local dim = net and (cooling(self) or s.phase ~= "idle") and 0.55 or 1
-  for _, n in ipairs({ self.action_ring, self.action_low, self.action, self.action_label, self.action_sub, self.action_icon }) do
-    local col = gui.get_color(n); col.w = dim; gui.set_color(n, col)
-  end
-
-  -- The meter above.
-  local mt = c.meter
-  for _, n in ipairs({ self.meter_edge, self.meter, self.meter_status, self.meter_count, self.track_edge, self.track, self.marker, self.marker_ring }) do show(n, mt) end
-  show(self.fill, kind == "cast"); show(self.gold, false)
-  show(self.cast_gold, kind == "cast"); show(self.cast_gold_strip, kind == "cast"); show(self.danger_strip, kind == "reel")
-  for _, n in ipairs({ self.safe, self.danger, self.snap, self.haul_track, self.haul, self.reel_fish, self.reel_goal }) do show(n, kind == "reel") end
-  hide(plate_nodes(self.tip)); hide({ self.tip_arrow, self.tip_arrow_fill, self.tip_strong, self.tip_text })
-  if not mt then pop_view(self, saved) return end
-  local sweet = kind == "cast" and G.is_perfect_power(s.power)
-  gui.set_color(self.meter_edge, sweet and rgb(0xe8b53a) or WOOD_DARK)
-  place_round(self, self.meter_edge, { x = mt.x - 2.5, y = mt.y - 2.5, w = mt.w + 5, h = mt.h + 5 }, 18)
-  place_round(self, self.meter, mt, 16)
-  local tr = c.track
-  place_round(self, self.track_edge, tr, 13)
-  place_round(self, self.track, { x = tr.x + 2, y = tr.y + 2, w = tr.w - 4, h = tr.h - 4 }, 11)
-  local ix, iw = tr.x + 2, tr.w - 4
-  local value
-  if kind == "cast" then
-    gui.set_color(self.meter_status, sweet and rgb(0x9a6a10) or INK)
-    put_text(self, self.meter_status, V.cast_status(s.power, self.touch), mt.x + 14, c.head_y + 8.4, 13)
-    put_text(self, self.meter_count, "Power", mt.x + mt.w - 14, c.head_y + 8.4, 13)
-    show(self.fill, s.power > 0.03)
-    place_round(self, self.fill, { x = ix, y = tr.y + 2, w = math.max(22, s.power * iw), h = tr.h - 4 }, 11)
-    local gr = { x = ix + G.SWEET_LOW * iw, y = tr.y + 2, w = (G.SWEET_HIGH - G.SWEET_LOW) * iw, h = tr.h - 4 }
-    place(self, self.cast_gold, gr)
-    gui.set_position(self.cast_gold_strip, vmath.vector3(-gr.w / 2 * self.scale, 0, 0))
-    gui.set_size(self.cast_gold_strip, vmath.vector3(240 * gr.h / 26 * self.scale, gr.h * self.scale, 0))
-    value = s.power
-  else
-    local reel = s.reel
-    gui.set_color(self.meter_status, INK)
-    put_text(self, self.meter_status, V.reel_status(reel, self.easy), mt.x + 14, c.head_y + 8.4, 13)
-    put_text(self, self.meter_count, ("%d%%"):format(math.floor(reel.progress * 100 + 0.5)), mt.x + mt.w - 14, c.head_y + 8.4, 13)
-    local band = G.safe_band(self.easy)
-    place(self, self.safe, { x = ix + band.low * iw, y = tr.y + 2, w = (band.high - band.low) * iw, h = tr.h - 4 })
-    gui.set_color(self.safe, reel.run_active and rgb(0xe9b04a) or rgb(0x8fc75a))
-    local gold = reel.treasure_revealed and not reel.treasure_grabbed
-    show(self.gold, gold)
-    if gold then place(self, self.gold, { x = ix + G.GOLD_BAND.low * iw, y = tr.y + 2, w = (G.GOLD_BAND.high - G.GOLD_BAND.low) * iw, h = tr.h - 4 }) end
-    local dr = { x = ix + G.DANGER_TENSION * iw, y = tr.y + 2, w = (1 - G.DANGER_TENSION) * iw, h = tr.h - 4 }
-    place(self, self.danger, dr)
-    gui.set_position(self.danger_strip, vmath.vector3(-dr.w / 2 * self.scale, 0, 0))
-    gui.set_size(self.danger_strip, vmath.vector3(240 * dr.h / 26 * self.scale, dr.h * self.scale, 0))
-    place(self, self.snap, { x = ix + G.DANGER_TENSION * iw - 1, y = tr.y + 2, w = 2, h = tr.h - 4 })
-    local h = c.haul
-    place_round(self, self.haul_track, h, 3)
-    show(self.haul, reel.progress > 0.02)
-    place_round(self, self.haul, { x = h.x, y = h.y, w = math.max(6, reel.progress * h.w), h = h.h }, 3)
-    -- The fish swims along the haul towards the bucket at its end (ReelMeter.tsx).
-    local fx = h.x + math.max(0, math.min(1, reel.progress)) * h.w - 22
-    place(self, self.reel_fish, { x = fx, y = h.y - 6, w = 28, h = 18 })
-    gui.set_rotation(self.reel_fish, vmath.vector3(0, 0, still(self) and 0 or 6 * math.sin(self.clock * 10.5)))
-    place(self, self.reel_goal, { x = h.x + h.w + 6, y = h.y - 8, w = 22, h = 20 })
-    value = reel.tension
-    -- The first hook's tip (copy.ts HOOK_TUTORIAL_COPY), held back while a pop is up.
-    local pop = self.pop_msg and self.clock - self.pop_at < 1.1
-    if self.tutorial and s.phase == "reeling" and not pop then
-      local tw = math.min(self.W * 0.92, 360)
-      local r = { x = self.W / 2 - tw / 2, y = mt.y - 12 - 63.1, w = tw, h = 63.1 }
-      place_plate(self, self.tip, r, 14, 2.5)
-      put_text(self, self.tip_strong, "Keep holding to stay in the green zone!", self.W / 2, r.y + 2.5 + 10 + 10, 15)
-      put_text(self, self.tip_text, "The fish comes in while it’s green.", self.W / 2, r.y + 2.5 + 10 + 20 + 10, 14)
-      for i, n in ipairs({ self.tip_arrow, self.tip_arrow_fill }) do
-        local sz = i == 1 and 16 or 12
-        place(self, n, { x = self.W / 2 - sz / 2, y = r.y + r.h - sz / 2 - (i == 1 and 0 or 2), w = sz, h = sz })
-        gui.set_rotation(n, vmath.vector3(0, 0, 45)); show(n, true)
-      end
-    end
-  end
-  local mx = ix + math.max(0, math.min(1, value)) * iw
-  place(self, self.marker_ring, { x = mx - 10, y = tr.y + 3, w = 20, h = 20 })
-  place(self, self.marker, { x = mx - 8, y = tr.y + 5, w = 16, h = 16 })
   pop_view(self, saved)
 end
 
@@ -2020,93 +1769,6 @@ function mode_colour(tone)
   return rgb(0xf2c14e)
 end
 
--- The pouch's options: the four baits and the call-your-shot button (BaitTray.tsx details).
-local function layout_options(self)
-  local saved = push_view(self, self.panel_view)
-  local f = self.panel_boost
-  local c = self.layout
-  local open = self.pouch_open and c and c.options
-  local all = plate_nodes(self.options)
-  for _, t in ipairs(self.tiles) do
-    for _, n in ipairs({ t.halo, t.glyph, t.name, t.badge, t.badge_text, t.badge_icon, t.badge_inf }) do all[#all + 1] = n end
-    for _, n in ipairs(t.dashes) do all[#all + 1] = n end
-    for _, n in ipairs(plate_nodes(t.plate)) do all[#all + 1] = n end
-  end
-  for _, n in ipairs(plate_nodes(self.shot)) do all[#all + 1] = n end
-  all[#all + 1] = self.shot_icon; all[#all + 1] = self.shot_label
-  hide(all)
-  self.boxes.tiles, self.boxes.shot, self.boxes.options = nil, nil, nil
-  if not open then pop_view(self, saved) return end
-  self.boxes.options = base_rect(c.options, f)
-  gui.set_color(self.options.shadow, rgb(0x40220d, 0.18))
-  place_round(self, self.options.shadow, { x = c.options.x - 4, y = c.options.y + 4, w = c.options.w + 8, h = c.options.h + 8 }, 16)
-  show(self.options.shadow, true)
-  place_plate(self, { edge = self.options.edge, fill = self.options.fill }, c.options, 12, 2)
-  local st = pond(self)
-  local stamps = st and st.stamps or nil
-  self.boxes.tiles = {}
-  for i, row in ipairs(T.BAIT) do
-    local t, r = self.tiles[i], c.tiles[i]
-    local selected = row.id == self.bait
-    local count = bait_count(self, row.id)
-    local empty = count <= 0
-    if selected then r = { x = r.x, y = r.y - 2, w = r.w, h = r.h } end
-    self.boxes.tiles[i] = base_rect(r, f)
-    if selected then place_round(self, t.halo, { x = r.x - 3, y = r.y - 3, w = r.w + 6, h = r.h + 6 }, 15); show(t.halo, true) end
-    local edge = selected and rgb(0x5f9a2e) or rgb(0x9ccc65)
-    plate_colors(t.plate, edge, rgb(0xffffff))
-    place_plate(self, t.plate, r, 12, 3)
-    if empty then
-      gui.set_enabled(t.plate.edge, false)
-      place_round(self, t.plate.fill, r, 12)
-      local k = 0
-      local function run(x, y, len, across)
-        local at = 0
-        while at < len - 0.5 and k < #t.dashes do
-          local n = math.min(7, len - at)
-          k = k + 1
-          local d = t.dashes[k]
-          gui.set_color(d, edge)
-          place(self, d, across and { x = x + at, y = y, w = n, h = 3 } or { x = x, y = y + at, w = 3, h = n }); show(d, true)
-          at = at + 11
-        end
-      end
-      run(r.x + 10, r.y, r.w - 20, true); run(r.x + 10, r.y + r.h - 3, r.w - 20, true)
-      run(r.x, r.y + 10, r.h - 20, false); run(r.x + r.w - 3, r.y + 10, r.h - 20, false)
-    end
-    place_art(self, t.glyph, "bait-" .. row.id, r.x + r.w / 2, r.y + 6 + 12, 22, 30)
-    put_text(self, t.name, row.name, r.x + r.w / 2, r.y + 36 + 6, 12)
-    -- The badge: the count, or the pack's price when the bait is out.
-    local afford = stamps ~= nil and stamps >= row.cost
-    local label = count == math.huge and "" or empty and tostring(row.cost) or "x" .. count
-    put_text(self, t.badge_text, label, 0, 0, 11)
-    local bw = math.max(26, 12 + width_of(self, t.badge_text) + (empty and 13 or 0) + (count == math.huge and 10 or 0))
-    local br = { x = r.x + r.w - 4 - bw + (selected and 0 or 0), y = r.y + r.h - 13, w = bw, h = 18 }
-    gui.set_color(t.badge, empty and (afford and rgb(0xe7b94e) or rgb(0xddd1bf)) or INK2)
-    gui.set_color(t.badge_text, empty and (afford and INK2 or rgb(0x8b7363)) or rgb(0xffffff))
-    place_round(self, t.badge, br, 6); show(t.badge, true)
-    if count == math.huge then
-      place_art(self, t.badge_inf, "emoji-infinity", br.x + bw / 2, br.y + 9, 7, 12)
-    elseif empty then
-      put_text(self, t.badge_text, label, br.x + 6 + width_of(self, t.badge_text) / 2, br.y + 9.5, 11)
-      place(self, t.badge_icon, { x = br.x + bw - 6 - 11, y = br.y + 3.5, w = 11, h = 11 }); show(t.badge_icon, true)
-    else
-      put_text(self, t.badge_text, label, br.x + bw / 2, br.y + 9.5, 11)
-    end
-  end
-  local locked = self.locked_wager ~= nil
-  plate_colors(self.shot, locked and rgb(0xc99528) or INK2, locked and rgb(0xfff4d2) or rgb(0xffffff))
-  place_plate(self, self.shot, c.shot, 14, 2)
-  local label = locked and "Change call" or "Call your shot"
-  put_text(self, self.shot_label, label, 0, 0, 10.5)
-  local cw = 22 + 4 + width_of(self, self.shot_label)
-  local x0 = c.shot.x + c.shot.w / 2 - cw / 2
-  place(self, self.shot_icon, { x = x0, y = c.shot.y + c.shot.h / 2 - 11, w = 22, h = 22 }); show(self.shot_icon, true)
-  put_text(self, self.shot_label, label, x0 + 26, c.shot.y + c.shot.h / 2 + 0.5, 10.5)
-  self.boxes.shot = base_rect(c.shot, f)
-  pop_view(self, saved)
-end
-
 -- The bait pouch: a paper popover above the bait button, four large cards, "Bait shop" and
 -- "Call your shot" links. The data and actions are the old picker's (T.BAIT, buy_bait, open_picker).
 local function layout_options2(self)
@@ -2294,159 +1956,6 @@ local function layout_picker2(self)
     local col = gui.get_color(n); col.w = can_lock and 1 or 0.5; gui.set_color(n, col)
   end
   self.boxes.picker = b
-end
-
--- The wager picker (WagerPicker.tsx).
-local function layout_picker(self)
-  local saved = push_view(self, self.panel_view)
-  local f = self.panel_boost
-  local all = plate_nodes(self.picker)
-  for _, n in ipairs({ self.picker_title, self.picker_x, self.picker_note, self.stake_box, self.stake_icon, self.stake_value, self.stake_word,
-    self.stake_left, self.cancel_label, self.lock_label }) do all[#all + 1] = n end
-  for _, p in ipairs({ self.picker_close, self.cancel, self.lock }) do for _, n in ipairs(plate_nodes(p)) do all[#all + 1] = n end end
-  for _, row in ipairs(self.rows) do
-    for _, n in ipairs({ row.halo, row.tier, row.prob, row.payout }) do all[#all + 1] = n end
-    for _, n in ipairs(plate_nodes(row.plate)) do all[#all + 1] = n end
-  end
-  for _, st in ipairs(self.steps) do all[#all + 1] = st.label; for _, n in ipairs(plate_nodes(st.plate)) do all[#all + 1] = n end end
-  hide(all)
-  self.boxes.picker = nil
-  local c = self.layout
-  if not self.picker_open or not c or not c.picker then pop_view(self, saved) return end
-  local st = pond(self) or {}
-  local r = c.picker
-  local b = {}
-  self.boxes.picker = b
-  b.box = r
-  if self.phone then
-    -- Physical-phone picker: 63 px rows, steps and buttons (44 real px at the panel boost).
-    local rows = R.wager_rows(st.odds)
-    local limits = R.wager_limits(st.stamps, st.wageredToday)
-    gui.set_color(self.picker.shadow, rgb(0x000000, 0.22))
-    place_round(self, self.picker.shadow, { x = r.x - 6, y = r.y + 10, w = r.w + 12, h = r.h + 14 }, 20); show(self.picker.shadow, true)
-    place_plate(self, { edge = self.picker.edge, fill = self.picker.fill }, r, 16, 2)
-    put_text(self, self.picker_title, "Call your shot", r.x + 18, r.y + 20, 22)
-    b.close = { x = r.x + r.w - 14 - 63, y = r.y + 8, w = 63, h = 63 }
-    place_plate(self, self.picker_close, b.close, 31.5, 1)
-    place(self, self.picker_x, { x = b.close.x + 20, y = b.close.y + 20, w = 23, h = 23 }); show(self.picker_x, true)
-    put_text(self, self.picker_note, "Pick the tier you think will bite. The server locks the odds at the cast.", r.x + 18, r.y + 52, 13, r.w - 110)
-    b.rows = {}
-    local ry = r.y + 78
-    for i, row in ipairs(rows) do
-      local n = self.rows[i]
-      local rr = { x = r.x + 14, y = ry, w = r.w - 28, h = 63 }
-      b.rows[i] = { box = rr, tier = row.tier, enabled = (row.payout or 0) > 0 }
-      local sel = self.picker_tier == row.tier
-      if sel then place_round(self, n.halo, { x = rr.x - 2, y = rr.y - 2, w = rr.w + 4, h = rr.h + 4 }, 12); show(n.halo, true) end
-      plate_colors(n.plate, sel and rgb(0xb8860b) or rgb(0xdcc9a8), sel and rgb(0xfff0bd) or rgb(0xfffdf7))
-      place_plate(self, n.plate, rr, 12, 1)
-      put_text(self, n.tier, row.label, rr.x + 14, rr.y + 31.5, 16)
-      put_text(self, n.payout, R.format_payout(row.payout), rr.x + rr.w - 14, rr.y + 31.5, 16)
-      put_text(self, n.prob, R.format_percent(row.probability), rr.x + rr.w - 96, rr.y + 31.5, 13)
-      ry = ry + 71
-    end
-    local sb = { x = r.x + 14, y = ry + 2, w = r.w - 28, h = 70 }
-    place_round(self, self.stake_box, sb, 12); show(self.stake_box, true)
-    b.steps = {}
-    for i, step in ipairs(self.steps) do
-      local sr = { x = i == 1 and sb.x + 6 or sb.x + sb.w - 69, y = sb.y + 3, w = 63, h = 63 }
-      b.steps[i] = sr
-      local off = limits.max_stake < R.WAGER_MIN or (i == 1 and self.picker_stake <= R.WAGER_MIN) or (i == 2 and self.picker_stake >= limits.max_stake)
-      place_plate(self, step.plate, sr, 10, 1)
-      put_text(self, step.label, i == 1 and "−" or "+", sr.x + 31.5, sr.y + 31.5, 26)
-      for _, n in ipairs({ step.plate.edge, step.plate.fill, step.label }) do local col = gui.get_color(n); col.w = off and 0.45 or 1; gui.set_color(n, col) end
-    end
-    put_text(self, self.stake_value, tostring(self.picker_stake), 0, 0, 18)
-    put_text(self, self.stake_word, "stake", 0, 0, 13)
-    local vw = 13 + 5 + width_of(self, self.stake_value) + 5 + width_of(self, self.stake_word)
-    local vx = sb.x + sb.w / 2 - vw / 2
-    place(self, self.stake_icon, { x = vx, y = sb.y + 27, w = 15, h = 15 }); show(self.stake_icon, true)
-    put_text(self, self.stake_value, tostring(self.picker_stake), vx + 20, sb.y + 35, 18)
-    put_text(self, self.stake_word, "stake", vx + 20 + width_of(self, self.stake_value) + 5, sb.y + 35, 13)
-    put_text(self, self.stake_left, limits.left_today .. " left today", sb.x + sb.w - 8, sb.y + 35, 11)
-    local payout = type(st.odds) == "table" and type(st.odds.payouts) == "table" and st.odds.payouts[self.picker_tier] or 0
-    local can_lock = limits.max_stake >= R.WAGER_MIN and self.picker_stake >= R.WAGER_MIN and payout > 0
-    local lock_text = limits.max_stake < R.WAGER_MIN and (limits.left_today < R.WAGER_MIN and "Daily cap reached" or "Not enough stamps") or "Lock in " .. self.picker_stake
-    b.can_lock = can_lock
-    put_text(self, self.lock_label, lock_text, 0, 0, 14)
-    put_text(self, self.cancel_label, "Cancel", 0, 0, 14)
-    local lw = width_of(self, self.lock_label) + 40
-    local cwid = width_of(self, self.cancel_label) + 40
-    b.lock = { x = r.x + r.w - 14 - lw, y = sb.y + sb.h + 10, w = lw, h = 63 }
-    b.cancel = { x = b.lock.x - 10 - cwid, y = b.lock.y, w = cwid, h = 63 }
-    place_plate(self, self.lock, b.lock, 31.5, 1)
-    put_text(self, self.lock_label, lock_text, b.lock.x + lw / 2, b.lock.y + 31.5, 14)
-    for _, n in ipairs({ self.lock.edge, self.lock.fill, self.lock_label }) do local col = gui.get_color(n); col.w = can_lock and 1 or 0.5; gui.set_color(n, col) end
-    place_plate(self, self.cancel, b.cancel, 31.5, 1)
-    put_text(self, self.cancel_label, "Cancel", b.cancel.x + cwid / 2, b.cancel.y + 31.5, 14)
-    b.box, b.close, b.lock, b.cancel = base_rect(b.box, f), base_rect(b.close, f), base_rect(b.lock, f), base_rect(b.cancel, f)
-    for _, row in ipairs(b.rows) do row.box = base_rect(row.box, f) end
-    for i, sr in ipairs(b.steps) do b.steps[i] = base_rect(sr, f) end
-    gui.set_enabled(self.picker_x, true)
-    pop_view(self, saved)
-    return
-  end
-  gui.set_color(self.picker.shadow, rgb(0x000000, 0.22))
-  place_round(self, self.picker.shadow, { x = r.x - 6, y = r.y + 10, w = r.w + 12, h = r.h + 14 }, 20); show(self.picker.shadow, true)
-  place_plate(self, { edge = self.picker.edge, fill = self.picker.fill }, r, 16, 2)
-  local x0, y0 = r.x + 14, r.y + 12
-  put_text(self, self.picker_title, "Call your shot", x0, y0 + 13.5, 19)
-  b.close = { x = r.x + r.w - 14 - 27, y = y0, w = 27, h = 27 }
-  place_plate(self, self.picker_close, b.close, 13.5, 1)
-  place(self, self.picker_x, { x = b.close.x + 4, y = b.close.y + 4, w = 19, h = 19 }); show(self.picker_x, true)
-  put_text(self, self.picker_note, "Pick the tier you think will bite. The server locks the odds at the cast.", x0, y0 + 32 + 6.5, 10)
-  local rows = R.wager_rows(st.odds)
-  b.rows = {}
-  for i, row in ipairs(rows) do
-    local n = self.rows[i]
-    local rr = { x = x0, y = y0 + 53 + (i - 1) * 30, w = r.w - 28, h = 26 }
-    b.rows[i] = { box = rr, tier = row.tier, enabled = (row.payout or 0) > 0 }
-    local sel = self.picker_tier == row.tier
-    if sel then place_round(self, n.halo, { x = rr.x - 2, y = rr.y - 2, w = rr.w + 4, h = rr.h + 4 }, 11); show(n.halo, true) end
-    plate_colors(n.plate, sel and rgb(0xb8860b) or rgb(0xdcc9a8), sel and rgb(0xfff0bd) or rgb(0xfffdf7))
-    place_plate(self, n.plate, rr, 9, 1)
-    put_text(self, n.tier, row.label, rr.x + 10, rr.y + 13, 11)
-    put_text(self, n.payout, R.format_payout(row.payout), rr.x + rr.w - 10, rr.y + 13, 11)
-    put_text(self, n.prob, R.format_percent(row.probability), rr.x + rr.w - 10 - 56, rr.y + 13, 10)
-  end
-  local limits = R.wager_limits(st.stamps, st.wageredToday)
-  local sb = { x = x0, y = y0 + 177, w = r.w - 28, h = 40 }
-  place_round(self, self.stake_box, sb, 10); show(self.stake_box, true)
-  b.steps = {}
-  for i, step in ipairs(self.steps) do
-    local sr = { x = i == 1 and sb.x + 7 or sb.x + 121.6, y = sb.y + 5, w = 30, h = 30 }
-    b.steps[i] = sr
-    local off = limits.max_stake < R.WAGER_MIN or (i == 1 and self.picker_stake <= R.WAGER_MIN) or (i == 2 and self.picker_stake >= limits.max_stake)
-    place_plate(self, step.plate, sr, 8, 1)
-    put_text(self, step.label, i == 1 and "−" or "+", sr.x + 15, sr.y + 14, 18)
-    for _, n in ipairs({ step.plate.edge, step.plate.fill, step.label }) do local col = gui.get_color(n); col.w = off and 0.45 or 1; gui.set_color(n, col) end
-  end
-  put_text(self, self.stake_value, tostring(self.picker_stake), 0, 0, 15)
-  put_text(self, self.stake_word, "stake", 0, 0, 11)
-  local vw = 13 + 5 + width_of(self, self.stake_value) + 5 + width_of(self, self.stake_word)
-  local vx = sb.x + 76.3 - vw / 2
-  place(self, self.stake_icon, { x = vx, y = sb.y + 13.5, w = 13, h = 13 }); show(self.stake_icon, true)
-  put_text(self, self.stake_value, tostring(self.picker_stake), vx + 18, sb.y + 20.5, 15)
-  put_text(self, self.stake_word, "stake", vx + 18 + width_of(self, self.stake_value) + 5, sb.y + 20.5, 11)
-  put_text(self, self.stake_left, limits.left_today .. " left today", sb.x + sb.w - 7, sb.y + 20, 9.5)
-  local payout = type(st.odds) == "table" and type(st.odds.payouts) == "table" and st.odds.payouts[self.picker_tier] or 0
-  local can_lock = limits.max_stake >= R.WAGER_MIN and self.picker_stake >= R.WAGER_MIN and payout > 0
-  local lock_text = limits.max_stake < R.WAGER_MIN and (limits.left_today < R.WAGER_MIN and "Daily cap reached" or "Not enough stamps") or "Lock in " .. self.picker_stake
-  put_text(self, self.lock_label, lock_text, 0, 0, 11)
-  put_text(self, self.cancel_label, "Cancel", 0, 0, 11)
-  local lw, cw = width_of(self, self.lock_label) + 26, width_of(self, self.cancel_label) + 26
-  b.lock = { x = r.x + r.w - 14 - lw, y = y0 + 225, w = lw, h = 24 }
-  b.cancel = { x = b.lock.x - 6 - cw, y = b.lock.y, w = cw, h = 24 }
-  b.can_lock = can_lock
-  place_plate(self, self.lock, b.lock, 12, 1)
-  put_text(self, self.lock_label, lock_text, b.lock.x + lw / 2, b.lock.y + 12.5, 11)
-  for _, n in ipairs({ self.lock.edge, self.lock.fill, self.lock_label }) do local col = gui.get_color(n); col.w = can_lock and 1 or 0.5; gui.set_color(n, col) end
-  place_plate(self, self.cancel, b.cancel, 12, 1)
-  put_text(self, self.cancel_label, "Cancel", b.cancel.x + cw / 2, b.cancel.y + 12.5, 11)
-  b.box, b.close, b.lock, b.cancel = base_rect(b.box, f), base_rect(b.close, f), base_rect(b.lock, f), base_rect(b.cancel, f)
-  for _, row in ipairs(b.rows or {}) do row.box = base_rect(row.box, f) end
-  for i, sr in ipairs(b.steps or {}) do b.steps[i] = base_rect(sr, f) end
-  pop_view(self, saved)
 end
 
 -- The rod, line, float, the bite's "!" (Water.tsx), the treasure bubble and the net, every frame.
@@ -2639,312 +2148,6 @@ local function layout_tackle(self)
   end
 end
 
--- How many of the confetti nodes are actually drawn this frame (the probe used to report the prepared
--- count, which stayed 26 even when nothing was shown).
-local function confetti_visible(self)
-  local n = 0
-  for _, c in ipairs(self.confetti) do if gui.is_enabled(c.n) then n = n + 1 end end
-  return n
-end
-
--- The reveal card (RevealCard.tsx), measured at 390x844: 12 px in from each side, its parts stacked from the
--- top in the web's order; the card is centred in the screen.
-local function layout_card(self)
-  local saved = push_view(self, self.panel_view)
-  local f = self.panel_boost
-  local v = self.reveal
-  self.card_nodes = self.card_nodes or { self.dim, self.card_edge, self.card, self.tier_pill, self.tier, self.card_hint, self.catch_art, self.catch_name,
-    self.catch_size, self.pearl_pill_edge, self.pearl_pill, self.pearl, self.pearl_plus, self.pearl_count, self.pearl_word, self.breakdown,
-    self.rays, self.breakdown_line, self.wager_burst_big, self.wager_burst_small, self.chain_burst_big, self.chain_burst_small, self.missed_line,
-    self.treasure_icon, self.treasure_line, self.room_rule, self.room_line, self.guest_note, self.chain_rule, self.chain_line, self.bank_label,
-    self.bait_label, self.stamp_edge, self.stamp_fill, self.stamp, self.aura, self.variant_pill, self.variant, self.crown, self.gold_art }
-  local CARD_NODES = self.card_nodes
-  if not v and not self.card_shown then pop_view(self, saved) return end
-  hide(CARD_NODES)
-  for _, n in ipairs(self.card_pop) do gui.set_scale(n, vmath.vector3(1, 1, 1)) end
-  show(self.flash, false)
-  for _, n in ipairs(self.confetti) do show(n.n, false) end
-  for _, p in ipairs({ self.wager_burst, self.chain_burst, self.bank, self.bait_button }) do hide(plate_nodes(p)) end
-  for _, b in ipairs(self.badges) do show(b.pill, false); show(b.label, false) end
-  self.boxes.bank, self.boxes.use_bait = nil, nil
-  self.card_shown = v ~= nil
-  if not v then pop_view(self, saved) return end
-  for i = 1, 17 do show(CARD_NODES[i], true) end
-  local W = self.W
-  local cw = math.min(W - 24, 372)
-  local cx = (W - cw) / 2
-  local ix, iw = cx + 21, cw - 42
-  local settled = self.settled
-  local chain = chain_of(self)
-  local can_chain = V.can_chain(v, chain.level, settled)
-  local offer = R.chain_offer(chain.level or 0, chain.pot or 0, v.stamps)
-  local wager = v.wager
-  local y = 17
-  local function at(dy) local top = y; y = y + dy; return top end
-  local top_row = at(34)
-  local art_y = at(142.1)
-  local name_y = at(47)
-  local size_y = at(26.7)
-  local badges = V.badges(v)
-  local badge_y = #badges > 0 and at(34) or nil
-  local in_bucket = not v.guest
-  local pearl_y = in_bucket and at(54) or nil
-  local wager_y = wager and wager.won > 0 and at(8 + 62.5) or nil
-  local chain_y = (v.chain_paid or 0) > 0 and at(8 + 46.8) or nil
-  local missed_y = wager and wager.won == 0 and at(8 + 16.9) or nil
-  local treasure_y = v.treasure and at(8 + 16.9) or nil
-  local room_y = v.trophy_collected and at(6 + 5 + 13.65) or nil
-  local guest_y = v.guest and at(40.4) or nil
-  local offer_lines = can_chain and lines_of(self, self.chain_line, offer.line, self.phone and 14 or 13, iw) or 0
-  local action_h = self.phone and 63 or 28.1
-  local actions_y = can_chain and at(9 + 8 + (self.phone and 20 or 18.2) * offer_lines + 7 + action_h) or nil
-  local ch = y + 16
-  local cy = math.max(12, (self.H - ch) / 2)
-  local function Y(dy) return cy + dy end
-  place(self, self.dim, { x = 0, y = 0, w = W, h = self.H })
-  local card = { x = cx, y = cy, w = cw, h = ch }
-  self.boxes.card = card
-  gui.set_color(self.card_edge, TIER_BORDER[v.tier] or TIER_BORDER.common)
-  place_round(self, self.card_edge, card, 22)
-  place_round(self, self.card, { x = cx + 3, y = cy + 3, w = cw - 6, h = ch - 6 }, 19)
-  local label = (T.TIER_LABEL[v.tier] or "Common"):upper()
-  put_text(self, self.tier, label, 0, 0, self.phone and 14 or 12.5)
-  local pw = width_of(self, self.tier) + 20
-  place_round(self, self.tier_pill, { x = ix, y = Y(top_row), w = pw, h = 22 }, 11)
-  put_text(self, self.tier, label, ix + pw / 2, Y(top_row) + 11, self.phone and 14 or 12.5)
-  put_text(self, self.card_hint, can_chain and "" or settled and "TAP TO CONTINUE" or "TAP TO SKIP", ix + iw, Y(top_row) + 11, self.phone and 14 or 11.5)
-  -- min(104%, 350px) in the web; the card's overflow clip is not copied, so no larger.
-  local rays = still(self) and 350 or 350 * (0.9 + 0.1 * math.sin(self.clock * 1.3))
-  place(self, self.rays, { x = W / 2 - rays / 2, y = Y(art_y) + 68 - rays / 2, w = rays, h = rays })
-  gui.set_rotation(self.rays, vmath.vector3(0, 0, still(self) and 0 or self.clock * 8))
-  local ray = TIER_BORDER[v.tier] or TIER_BORDER.common
-  gui.set_color(self.rays, vmath.vector4(ray.x, ray.y, ray.z, 0.55))
-  -- The art, contained in the fish box, drawn as it is in the bucket: no gold wash over a Premium fish
-  -- (its aura and "Premium" pill stay).
-  local art = V.catch_of(v.species, v.variant)
-  local anim = "catch-" .. art.id
-  gui.play_flipbook(self.catch_art, anim)
-  local gold = v.variant == "golden"
-  if gold then
-    local pulse = still(self) and 0.6 or 0.45 + 0.25 * math.sin(self.clock * 2.8)
-    place(self, self.aura, { x = W / 2 - rays * 0.34, y = Y(art_y) + 68 - rays * 0.34, w = rays * 0.68, h = rays * 0.68 })
-    gui.set_color(self.aura, vmath.vector4(1, 0.78, 0.25, 0.55 * pulse))
-    show(self.aura, true)
-  end
-  local bw, bh = 276, 142.9
-  local aw, ah = Art.fit(anim, bw, bh)
-  local settle = still(self) and 1 or math.min(1, (self.clock - self.reveal_at) / 0.35)
-  local grow = 0.86 + 0.14 * (1 - (1 - settle) ^ 3)
-  local art_rect = { x = W / 2 - aw * grow / 2, y = Y(art_y) + bh / 2 - ah * grow / 2, w = aw * grow, h = ah * grow }
-  place(self, self.catch_art, art_rect)
-  self.reveal_art_rect = art_rect
-  put_text(self, self.catch_name, art.name, W / 2, Y(name_y) + 19, 32)
-  local stamped = v.tier == "legendary"
-  for _, n in ipairs({ self.stamp_edge, self.stamp_fill, self.stamp }) do show(n, stamped) end
-  if stamped then
-    put_text(self, self.stamp, "LEGENDARY", 0, 0, 12)
-    local sw, sh = width_of(self, self.stamp) + 20, 22
-    local pop = math.max(0, math.min(1, (self.clock - self.reveal_at - 0.55) / 0.55))
-    local k = pop >= 1 and 1 or 1.6 - 0.6 * (1 - (1 - pop) ^ 3)
-    local sr = { x = cx + cw - 11 - sw, y = cy + 55, w = sw, h = sh }
-    local mid = { x = sr.x + sw / 2, y = sr.y + sh / 2 }
-    place_round(self, self.stamp_edge, { x = mid.x - sw * k / 2, y = mid.y - sh * k / 2, w = sw * k, h = sh * k }, 5 * k)
-    place_round(self, self.stamp_fill, { x = mid.x - (sw - 4) * k / 2, y = mid.y - (sh - 4) * k / 2, w = (sw - 4) * k, h = (sh - 4) * k }, 3 * k)
-    put_text(self, self.stamp, "LEGENDARY", mid.x, mid.y + 1, 12 * k)
-    for _, n in ipairs({ self.stamp_edge, self.stamp_fill, self.stamp }) do
-      gui.set_rotation(n, vmath.vector3(0, 0, 8))
-      local c = gui.get_color(n); c.w = pop > 0 and 1 or 0; gui.set_color(n, c)
-    end
-  end
-  put_text(self, self.catch_size, ("%.1f cm"):format(v.size_cm), W / 2, Y(size_y) + 9.4, self.phone and 17 or 15)
-  self.crown_rect = nil
-  if v.trophy then
-    local tw = width_of(self, self.catch_size)
-    local cw = place_art(self, self.crown, "trophy-crown", W / 2 + tw / 2 + 9, Y(size_y) + 9.4, 12, 16)
-    self.crown_rect = { x = W / 2 + tw / 2 + 9 - cw / 2, y = Y(size_y) + 9.4 - 6, w = cw, h = 12 }
-    gui.set_color(self.crown, rgb(0xc99528))
-  end
-  show(self.crown, v.trophy and true or false)
-  local variant_row = T.VARIANT_BY_ID[v.variant]
-  self.variant_rect = nil
-  if variant_row and v.variant ~= "normal" then
-    local label = variant_row.label:upper()
-    put_text(self, self.variant, label, 0, 0, 11)
-    local vw = width_of(self, self.variant) + 20
-    put_text(self, self.catch_name, art.name, 0, 0, 32)
-    local nw = width_of(self, self.catch_name)
-    local total = nw + 8 + vw
-    local x = W / 2 - total / 2
-    local pill = { x = x + nw + 8, y = Y(name_y) + 19 - 10, w = vw, h = 20 }
-    local colour = v.variant == "golden" and rgb(0xffe9a8) or v.variant == "shiny" and rgb(0xd8f4ff)
-      or v.variant == "moonlit" and rgb(0xe1e9ff) or rgb(0xf3ddff)
-    local ink = v.variant == "golden" and rgb(0x8a5b06) or v.variant == "shiny" and rgb(0x256c85)
-      or v.variant == "moonlit" and rgb(0x3b5596) or rgb(0x713b9c)
-    gui.set_color(self.variant_pill, colour); gui.set_color(self.variant, ink)
-    place_round(self, self.variant_pill, pill, 10)
-    self.variant_rect = pill
-    put_text(self, self.variant, label, pill.x + vw / 2, pill.y + 10, 11)
-    show(self.variant_pill, true); show(self.variant, true)
-    put_text(self, self.catch_name, art.name, x + nw / 2, Y(name_y) + 19, 32)
-  end
-  -- The legendary burst and confetti.
-  if v.tier == "legendary" then
-    local age = self.clock - (self.reveal_at or 0)
-    if not still(self) and age < 0.5 then
-      place(self, self.flash, { x = 0, y = 0, w = W, h = self.H })
-      gui.set_color(self.flash, vmath.vector4(1, 0.89, 0.55, 0.5 * (1 - age / 0.5)))
-      show(self.flash, true)
-    end
-    if not still(self) then
-      for i, c in ipairs(self.confetti) do
-        local t = ((age - c.delay) % c.duration) / c.duration
-        if age >= c.delay then
-          local h = self.H
-          place(self, c.n, { x = c.x * W, y = -14 + t * (h + 28), w = 7, h = 11 })
-          gui.set_rotation(c.n, vmath.vector3(0, 0, c.spin * t))
-          show(c.n, true)
-        end
-      end
-    end
-  end
-  if badge_y then
-    local widths, total = {}, 0
-    for i, b in ipairs(badges) do
-      put_text(self, self.badges[i].label, b:upper(), 0, 0, 12)
-      widths[i] = width_of(self, self.badges[i].label) + 20
-      total = total + widths[i] + (i > 1 and 6 or 0)
-    end
-    local x = W / 2 - total / 2
-    for i, b in ipairs(badges) do
-      local pill, lbl = self.badges[i].pill, self.badges[i].label
-      gui.set_color(pill, b == "NEW!" and rgb(0xc22252) or rgb(0xefe6d2))
-      gui.set_color(lbl, b == "NEW!" and rgb(0xffffff) or rgb(0x6d5a3f))
-      place_round(self, pill, { x = x, y = Y(badge_y), w = widths[i], h = 22 }, 11)
-      put_text(self, lbl, b:upper(), x + widths[i] / 2, Y(badge_y) + 11, 12)
-      show(pill, true)
-      x = x + widths[i] + 6
-    end
-  end
-  -- A landed fish no longer pays stamps: the card says where it went. Guests keep nothing.
-  if in_bucket then
-    put_text(self, self.pearl_word, "In your bucket", 0, 0, 16)
-    local pw2 = 14 + 18.4 + 8 + width_of(self, self.pearl_word) + 14
-    local pr = { x = W / 2 - pw2 / 2, y = Y(pearl_y), w = pw2, h = 48 }
-    place_round(self, self.pearl_pill_edge, pr, 24)
-    place_round(self, self.pearl_pill, { x = pr.x + 2, y = pr.y + 2, w = pr.w - 4, h = pr.h - 4 }, 22)
-    gui.play_flipbook(self.pearl, "fish-bucket")
-    place(self, self.pearl, { x = pr.x + 14, y = pr.y + 14.8, w = 18.4, h = 18.4 })
-    put_text(self, self.pearl_word, "In your bucket", pr.x + 14 + 18.4 + 8, pr.y + 25, 16)
-    show(self.pearl_pill_edge, true); show(self.pearl_pill, true); show(self.pearl, true); show(self.pearl_word, true)
-    show(self.pearl_plus, false); show(self.pearl_count, false)
-  else
-    for _, n in ipairs({ self.pearl_pill_edge, self.pearl_pill, self.pearl, self.pearl_plus, self.pearl_count, self.pearl_word }) do show(n, false) end
-  end
-  show(self.breakdown, false); show(self.breakdown_line, false)
-  self.boxes.breakdown = nil
-  if wager_y then
-    local r = { x = W / 2 - 110, y = Y(wager_y) + 8, w = 220, h = 62.5 }
-    local pop = still(self) and 1 or math.min(1, (self.clock - self.reveal_at) / 0.55)
-    local kk = 0.6 + 0.4 * (1 - (1 - pop) ^ 3)
-    place_plate(self, self.wager_burst, { x = r.x + r.w * (1 - kk) / 2, y = r.y + r.h * (1 - kk) / 2, w = r.w * kk, h = r.h * kk }, 14, 2, 6)
-    local scale = math.max(1, math.min(2.4, 1 + math.log(math.max(1, wager.won / math.max(1, wager.stake))) / math.log(2)))
-    put_text(self, self.wager_burst_big, "+" .. wager.won .. " stamps!", W / 2, r.y + 7 + 17, math.max(18, math.min(30, 14 * scale)) * kk)
-    put_text(self, self.wager_burst_small, "CALL LANDED", W / 2, r.y + r.h - 7 - 8, 9 * kk)
-  end
-  if chain_y then
-    local r = { x = ix, y = Y(chain_y) + 8, w = iw, h = 46.8 }
-    place_plate(self, self.chain_burst, r, 13, 2, 5)
-    put_text(self, self.chain_burst_big, "+" .. v.chain_paid .. " chain bonus!", W / 2, r.y + 6 + 11, 17)
-    put_text(self, self.chain_burst_small, "THE BAIT PAID OFF", W / 2, r.y + r.h - 6 - 7, 9)
-  end
-  if missed_y then put_text(self, self.missed_line, R.miss_label(wager.stake), W / 2, Y(missed_y) + 8 + 8.5, 13) end
-  if treasure_y then
-    local s = "Treasure: " .. T.treasure_label(v.treasure)
-    put_text(self, self.treasure_line, s, 0, 0, 13)
-    local tw = 16 + 4 + width_of(self, self.treasure_line)
-    place_art(self, self.treasure_icon, T.treasure_art(v.treasure), W / 2 - tw / 2 + 6, Y(treasure_y) + 8 + 8.5, 16, 16)
-    put_text(self, self.treasure_line, s, W / 2 - tw / 2 + 20, Y(treasure_y) + 8 + 8.5, 13)
-  end
-  if room_y then
-    place(self, self.room_rule, { x = ix, y = Y(room_y) + 6, w = iw, h = 1 }); show(self.room_rule, true)
-    local sp = T.SPECIES_BY_ID[v.species]
-    put_text(self, self.room_line, "New for your room: " .. (sp and sp.name or v.species) .. " trophy", W / 2, Y(room_y) + 6 + 5 + 7, 10.5)
-  end
-  if guest_y then
-    put_text(self, self.guest_note, "Guest catch — the bucket is kept for members.", W / 2, Y(guest_y) + 16.2, 12, iw)
-    gui.set_pivot(self.guest_note, gui.PIVOT_CENTER)
-  end
-  if actions_y then
-    local ty = Y(actions_y) + 9
-    place(self, self.chain_rule, { x = ix, y = ty, w = iw, h = 1 }); show(self.chain_rule, true)
-    put_text(self, self.chain_line, offer.line, W / 2, ty + 8 + (self.phone and 20 or 18.2) * offer_lines / 2, self.phone and 14 or 13, iw)
-    local by = ty + 8 + (self.phone and 20 or 18.2) * offer_lines + 7
-    local half = (iw - 6) / 2
-    local bhh = action_h
-    self.boxes.bank = { x = ix, y = by, w = half, h = bhh }
-    self.boxes.use_bait = { x = ix + half + 6, y = by, w = half, h = bhh }
-    if self.offer_probed ~= v then
-      self.offer_probed = v
-      probe(("TM_FISH chain_offer %d %d"):format(ix + half + 6 + half / 2, by + 14))
-    end
-    place_plate(self, self.bank, self.boxes.bank, 14, 1.5)
-    place_plate(self, self.bait_button, self.boxes.use_bait, 14, 1.5)
-    local bl = self.phone and 15 or 11
-    put_text(self, self.bank_label, "Bank it", ix + half / 2, by + bhh / 2, bl)
-    put_text(self, self.bait_label, self.chaining and "Hooking it up…" or "Use as live bait", ix + half + 6 + half / 2, by + bhh / 2, bl)
-    self.boxes.bank = base_rect(self.boxes.bank, f)
-    self.boxes.use_bait = base_rect(self.boxes.use_bait, f)
-  end
-  -- The card arrives with RevealCard's animation: pond-card-in (0.4 s) or pond-card-flip for a legendary
-  -- (0.9 s after 0.15 s), both scaling up from a little small. Reduced motion leaves it settled.
-  self.card_pop_scale = 1
-  if not still(self) then
-    local age = self.clock - (self.reveal_at or 0)
-    local delay = v.tier == "legendary" and 0.15 or 0
-    local u = math.max(0, math.min(1, (age - delay) / (v.tier == "legendary" and 0.9 or 0.4)))
-    if u < 1 then
-      local start = v.tier == "legendary" and 0.82 or 0.92
-      local k = start + (1 - start) * (1 - (1 - u) ^ 3)
-      self.card_pop_scale = k
-      local gcx = self.ox + (cx + cw / 2) * self.scale
-      local gcy = self.oy + (self.H - (cy + ch / 2)) * self.scale
-      for _, n in ipairs(self.card_pop) do
-        local p = gui.get_position(n)
-        p.x = gcx + (p.x - gcx) * k
-        p.y = gcy + (p.y - gcy) * k
-        gui.set_position(n, p)
-        local sc = gui.get_scale(n)
-        gui.set_scale(n, vmath.vector3(sc.x * k, sc.y * k, sc.z))
-      end
-    end
-  end
-  local ar = self.reveal_art_rect or { x = 0, y = 0, w = 0, h = 0 }
-  local pr = self.variant_rect or { x = 0, y = 0, w = 0, h = 0 }
-  local cr = self.crown_rect or { x = 0, y = 0, w = 0, h = 0 }
-  local pc, cc = gui.get_color(self.variant_pill), gui.get_color(self.crown)
-  -- The probes report the nodes' actual enabled state and colour, plus the screen rects, so the lab checks
-  -- what is drawn rather than the catch's fields (M1). Confetti is the count enabled this frame.
-  if Session.hooks and self.settled and not self.settled_probed then
-    self.settled_probed = true
-    probe(("TM_FISH reveal_settled pop=%.3f fish=%.1f,%.1f,%.1f,%.1f premium=%s crown=%s confetti=%d gold=%s gold_alpha=%.3f pill=%.1f,%.1f,%.1f,%.1f crown_rect=%.1f,%.1f,%.1f,%.1f pill_colour=%.3f,%.3f,%.3f crown_colour=%.3f,%.3f,%.3f"):format(
-      self.card_pop_scale, ar.x, ar.y, ar.w, ar.h,
-      tostring(gui.is_enabled(self.variant_pill) and gui.is_enabled(self.variant)), tostring(gui.is_enabled(self.crown)),
-      confetti_visible(self), tostring(gui.is_enabled(self.gold_art)), gui.get_color(self.gold_art).w,
-      pr.x, pr.y, pr.w, pr.h, cr.x, cr.y, cr.w, cr.h, pc.x, pc.y, pc.z, cc.x, cc.y, cc.z))
-  end
-  if Session.hooks and self.reveal_probed ~= v then
-    self.reveal_probed = v
-    probe(("TM_FISH reveal_ui %s variant=%s gold=%s premium=%s crown=%s confetti=%d card=%.1f,%.1f,%.1f,%.1f pop=%.3f fish=%.1f,%.1f,%.1f,%.1f gold_alpha=%.3f pill=%.1f,%.1f,%.1f,%.1f crown_rect=%.1f,%.1f,%.1f,%.1f pill_colour=%.3f,%.3f,%.3f crown_colour=%.3f,%.3f,%.3f"):format(
-      tostring(v.id or "?"), tostring(v.variant), tostring(gui.is_enabled(self.gold_art)),
-      tostring(gui.is_enabled(self.variant_pill) and gui.is_enabled(self.variant)), tostring(gui.is_enabled(self.crown)),
-      confetti_visible(self), cx, cy, cw, ch, self.card_pop_scale, ar.x, ar.y, ar.w, ar.h,
-      gui.get_color(self.gold_art).w, pr.x, pr.y, pr.w, pr.h, cr.x, cr.y, cr.w, cr.h, pc.x, pc.y, pc.z, cc.x, cc.y, cc.z))
-  end
-  self.boxes.card = base_rect(self.boxes.card, f)
-  self.boxes.breakdown = base_rect(self.boxes.breakdown, f)
-  pop_view(self, saved)
-end
-
 -- The compact catch card: fish art on the left, name, grade/rarity/stamp chips and the actions on the
 -- right, as in 5-caught.png. Richer reveal fields (wager, chain bonus, treasure, trophy, guest note,
 -- breakdown) ride as one short line so the card still fits a 283 px landscape phone.
@@ -2972,7 +2175,6 @@ local function layout_card2(self)
   hide(nodes)
   self.boxes.card, self.boxes.bank, self.boxes.use_bait, self.boxes.breakdown, self.boxes.journal = nil, nil, nil, nil, nil
   self.boxes.share = nil
-  self.card_shown = v ~= nil
   local cinema, card_mix = self.reveal_fx, 1
   if v and cinema and cinema.view == v and not self.settled and not still(self) then
     local u, blend, hero = Cinema.reveal_timing(cinema.style, self.clock - self.reveal_at)
@@ -3177,6 +2379,33 @@ local function layout_card2(self)
   end
 end
 
+local function probe_settled_card(self)
+  local v = self.reveal
+  if not v or not self.settled or not self.boxes.card or self.settled_card_probe == v then return end
+  self.settled_card_probe = v
+  local side = self.up and self.up.side or 0
+  local width = self.W + 2 * side
+  -- Use canvas fractions so both upright and sideways labs can locate the drawn nodes.
+  for _, name in ipairs({ "catch_art", "gold_art", "variant_pill", "crown" }) do
+    local n = self[name]
+    if gui.is_enabled(n) then
+      local pos, size, scale, colour = gui.get_position(n), gui.get_size(n), gui.get_scale(n), gui.get_color(n)
+      local w, h = size.x * scale.x / self.scale, size.y * scale.y / self.scale
+      local x = (pos.x - self.ox) / self.scale + side - w / 2
+      local y = self.H - (pos.y - self.oy) / self.scale - h / 2
+      probe(("TM_FISH card_node %s %.5f %.5f %.5f %.5f %.3f %.3f %.3f"):format(
+        name, x / width, y / self.H, w / width, h / self.H, colour.x, colour.y, colour.z))
+    end
+  end
+  local offer = self.boxes.use_bait
+  if offer then
+    local gx = self.ox + (offer.x + offer.w / 2) * self.scale
+    local gy = self.oy + (self.H - offer.y - offer.h / 2) * self.scale
+    local x, y = Screen.gui_to_css(gx, gy, self.base.w, self.base.h, self.base.page_dpr)
+    probe(("TM_FISH chain_offer %.1f %.1f"):format(x, y))
+  end
+end
+
 -- Centred, wrapped body text with bold parts: parts = { "plain", { "bold" }, ... }. Greedy line breaks on
 -- spaces; returns the line count, and draws only when y is given (the first line's middle).
 local function rich_paragraph(self, nodes, parts, cx, y, px, wrap_w, lead)
@@ -3321,7 +2550,6 @@ local function reveal(self, view, found)
   self.s = { phase = "reveal", bait = self.s.bait, power = 0, elapsed = 0, landing = self.s.landing }
   self.reveal, self.reveal_at, self.breakdown_open, self.settled, self.chaining = view, self.clock, false, false, false
   self.sharing, self.share_note = nil, nil
-  self.settled_probed = false
   self.pending_found = found or {}
   self.pouch_open = false
   -- RevealCard.tsx: reduced motion caps the wait before the card settles at 1300 ms.
@@ -4350,6 +3578,7 @@ function update(self, dt)
       local ok, err = pcall(step[2], self)
       if not ok then probe("TM_FISH err " .. step[1] .. " " .. tostring(err)) end
     end
+    probe_settled_card(self)
   else
     if self.up then Up.layout_scene(self) else layout_water(self); layout_tackle(self) end
     layout_controls2(self)

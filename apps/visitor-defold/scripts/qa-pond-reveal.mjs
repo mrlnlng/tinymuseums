@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
 import { pondBrowserArgs, startPondServer } from './lib/pond-server.mjs'
+import { readFishCardNodes } from './lib/scale-checks.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
@@ -45,36 +46,8 @@ await hook('__tmRoom', 'pond'); await waitLine('TM_POND loaded', 30000); await s
 await hook('__tmPond', 'fish 1')
 check(!!await waitLine('TM_FISH open', 20000), 'fishing view open')
 await sleep(1500)
-const stage = await page.evaluate(() => { const r = document.getElementById('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
+const stage = await page.locator('#canvas').boundingBox()
 
-if (process.env.PIN) {
-  // Forced reveal with the card's age pinned: PIN="0.05,0.25,5" shots of the same catch at those ages.
-  const tag = process.env.TAG ?? 'x'
-  const layoutW0 = +(/(?:^| )w=([\d.]+)/.exec([...lines].reverse().find((l) => l.startsWith('TM_FISH layout ')) ?? '')?.[1] ?? 0)
-  const stats = []
-  for (const age of process.env.PIN.split(',')) {
-    lines.length = 0
-    await hook('__tmFishForce', `reveal ${SPECIES} ${TIER} ${VARIANT} 9.4 - 7 ${age}`)
-    await waitLine('TM_FISH force reveal', 5000)
-    await sleep(700)
-    const b = await page.screenshot({ path: join(out, `${tag}-${TIER}-${VARIANT}-${size.id}-age${age}.png`) })
-    const rs = lines.find((l) => l.startsWith('TM_FISH reveal_settled'))
-    const fm = /fish=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(rs ?? '')
-    const lw = layoutW0
-    if (fm && lw) {
-      const k = stage.w / lw
-      const clip = { left: Math.round((stage.x + +fm[1] * k) * size.dpr), top: Math.round((stage.y + +fm[2] * k) * size.dpr), width: Math.round(+fm[3] * k * size.dpr), height: Math.round(+fm[4] * k * size.dpr) }
-      const { data, info } = await sharp(b).extract(clip).raw().toBuffer({ resolveWithObject: true })
-      let r = 0, g = 0, bl = 0, n = 0
-      for (let i = 0; i < data.length; i += info.channels) { r += data[i]; g += data[i + 1]; bl += data[i + 2]; n++ }
-      stats.push({ age, meanRGB: [r / n, g / n, bl / n].map((v) => Math.round(v * 10) / 10) })
-      await sharp(b).extract(clip).toFile(join(out, `${tag}-${TIER}-${VARIANT}-${size.id}-fish-age${age}.png`))
-    } else stats.push({ age, note: 'no fish rect', rs })
-  }
-  console.log(JSON.stringify(stats))
-  await ctx.close(); await browser.close(); server.close()
-  process.exit(0)
-}
 const px = stage.x + stage.w * 0.5, py = stage.y + stage.h * 0.45
 const press = async () => { await page.mouse.move(px, py); await page.mouse.down(); await sleep(100); await page.mouse.up(); await sleep(250) }
 await press()
@@ -95,15 +68,13 @@ const prefix = join(out, `${TIER}-${VARIANT}-${SPECIES}-${size.id}`)
 // burst: three shots straight away while the flash fades, then after it settles.
 const shots = []
 for (let i = 0; i < 3; i++) { const t = Date.now() - t0; const b = await page.screenshot({ path: `${prefix}-flash${i}.png` }); shots.push({ n: `flash${i}`, t, b }) }
-await sleep(2500)
+const card = await waitLine('TM_FISH card_node catch_art ', 15000)
+check(Boolean(card), 'the catch card settles')
 const settled = await page.screenshot({ path: `${prefix}-settled.png` }); shots.push({ n: 'settled', t: Date.now() - t0, b: settled })
-const rs = lines.find((l) => l.startsWith('TM_FISH reveal_settled'))
-console.log(rs ?? 'no reveal_settled line')
-const fm = /fish=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/.exec(rs ?? '')
-const layoutW = +(/(?:^| )w=([\d.]+)/.exec([...lines].reverse().find((l) => l.startsWith('TM_FISH layout ')) ?? '')?.[1] ?? 0)
-if (fm && layoutW) {
-  const k = stage.w / layoutW
-  const clip = { left: Math.round((stage.x + +fm[1] * k) * size.dpr), top: Math.round((stage.y + +fm[2] * k) * size.dpr), width: Math.round(+fm[3] * k * size.dpr), height: Math.round(+fm[4] * k * size.dpr) }
+const art = readFishCardNodes(lines, stage).catch_art
+if (art) {
+  const { x, y, w, h } = art.rect
+  const clip = { left: Math.round(x * size.dpr), top: Math.round(y * size.dpr), width: Math.round(w * size.dpr), height: Math.round(h * size.dpr) }
   const stats = []
   for (const s of shots) {
     const { data, info } = await sharp(s.b).extract(clip).raw().toBuffer({ resolveWithObject: true })

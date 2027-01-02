@@ -9,6 +9,7 @@ import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
+import { readFishCardNodes } from './lib/scale-checks.mjs'
 import { bootstrap, hallPage } from './fixture-hall.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
@@ -321,57 +322,38 @@ for (const [vp, opt] of Object.entries(VPS)) {
   check(await waitLine('TM_FISH armed', 8000), `${vp}: the cast is armed`)
   await page.evaluate(() => { window.__tmFishAuto = 1 })
   const bite = await waitLine((l) => l === 'TM_FISH bite' || l.startsWith('TM_FISH lost'), 20000)
+  const revealFrom = lines.length
   await down(W / 2, H * 0.45)
   const hooked = await waitLine((l) => l.startsWith('TM_FISH hooked'), 4000)
   await up(W / 2, H * 0.45)
   check(bite === 'TM_FISH bite' && Boolean(hooked), `${vp}: a fish bites and is hooked (${bite}, ${hooked})`)
   const reveal = await waitLine('TM_FISH reveal blobfish golden', 45000)
   check(Boolean(reveal), `${vp}: the golden catch is revealed (${reveal})`)
-  await page.waitForTimeout(80)
-  const ui = latest(/TM_FISH reveal_ui \S+ variant=(\w+) gold=(\w+) premium=(\w+) crown=(\w+) confetti=(\d+) card=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+) pop=([\d.]+) fish=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+) gold_alpha=([\d.]+) pill=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+) crown_rect=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)/)
-  check(Boolean(ui), `${vp}: the reveal UI probe is present`)
-  if (ui) {
-    const [, variant, gold, premium, crown, , , , , , pop] = ui
-    check(variant === 'golden', `${vp}: the reveal carries variant=golden (${variant})`)
-    check(gold === 'false', `${vp}: the catch art keeps its original colours`)
-    check(premium === 'true', `${vp}: the Premium pill node is drawn`)
-    check(crown === 'true', `${vp}: the trophy crown node is drawn`)
-    check(Number(pop) < 0.9, `${vp}: the card scales in (pop=${pop})`)
-    await shot('reveal')
-  }
-  const settled = await waitLine('TM_FISH reveal_settled', 15000)
-  check(Boolean(settled), `${vp}: the card settles (${settled})`)
-  if (settled) check(/pop=([\d.]+)/.exec(settled)?.[1] === '1.000', `${vp}: the settled card is full size`)
-  if (settled) {
-    // At settle every confetti delay has elapsed: only drawn (enabled) pieces count here.
-    check(/premium=true/.test(settled) && /crown=true/.test(settled), `${vp}: the settled card still draws the pill and crown`)
-    check(/gold=false/.test(settled), `${vp}: the settled catch art keeps its original colours`)
-    const pillC = /pill_colour=([\d.]+),([\d.]+),([\d.]+)/.exec(settled)
-    check(pillC && +pillC[1] > 0.9 && +pillC[2] > 0.8 && +pillC[3] > 0.5 && +pillC[3] < 0.8,
-      `${vp}: the Premium pill has the golden variant colour (${pillC?.slice(1).join(',')})`)
-    const crownC = /crown_colour=([\d.]+),([\d.]+),([\d.]+)/.exec(settled)
-    check(crownC && +crownC[1] > 0.7 && +crownC[2] > 0.5 && +crownC[3] < 0.3,
-      `${vp}: the crown has the gold tint (${crownC?.slice(1).join(',')})`)
-    check(/confetti=(\d+)/.exec(settled)?.[1] === '26', `${vp}: 26 confetti pieces are drawn (${/confetti=(\d+)/.exec(settled)?.[1]})`)
-  }
-  await page.waitForTimeout(1500)
+  check(Boolean(await waitLine('TM_FISH cinema ', 3000, revealFrom)), `${vp}: the catch animation starts`)
+  await shot('reveal')
+  const card = await waitLine('TM_FISH card_node catch_art ', 15000, revealFrom)
+  check(Boolean(card), `${vp}: the golden catch card settles`)
+  check(Boolean(await waitLine((l) => /TM_FISH text \S+ "Premium"/.test(l), 3000, revealFrom)),
+    `${vp}: the Premium grade is drawn`)
+  const canvas = await page.locator('#canvas').boundingBox()
+  const nodes = canvas ? readFishCardNodes(lines.slice(revealFrom), canvas) : {}
+  check(nodes.catch_art?.colour.every((c) => c === 1) && !nodes.gold_art,
+    `${vp}: the catch art keeps its original colours`)
   await shot('reveal-settled')
-  if (settled) {
-    // At settle the card is full size, so the probe's rects are exactly what the card draws.
-    const pm = /pill=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)/.exec(settled)
-    const cm = /crown_rect=(-?[\d.]+),(-?[\d.]+),([\d.]+),([\d.]+)/.exec(settled)
-    if (pm) {
-      const px = await sample(join(out, `reveal-settled-${vp}.png`), { x: +pm[1], y: +pm[2], w: +pm[3], h: +pm[4] })
-      check(px.r > px.b + 25 && px.g > px.b + 10,
-        `${vp}: the golden Premium pill is drawn (mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)})`)
-    } else check(false, `${vp}: the Premium pill rect is reported`)
-    if (cm) {
-      // The crown art is dark gold tinted by gui.set_color; the card behind it is cream (r~255), so a
-      // missing crown leaves only near-white pixels in the rect.
-      const px = await sample(join(out, `reveal-settled-${vp}.png`), { x: +cm[1], y: +cm[2], w: +cm[3], h: +cm[4] })
-      check(px.r < 245 && px.r > 50 && px.r > px.b + 15 && px.g > px.b + 5,
-        `${vp}: the trophy crown is drawn (mean rgb ${px.r.toFixed(0)},${px.g.toFixed(0)},${px.b.toFixed(0)})`)
-    } else check(false, `${vp}: the crown rect is reported`)
+  const file = join(out, `reveal-settled-${vp}.png`)
+  const pill = nodes.variant_pill
+  check(pill && pill.colour.every((c, i) => Math.abs(c - [247, 217, 122][i] / 255) < 0.001),
+    `${vp}: the Premium pill has the gold tint`)
+  if (pill) {
+    const px = await sample(file, pill.rect)
+    check(px.r > px.b + 25 && px.g > px.b + 10, `${vp}: the golden Premium pill is drawn`)
+  }
+  const crown = nodes.crown
+  check(crown && crown.colour[0] > 0.7 && crown.colour[1] > 0.5 && crown.colour[2] < 0.3,
+    `${vp}: the trophy crown has the gold tint`)
+  if (crown) {
+    const px = await sample(file, crown.rect)
+    check(px.r < 245 && px.r > 50 && px.r > px.b + 15 && px.g > px.b + 5, `${vp}: the trophy crown is drawn`)
   }
 
   // P2-9: an otter's equipped costume, bow and top are drawn over the baked angler at this size. The same

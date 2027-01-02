@@ -16,7 +16,7 @@
 --     phase, the "life_lost" event is the soft bonk.
 --   * "Try again!" starts a fresh run at once (HANDOFF allows HOME or PLAYING), after a short get-ready
 --     pause in which the clock does not run.
---   * The run has no finish line and no countdown (the owner's call, Dec 12): config.timer and course are not
+--   * The run has no finish line and no countdown (the owner's call, Dec 12): the artist's timer and course are not
 --     used. It ends only when the last ring is lost.
 --   * Pause (Dec 12) stops the clock, the spawner and the sea; resuming gives the get-ready pause again so the
 --     boat is never hit the instant play goes on.
@@ -306,7 +306,7 @@ local function spawn(self, kind, x)
   local ow = select(1, obstacle_size(self.data, kind))
   local l = free_lane_for_obstacle(self, x, ow)
   if not l then return nil end
-  -- cfg.spawning.always_leave_one_lane_free is what free_lane_for_obstacle enforces.
+  -- free_lane_for_obstacle always leaves one lane free, as the artist asked.
   -- An obstacle takes the patch of lane over any pickup already waiting there.
   local keep = {}
   for _, o in ipairs(self.objects) do

@@ -64,12 +64,11 @@ local function plan(s)
     if Catalog.get(id).day == day then add(id, Catalog.get(id).family) end
   end
   while #orders < count do
-    local eligible, unfiled = {}, {}
+    local unfiled = {}
     for _, id in ipairs(unlocked) do
-      eligible[#eligible + 1] = id
       if special.favor_unfiled and not s.book[id] and not planned[id] then unfiled[#unfiled + 1] = id end
     end
-    local pool = #unfiled > 0 and unfiled or eligible
+    local pool = #unfiled > 0 and unfiled or unlocked
     add(pool[random(s, 1, #pool)])
   end
   local at = 0

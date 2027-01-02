@@ -47,12 +47,6 @@ local function dirty(self) self.dirty = true end
 
 local function now() return socket.gettime() end
 
-local function tz_offset()
-  if html5 then return tonumber(html5.run("-new Date().getTimezoneOffset()")) or 0 end
-  local t = os.time()
-  return math.floor(os.difftime(t, os.time(os.date("!*t", t))) / 60 + 0.5)
-end
-
 local function adopt_state(state)
   PondNet.set_state(state)
 end

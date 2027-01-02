@@ -39,9 +39,7 @@ end
 
 function init(self)
   self.base = Site.base("tiny.api_base")
-  self.net = Net.new(function(method, url, headers, body, done)
-    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-  end, self.base or "")
+  self.net = Net.new(Site.http, self.base or "")
   Session.advent = { state = "unknown", rev = 0 }
   self.store = Store.new({
     probe = probe,

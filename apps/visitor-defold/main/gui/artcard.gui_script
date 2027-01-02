@@ -263,9 +263,7 @@ end
 function init(self)
   local base = Site.base("tiny.api_base")
   if base then
-    self.net = Net.new(function(method, url, headers, body, done)
-      http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-    end, base:gsub("/+$", ""))
+    self.net = Net.new(Site.http, base:gsub("/+$", ""))
   end
   self.root = gui.new_box_node(vmath.vector3(), vmath.vector3())
   gui.set_enabled(self.root, false)

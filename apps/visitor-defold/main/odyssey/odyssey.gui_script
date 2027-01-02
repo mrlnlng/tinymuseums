@@ -1234,9 +1234,7 @@ end
 local function connect(self)
   local base = Site.base("tiny.api_base")
   if not base then return end
-  self.net = Net.new(function(method, url, headers, body, done)
-    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-  end, (base:gsub("/+$", "")))
+  self.net = Net.new(Site.http, (base:gsub("/+$", "")))
   Session.me(Account.version, function(reply) self.net:request({ path = "/api/me", done = reply }) end, function(r)
     if self.closing or r.status ~= 200 then return end
     local good, data = pcall(json.decode, r.body or "")

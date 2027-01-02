@@ -424,9 +424,7 @@ function init(self)
   self.safe_bottom = 0
   self.order = {}
   self.base = Site.base("tiny.api_base")
-  self.net = self.base and Net.new(function(method, url, headers, body, done)
-    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-  end, self.base)
+  self.net = self.base and Net.new(Site.http, self.base)
   self.close = function(quiet)
     if not quiet then play("close") end
     self.open, self.press = false, nil

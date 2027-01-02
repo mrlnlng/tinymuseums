@@ -70,9 +70,7 @@ function init(self)
   Cursor.release("home")
   Cursor.stops("home", nil, nil)
   local base = Site.base("tiny.api_base")
-  self.net = base and Net.new(function(method, url, headers, body, done)
-    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-  end, base)
+  self.net = base and Net.new(Site.http, base)
   -- The slug travels with the request: only main/rooms.script's start_load writes Session.room_slug,
   -- right before the load main/room/room.script reads it at (R6-5).
   Session.visit = function(slug)

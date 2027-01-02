@@ -926,9 +926,7 @@ local function demo_signed_up(self)
   self.demo_account = Account.version
   self.demo_carrying = true
   local gen = Session.gen
-  local net = Net.new(function(method, url, headers, body, done)
-    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-  end, self.api_base)
+  local net = Net.new(Site.http, self.api_base)
   net:set_member(nil, Account.token)
   net:request({ path = "api/me", done = function(me)
     local m = me.outcome == "ok" and decode(me.body) or nil

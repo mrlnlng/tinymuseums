@@ -1609,9 +1609,7 @@ local function net(self)
   if not self.net then
     local base = Site.base("tiny.api_base")
     if not base then return nil end
-    self.net = Net.new(function(method, url, headers, body, done)
-      http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-    end, base)
+    self.net = Net.new(Site.http, base)
   end
   return self.net
 end

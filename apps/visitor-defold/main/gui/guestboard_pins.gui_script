@@ -27,9 +27,7 @@ end
 function init(self)
   local base = Site.base("tiny.api_base")
   if base then
-    self.net = Net.new(function(method, url, headers, body, done)
-      http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-    end, base)
+    self.net = Net.new(Site.http, base)
   end
   self.notes = {}
   self.root = Note.box(nil)

@@ -477,9 +477,7 @@ end
 function init(self)
   self.base = Site.base("tiny.api_base")
   if self.base then
-    self.net = Net.new(function(method, url, headers, body, done)
-      http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-    end, self.base)
+    self.net = Net.new(Site.http, self.base)
   end
   self.pages, self.draft, self.reset_fields = {}, blank_draft(), false
   self.root = box(nil)

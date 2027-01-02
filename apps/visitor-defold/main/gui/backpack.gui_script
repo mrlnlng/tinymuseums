@@ -293,9 +293,7 @@ local function hook(self)
 end
 
 function init(self)
-  self.net = Net.new(function(method, url, headers, body, done)
-    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-  end, Site.base("tiny.api_base"))
+  self.net = Net.new(Site.http, Site.base("tiny.api_base"))
   self.open = false
   self.tab = "objects"
   self.scroll = 0

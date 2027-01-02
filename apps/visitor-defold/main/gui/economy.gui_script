@@ -372,10 +372,7 @@ function init(self)
   probe("TM_ECONOMY init")
   self.watchers = {}
   self.base = Site.base("tiny.api_base")
-  local function transport(method, url, headers, body, done)
-    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-  end
-  self.net = Net.new(transport, self.base or "")
+  self.net = Net.new(Site.http, self.base or "")
   self.economy = Economy.new({
     now = function() return socket.gettime() * 1000 end,
     tz = tz,

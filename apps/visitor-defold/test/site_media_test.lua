@@ -34,3 +34,16 @@ test("media url: no site base leaves the URL alone", function()
   eq(Site.media_url("http://192.168.1.66:3000/api/media/pieces/p1/frame/v7@640.png", nil),
     "http://192.168.1.66:3000/api/media/pieces/p1/frame/v7@640.png")
 end)
+
+test("site: http sends through the http.request of the moment and hands on the answer", function()
+  local kept, transport, got = http, Site.http, nil
+  http = { request = function() error("the request replaced since") end }
+  http = { request = function(url, method, callback, headers, body)
+    eq(url .. " " .. method .. " " .. headers.a .. " " .. body, "/api/x POST b text")
+    callback(nil, nil, { status = 201, response = "{}", headers = { etag = "1" } })
+  end }
+  local good, err = pcall(transport, "POST", "/api/x", { a = "b" }, "text", function(status, body, headers) got = status .. body .. headers.etag end)
+  http = kept
+  ok(good, err)
+  eq(got, "201{}1")
+end)

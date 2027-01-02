@@ -249,9 +249,7 @@ local function start_net(self)
   local base = Site.base("tiny.api_base")
   if not base then self.member_known = true; return end
   self.account_version = Account.version
-  self.net = Net.new(function(method, url, headers, body, done)
-    http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-  end, base)
+  self.net = Net.new(Site.http, base)
   self.net:set_member(nil, Account.token)
   -- Share the boot's /api/me answer with the hall; a later snapshot gets the member at once.
   Session.me(Account.version, function(done)

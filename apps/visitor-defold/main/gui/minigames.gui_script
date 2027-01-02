@@ -1267,9 +1267,7 @@ function init(self)
   self.base = Site.base("tiny.api_base")
   self.nodes, self.hits, self.textures, self.rounds = {}, {}, {}, {}
   if self.base then
-    self.net = Net.new(function(method, url, headers, body, done)
-      http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-    end, (self.base:gsub("/+$", "")))
+    self.net = Net.new(Site.http, (self.base:gsub("/+$", "")))
   end
   -- The sheet is pinned to the frame's top-left and scaled from the 390x844 design to CSS pixels; all
   -- content nodes are its descendants, so every rect above is CSS px at every window size.

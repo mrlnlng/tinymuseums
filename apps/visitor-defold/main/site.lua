@@ -35,4 +35,9 @@ function M.media_url(url, base)
   return base:gsub("/+$", "") .. path .. tail
 end
 
+-- lua/net.lua's transport. http.request is looked up on each call: lua/http_ua.lua replaces it.
+function M.http(method, url, headers, body, done)
+  http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
+end
+
 return M

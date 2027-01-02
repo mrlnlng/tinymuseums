@@ -524,9 +524,7 @@ function init(self)
   gui.set_render_order(4)
   local base = Site.base("tiny.api_base")
   if base then
-    self.net = Net.new(function(method, url, headers, body, done)
-      http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-    end, base:gsub("/+$", ""))
+    self.net = Net.new(Site.http, base:gsub("/+$", ""))
   end
   self.account, self.note_wait = Account.version, 0
 end

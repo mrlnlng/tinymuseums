@@ -624,9 +624,7 @@ function init(self)
   if ADMIN then
     local base = Site.base("tiny.api_base")
     self.admin = Admin.new()
-    self.admin.net = base and Net.new(function(method, url, headers, body, done)
-      http.request(url, method, function(_, _, r) done(r.status, r.response, r.headers) end, headers, body)
-    end, base)
+    self.admin.net = base and Net.new(Site.http, base)
     self.admin.saved_off = function(on)
       if on ~= nil then
         if html5 then html5.run("localStorage.setItem('" .. Admin.OFF_KEY .. "','" .. (on and "1" or "0") .. "')")

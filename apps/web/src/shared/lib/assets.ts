@@ -37,30 +37,3 @@ export function assetUrl(name: AssetName): string {
   const { x2, x3 } = images[name]
   return builtUrl((screenDensity() === 3 && x3 ? x3 : x2).src)
 }
-
-const CSS_IMAGES: AssetName[] = [
-  'floor',
-  'guestboard/arrow-left',
-  'hall/baseboard',
-  'hall/curtain',
-  'hall/wallpaper',
-  'help-center',
-  'home/door-sign-closed',
-  'home/door-sign-open',
-  'home/name-sign',
-  'plaque',
-  'rope',
-  'sticky',
-]
-
-function cssVariableName(name: AssetName): string {
-  return `--asset-${name.replaceAll('/', '-')}`
-}
-
-export function assetCssVariables(): string {
-  const at2 = CSS_IMAGES.map((name) => `${cssVariableName(name)}:url(${builtUrl(images[name].x2.src)})`)
-  const at3 = CSS_IMAGES.filter((name) => images[name].x3).map(
-    (name) => `${cssVariableName(name)}:url(${builtUrl(images[name].x3!.src)})`,
-  )
-  return `:root{${at2.join(';')}}@media ${LARGE_ASSET_MEDIA}{:root{${at3.join(';')}}}`
-}

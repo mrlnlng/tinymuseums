@@ -9,7 +9,6 @@ import SoundProvider from '@/features/sound/components/SoundProvider'
 import ServiceWorker from '@/shared/components/ServiceWorker'
 import VitalsReporter from '@/shared/components/VitalsReporter'
 import VisitTracker from '@/shared/components/VisitTracker'
-import { assetCssVariables } from '@/shared/lib/assets'
 import { SCREEN_SCALE_SCRIPT } from '@/shared/lib/screen-scale'
 import '../styles/globals.css'
 import '../styles/pond-room.css'
@@ -63,7 +62,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // The scale script sets a class and a variable on <html> before React hydrates.
     <html lang="en" suppressHydrationWarning className={`${inspiratiq.variable} ${sniglet.variable} ${bethEllen.variable} ${notoSans.variable}`}>
       <head>
-        <style dangerouslySetInnerHTML={{ __html: assetCssVariables() }} />
         <script dangerouslySetInnerHTML={{ __html: SCREEN_SCALE_SCRIPT }} />
       </head>
       <body>

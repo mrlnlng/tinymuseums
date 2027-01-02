@@ -1,6 +1,8 @@
-// Ochre's stall (main/gui/paintshop.gui_script), opened through __tmPaintShopOpen, at every size. Hooks build. Usage: bash .omc/gate/gate.sh node scripts/lab-paint-shop.mjs [bundle-dir] [out-dir]
-//   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-art-note.mjs [bundle-dir] [out-dir]
-//   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-art-note.mjs [bundle-dir] [out-dir]
+// Ochre's store (main/gui/paintshop.gui_script) at every size: the start page, the originals, and both steps of
+// "Paint your own", with the basket, the colour wheel and the way between them. Opened through
+// __tmPaintShopOpen, read and tapped through window.__tmArtStore. The purchases are in lab-paint-easel.mjs
+// (SHOP=1, ORIGINALS=1). Hooks build.
+// Usage: bash .omc/gate/gate.sh node scripts/lab-paint-shop.mjs [bundle-dir] [out-dir]   (ONLY=375x667,1440x900 to pick)
 import { createServer } from 'node:http'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { existsSync, readdirSync } from 'node:fs'
@@ -11,7 +13,7 @@ import { bootstrap, hallPage, artistPieces, guestNotes } from './fixture-hall.mj
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
-const out = process.argv[3] ?? join(app, 'out/lab-art-note')
+const out = process.argv[3] ?? join(app, 'out/lab-paint-shop')
 await mkdir(out, { recursive: true })
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' }
@@ -37,7 +39,7 @@ const server = createServer(async (req, res) => {
   if (path === '/api/events') { events.push(await read()); return res.writeHead(204).end() }
   if (path === '/api/me') return json(200, { member: { id: 'fixture-painter' } })
   if (path === '/api/art') return json(200, { notes: [] })
-  if (path === '/api/paint') return json(200, { tubes: { 0: 4, 2: 5, 7: 2 }, pots: [], canvases: { postcard: 2, study: 1, gallery: 1 }, slots: { total: 2, used: 1 }, active: [], portfolio: [], pigmentsVersion: 1, starterKitClaimed: process.env.KIT === '1' })
+  if (path === '/api/paint') return json(200, { tubes: { 0: 4, 2: 5, 7: 2 }, pots: [], canvases: { postcard: 2, study: 1, gallery: 1 }, slots: { total: 2, used: 1 }, active: [], portfolio: [], pigmentsVersion: 1, starterKitClaimed: false })
   if (path === '/api/wallet') return json(200, { balance: 260, items: ['easel:3'], bait: {}, today: {} })
   if (path === '/api/presence/ticket') return json(404, { error: 'off' })
   if (path === '/api/wallet/claim') { await read(); return res.writeHead(401).end() }
@@ -80,24 +82,76 @@ for (const size of SIZES) {
   await until(() => lines.some((l) => /^TM_STATS/.test(l)), 40000)
   await until(() => lines.some((l) => /^TM_LETTERS init/.test(l)), 5000)
   await page.waitForTimeout(2500) // the first notes fetch
-  for (const tab of ['paints', 'canvases', 'easels']) {
-    await page.evaluate((t) => { window.__tmPaintShopOpen = t }, tab)
-    await page.waitForFunction(() => window.__tmShop?.w > 0, undefined, { timeout: 10000 })
-    await page.waitForTimeout(1500)
-    if (tab !== 'paints') {
-      const p = await page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { r: { x: r.x, y: r.y, w: r.width, h: r.height }, s: window.__tmShop, L: window.__tmLayout } })
-      void p
-    }
-    if (size.h >= 460 && tab !== 'paints') {
-      await page.mouse.move(size.w / 2, size.h / 2)
-      for (let i = 0; i < (tab === 'canvases' ? 7 : 20); i++) await page.mouse.wheel(0, 60)
-      await page.waitForTimeout(500)
-    }
-    await page.screenshot({ path: join(out, `${size.id}-shop-${tab}.png`) })
-    await page.keyboard.press('Escape')
-    await page.waitForTimeout(500)
+  const cdp = size.touch ? await page.context().newCDPSession(page) : null
+  const tap = async ({ x, y }) => {
+    if (cdp) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      await page.waitForTimeout(90)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } else { await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(90); await page.mouse.up() }
   }
-  check(true, `${size.id}: shop shots`)
+  const store = () => page.evaluate(() => window.__tmArtStore)
+  const place = async (pick) => {
+    const s = await store(), p = pick(s)
+    const r = await page.evaluate(() => { const b = document.querySelector('canvas').getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height } })
+    return { x: r.x + p.x * r.w / s.w, y: r.y + p.y * r.h / s.h }
+  }
+  // The store publishes after every draw: clear what the last page left, act, then wait for the page that should follow.
+  const act = async (name, run, want, ready = () => true) => {
+    await page.evaluate(() => { window.__tmArtStore = null })
+    await run()
+    let s = null
+    for (const end = Date.now() + 10000; Date.now() < end; await page.waitForTimeout(50)) {
+      s = await store()
+      if (s?.page === want && ready(s)) break
+    }
+    const ok = s?.page === want && ready(s)
+    check(ok, `${size.id}: ${name} (page=${s?.page})`)
+    if (!ok) throw new Error(name)
+    return s
+  }
+  const press = async (name, pick, want, ready) => { const at = await place(pick); return act(name, () => tap(at), want, ready) }
+  const escape = (name, want) => act(name, () => page.keyboard.press('Escape'), want)
+  const openAt = (page_, want) => act(`opens with ${page_}`, () => page.evaluate((p) => { window.__tmPaintShopOpen = p }, page_), want)
+  // From the start page; the next openAt only works once the store is really closed.
+  const close = async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(500) }
+  const shot = async (name) => { await page.waitForTimeout(700); await page.screenshot({ path: join(out, `${size.id}-shop-${name}.png`) }) }
+  try {
+    await openAt('originals', 'originals')
+    await shot('originals')
+    const first = (await store()).item
+    const second = (await press('another painting', (s) => s.paintings[1], 'originals', (s) => s.item !== first)).item
+    await press('another frame', (s) => s.frames[2], 'originals', (s) => s.item !== second)
+    await escape('Back from the originals', 'start')
+    await shot('start')
+    await press('Buy a painting', (s) => s.originals, 'originals')
+    await escape('Back again', 'start')
+    await close()
+
+    await openAt('paint2', 'paint1') // every page but the originals opens on the first step
+    await shot('paint1')
+    await press('a canvas goes in the basket', (s) => s.canvas.plus, 'paint1', (s) => s.total > 0 && s.summary.startsWith('Basket: 1 canvas'))
+    await press('and out again', (s) => s.canvas.minus, 'paint1', (s) => s.total === 0)
+    const held = (await press('and back in', (s) => s.canvas.plus, 'paint1', (s) => s.total > 0)).total
+    await press('on to the paints', (s) => s.next ?? s.steps[1], 'paint2', (s) => s.total === held)
+    await shot('paint2')
+    const tube = (await store()).tubes.findIndex((t) => !t.owned)
+    await press('a tube goes in the basket', (s) => s.tubes[tube], 'paint2', (s) => s.total > held)
+    await press('and out again', (s) => s.tubes[tube], 'paint2', (s) => s.total === held)
+    await press('the designer colours', (s) => s.paints.tabs.designer, 'paint2', (s) => !!s.paints.wheel)
+    const spot = (dx, dy) => (s) => ({ x: s.paints.wheel.x + s.paints.wheel.r * dx, y: s.paints.wheel.y + s.paints.wheel.r * dy })
+    await press('a colour on the wheel', spot(0.6, 0.3), 'paint2')
+    const one = (await press('goes in the basket', (s) => s.paints.add, 'paint2', (s) => s.paints.dots?.length === 1)).paints.dots[0].id
+    await press('another colour on the wheel', spot(-0.6, -0.3), 'paint2')
+    await press('is another paint', (s) => s.paints.add, 'paint2', (s) => s.paints.dots?.length === 2 && s.paints.dots[1].id !== one)
+    await shot('paint2-designer')
+    await press('back to the canvases', (s) => s.steps[0], 'paint1', (s) => s.summary.startsWith('Basket: 1 canvas · 2 paints'))
+    await press('Back to the start', (s) => s.back, 'start')
+    await press('Paint your own keeps the basket', (s) => s.supplies, 'paint1', (s) => s.summary.startsWith('Basket: 1 canvas · 2 paints'))
+    await escape('Escape to the start', 'start')
+    await close()
+    await openAt('originals', 'originals')
+  } catch (error) { check(false, `${size.id}: stopped at ${error.message}`) }
   check(errors.length === 0, `${size.id}: no errors ${errors.slice(0, 2).join(' | ')}`)
   await page.close()
 }

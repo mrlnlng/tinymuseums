@@ -5,12 +5,8 @@ local Net = require "lua.net"
 local Screen = require "lua.screen"
 local Overlays = require "lua.overlays"
 local UI = require "main.paint.ui"
-local ArtG = require "main.paint.art"
 local Paint = require "lua.paint_state"
 local Pigments = require "lua.paint_pigments"
-local Mix = require "lua.paint_mix"
-local Dobo = require "main.ui_kit.dobo"
-local Tabs = require "lua.folder_tabs"
 local ArtStore = require "main.paint.art_store"
 local Store = require "main.paint.supplies_store"
 local PaintsStore = require "main.paint.paints_store"
@@ -32,7 +28,7 @@ end
 
 local function close(self)
   self.generation = self.generation + 1
-  self.open, self.pressed, self.drag, self.zone = false, nil, nil, nil
+  self.open, self.pressed, self.zone = false, nil, nil
   gui.set_enabled(self.root, false)
   Overlays.set("paint", self.was_paint)
   msg.post(".", "release_input_focus")
@@ -48,12 +44,12 @@ local function request(self, method, path, body, done)
   end })
 end
 
-local function wallet(self, then_draw)
+local function wallet(self)
   request(self, "GET", "/api/wallet", nil, function(data, status)
     self.balance = status == 200 and data.balance or nil
     self.owned = {}
     for _, item in ipairs(data.items or {}) do self.owned[item] = true end
-    if then_draw then then_draw() else draw(self) end
+    draw(self)
   end)
 end
 
@@ -64,28 +60,6 @@ local function get_inventory(self)
     self.loading = false
     draw(self)
   end)
-end
-
-local function buy(self, item, price)
-  if self.waiting or not self.member or (price and (not self.balance or price > self.balance)) then return end
-  self.waiting, self.status = true, nil
-  local path, body = "/api/paint/buy", { item = item, qty = 1 }
-  if item == "kit" then path, body = "/api/paint/starter-kit", nil end
-  request(self, "POST", path, body, function(data, status)
-    if status == 200 then
-      self.inventory = data
-      msg.post("bootstrap:/economy#economy", "refresh")
-      if Paint.current and Paint.current.member == self.member then Paint.current:load() end
-    else
-      self.status = status == 402 and "You’re a few stamps short."
-        or (data.error == "already_claimed" and "You’ve already collected your kit." or "The purchase didn’t go through.")
-    end
-    wallet(self, function()
-      self.waiting = false
-      if status ~= 200 then get_inventory(self) else draw(self) end
-    end)
-  end)
-  draw(self)
 end
 
 local function paint_page(self) return self.shop_page == "paint1" or self.shop_page == "paint2" end
@@ -119,7 +93,7 @@ local function change_basket(self, kind, id, delta)
 end
 
 local function set_store_page(self, page)
-  self.shop_page, self.status, self.view, self.drag = page, nil, nil, nil
+  self.shop_page, self.status = page, nil
   draw(self)
 end
 
@@ -143,430 +117,6 @@ local function take_home(self, item, price)
   draw(self)
 end
 
-local function tint(recipe)
-  local rgb = Mix.mix_color(recipe)
-  return rgb[1] * 65536 + rgb[2] * 256 + rgb[3]
-end
-
-local function sample(self, id)
-  if #self.sample >= 4 then self.sample = {} end
-  for _, part in ipairs(self.sample) do
-    if part[1] == id then
-      part[2] = math.min(10, part[2] + 1)
-      draw(self)
-      return
-    end
-  end
-  self.sample[#self.sample + 1] = { id, 1 }
-  draw(self)
-end
-
--- ---------------------------------------------------------------------------------------------------
--- Ochre's stall, drawn to the paint mocks (output/paint-mocks/03*). Two shapes: a column (phones upright,
--- desktop) that scrolls Paints / Canvases in one sheet, and a sideways-phone layout with a left
--- character panel, one page at a time and the starter-kit button beside the tabs. Both put Paints / Canvases
--- on folder tabs (lua/folder_tabs.lua, the Backpack's and Decorate's look) over a drawer_panel page;
--- in the column a tab scrolls to its section and follows the scroll.
--- ---------------------------------------------------------------------------------------------------
-local CARD2 = 0xfff4de
-local CRIM, CRIM_EDGE = 0xc22252, 0x8e1438
-local TEXT, SOFT, OK = 0x6d402e, 0x8a604d, 0x4f8a63
-local TIERS = { { "basic", "Basic" }, { "studio", "Studio" }, { "heritage", "Heritage" } }
-local KIT_SHOWN = { 1, 2, 0 }
-local SIDE_PAGES = { "Paints", "Canvases" }
--- The sideways layout is drawn at 757x283 and scaled down to the canvas (about 0.64 in a phone's browser), so its
--- strip is taller and its tab art larger: (SIDE_STRIP - join) * 0.64 keeps every tap target >= 44 css px.
-local SIDE_STRIP = 78
-
--- A label vertically centred in a box of height h.
-local function text_in(s, root, value, x, y, w, h, size, color, heading, center)
-  return UI.label(s, root, value, x, y + (h - size) / 2 - 3, w, size, { center = center ~= false, heading = heading, color = color })
-end
-
--- A raised button with a centred label.
--- Returns the node and the face rect inside the painted lip.
-local function pill(s, root, color, x, y, w, h, value, size)
-  local n, face = Dobo.button(s, root, "rect", color, x, y, w, h)
-  if value then
-    UI.label(s, root, value, face.x, face.y + (face.h - size) / 2 - 3, face.w, size, {
-      center = true, heading = true, color = Dobo.INK,
-    })
-  end
-  return n, face
-end
-
-local function stamp_icon(s, root, x, y, h, grey)
-  local n = UI.box(s, root, x, y, h * 68 / 78, h, 0xffffff)
-  gui.set_texture(n, "economy")
-  gui.play_flipbook(n, "stamp")
-  if grey then gui.set_alpha(n, 0.45) end
-  return n
-end
-
-local STAMP_ASPECT = 68 / 78
-
--- Measure the digits in the same font that draws them and centre the group inside the painted face.
-local function stamp_value(s, root, face, value, size, icon_h, subdued)
-  local stamp_w = icon_h * STAMP_ASPECT
-  local gap = 5
-  local label = tostring(value)
-  local width = UI.text_width(label, size)
-  size = size * math.min(1, math.max(1, face.w - stamp_w - gap - 6) / math.max(1, width))
-  width = UI.text_width(label, size)
-  local left = face.x + (face.w - stamp_w - gap - width) / 2
-  local mid = face.y + face.h / 2
-  stamp_icon(s, root, left, mid - icon_h / 2, icon_h, subdued)
-  local n = UI.label(s, root, label, left + stamp_w + gap, mid, width, size, { color = subdued and SOFT or Dobo.INK })
-  gui.set_pivot(n, gui.PIVOT_W)
-end
-
-local function price_pill(s, root, x, y, w, h, price, grey)
-  local _, face = Dobo.button(s, root, "pill", grey and "gray" or "white", x, y, w, h)
-  stamp_value(s, root, face, price, h >= 30 and 16 or 14, face.h - 3, grey)
-end
-
--- The starter kit beside the sideways tabs: red to collect, green with a tick once collected.
-
-local function add_hit(self, scrolling, x, y, w, h, action)
-  if action then self.buttons[#self.buttons + 1] = { action = action, x = x, y = y, w = w, h = h, scroll = scrolling } end
-end
-
--- The tube's cell: a cradle slot holding a painted tube in the pigment colour and, for members, five pips of paintings left.
-local function tube_tile(self, s, root, x, y, cw, ch, item, picked)
-  Dobo.image(s, root, picked and "slotsel_wood" or "slot_cream", x, y, cw, ch)
-  local th = self.member and 34 or 38
-  local tx = x + (cw - th * 44 / 84) / 2
-  ArtG.tube(s, root, tx, y + 4, th, tint({ { item.pigment, 1 } }))
-  if item.tier == "heritage" then ArtG.image(s, root, "sparkle", x + cw - 15, y + 2, 13, 13) end
-  if self.member then ArtG.pips(s, root, x + cw / 2, y + ch - 11, 5, math.min(5, math.max(0, item.left)), math.min(4.5, cw / 10)) end
-end
-
--- A tier's name on a wood ribbon.
-local function tier_ribbon(s, root, x, y, value, size, max_w)
-  local rw = math.min(UI.text_width(value, size, true) + 34, max_w or 999)
-  Dobo.strip(s, root, "label_wood", x, y, rw, 24)
-  text_in(s, root, value, x, y, rw, 24, size, Dobo.INK, true)
-end
-
--- One tier's card: name and price on a line, the tubes spread below it.
-local function tier_card(self, s, root, scrolling, x, y, w, tier, title)
-  local group = {}
-  for _, p in ipairs(Pigments.PIGMENTS) do
-    if p.tier == tier then
-      group[#group + 1] = { id = "tube:" .. p.id, pigment = p.id, tier = p.tier, price = p.price,
-        left = (self.inventory.tubes or {})[tostring(p.id)] or 0 }
-    end
-  end
-  return group, title
-end
-
-local function tubes_row(self, s, root, scrolling, x, y, w, group, ch)
-  local n = #group
-  if n == 0 then return end
-  local cw = math.min(44, (w - (n - 1) * 4) / n)
-  local gap = n > 1 and (w - n * cw) / (n - 1) or 0
-  for i, item in ipairs(group) do
-    local picked = false
-    for _, part in ipairs(self.sample) do if part[1] == item.pigment then picked = true end end
-    local cx = x + (i - 1) * (cw + gap)
-    tube_tile(self, s, root, cx, y, cw, ch, item, picked)
-    local id, price, pigment = item.id, item.price, item.pigment
-    local fn
-    if self.member and self.balance and self.balance >= price and not self.waiting then fn = function() buy(self, id, price) end
-    elseif not self.member then fn = function() sample(self, pigment) end end
-    add_hit(self, scrolling, cx - 1, y - 1, cw + 2, ch + 2, fn)
-  end
-end
-
-local function affordable(self, price) return not self.member or (self.balance and self.balance >= price) end
-
-local CANVAS_PREVIEW = { postcard2 = "canvas_postcard", study2 = "canvas_study", gallery2 = "canvas_gallery" }
-
--- All three canvases have the same aspect. Fit the largest, then scale the smaller examples below it.
-local function thumb(s, root, cx, top, avail, card_w, c, id)
-  local max_w = math.min(card_w - 20, (avail - 8) * c.w / c.h, 112)
-  local ratio = 0.36 + 0.64 * c.w / Paint.CANVASES.gallery2.w
-  local w = max_w * ratio
-  local h = w * c.h / c.w
-  local x, y = cx - w / 2, top + (avail - h) / 2
-  local edge = 5
-  Dobo.panel(s, root, "frame_wood", x - edge, y - edge, w + 2 * edge, h + 2 * edge)
-  ArtG.image(s, root, CANVAS_PREVIEW[id], x, y, w, h)
-end
-
--- The three canvas cards, `h` tall, from x for a row `w` wide.
-local function canvas_cards(self, s, root, scrolling, x, y, w, h)
-  local gap = 6
-  local cw = (w - gap * 2) / 3
-  for i, id in ipairs(Paint.ORDER) do
-    local c = Paint.CANVASES[id]
-    local cx = x + (i - 1) * (cw + gap)
-    Dobo.panel(s, root, "card_cream", cx, y, cw, h)
-    local mid = cx + cw / 2
-    text_in(s, root, c.label, cx, y + 1, cw, 24, 14, Dobo.INK, true)
-    thumb(s, root, mid, y + 29, h - 70, cw, c, id)
-    local grey = not affordable(self, c.price)
-    price_pill(s, root, mid - 29, y + h - 38, 58, 30, c.price, grey)
-    local fn
-    if self.member and self.balance and self.balance >= c.price and not self.waiting then
-      fn = function() buy(self, "canvas:" .. id, c.price) end
-    end
-    add_hit(self, scrolling, cx, y, cw, h, fn)
-  end
-end
-
--- ---------------------------------------------------------------------------------------------------
--- Folder tabs. The strip sits in its own holder node, made where the page belongs in the draw order, so a
--- scroll that moves the column's open tab repaints only the tabs (no full draw from inside set_scroll).
--- ---------------------------------------------------------------------------------------------------
-local PLUM, TAB_INK = 0x70243a, 0x8a6450
-local TAB_CUT, PAGE_BORDER = Tabs.CUT.page, 20
-
--- A folder_tabs piece stretched over r; `cut` nine-slices it so the rounded rim keeps PAGE_BORDER css px.
-local function tab_art(s, root, name, r, cut)
-  local n = UI.box(s, root, r.x, r.y, r.w, r.h, 0xffffff)
-  gui.set_size_mode(n, gui.SIZE_MODE_MANUAL)
-  gui.set_texture(n, Tabs.TEXTURE)
-  gui.play_flipbook(n, name)
-  if cut then
-    local k = PAGE_BORDER / cut
-    gui.set_slice9(n, vmath.vector4(cut, cut, cut, cut))
-    gui.set_size(n, vmath.vector3(r.w / k, r.h / k, 0))
-    gui.set_scale(n, vmath.vector3(s.css * k, s.css * k, 1))
-  end
-  return n
-end
-
--- Each section's picture, from the shop's own art: a crimson tube, a framed canvas.
-local function tab_icon(s, root, i, cx, cy, size)
-  if i == 1 then
-    local h = size * 1.08
-    ArtG.tube(s, root, cx - h * 44 / 84 / 2, cy - h / 2, h, CRIM)
-  else
-    -- The Gallery canvas in a plum frame.
-    local c = Paint.CANVASES.gallery2
-    local w = size * 1.15
-    local h = w * c.h / c.w
-    local edge = math.max(2, size / 10)
-    UI.box(s, root, cx - w / 2 - edge, cy - h / 2 - edge, w + 2 * edge, h + 2 * edge, PLUM)
-    ArtG.image(s, root, "canvas_gallery", cx - w / 2, cy - h / 2, w, h)
-  end
-end
-
-local function tab_label(s, root, value, cx, cy, px, color)
-  local n = gui.new_text_node(vmath.vector3(s.left + cx * s.css, s.top - cy * s.css, 0), value)
-  gui.set_parent(n, root)
-  gui.set_font(n, "sniglet")
-  gui.set_pivot(n, gui.PIVOT_CENTER)
-  gui.set_color(n, UI.rgb(color))
-  local k = s.css * px / 32
-  gui.set_scale(n, vmath.vector3(k, k, 1))
-  return n
-end
-
--- The starter kit beside the sideways tabs: red to collect, green with a tick once collected.
-local function kit_pill(s, root, x, y, w, h, tick)
-  local _, face = pill(s, root, tick and "green" or "red", x, y, w, h)
-  local shift = tick and 12 or 0
-  if tick then Dobo.image(s, root, "tick_white", x + 12, face.y + (face.h - 18) / 2, 21, 18) end
-  tab_label(s, root, "Starter kit", face.x + face.w / 2 + shift, face.y + face.h / 2, 18, Dobo.INK)
-end
-
--- big: the sideways strip's larger icon and label (it is scaled down with the rest of that layout).
-local function folder_tab(s, root, t, i, big)
-  tab_art(s, root, t.art, t.r)
-  local icon_px = big and (t.on and 34 or 30) or (t.on and 24 or 21)
-  local label_px = big and (t.on and 18 or 17) or (t.on and 13 or 12)
-  local icon, label = Tabs.content(t, icon_px, label_px)
-  tab_icon(s, root, i, icon.cx, icon.cy, icon.size)
-  tab_label(s, root, SIDE_PAGES[i], label.x, label.y, label_px, t.on and PLUM or TAB_INK)
-end
-
--- Repaint the strip for self.tab: the closed tabs, the page over them, then the open tab standing on it.
-local function paint_tabs(self)
-  local ui = self.tab_ui
-  if not ui then return end
-  if ui.holder then gui.delete_node(ui.holder) end
-  ui.holder = gui.new_box_node(vmath.vector3(), vmath.vector3())
-  gui.set_parent(ui.holder, ui.root)
-  local tabs = Tabs.row(ui.strip, #SIDE_PAGES, self.tab)
-  local big = ui.strip.h > 60
-  for i, t in ipairs(tabs) do if not t.on then folder_tab(ui.s, ui.holder, t, i, big) end end
-  tab_art(ui.s, ui.holder, Tabs.ART.page, ui.page, TAB_CUT)
-  for i, t in ipairs(tabs) do if t.on then folder_tab(ui.s, ui.holder, t, i, big) end end
-end
-
--- Lay the strip out over `strip` with the page from x to x + w and down to `bottom`, add the tap targets
--- and paint it. Returns the tabs and the page rect.
-local function tab_row(self, s, root, strip, x, w, bottom, choose)
-  local tabs, page_y = Tabs.row(strip, #SIDE_PAGES, self.tab)
-  local page = { x = x, y = page_y, w = w, h = bottom - page_y }
-  local holder_root = gui.new_box_node(vmath.vector3(), vmath.vector3())
-  gui.set_parent(holder_root, root)
-  self.tab_ui = { s = s, root = holder_root, strip = strip, page = page }
-  for i, t in ipairs(tabs) do
-    local h = t.hit
-    add_hit(self, false, h.x, h.y, h.w, h.h, function() choose(i) end)
-  end
-  paint_tabs(self)
-  return tabs, page
-end
-
-local function canvas_total(self)
-  local n = 0
-  for _, v in pairs(self.inventory.canvases or {}) do n = n + (tonumber(v) or 0) end
-  return n
-end
-
-local function balance_pill(self, s, root, xr, y, h)
-  if self.balance then
-    local icon_h = h - 13
-    local size = h >= 36 and 19 or 16
-    local w = icon_h * STAMP_ASPECT + 5 + UI.text_width(tostring(self.balance), size) + 22
-    local _, face = pill(s, root, "white", xr - w, y, w, h)
-    stamp_value(s, root, face, self.balance, size, icon_h)
-    return xr - w
-  end
-  if self.loading then UI.label(s, root, "Opening the shop…", xr - 150, y + 8, 150, 14) end
-  return xr
-end
-
-local function close_button(self, s, root, x, y, d)
-  Dobo.glyph(s, root, "close", x + d / 2, y + d / 2, d)
-  add_hit(self, false, x - 4, y - 4, math.max(d + 8, 44), math.max(d + 8, 44), function() close(self) end)
-end
-
-local function store_back(self, s, root, x, y)
-  Dobo.disc(s, root, "round", "cream", x + 22, y + 22, 44)
-  local glyph = UI.box(s, root, x + 16, y + 11, 12, 20, 0xffffff)
-  gui.set_texture(glyph, "handoff")
-  gui.play_flipbook(glyph, "back")
-  add_hit(self, false, x, y, 44, 44, function() set_store_page(self, "start") end)
-end
-
-local function guest_sample(self, s, root, x, y, d)
-  local color = #self.sample > 0 and tint(self.sample) or UI.GOLD
-  ArtG.daub(s, root, x + d / 2, y + d / 2, d, color, "a", { line = true })
-end
-
--- A section title on a wood ribbon, with an optional note at the right edge.
-local function caption(s, root, value, x, y, w, right)
-  local rw = UI.text_width(value, 15, true) + 44
-  Dobo.strip(s, root, "label_wood", x, y - 3, rw, 22)
-  text_in(s, root, value, x, y - 3, rw, 22, 15, Dobo.INK, true)
-  if right then UI.label_right(s, root, right, x + w, y + 2, 13, { color = SOFT }) end
-end
-
--- The starter-kit banner (column layout).
-local function kit_banner(self, s, root, scrolling, x, y, w)
-  Dobo.panel(s, root, "box_cream", x, y, w, 64)
-  for i, id in ipairs(KIT_SHOWN) do
-    ArtG.tube(s, root, x + 14 + (i - 1) * 20, y + 12, 40, tint({ { id, 1 } }))
-  end
-  UI.label(s, root, "Starter kit", x + 78, y + 14, w - 190, 14, { heading = true, color = TEXT })
-  UI.label(s, root, "5 tubes + a Postcard", x + 78, y + 35, w - 190, 12, { color = SOFT })
-  local bx, by, bw, bh = x + w - 109, y + 8, 94, 47
-  pill(s, root, "pink", bx, by, bw, bh - 3, "Collect", 17)
-  add_hit(self, scrolling, bx, by, bw, bh, function() buy(self, "kit") end)
-  return bx + bw / 2, by + bh / 2
-end
-
--- Column page: everything in one scrolling sheet. Returns its height and the Collect centre.
-local function column_content(self, s, root, x, w)
-  local y = 2
-  local collect_x, collect_y
-  local kit = self.member and not self.inventory.starterKitClaimed and not self.loading
-  if kit then
-    collect_x, collect_y = kit_banner(self, s, root, true, x, y, w)
-    y = y + 68
-  end
-  self.section_y = { 0 }
-  caption(s, root, "Paint tubes", x + 1, y + 2, w - 2, self.member and "tap a tube to buy one" or nil)
-  if not self.member and not self.loading then guest_sample(self, s, root, x + w - 30, y - 2, 28) end
-  y = y + 26
-  local ch = self.member and 54 or 46
-  if not self.loading then
-    for _, t in ipairs(TIERS) do
-      local group = tier_card(self, s, root, true, x, y, w, t[1], t[2])
-      local h = 6 + 30 + 3 + ch + 8
-      Dobo.panel(s, root, "box_cream", x, y, w, h)
-      tier_ribbon(s, root, x + 10, y + 8, t[2], 14)
-      local price = group[1] and group[1].price or 0
-      price_pill(s, root, x + w - 12 - 58, y + 6, 58, 32, price, self.member and not affordable(self, price))
-      tubes_row(self, s, root, true, x + 11, y + 6 + 30 + 3, w - 22, group, ch)
-      y = y + h + 5
-    end
-  end
-  self.section_y[2] = y
-  y = y + 10
-  caption(s, root, "Canvases", x + 1, y, w - 2, self.member and ("you have " .. canvas_total(self)) or nil)
-  y = y + 24
-  if not self.loading then canvas_cards(self, s, root, true, x, y, w, 141) end
-  y = y + 141 + 16
-  return y, collect_x, collect_y
-end
-
--- Sideways page for tab `tab`, from the view's top-left (x, 0), `w` wide.
-local function side_content(self, s, root, x, w, tab, view_h)
-  if self.loading then return 0 end
-  if tab == 1 then
-    local ch = self.member and 54 or 46
-    for i, t in ipairs(TIERS) do
-      local group = tier_card(self, s, root, true, x, 0, w, t[1], t[2])
-      local y = 2 + (i - 1) * 56
-      tier_ribbon(s, root, x, y + 2, t[2], 12, 90)
-      local price = group[1] and group[1].price or 0
-      price_pill(s, root, x, y + 26, 64, 26, price, self.member and not affordable(self, price))
-      tubes_row(self, s, root, true, x + 92, y, w - 92, group, ch)
-    end
-    return 2 + 3 * 56
-  end
-  local ch = math.max(140, math.min(178, view_h - 6))
-  canvas_cards(self, s, root, true, x, 2, w, ch)
-  return ch + 6
-end
-
--- A clipped, scrollable window onto the page. The page is drawn in the view's own coordinates (0,0 = its
--- top-left) into the returned scroller node; scrolling moves that node without drawing again.
-local function scroll_view(self, s, root, x, y, w, h)
-  local clip = UI.box(s, root, x, y, w, h, 0xffffff)
-  gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
-  gui.set_clipping_visible(clip, false)
-  local s2 = setmetatable({ left = -w * s.css / 2, top = h * s.css / 2 }, { __index = s })
-  local scroller = gui.new_box_node(vmath.vector3(0, 0, 0), vmath.vector3(1, 1, 0))
-  gui.set_parent(scroller, clip)
-  gui.set_color(scroller, vmath.vector4(1, 1, 1, 0))
-  self.scroller, self.view = scroller, { x = x, y = y, w = w, h = h }
-  return s2, scroller
-end
-
-local function publish(self)
-  local p = self.hook
-  if not (Session.hooks and html5 and p) then return end
-  html5.run(("window.__tmShop={x:%f,y:%f,w:%f,h:%f,tab:%d,tabX:%f,tabW:%f,tabY:%f,tabH:%f,collectX:%f,collectY:%f,owned:%s,layoutW:%f,layoutH:%f,column:%s}")
-    :format(p.x, p.y, p.w, p.h, self.tab, p.tabX, p.tabW, p.tabY, p.tabH, p.collectX, p.collectY,
-      tostring(self.inventory.starterKitClaimed == true), p.lw, p.lh, tostring(p.column)))
-end
-
-local function set_scroll(self, value)
-  self.scroll = math.max(0, math.min(self.max_scroll or 0, value))
-  if self.scroller and self.screen then
-    gui.set_position(self.scroller, vmath.vector3(0, self.scroll * self.screen.css, 0))
-  end
-  -- A tapped column tab holds (tab_hold) until the reader scrolls; at the sheet's bottom the last section
-  -- in view is open, since the short ones there can never scroll to the top.
-  if self.layout == "column" and self.section_y and not self.tab_hold then
-    local tab = 1
-    if self.scroll + 60 >= self.section_y[2] then tab = 2 end
-    if self.view and (self.max_scroll or 0) > 0 and self.scroll >= self.max_scroll - 1 then
-      for i = #self.section_y, 1, -1 do
-        if self.section_y[i] < self.scroll + self.view.h then tab = math.max(tab, i); break end
-      end
-    end
-    if tab ~= self.tab then self.tab = tab; paint_tabs(self); publish(self) end
-  end
-end
-
 draw = function(self)
   if not self.open then return end
   self.screen = live_screen()
@@ -574,13 +124,11 @@ draw = function(self)
   if self.content then gui.delete_node(self.content) end
   self.content = gui.new_box_node(vmath.vector3(), vmath.vector3())
   gui.set_parent(self.content, self.root)
-  self.buttons, self.zones, self.pressed, self.scroller = {}, {}, nil, nil
+  self.buttons, self.zones, self.pressed = {}, {}, nil
   local root = self.content
-  local width, height = s.css_w, s.css_h
+  local points
   if paint_page(self) then
-    self.ux = { uf = 1, ox = 0, oy = 0 }
-    self.view = nil
-    local points = Store.draw(self, s, root, {
+    points = Store.draw(self, s, root, {
       close = function() close(self) end,
       back = function() set_store_page(self, "start") end,
       step = function(n) set_store_page(self, n == 2 and "paint2" or "paint1") end,
@@ -589,16 +137,8 @@ draw = function(self)
     }, function(bx, by, bw, bh, narrow, compact, short, big)
       return PaintsStore.draw(self, s, root, bx, by, bw, bh, narrow, compact, short, big, function() draw(self) end)
     end)
-    if Session.hooks and html5 then
-      points.w, points.h, points.page = width, height, self.shop_page
-      html5.run("window.__tmArtStore=" .. json.encode(points))
-    end
-    return
-  end
-  if self.shop_page ~= "supplies" then
-    self.ux = { uf = 1, ox = 0, oy = 0 }
-    self.view = nil
-    local points = ArtStore.draw(self, s, root, {
+  else
+    points = ArtStore.draw(self, s, root, {
       close = function() close(self) end,
       back = function() set_store_page(self, "start") end,
       supplies = function() set_store_page(self, "paint1") end,
@@ -615,126 +155,12 @@ draw = function(self)
       end,
       buy = function(item, price) take_home(self, item, price) end,
     })
-    if Session.hooks and html5 then
-      points.w, points.h, points.page = width, height, self.shop_page
-      html5.run("window.__tmArtStore=" .. json.encode(points))
-    end
-    return
   end
-  local shade = UI.box(s, root, 0, 0, width, height, 0x3d0f1c)
-  gui.set_alpha(shade, 0.97)
-  local side = width > height and height < 460
-  local ds = s
-  self.ux = { uf = 1, ox = 0, oy = 0 }
-  local x, y, w, h, hx, hy, hw
-  local collect_x, collect_y, tab_x, tab_w, tab_y, tab_h = 0, 0, 0, 0, 0, 0
-  self.tab_ui = nil
-  local content_h
-  local sx, sy, sw, sh
-  local view_x, view_y, view_w, view_h
-
-  if side then
-    self.layout = "side"
-    -- The sideways layout is designed at the mock's 757x283 and scaled to fit what the page really has.
-    local uf = math.min(width / 757, height / 283, 1.5)
-    local ox, oy = (width - 757 * uf) / 2, (height - 283 * uf) / 2
-    self.ux = { uf = uf, ox = ox, oy = oy }
-    ds = setmetatable({ css = s.css * uf, left = s.left + ox * s.css, top = s.top - oy * s.css }, { __index = s })
-    width, height = 757, 283
-    local left_w = width >= 640 and 216 or 190
-    x, y, w, h = left_w, 10, width - left_w - 10, height - 20
-    -- Left panel: close, balance, Ochre and her name.
-    close_button(self, ds, root, 14, 14, 44)
-    if self.member then balance_pill(self, ds, root, left_w - 12, 17, 38) else guest_sample(self, ds, root, 76, 16, 36) end
-    local px = left_w / 2 - 6
-    local face = UI.box(ds, root, px - 60, 88, 120, 100, 0xffffff)
-    gui.set_texture(face, "faces")
-    gui.play_flipbook(face, "portrait-bun")
-    local ny = 196
-    Dobo.strip(ds, root, "label_cream", px - 36, ny, 72, 24)
-    text_in(ds, root, "OCHRE", px - 36, ny, 72, 24, 12, Dobo.INK, true)
-    store_back(self, ds, root, px - 22, 230)
-    -- The sheet.
-    Dobo.panel(ds, root, "box_cream", x, y, w, h)
-    local pad = 14
-    local kit_open = self.member and not self.inventory.starterKitClaimed and not self.loading
-    local kit_w = 128
-    local strip = { x = x + pad + 6, y = y + 4, w = w - 2 * pad - 12 - kit_w - 10, h = SIDE_STRIP }
-    local tabs, page = tab_row(self, ds, root, strip, x + pad, w - 2 * pad, y + h - 6, function(i)
-      self.tab = i
-      set_scroll(self, 0)
-      draw(self)
-    end)
-    local hit = tabs[1].hit
-    tab_x, tab_w, tab_y, tab_h = hit.x, hit.w + Tabs.DEFAULTS.gap, hit.y + hit.h / 2 - 22, hit.h
-    local kh = 60
-    local kx, ky = strip.x + strip.w + 10, page.y - 6 - kh
-    kit_pill(ds, root, kx, ky, kit_w, kh, not kit_open)
-    collect_x, collect_y = kx + kit_w / 2, ky + kh / 2
-    if kit_open then add_hit(self, false, kx, ky - 6, kit_w, kh + 10, function() buy(self, "kit") end) end
-    view_x, view_y, view_w, view_h = page.x + 8, page.y + 6, page.w - 16, page.h - 12
-    local s2, scroller = scroll_view(self, ds, root, view_x, view_y, view_w, view_h)
-    content_h = side_content(self, s2, scroller, 6, view_w - 12, self.tab, view_h)
-    sx, sy, sw, sh = x, y, w, h
-  else
-    local sheet = width <= 520
-    self.layout = "column"
-    if sheet then x, y, w, h = 0, 22, width, height - 22 else
-      w, h = math.min(620, width - 22), math.min(height - 20, 800)
-      x, y = (width - w) / 2, (height - h) / 2
-    end
-    sx, sy, sw, sh = x, y, w, h
-    if sheet then
-      Dobo.panel(s, root, "box_cream", x, y, w, h + 40)
-      ArtG.image(s, root, "handle", width / 2 - 32, y + 8, 64, 12)
-      add_hit(self, false, 0, 0, width, y + 30, function() close(self) end)
-    else
-      Dobo.panel(s, root, "box_cream", x, y, w, h)
-      close_button(self, s, root, x + w - 54, y + 14, 40)
-    end
-    local ay = y + (sheet and 24 or 18)
-    store_back(self, s, root, x + 20, ay + 3)
-    if sheet then close_button(self, s, root, x + w - 52, ay + 6, 36) end
-    -- On phones the balance sits under the title, leaving the close button its own touch target.
-    local balance_y = sheet and ay + 25 or ay + 8
-    local bal_x = balance_pill(self, s, root, x + w - (sheet and 62 or 70), balance_y, sheet and 30 or 38)
-    local tx = x + 84
-    local right = sheet and x + w - 62 or bal_x - 12
-    UI.label(s, root, "Ochre’s Art Store", tx, ay + (sheet and 3 or 16), right - tx, 18,
-      { heading = true, color = Dobo.INK })
-    local strip = { x = x + 16, y = ay + 60, w = w - 32, h = 56 }
-    local tabs, page = tab_row(self, s, root, strip, x + 10, w - 20, y + h - (sheet and 6 or 12), function(i)
-      self.tab_hold = true
-      set_scroll(self, self.section_y and self.section_y[i] or 0)
-      if self.tab ~= i then self.tab = i; paint_tabs(self) end
-      publish(self)
-    end)
-    local hit = tabs[1].hit
-    tab_x, tab_w, tab_y, tab_h = hit.x, hit.w + Tabs.DEFAULTS.gap, hit.y + hit.h / 2 - 22, hit.h
-    view_x, view_y = page.x + 8, page.y + 10
-    view_w, view_h = page.w - 16, page.y + page.h - 10 - view_y
-    local s2, scroller = scroll_view(self, s, root, view_x, view_y, view_w, view_h)
-    content_h, collect_x, collect_y = column_content(self, s2, scroller, 4, view_w - 8)
-    if collect_x then
-      collect_x, collect_y = collect_x + view_x, collect_y + view_y
-    end
+  if Session.hooks and html5 then
+    points.w, points.h, points.page = s.css_w, s.css_h, self.shop_page
+    html5.run("window.__tmArtStore=" .. json.encode(points))
   end
-
-  self.max_scroll = math.max(0, content_h - view_h)
-  set_scroll(self, self.scroll or 0)
-  if self.status then
-    local sy2 = (self.layout == "side") and (y + h - 28) or (y + h - 24)
-    pill(ds, root, "pink", sx + 14, sy2 - 4, sw - 28, 26)
-    UI.label(ds, root, self.status, sx + 20, sy2 + 1, sw - 40, 12, { center = false, color = CRIM_EDGE })
-  end
-  self.list_rect = self.view
-  local ux = self.ux
-  self.hook = { x = x * ux.uf + ux.ox, y = y * ux.uf + ux.oy, w = w * ux.uf, h = h * ux.uf, tabX = tab_x * ux.uf + ux.ox,
-    tabW = tab_w * ux.uf, tabY = (tab_y + 22) * ux.uf + ux.oy, tabH = tab_h * ux.uf, collectX = (collect_x or 0) * ux.uf + ux.ox,
-    collectY = (collect_y or 0) * ux.uf + ux.oy, column = self.layout == "column", lw = s.css_w, lh = s.css_h }
-  publish(self)
 end
-
 
 local function open(self, message)
   if self.open or not self.net then return end
@@ -744,12 +170,11 @@ local function open(self, message)
   self.was_paint = Overlays.open.paint
   self.shop_page = message.page == "originals" and "originals" or message.page and "paint1" or "start"
   self.painting_index, self.frame_index = 1, 1
-  self.tab = message.page == "canvases" and 2 or 1
-  self.inventory, self.owned, self.sample, self.paints = {}, {}, {}, nil
+  self.inventory, self.owned, self.paints = {}, {}, nil
   self.basket, self.prices = Store.new_basket(), { canvas = {}, tube = {} }
   for id, c in pairs(Paint.CANVASES) do self.prices.canvas[id] = c.price end
   for _, p in ipairs(Pigments.PIGMENTS) do self.prices.tube[p.id] = p.price end
-  self.scroll, self.status, self.member, self.balance, self.tab_hold = 0, nil, nil, nil, nil
+  self.status, self.member, self.balance = nil, nil, nil
   gui.set_enabled(self.root, true)
   Overlays.set("paint", true)
   msg.post(".", "acquire_input_focus")
@@ -810,13 +235,11 @@ function on_input(self, id, action)
   end
   local gx, gy = Screen.press(action, self.screen)
   local x, y = UI.point(self.screen, gx, gy)
-  x, y = (x - self.ux.ox) / self.ux.uf, (y - self.ux.oy) / self.ux.uf
-  local view = self.view
   if id == PRESS and action.pressed and self.zones then
     for _, z in ipairs(self.zones) do
       local inside = z.circle and (x - z.x) ^ 2 + (y - z.y) ^ 2 <= z.r * z.r or (not z.circle and hit(x, y, z))
       if inside then
-        self.zone, self.pressed, self.drag = z, nil, nil
+        self.zone, self.pressed = z, nil
         z.fn(x, y)
         draw(self)
         return true
@@ -829,31 +252,14 @@ function on_input(self, id, action)
     return true
   end
   if id == PRESS and action.pressed then
-    local inview = view and hit(x, y, view)
-    self.pressed, self.drag = nil, inview and { y = y, scroll = self.scroll or 0, moved = false } or nil
+    self.pressed = nil
     for _, b in ipairs(self.buttons) do
-      local bx, by = x, y
-      local usable = true
-      if b.scroll then
-        usable = inview
-        bx, by = x - view.x, y - view.y + (self.scroll or 0)
-      end
-      if usable and hit(bx, by, b) then self.pressed = b; break end
+      if hit(x, y, b) then self.pressed = b; break end
     end
   elseif id == PRESS and action.released then
-    local drag, pressed = self.drag, self.pressed
-    self.drag, self.pressed = nil, nil
-    if pressed and not (drag and drag.moved) then
-      local bx, by = x, y
-      if pressed.scroll then bx, by = x - view.x, y - view.y + (self.scroll or 0) end
-      if hit(bx, by, pressed) then pressed.action() end
-    end
-  elseif self.drag and not action.pressed and not action.released then
-    if math.abs(y - self.drag.y) > 8 then self.drag.moved = true end
-    if self.drag.moved then self.tab_hold = nil; set_scroll(self, self.drag.scroll - (y - self.drag.y)) end
-  elseif (id == hash("wheel_up") or id == hash("wheel_down")) and action.pressed then
-    self.tab_hold = nil
-    set_scroll(self, (self.scroll or 0) + (id == hash("wheel_down") and 60 or -60))
+    local pressed = self.pressed
+    self.pressed = nil
+    if pressed and hit(x, y, pressed) then pressed.action() end
   end
   return true
 end

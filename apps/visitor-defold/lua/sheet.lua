@@ -4,48 +4,23 @@
 local M = {}
 
 M.CARD = { top = 56, side = 16, max_w = 360, pad_top = 22, pad_x = 20, pad_bottom = 18, gap = 12, radius = 18 }
--- Heights in CSS px; note, error and email are their wrapped line count times their line height.
-M.H = { title = 23.1, input = 44, textarea = 104, actions = 42, button = 42, switch = 20, walk = 60, purse = 20 }
-M.LINE = { note = 16.875, error = 16.875, email = 18 }
-M.FONT = { title = 22, note = 12.5, error = 12.5, email = 15, input = 16, button = 15, switch = 13, purse = 13 }
-M.BUTTON_PAD, M.BUTTON_GAP, M.STACK_GAP = 22, 10, 8
+-- Heights in CSS px; note and error are their wrapped line count times their line height.
+M.H = { title = 23.1, input = 44, textarea = 104, actions = 42, button = 42 }
+M.LINE = { note = 16.875, error = 16.875 }
+M.FONT = { title = 22, note = 12.5, error = 12.5, input = 16, button = 15 }
+M.BUTTON_PAD, M.BUTTON_GAP = 22, 10
 
 local function height(item)
-  if item.kind == "note" or item.kind == "error" or item.kind == "email" then
-    return (item.lines or 1) * M.LINE[item.kind]
-  elseif item.kind == "note_name" then
-    return (item.lines or 1) * M.LINE.note
-  elseif item.kind == "form" or item.kind == "stack" then
-    local h, gap = 0, item.kind == "stack" and M.STACK_GAP or 0
-    for i, child in ipairs(item.items) do
-      if child.kind == "switch" then child.in_form = item.kind == "form" end
-      h = h + height(child) + (i > 1 and gap or 0)
-    end
-    return h
-  elseif item.kind == "switch" then
-    -- form > .account-switch: margin 0 auto 4px.
-    return M.H.switch + (item.in_form and 4 or 0)
-  elseif item.kind == "walk" then
-    -- .walk-alone: 60 px, margin 2px 0 6px.
-    return M.H.walk + 8
-  end
-  return M.H[item.kind] or 0
+  local line = M.LINE[item.kind]
+  return line and (item.lines or 1) * line or M.H[item.kind] or 0
 end
-M.height = height
 
--- Places each item (and each child of a form or stack) as { x, y, w, h } in CSS px, y down. Card children
--- are grid rows 12 px apart; a form's children touch (the web's <form> is a block); a stack (.account-actions)
--- is a grid 8 px apart. actions rows centre their buttons: item.widths are the labels' widths in px.
+-- Places an item as { x, y, w, h } in CSS px, y down. Items are grid rows 12 px apart; an actions row centres
+-- its buttons: item.widths are the labels' widths in px.
 local function place(item, x, y, w)
   local h = height(item)
   item.box = { x = x, y = y, w = w, h = h }
-  if item.kind == "form" or item.kind == "stack" then
-    local cy, gap = y, item.kind == "stack" and M.STACK_GAP or 0
-    for _, child in ipairs(item.items) do
-      place(child, x, cy, w)
-      cy = cy + height(child) + gap
-    end
-  elseif item.kind == "actions" then
+  if item.kind == "actions" then
     local total = 0
     for i, lw in ipairs(item.widths) do total = total + lw + 2 * M.BUTTON_PAD + (i > 1 and M.BUTTON_GAP or 0) end
     local bx = x + (w - total) / 2
@@ -55,9 +30,6 @@ local function place(item, x, y, w)
       item.button_boxes[i] = { x = bx, y = y, w = bw, h = M.H.button }
       bx = bx + bw + M.BUTTON_GAP
     end
-  elseif item.kind == "switch" then
-    local sw = (item.width or 0) + 16
-    item.box = { x = x + (w - sw) / 2, y = y, w = sw, h = M.H.switch }
   end
   return h
 end

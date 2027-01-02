@@ -19,7 +19,6 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'applic
 
 const ID = '11111111-2222-4333-8444-555555555555'
 let member = null
-let homePosts = 0
 let name = 'Mossy Duckling'
 const seen = []
 const server = createServer(async (req, res) => {
@@ -55,7 +54,7 @@ const server = createServer(async (req, res) => {
       member = null
       return send(204)
     }
-    if (path === '/api/rooms/home') { homePosts++; return member ? send(200, { slug: 'r-lab-home' }) : send(401, { error: 'unauthorized' }) }
+    if (path === '/api/rooms/home') return member ? send(200, { slug: 'r-lab-home' }) : send(401, { error: 'unauthorized' })
     if (path === '/api/bugs') return input.message?.trim() ? send(204) : send(400, { error: 'Write what happened' })
     return send(404, { error: 'not_found' })
   }
@@ -222,23 +221,6 @@ check(/TM_SHEET bug sent/.test(last()), `the card thanks the visitor: ${last()}`
 await shot('bug-sent')
 { const n = await titleInk(); check(n > 40, `the thank-you card's title is drawn: ${n} ink px`) }
 await key('Escape')
-
-// The signed-out house button (HomeSignIn.tsx): the full guest home page, its Open account, and the
-// house asks again once signed in (the page navigates to the room on the web, H2-19).
-const before = homePosts
-await tap(309, 32)
-await page.waitForTimeout(900)
-await shot('home-signin')
-{ const n = await titleInk(); check(n > 40, `the guest home page's title is drawn: ${n} ink px`) }
-check(homePosts === before + 1 && sheets.some((l) => /TM_SHEET open home/.test(l)), `the signed-out house opens the guest home page: posts ${homePosts}, ${probes.filter((p) => p.startsWith('TM_HOME')).join(' ')} | ${last()}`)
-const hm = sheets.findLast((l) => /TM_SHEET button 1 open_account/.test(l)).match(/open_account ([\d.]+),([\d.]+)/).slice(1).map(Number)
-await tap(hm[0], hm[1])
-await page.waitForTimeout(500)
-check(/TM_SHEET account sign-in/.test(last()), `Open account opens the account form: ${last()}`)
-await type('visitor@example.com'); await key('Tab'); await type('right-password'); await key('Enter')
-await page.waitForTimeout(1800)
-check(homePosts === before + 2, `the house asks again after signing in: posts ${homePosts}`)
-check(probes.some((p) => /^TM_ROOM enter personal\b/.test(p)), `signed in from Home, the visitor enters their own room: ${last()} | ${probes.filter((p) => p.startsWith('TM_ROOM')).join(' ')}`)
 
 check(errors.length === 0, `no script errors${errors.length ? ': ' + errors.join(' | ') : ''}`)
 await browser.close()

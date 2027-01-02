@@ -4,7 +4,6 @@
 //   b  Escape over a sheet above the viewer closes only the sheet (the web closes both: not copied);
 //   c  the viewer reads the page's close hook only on presses, not every frame while open;
 //   d  the close hook ignores a right-button press, and a press under a sheet's scrim;
-//   g  a long email with no hyphens wraps in the account card on the web's line count (overflow-wrap: anywhere);
 //   h  over the atelier's loading curtain the HUD takes the input focus once, and the gear still works;
 //   i  H2-27: no white placeholder at the viewer's top-left (the web has none);
 //   j  H2-32/39: the wall answer reveals the viewer in the web's time and the next painting is decoded
@@ -21,27 +20,13 @@ const bundle = resolve(process.argv[2] ?? app + 'dist/html5-hooks/TinyMuseums') 
 const out = process.argv[3] ?? app + 'out/lab-viewer-2'
 mkdirSync(out, { recursive: true })
 process.env.OUT = out
-const { launch, open, WEB } = await import('./verify-lib.mjs')
+const { launch, open } = await import('./verify-lib.mjs')
 
 const SIZES = process.env.ONLY ? process.env.ONLY.split(',') : ['d1080', 'se', 'ph']
 const TOUCH = { d1080: false, se: true, ph: true }
 const PAINTING = { x: 11.8908, y: 2.326, id: '3a6206aa-a476-442b-a4f4-815d2796bab9', title: "Totoro's Starry Night" }
 const WIDE = { x: 16.2604, y: 1.9736, id: '0df110f9-dd63-4d8c-80e3-c3c23e84df84', title: "Mononoke's Meadow" }
 const GLYPH = { x: 64.677, y: 2.326, id: 'd4041c23-9ba6-4954-8e0d-4187a2c38109', title: 'Garden Symphony' }
-// No hyphen anywhere, so only overflow-wrap: anywhere can break it.
-const LONG_EMAIL = `averyveryverylongemailaddresswithoutanyhyphens${Date.now()}@examplelongdomainname.test`
-// The web reads the member from its session cookie, so g signs up a real throwaway member (deleted at the end).
-const PASSWORD = `lab-viewer-${Math.random().toString(36).slice(2)}-Pw1`
-let member = null
-async function signUp() {
-  const r = await fetch(WEB + '/api/me/sign-up', { method: 'POST', headers: { origin: WEB, 'content-type': 'application/json' }, body: JSON.stringify({ email: LONG_EMAIL, password: PASSWORD }) })
-  const body = await r.json().catch(() => null)
-  const cookie = /tm_member=([^;]+)/.exec(r.headers.get('set-cookie') ?? '')?.[1]
-  if (!r.ok || !cookie || !body?.id) throw new Error(`sign-up ${r.status} ${JSON.stringify(body)}`)
-  member = { id: body.id, cookie }
-}
-const asMember = (ctx) => ctx.addCookies([{ name: 'tm_member', value: member.cookie, domain: 'localhost', path: '/' }])
-
 let passed = true, checks = 0
 const check = (ok, what, detail = '') => {
   checks++
@@ -220,47 +205,6 @@ async function viewerChecks(browser, vp) {
   } finally { await P.ctx.close() }
 }
 
-// ---- g: the account card's long email, Defold against the web ----
-async function emailChecks(browser, vp) {
-  const D = await open(browser, 'defold', vp, { bundle, settle: 14000 })
-  let defoldLines = null
-  try {
-    await asMember(D.ctx)
-    D.lines.length = 0
-    await D.page.reload({ waitUntil: 'domcontentloaded' })
-    await sleep(14000)
-    D.rect = await D.page.evaluate(() => { const r = document.querySelector('canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height } })
-    if (check(await openAccount(D), `${vp} g: the member's account sheet opens`)) {
-      // The sheet asks /api/me on open and draws the email when it answers: wait for that line, not a fixed time.
-      await waitSince(D, 0, /^TM_SHEET email lines=/, 8000)
-      defoldLines = Number(lastSince(D, 0, /^TM_SHEET email lines=(\d+)/)?.[1])
-      await D.shot('g-account-email')
-    }
-  } finally { await D.ctx.close() }
-  const W = await open(browser, 'web', vp, { settle: 9000 })
-  let webLines = null
-  try {
-    await asMember(W.ctx)
-    // The web asks /api/me only when its own member marker is stored (slots/storage.ts MEMBER_KEY).
-    await W.page.evaluate((id) => localStorage.setItem('tm_member', id), member.id)
-    await W.page.reload({ waitUntil: 'domcontentloaded' })
-    await sleep(9000)
-    // The gear pulses, so Playwright's stable-element click would wait forever: click it in the page.
-    await W.page.evaluate(() => document.querySelector('.settings-toggle').click()); await sleep(500)
-    await W.page.evaluate(() => document.querySelector('.settings-row[aria-label="Your account"]').click())
-    await W.page.waitForSelector('.account-email', { timeout: 8000 }).catch(() => {})
-    webLines = await W.page.evaluate(() => {
-      const e = document.querySelector('.account-email')
-      if (!e) return null
-      // line-height is 'normal' here, so count the rendered line boxes.
-      const r = document.createRange(); r.selectNodeContents(e)
-      return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size
-    })
-    await W.shot('g-account-email')
-  } finally { await W.ctx.close() }
-  check(webLines > 1 && defoldLines === webLines, `${vp} g: the hyphen-free email wraps on the web's line count`, `defold ${defoldLines}, web ${webLines}`)
-}
-
 // ---- h: the HUD over the atelier's loading curtain ----
 async function curtainChecks(browser, vp) {
   const P = await open(browser, 'defold', vp, { bundle, settle: 14000 })
@@ -430,19 +374,14 @@ async function toastChecks(browser, vp) {
 }
 
 const browser = await launch()
-const LABS = (process.env.LABS || 'viewer,email,curtain,glyph,timing,toast').split(',')
-try { await signUp() } catch (e) { check(false, 'the throwaway member signs up', String(e).slice(0, 300)) }
+const LABS = (process.env.LABS || 'viewer,curtain,glyph,timing,toast').split(',')
 for (const vp of SIZES) {
   console.log(`== ${vp}`)
-  for (const [name, fn] of [['viewer', viewerChecks], ['email', emailChecks], ['curtain', curtainChecks],
+  for (const [name, fn] of [['viewer', viewerChecks], ['curtain', curtainChecks],
     ['glyph', glyphChecks], ['timing', timingChecks], ['toast', toastChecks]]) {
     if (!LABS.includes(name)) continue
     try { await fn(browser, vp) } catch (e) { check(false, `${vp} ${name} ran`, String(e).slice(0, 300)) }
   }
-}
-if (member) {
-  const d = await fetch(WEB + '/api/me/delete', { method: 'POST', headers: { origin: WEB, cookie: `tm_member=${member.cookie}`, 'x-tm-member': member.id, 'content-type': 'application/json' }, body: JSON.stringify({ password: PASSWORD }) })
-  console.log(`throwaway member deleted: ${d.status}`)
 }
 await browser.close()
 console.log(passed ? `ok: ${checks} checks, screenshots in ${out}` : `FAILED: ${checks} checks`)

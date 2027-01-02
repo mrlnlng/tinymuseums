@@ -1,14 +1,12 @@
 // What stays on screen under a card or a cover, and how a card's text wraps, against the web player
 // (needs the dev server on :3000) at 1920x1080 (mouse), 375x667 and 390x844 (touch):
-//   H2-19  the gear stays drawn over the guest Home sheet, as the web's chrome z 30 over page content;
 //   H2-36  Home and Settings stay, dimmed, under the account and bug sheets;
 //   pond   Settings stays, dimmed, under a pond panel and takes no press there;
 //   atelier Settings stays, bright and pressable, over the loading curtain;
-//   H2-29  the help card dims the room and its tips wrap on the web's lines;
-//   H2-40  a long member email wraps on the web's lines in the account sheet.
+//   H2-29  the help card dims the room and its tips wrap on the web's lines.
 //   Home  follows the gear: dimmed and unpressable under a pond panel, bright and pressable over the
 //         atelier's loading curtain (main/gui/home.gui_script "cover" dim/top).
-// Usage: node scripts/lab-dim.mjs [hooks-bundle] [out-dir]     (ONLY=d1080,ph PARTS=sheets,pond,atelier,help,email)
+// Usage: node scripts/lab-dim.mjs [hooks-bundle] [out-dir]     (ONLY=d1080,ph PARTS=sheets,pond,atelier,help)
 import { mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
@@ -18,7 +16,7 @@ const bundle = process.argv[2] ?? app + 'dist/html5-hooks/TinyMuseums'
 const out = process.argv[3] ?? app + 'out/lab-dim'
 mkdirSync(out, { recursive: true })
 process.env.OUT = out
-const { launch, open, VP, WEB } = await import('./verify-lib.mjs')
+const { launch, open, VP } = await import('./verify-lib.mjs')
 const { pondOn } = await import('./replay/pond-lib-a3.mjs')
 
 // The media route can reject when a context goes away with a request in flight; anything else fails.
@@ -29,7 +27,7 @@ process.on('unhandledRejection', (e) => {
 })
 
 const SIZES = process.env.ONLY?.split(',') ?? ['d1080', 'se', 'ph']
-const PARTS = process.env.PARTS?.split(',') ?? ['sheets', 'home', 'pond', 'atelier', 'help', 'email']
+const PARTS = process.env.PARTS?.split(',') ?? ['sheets', 'pond', 'atelier', 'help']
 const EMAIL = 'parity-audit-1796022419407-188042@example.test'
 let failed = 0, total = 0
 const check = (ok, what, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'} ${what}${ok || !detail ? '' : ' — ' + detail}`) }
@@ -71,8 +69,8 @@ const looks = (before, after) => `alike=${alike(before, after).toFixed(2)} light
 const dimmed = (before, after) => alike(before, after) > 0.85 && mean(after) < mean(before) * 0.92
 const bright = (before, after) => alike(before, after) > 0.9 && Math.abs(mean(after) / mean(before) - 1) < 0.05
 
-// A stand-in member: every member route answers, so one real 401 cannot sign it out. Used by the
-// email part and by the atelier part (a guest's economy invite toast is drawn over the house on the
+// A stand-in member: every member route answers, so one real 401 cannot sign it out. Used by
+// the atelier part (a guest's economy invite toast is drawn over the house on the
 // web too: z-index 40 over chrome 30, so it would hide the very button the curtain check is about).
 const member = async (P) => {
   const answers = { '/api/me': { member: { id: 'm-1', email: EMAIL } }, '/api/me/slots': { slots: {} }, '/api/wallet': { balance: 5, items: [], bait: {}, today: { coin: 0, games: 0, note: 0 } }, '/api/me/name': { name: 'Golden Quill', chosen: true } }
@@ -116,42 +114,6 @@ for (const vp of SIZES) {
       }
       await P.esc()
     }
-    await P.ctx.close()
-  }
-
-  if (PARTS.includes('home')) {
-    // H2-19: the web's guest home page is ordinary page content, so .screen-chrome (z-index 30)
-    // keeps the gear over it. The Defold sheet draws in the gui_over pass, above the HUD's gui
-    // pass unless the gear joins it; measure the gear's picture, not just the probe.
-    const W = await open(b, 'web', vp, { settle: 8000 })
-    await W.page.goto(WEB + '/museum/home')
-    await W.page.waitForTimeout(2500)
-    const w = await W.page.evaluate(() => {
-      const b = document.querySelector('.settings-toggle'), chrome = document.querySelector('.screen-chrome')
-      if (!b || !chrome) return null
-      const r = b.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-      return { x: r.x, y: r.y, w: r.width, h: r.height, z: +getComputedStyle(chrome).zIndex, hit: hit === b || b.contains(hit) }
-    })
-    const wd = w && await disc(W, w)
-    await W.shot('guest-home')
-    check(!!w && w.w > 20 && w.hit && w.z >= 30, `${vp} web: the gear is the top control on the guest home page (chrome z ${w?.z})`)
-    check(!!wd && mean(wd) < 225, `${vp} web: the gear's picture is drawn on the guest home page`, wd ? `mean=${mean(wd).toFixed(1)}` : 'no gear')
-    await W.ctx.close()
-
-    const P = await defold(vp)
-    const gear = await button(P, 'gear'), home = await button(P, 'home')
-    const before = await disc(P, gear)
-    await tap(P, home.x + home.w / 2, home.y + home.h / 2)
-    const opened = await waitLine(P, /TM_SHEET open home/, 20000)
-    await P.page.waitForTimeout(900)
-    await P.shot('guest-home')
-    const after = await disc(P, gear)
-    check(!!opened, `${vp} the signed-out house opens the guest home page`)
-    check(alike(before, after) > 0.8 && mean(after) < 225, `${vp} Defold: the gear stays drawn over the guest home page`,
-      `${looks(before, after)} mean=${mean(after).toFixed(1)}`)
-    const from = P.lines.length
-    await tap(P, gear.x + gear.w / 2, gear.y + gear.h / 2)
-    check(!!(await waitLine(P, /TM_HUD panel opened/, 1500, from)), `${vp} the gear still opens settings over the guest home page`)
     await P.ctx.close()
   }
 
@@ -275,26 +237,6 @@ for (const vp of SIZES) {
       const now = mean(await disc(P, wall))
       check(now < before - 1 || now > before + 1, `${vp} the help card's scrim covers the room beside the booth`, `before=${before.toFixed(1)} open=${now.toFixed(1)}`)
     }
-    await P.ctx.close()
-  }
-
-  if (PARTS.includes('email')) {
-    const W = await open(b, 'web', vp, { settle: 100 })
-    await member(W)
-    await W.page.goto(WEB + '/museum')
-    await W.page.waitForTimeout(12000)
-    await W.page.getByRole('button', { name: 'Settings' }).click({ force: true }) // it pulses
-    await W.page.getByRole('button', { name: /account/i }).first().click({ force: true })
-    await W.page.waitForSelector('.account-email', { timeout: 20000 })
-    const web = await W.page.evaluate(() => { const n = document.querySelector('.account-email'); const r = document.createRange(); r.selectNodeContents(n); return new Set([...r.getClientRects()].map((q) => Math.round(q.y))).size })
-    await W.shot('account')
-    await W.ctx.close()
-    const P = await defold(vp, member)
-    await openRow(P, 'account')
-    const m = await waitLine(P, /TM_SHEET email lines=(\d+)/, 15000)
-    await P.page.waitForTimeout(800)
-    await P.shot('account')
-    check(Number(m?.[1]) === web, `${vp} a long email wraps on the web's lines`, `web=${web} defold=${m?.[1]}`)
     await P.ctx.close()
   }
 }

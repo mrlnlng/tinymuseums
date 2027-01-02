@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
+import { apply, floatsOf, invert, mul, parents, qmul, readGlb, worldOf, writeGlb } from './glb.mjs'
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..')
 const ART = join(app, 'assets/closet')
@@ -94,44 +95,11 @@ const fitMatrix = (f, b) => {
   return (x, y) => { const u = (x - cx) * sx, v = (y - cy) * sy; return [cx + c * u - s * v + (f.dx ?? 0), cy + s * u + c * v + (f.dy ?? 0)] }
 }
 
-// --- glTF helpers, as tools/export-characters.mjs uses them -------------------------------------
-const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 }
-const trs = ([tx, ty, tz], [x, y, z, w], [sx, sy, sz]) => [
-  (1 - 2 * (y * y + z * z)) * sx, 2 * (x * y + z * w) * sx, 2 * (x * z - y * w) * sx, 0,
-  2 * (x * y - z * w) * sy, (1 - 2 * (x * x + z * z)) * sy, 2 * (y * z + x * w) * sy, 0,
-  2 * (x * z + y * w) * sz, 2 * (y * z - x * w) * sz, (1 - 2 * (x * x + y * y)) * sz, 0,
-  tx, ty, tz, 1,
-]
-const mul = (a, b) => Array.from({ length: 16 }, (_, k) => { const c = k >> 2, r = k & 3; let v = 0; for (let i = 0; i < 4; i++) v += a[i * 4 + r] * b[c * 4 + i]; return v })
-const apply = (m, [x, y, z]) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]]
-const qmul = ([ax, ay, az, aw], [bx, by, bz, bw]) => [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz]
-function invert(m) {
-  const [a00, a01, a02, a03, a10, a11, a12, a13, a20, a21, a22, a23, a30, a31, a32, a33] = m
-  const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10, b03 = a01 * a12 - a02 * a11
-  const b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12, b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30
-  const b08 = a20 * a33 - a23 * a30, b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32
-  const d = 1 / (b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06)
-  return [
-    (a11 * b11 - a12 * b10 + a13 * b09) * d, (a02 * b10 - a01 * b11 - a03 * b09) * d, (a31 * b05 - a32 * b04 + a33 * b03) * d, (a22 * b04 - a21 * b05 - a23 * b03) * d,
-    (a12 * b08 - a10 * b11 - a13 * b07) * d, (a00 * b11 - a02 * b08 + a03 * b07) * d, (a32 * b02 - a30 * b05 - a33 * b01) * d, (a20 * b05 - a22 * b02 + a23 * b01) * d,
-    (a10 * b10 - a11 * b08 + a13 * b06) * d, (a01 * b08 - a00 * b10 - a03 * b06) * d, (a30 * b04 - a31 * b02 + a33 * b00) * d, (a21 * b02 - a20 * b04 - a23 * b00) * d,
-    (a11 * b07 - a10 * b09 - a12 * b06) * d, (a00 * b09 - a01 * b07 + a02 * b06) * d, (a31 * b01 - a30 * b03 - a32 * b00) * d, (a20 * b03 - a21 * b01 + a22 * b00) * d,
-  ]
-}
-const localOf = (n) => n.matrix ?? trs(n.translation ?? [0, 0, 0], n.rotation ?? [0, 0, 0, 1], n.scale ?? [1, 1, 1])
-
 function rig(kind) {
-  const b = readFileSync(join(app, 'assets/characters', kind, 'rig.glb'))
-  const len = b.readUInt32LE(12)
-  const j = JSON.parse(b.subarray(20, 20 + len).toString())
-  const bin = b.subarray(20 + len + 8, 20 + len + 8 + b.readUInt32LE(20 + len))
-  const parent = new Map()
-  j.nodes.forEach((n, i) => (n.children ?? []).forEach((c) => parent.set(c, i)))
-  const world = (i) => (parent.has(i) ? mul(world(parent.get(i)), localOf(j.nodes[i])) : localOf(j.nodes[i]))
-  const floats = (acc) => {
-    const a = j.accessors[acc], v = j.bufferViews[a.bufferView]
-    return new Float32Array(bin.buffer, bin.byteOffset + (v.byteOffset ?? 0) + (a.byteOffset ?? 0), a.count * WIDTH[a.type])
-  }
+  const { json: j, bin } = readGlb(join(app, 'assets/characters', kind, 'rig.glb'))
+  const parent = parents(j)
+  const world = (i) => worldOf(j, i, parent)
+  const floats = (acc) => floatsOf(j, bin, acc)
   const node = (name) => j.nodes.findIndex((n) => n.name === name)
   const box = (i) => {
     const n = j.nodes[i]
@@ -150,7 +118,7 @@ function rig(kind) {
   const at = (i) => { const m = world(i); return { x: 834 + m[12] * 1000, y: 1194 - m[13] * 1000 } }
   const quat = (i) => { let q = [0, 0, 0, 1]; for (let n = i; n !== undefined; n = parent.get(n)) q = qmul(j.nodes[n].rotation ?? [0, 0, 0, 1], q); return q }
   const joints = new Set(j.skins?.[0]?.joints ?? [])
-  return { b, bytes: j.buffers[0].byteLength, j, node, drawn, box: based, at, world, quat, parent, joints, floats }
+  return { bin, bytes: j.buffers[0].byteLength, j, node, drawn, box: based, at, world, quat, parent, joints, floats }
 }
 
 // A body's cardigan, the fit the shirt follows.
@@ -484,11 +452,9 @@ function fitMeshes(kind) {
   })
   if (!added.length && !placed) return
   r.j.buffers[0].byteLength = bytes
-  const len = r.b.readUInt32LE(12), text = Buffer.from(JSON.stringify(r.j)), json = Buffer.concat([text, Buffer.alloc((4 - text.length % 4) % 4, 32)])
-  const head = Buffer.from(r.b.subarray(0, 20)), binHead = Buffer.from(r.b.subarray(20 + len, 28 + len)), old = r.b.subarray(28 + len, 28 + len + r.bytes)
-  const bin = Buffer.concat([old, ...added, Buffer.alloc((4 - bytes % 4) % 4)])
-  head.writeUInt32LE(28 + json.length + bin.length, 8); head.writeUInt32LE(json.length, 12); binHead.writeUInt32LE(bin.length, 0)
-  writeFileSync(join(app, 'assets/characters', kind, 'rig.glb'), Buffer.concat([head, json, binHead, bin]))
+  // Drop the old BIN padding before appending new buffer views.
+  const bin = Buffer.concat([r.bin.subarray(0, r.bytes), ...added])
+  writeGlb(join(app, 'assets/characters', kind, 'rig.glb'), r.j, bin)
 }
 
 const all = {}

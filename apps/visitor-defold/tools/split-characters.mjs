@@ -16,6 +16,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readGlb, writeGlb } from './glb.mjs'
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..')
 const KINDS = ['bunny', 'cat', 'otter', 'bruce', 'cheese']
@@ -23,21 +24,6 @@ const q = JSON.stringify
 const ATLAS_END = 'margin: 0\nextrude_borders: 2\ninner_padding: 0\n'
 // The fishing view's standing otter and the clothes it draws over it (main/pond/fishing.gui_script, otter_rig.lua layers).
 const ANGLER = '/assets/pond/angler-otter.png'
-
-function readGlb(file) {
-  const glb = readFileSync(file), length = glb.readUInt32LE(12)
-  return { json: JSON.parse(glb.subarray(20, 20 + length).toString()), bin: glb.subarray(20 + length + 8, 20 + length + 8 + glb.readUInt32LE(20 + length)) }
-}
-
-function writeGlb(file, json, bin) {
-  const pad = (b, fill) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, fill)])
-  const text = pad(Buffer.from(JSON.stringify(json)), 0x20), data = pad(bin, 0)
-  const head = Buffer.alloc(20), middle = Buffer.alloc(8)
-  head.write('glTF', 0, 'latin1'); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + text.length + data.length, 8)
-  head.writeUInt32LE(text.length, 12); head.write('JSON', 16, 'latin1')
-  middle.writeUInt32LE(data.length, 0); middle.write('BIN\0', 4, 'latin1')
-  writeFileSync(file, Buffer.concat([head, text, middle, data]))
-}
 
 /** The rig with only the meshes `keep(node)` says, every bone, and its clips if `clips`; nothing else is copied. */
 function cut({ json, bin }, keep, clips) {

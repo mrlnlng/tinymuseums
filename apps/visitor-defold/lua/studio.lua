@@ -111,7 +111,6 @@ local function card(ops, r, layer)
   ops[#ops + 1] = { k = "image", texture = "dobo", anim = "box_cream", r = r, layer = layer }
 end
 
--- A heading, the way the web's .st-top h1 / .st-card h2 use the script face.
 -- The sidebar (desktop) or the brand row plus horizontal scroller (phone). The nav canvas is painted
 -- separately from the content so each can scroll on its own axis.
 local function nav_layout(view, W, H, measure)

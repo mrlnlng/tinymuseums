@@ -403,7 +403,6 @@ local function prepend_card(ops, r, layer)
   table.insert(ops, 2, { k = "box", r = { x = r.x - 2, y = r.y - 2, w = r.w + 4, h = r.h + 4 }, color = C.border, radius = 22, layer = layer })
 end
 
--- A field's box; `fields[id]` is where the page's own input is laid over it.
 -- The drop card, with the page's invisible file input over it. The preview image is laid over the
 -- thumbnail when a file is chosen; without one the canvas draws the placeholder.
 local function drop_card(state, x, y, w, measure, ops, hits)

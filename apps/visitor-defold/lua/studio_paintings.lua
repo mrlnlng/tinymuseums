@@ -151,7 +151,6 @@ local function tag_colours(kind)
   return M.C.warn_ink, M.C.warn
 end
 
--- A text input's box. The HTML5 overlay is placed by the GUI script from these rects.
 -- The frame and plaque: the live "what visitors see" preview.
 local function preview(measure, view, x, y, w, ops, images)
   local form = view.form or {}

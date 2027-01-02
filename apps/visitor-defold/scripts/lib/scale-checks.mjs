@@ -92,8 +92,8 @@ export function readFishCardNodes(lines, canvas) {
     const m = /^TM_FISH card_node (\w+) ([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)$/.exec(line)
     if (!m) continue
     nodes[m[1]] = {
-      rect: { x: canvas.x + num(m, 2) * canvas.w, y: canvas.y + num(m, 3) * canvas.h,
-        w: num(m, 4) * canvas.w, h: num(m, 5) * canvas.h },
+      rect: { x: canvas.x + num(m, 2) * canvas.width, y: canvas.y + num(m, 3) * canvas.height,
+        w: num(m, 4) * canvas.width, h: num(m, 5) * canvas.height },
       colour: [num(m, 6), num(m, 7), num(m, 8)],
     }
   }

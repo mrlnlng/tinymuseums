@@ -48,7 +48,7 @@ check(!!await waitLine('TM_FISH open', 20000), 'fishing view open')
 await sleep(1500)
 const stage = await page.locator('#canvas').boundingBox()
 
-const px = stage.x + stage.w * 0.5, py = stage.y + stage.h * 0.45
+const px = stage.x + stage.width * 0.5, py = stage.y + stage.height * 0.45
 const press = async () => { await page.mouse.move(px, py); await page.mouse.down(); await sleep(100); await page.mouse.up(); await sleep(250) }
 await press()
 check(!!await waitLine('TM_FISH phase charging', 4000), 'charging')

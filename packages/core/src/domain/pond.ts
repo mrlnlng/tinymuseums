@@ -204,23 +204,12 @@ function stateOf(row: PondStateRow): PondState {
   }
 }
 
-async function readPondState(client: PoolClient, memberId: string): Promise<PondState> {
+async function readPondState(client: PoolClient, memberId: string, mode: 'read' | 'lock'): Promise<PondState> {
   await client.query(`insert into pond_state (member_id) values ($1) on conflict do nothing`, [memberId])
   const { rows } = await client.query<PondStateRow>(
     `select streak, pity, lucky, chain_level, chain_pot, chain_catch,
             wagered_day::text as wagered_day, wagered_today, owns_net, last_scoop_at
-       from pond_state where member_id = $1`,
-    [memberId],
-  )
-  return stateOf(rows[0])
-}
-
-async function lockPondState(client: PoolClient, memberId: string): Promise<PondState> {
-  await client.query(`insert into pond_state (member_id) values ($1) on conflict do nothing`, [memberId])
-  const { rows } = await client.query<PondStateRow>(
-    `select streak, pity, lucky, chain_level, chain_pot, chain_catch,
-            wagered_day::text as wagered_day, wagered_today, owns_net, last_scoop_at
-       from pond_state where member_id = $1 for update`,
+       from pond_state where member_id = $1${mode === 'lock' ? ' for update' : ''}`,
     [memberId],
   )
   return stateOf(rows[0])
@@ -353,7 +342,7 @@ export async function getPondState(
   options: { bait?: PondBaitId; chain?: boolean } = {},
 ): Promise<PondStateView> {
   return transaction(async (client) => {
-    const state = await readPondState(client, memberId)
+    const state = await readPondState(client, memberId, 'read')
     return stateView(client, memberId, state, now, options)
   })
 }
@@ -364,7 +353,7 @@ export async function buyPondBait(memberId: string, baitId: string): Promise<Pon
   if (baitId === 'worm' || !isPondBait(baitId)) return { error: 'unknown_bait' }
   const { pack, cost } = POND_BAIT_COST[baitId]
   return transaction(async (client) => {
-    const state = await lockPondState(client, memberId)
+    const state = await readPondState(client, memberId, 'lock')
     const balance = await lockWalletBalance(client, memberId)
     if (balance < cost) return { error: 'insufficient' }
     await spendStamps(client, memberId, cost)
@@ -382,7 +371,7 @@ export type PondNetResult = { state: PondStateView } | { error: 'insufficient' |
 
 export async function buyPondNet(memberId: string): Promise<PondNetResult> {
   return transaction(async (client) => {
-    const state = await lockPondState(client, memberId)
+    const state = await readPondState(client, memberId, 'lock')
     const balance = await lockWalletBalance(client, memberId)
     if (state.ownsNet) return { error: 'owned' as const }
     if (balance < POND_NET_COST) return { error: 'insufficient' as const }
@@ -445,7 +434,7 @@ export async function castPond(
   const treasure = pondTreasureFor(pondRoll(secret, 'treasure', nonce))
 
   return transaction(async (client) => {
-    const state = await lockPondState(client, memberId)
+    const state = await readPondState(client, memberId, 'lock')
     const balance = await lockWalletBalance(client, memberId)
     const day = utcDay(now)
     const wagered = state.wageredDay === day ? state.wageredToday : 0
@@ -574,14 +563,20 @@ async function addBucket(
   )
 }
 
+async function grantItem(client: PoolClient, memberId: string, itemId: string): Promise<boolean> {
+  const { rowCount } = await client.query(
+    `insert into wallet_items (member_id, item_id, price) values ($1, $2, 0) on conflict do nothing`,
+    [memberId, itemId],
+  )
+  return rowCount === 1
+}
+
 interface LandedCatchInput {
   species: PondSpecies
   variant: PondVariant
   size: { sizeCm: number; trophy: boolean }
-  stamps: number
-  breakdown: PondCatch['breakdown']
+  streak: number
   odds: number
-  score: number
 }
 
 interface LandedCatchResult {
@@ -598,7 +593,9 @@ async function recordLandedCatch(
   caught: LandedCatchInput,
   now: Date,
 ): Promise<LandedCatchResult> {
-  const { species, variant, size } = caught
+  const { species, variant, size, streak, odds } = caught
+  const { stamps, breakdown } = pondCatchStamps(species.id, size.sizeCm, variant, streak)
+  const { stamps: score } = pondCatchStamps(species.id, size.sizeCm, variant, 1)
   const prior = await client.query<{ species_count: number; variant_count: number; best: number | null }>(
     `select count(*) filter (where species = $2)::int as species_count,
             count(*) filter (where species = $2 and variant = $3)::int as variant_count,
@@ -622,11 +619,11 @@ async function recordLandedCatch(
       species.tier,
       variant,
       size.sizeCm,
-      caught.stamps,
-      caught.odds,
+      stamps,
+      odds,
       isoWeek(now),
       now,
-      caught.score,
+      score,
       size.trophy,
     ],
   )
@@ -636,29 +633,13 @@ async function recordLandedCatch(
   await addBucket(client, memberId, species.id, 1, variant)
 
   const itemId = `prop:fish-${species.id}`
-  const collected = isCatalogItem(itemId)
-    ? await client.query(
-        `insert into wallet_items (member_id, item_id, price) values ($1, $2, 0)
-         on conflict do nothing
-         returning item_id`,
-        [memberId, itemId],
-      )
-    : { rows: [] }
+  const trophyCollected = isCatalogItem(itemId) && await grantItem(client, memberId, itemId)
 
   // Landing the Basic or Fine sunken treasure for the first time hands over its gadget.
   const gadget = pondKeepsakeFor(species.id, variant)
-  let keepsake: PondKeepsake | null = null
-  if (gadget) {
-    const added = await client.query(
-      `insert into wallet_items (member_id, item_id, price) values ($1, $2, 0) on conflict do nothing returning item_id`,
-      [memberId, pondKeepsakeItem(gadget)],
-    )
-    if (added.rows.length > 0) keepsake = gadget
-  }
+  const keepsake = gadget && await grantItem(client, memberId, pondKeepsakeItem(gadget)) ? gadget : null
   const decor = pondDecorFor(species.id, variant)
-  if (decor) {
-    await client.query(`insert into wallet_items (member_id, item_id, price) values ($1, $2, 0) on conflict do nothing`, [memberId, decor])
-  }
+  if (decor) await grantItem(client, memberId, decor)
 
   const today = pondSpecialFor(utcDay(now))
   let specialStamps = 0
@@ -678,16 +659,16 @@ async function recordLandedCatch(
       variant,
       sizeCm: size.sizeCm,
       trophy: size.trophy,
-      stamps: caught.stamps,
+      stamps,
       tradePrice: pondFishTradeStamps(species.id),
-      breakdown: caught.breakdown,
+      breakdown,
       isNewSpecies,
       isNewVariant,
       personalBest,
     },
     special: specialStamps > 0 ? { stamps: specialStamps } : null,
     keepsake,
-    trophyCollected: collected.rows.length > 0,
+    trophyCollected,
   }
 }
 
@@ -712,7 +693,7 @@ export async function reelPond(
   if (!once.allowed) return { error: 'used_ticket' }
 
   return transaction(async (client) => {
-    const state = await lockPondState(client, memberId)
+    const state = await readPondState(client, memberId, 'lock')
     await lockWalletBalance(client, memberId)
     const species = pondSpeciesById(check.species)
 
@@ -738,8 +719,6 @@ export async function reelPond(
     }
     const variant = pondVariantFor(pondRoll(secret, 'variant', check.nonce), check.lucky, moon === 'full', grade)
     const streak = state.streak + 1
-    const { stamps: catchStamps, breakdown } = pondCatchStamps(species.id, size.sizeCm, variant, streak)
-    const { stamps: score } = pondCatchStamps(species.id, size.sizeCm, variant, 1)
 
     const castPity =
       species.tier === 'legendary' ? state.pity : Math.max(0, state.pity - 1)
@@ -778,10 +757,8 @@ export async function reelPond(
         species,
         variant,
         size,
-        stamps: catchStamps,
-        breakdown,
+        streak,
         odds: speciesOdds * variantOdds,
-        score,
       },
       now,
     )
@@ -841,7 +818,7 @@ export async function scoopPond(
   now = new Date(),
 ): Promise<PondScoopResult> {
   return transaction(async (client) => {
-    const state = await lockPondState(client, memberId)
+    const state = await readPondState(client, memberId, 'lock')
     await lockWalletBalance(client, memberId)
     if (!state.ownsNet) return { error: 'no_net' as const }
     if (state.lastScoopAt !== null && now.getTime() - state.lastScoopAt.getTime() < POND_SCOOP_GAP_MS) {
@@ -853,8 +830,6 @@ export async function scoopPond(
     const variant = 'normal' as const
     const size = pondSizeFor(pondRoll(secret, 'size', nonce), species.id)
     const streak = state.streak + 1
-    const { stamps: catchStamps, breakdown } = pondCatchStamps(species.id, size.sizeCm, variant, streak)
-    const { stamps: score } = pondCatchStamps(species.id, size.sizeCm, variant, 1)
 
     const recorded = await recordLandedCatch(
       client,
@@ -863,10 +838,8 @@ export async function scoopPond(
         species,
         variant,
         size,
-        stamps: catchStamps,
-        breakdown,
+        streak,
         odds: pondNetSpeciesProbability(species.id),
-        score,
       },
       now,
     )
@@ -906,7 +879,7 @@ export async function chainPondBait(
 ): Promise<PondChainResult> {
   if (typeof catchId !== 'string') return { error: 'not_chainable' }
   return transaction(async (client) => {
-    const state = await lockPondState(client, memberId)
+    const state = await readPondState(client, memberId, 'lock')
     if (state.chainLevel >= POND_CHAIN_MAX) return { error: 'not_chainable' as const }
 
     const { rows } = await client.query<{ id: string; tier: string; stamps: number; chained: boolean }>(
@@ -1026,7 +999,7 @@ export async function claimPondBounty(
 ): Promise<PondBountyClaimResult> {
   if (typeof bountyId !== 'string') return { error: 'invalid' }
   return transaction(async (client) => {
-    const state = await lockPondState(client, memberId)
+    const state = await readPondState(client, memberId, 'lock')
     await lockWalletBalance(client, memberId)
     const day = utcDay(now)
     const bounty = pondBountiesFor(day).find((entry) => entry.id === bountyId)
@@ -1112,7 +1085,7 @@ export async function tradePondItem(
   }
 
   return transaction(async (client) => {
-    const state = await lockPondState(client, memberId)
+    const state = await readPondState(client, memberId, 'lock')
     await lockWalletBalance(client, memberId)
 
     const held = await client.query<{ variant: PondVariant; count: number }>(
@@ -1156,11 +1129,7 @@ export async function tradePondItem(
         [memberId, POND_TIRE_SWING_ITEM],
       )
       if (owned.rows.length === 0) {
-        await client.query(
-          `insert into wallet_items (member_id, item_id, price) values ($1, $2, 0)
-           on conflict do nothing`,
-          [memberId, POND_TIRE_SWING_ITEM],
-        )
+        await grantItem(client, memberId, POND_TIRE_SWING_ITEM)
         item = POND_TIRE_SWING_ITEM
         total = price * (quantity - 1)
       }
@@ -1178,32 +1147,4 @@ export async function tradePondItem(
       state: view,
     }
   })
-}
-
-export type PondJunkTradeError = 'unknown_junk' | 'no_junk'
-
-export type PondJunkTradeResult =
-  | {
-      /** The wallet balance after the trade, the same number as `state.stamps`. */
-      stamps: number
-      balance: number
-      junk: Record<string, number>
-      /** The item handed over, if this trade granted one. */
-      item: string | null
-      state: PondStateView
-    }
-  | { error: PondJunkTradeError }
-
-/** The one-junk call old clients and routes still use; it is `tradePondItem(item, 1)`. */
-export async function tradePondJunk(
-  memberId: string,
-  junkId: unknown,
-  now = new Date(),
-): Promise<PondJunkTradeResult> {
-  if (!isPondJunk(junkId)) return { error: 'unknown_junk' }
-  const result = await tradePondItem(memberId, junkId, 1, now)
-  if ('error' in result) {
-    return { error: result.error === 'no_item' ? 'no_junk' : 'unknown_junk' }
-  }
-  return result
 }

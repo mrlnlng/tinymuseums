@@ -21,7 +21,6 @@ import {
   pondBountiesFor,
   reelPond,
   scoopPond,
-  tradePondJunk,
   POND_TIRE_SWING_ITEM,
   pondFishTradeStamps,
   tradePondItem,
@@ -726,19 +725,19 @@ test('Wade prices junk in stamps and turns the first old tire into a tire swing'
   assert.deepEqual((await getPondState(id)).junk, { boot: 2, 'tin-can': 1, 'old-tire': 1 })
   assert.deepEqual((await getPondState(id)).bucket, { boot: 2, 'tin-can': 1, 'old-tire': 1 })
 
-  const boots = await tradePondJunk(id, 'boot')
+  const boots = await tradePondItem(id, 'boot')
   assert.ok('stamps' in boots)
   assert.equal(boots.stamps, 8)
   assert.equal(boots.balance, 8)
   assert.equal(boots.item, null)
   assert.deepEqual(boots.junk, { boot: 1, 'tin-can': 1, 'old-tire': 1 })
 
-  const tin = await tradePondJunk(id, 'tin-can')
+  const tin = await tradePondItem(id, 'tin-can')
   assert.ok('stamps' in tin)
   assert.equal(tin.stamps, 13)
   assert.deepEqual(tin.junk, { boot: 1, 'old-tire': 1 })
 
-  const tire = await tradePondJunk(id, 'old-tire')
+  const tire = await tradePondItem(id, 'old-tire')
   assert.ok('stamps' in tire)
   assert.equal(tire.stamps, 13)
   assert.equal(tire.item, POND_TIRE_SWING_ITEM)
@@ -751,21 +750,21 @@ test('Wade prices junk in stamps and turns the first old tire into a tire swing'
 
   // A second old tire is paid for in stamps, not handed over as a second swing.
   await query(`insert into pond_bucket (member_id, item_id, count) values ($1, 'old-tire', 1)`, [id])
-  const spare = await tradePondJunk(id, 'old-tire')
+  const spare = await tradePondItem(id, 'old-tire')
   assert.ok('stamps' in spare)
   assert.equal(spare.stamps, 28)
   assert.equal(spare.item, null)
 
-  const lastBoot = await tradePondJunk(id, 'boot')
+  const lastBoot = await tradePondItem(id, 'boot')
   assert.ok('stamps' in lastBoot)
   assert.equal(lastBoot.stamps, 36)
   assert.deepEqual(lastBoot.junk, {})
-  assert.deepEqual(await tradePondJunk(id, 'boot'), { error: 'no_junk' })
-  assert.deepEqual(await tradePondJunk(id, 'pearl'), { error: 'unknown_junk' })
+  assert.deepEqual(await tradePondItem(id, 'boot'), { error: 'no_item' })
+  assert.deepEqual(await tradePondItem(id, 'pearl'), { error: 'unknown_item' })
   assert.deepEqual((await getPondState(id)).junk, {})
   assert.deepEqual((await getPondState(id)).bucket, {})
 
-  // One claim per trade: the repeat 409 above did not add another.
+  // Each stamp-paying trade adds one claim.
   const claims = await query<{ amount: number }>(
     `select amount from coin_claims where member_id = $1 and source = 'pondJunk'`,
     [id],

@@ -6,6 +6,8 @@ local Model = require "lua.studio_doors_model"
 local HallDoors = require "lua.hall_doors"
 local NpcCast = require "lua.npc_cast"
 
+local Draw = require "lua.studio_draw"
+
 local M = {}
 
 M.SECTION = "doors"
@@ -20,27 +22,7 @@ M.FIELDS = {
   { id = "lines", tag = "textarea", max = 1440, placeholder = "One line each", label = "What they say" },
 }
 
-M.C = {
-  wall = { 1, 0.945, 0.824, 1 },
-  card = { 1, 0.98, 0.941, 1 },
-  border = { 0.925, 0.843, 0.698, 1 },
-  ink = { 0.427, 0.251, 0.180, 1 },
-  soft = { 0.604, 0.451, 0.380, 1 },
-  script = { 0.761, 0.133, 0.322, 1 },
-  pill = { 1, 0.937, 0.514, 1 },
-  pill_edge = { 0.847, 0.643, 0.109, 1 },
-  bad = { 0.753, 0.325, 0.227, 1 },
-  warn = { 1, 0.851, 0.780, 1 },
-  warn_ink = { 0.541, 0.227, 0.133, 1 },
-  live = { 0.831, 0.918, 0.851, 1 },
-  live_ink = { 0.184, 0.353, 0.239, 1 },
-  white = { 1, 1, 1, 1 },
-  hall_wall = { 0.455, 0.086, 0.2, 1 },
-  hall_ink = { 0.992, 0.922, 0.784, 1 },
-  atelier = { 0.227, 0.059, 0.071, 1 },
-  pond = { 0.749, 0.89, 0.949, 1 },
-  pond_ink = { 0.141, 0.251, 0.173, 1 },
-}
+M.C = Draw.C
 
 local DOOR_COLORS = {
   gallery = { body = { 0.78, 0.22, 0.34, 1 }, trim = { 0.95, 0.78, 0.33, 1 }, panel = { 0.56, 0.12, 0.24, 1 } },
@@ -48,20 +30,14 @@ local DOOR_COLORS = {
   front = { body = { 0.86, 0.56, 0.62, 1 }, trim = { 0.99, 0.88, 0.72, 1 }, panel = { 0.68, 0.37, 0.45, 1 } },
 }
 
-local function text_op(ops, x, y, s, font, px, color, pivot)
-  if s == nil or s == "" then return end
-  ops[#ops + 1] = { k = "text", x = x, y = y, s = s, font = font, px = px, color = color, pivot = pivot or "nw" }
-end
-
-local function box_op(ops, r, color, radius, layer)
-  ops[#ops + 1] = { k = "box", r = r, color = color, radius = radius or 0, layer = layer }
-end
-
-local function hit(hits, h) hits[#hits + 1] = h end
-
-local function button_width(measure, label, h)
-  return measure("ui", label, math.max(14, h * 0.36)) + h * 1.1
-end
+local text_op = Draw.text
+local box_op = Draw.box
+local hit = Draw.hit
+local button_width = Draw.button_width
+local card = Draw.card
+local heading = Draw.heading
+local tag = Draw.tag
+local wrap = Draw.wrap
 
 -- `kind`: primary (pink), normal (yellow), quiet (card), danger (warm red), dark.
 local function button(measure, ops, hits, x, y, w, h, label, kind, action, data, enabled, C)
@@ -80,46 +56,7 @@ local function button(measure, ops, hits, x, y, w, h, label, kind, action, data,
   hit(hits, { id = action, data = data, enabled = enabled ~= false, r = { x = x, y = y, w = w, h = h } })
 end
 
-local function card(ops, r, C, layer)
-  box_op(ops, { x = r.x - 2, y = r.y - 2, w = r.w + 4, h = r.h + 4 }, C.border, 26, layer)
-  box_op(ops, r, C.card, 24, layer)
-end
-
-local function heading(ops, x, y, s, px, C)
-  text_op(ops, x, y, s, "title", px, C.script)
-end
-
-local function tag(measure, ops, x, y, label, fg, bg, C)
-  local w = math.max(44, measure("ui", label, 12) + 20)
-  box_op(ops, { x = x, y = y, w = w, h = 20 }, bg, 10)
-  text_op(ops, x + w / 2, y + 10, label, "ui", 12, fg, "c")
-  return w
-end
-
-local function wrap(measure, font, text, px, maxw)
-  local lines = {}
-  for para in (tostring(text or "") .. "\n"):gmatch("(.-)\n") do
-    if para == "" then
-      lines[#lines + 1] = ""
-    else
-      local line = ""
-      for word in para:gmatch("%S+") do
-        local try = line == "" and word or (line .. " " .. word)
-        if line ~= "" and measure(font, try, px) > maxw then
-          lines[#lines + 1] = line
-          line = word
-        else
-          line = try
-        end
-      end
-      lines[#lines + 1] = line
-    end
-  end
-  return lines
-end
-
 local function joined(lines) return table.concat(lines, "\n") end
-local function line_count(lines) return math.max(1, #lines) end
 
 local function crop(measure, font, text, px, maxw)
   text = tostring(text or "")
@@ -726,8 +663,8 @@ local function plan_layout(state, x0, y, w, measure, C, ops, hits)
   local r = { x = x0, y = y, w = w, h = map.y - y + map.h + pad }
   local over = math.max(0, #rooms * ROOM_W - map.w)
   state.plan_scroll = math.max(0, math.min(over, state.plan_scroll or 0))
-  card(ops, r, C)
-  heading(ops, x0 + pad, y + 12, crop(measure, "title", "Places in the hall", 24, w - pad * 2 - pan_w * 2 - 16), 24, C)
+  card(ops, r)
+  heading(ops, x0 + pad, y + 12, crop(measure, "title", "Places in the hall", 24, w - pad * 2 - pan_w * 2 - 16), 24)
   text_op(ops, x0 + pad, y + 58, joined(note_lines), "body", 14, C.soft)
   if over > 0 then
     button(measure, ops, hits, x0 + w - pad - pan_w * 2 - 6, y + 10, pan_w, 44, "<", "dark", "door_plan_scroll", "left", true, C)
@@ -1000,10 +937,10 @@ local function form_card(state, x0, y, w, measure, C, ops, hits)
   local add_w = button_width(measure, "+ Add door", 40)
   if inner <= add_w + 180 then h = h + 46 end
   local r = { x = x0, y = y, w = w, h = h }
-  card(ops, r, C)
+  card(ops, r)
 
   local cy = y + pad
-  heading(ops, x0 + pad, cy, title, 28, C)
+  heading(ops, x0 + pad, cy, title, 28)
   cy = cy + 56
   text_op(ops, x0 + pad, cy, joined(body_lines), "body", 14, C.soft)
   cy = cy + body_h + 14
@@ -1126,11 +1063,11 @@ end
 local function status_tag(state, door, measure, ops, x, y, C)
   local status = M.status(state, door)
   if status == "live" then
-    tag(measure, ops, x, y, "live", C.live_ink, C.live, C)
+    tag(measure, ops, x, y, "live", C.live_ink, C.live)
   elseif status == "new" then
-    tag(measure, ops, x, y, "new", C.ink, C.pill, C)
+    tag(measure, ops, x, y, "new", C.ink, C.pill)
   else
-    tag(measure, ops, x, y, "changed", C.ink, C.pill, C)
+    tag(measure, ops, x, y, "changed", C.ink, C.pill)
   end
 end
 
@@ -1147,8 +1084,8 @@ local function table_card(state, x0, y, w, measure, C, ops, hits, wide)
   local removed_h = #removed * row_h
   local h = pad + 36 + (wide and 24 or 0) + (#rows * row_h) + removed_h + pad
   local r = { x = x0, y = y, w = w, h = h }
-  card(ops, r, C)
-  heading(ops, x0 + pad, y + pad - 4, "Every door", 26, C)
+  card(ops, r)
+  heading(ops, x0 + pad, y + pad - 4, "Every door", 26)
 
   local cy = y + pad + 36
   if wide then
@@ -1180,7 +1117,7 @@ local function table_card(state, x0, y, w, measure, C, ops, hits, wide)
       text_op(ops, x0 + pad + inner * 0.42, cy + row_h / 2, Model.room_label(state, door.room), "body", 13, C.soft, "w")
       text_op(ops, x0 + pad + inner * 0.60, cy + row_h / 2, Model.room_label(state, door.to), "body", 13, C.soft, "w")
       text_op(ops, x0 + pad + inner * 0.79, cy + row_h / 2, math.floor(door.scale * 100 + 0.5) .. "%", "ui", 13, C.soft, "w")
-      tag(measure, ops, x0 + w - pad - 70, cy + row_h / 2 - 10, "removed", C.warn_ink, C.warn, C)
+      tag(measure, ops, x0 + w - pad - 70, cy + row_h / 2 - 10, "removed", C.warn_ink, C.warn)
       box_op(ops, { x = x0 + pad, y = cy + row_h - 1, w = inner, h = 1 }, C.border, 0)
       cy = cy + row_h
     end
@@ -1202,7 +1139,7 @@ local function table_card(state, x0, y, w, measure, C, ops, hits, wide)
       box_op(ops, { x = x0 + pad + 8, y = cy + 12, w = 18, h = 32 }, { colors.body[1], colors.body[2], colors.body[3], 0.4 }, 4)
       text_op(ops, x0 + pad + 34, cy + 12, Model.door_name(door, state), "ui", 15, C.soft)
       text_op(ops, x0 + pad + 34, cy + 34, Model.room_label(state, door.room) .. " → " .. Model.room_label(state, door.to), "body", 12, C.soft)
-      tag(measure, ops, x0 + pad + inner - 74, cy + 14, "removed", C.warn_ink, C.warn, C)
+      tag(measure, ops, x0 + pad + inner - 74, cy + 14, "removed", C.warn_ink, C.warn)
       box_op(ops, { x = x0 + pad, y = cy + row_h - 1, w = inner, h = 1 }, C.border, 0)
       cy = cy + row_h
     end
@@ -1223,7 +1160,7 @@ function M.layout(view, W, H, measure, clip, C)
   local y = wide and 32 or (clip.y + 16)
   local heading_px = wide and 44 or 34
 
-  heading(ops, x0, y, "Doors", heading_px, C)
+  heading(ops, x0, y, "Doors", heading_px)
   local sub = wrap(measure, "body",
     "Drag a door anywhere along the wall; paintings move aside to make room, or hang higher above a small door. Every door you add gets a way back.",
     16, wide and math.min(content_w, 700) or content_w)
@@ -1312,8 +1249,8 @@ function M.layout(view, W, H, measure, clip, C)
     local cx = x0 + (content_w - cw) / 2
     local ch = 180
     local cy = clip.y + math.max(40, (clip.h - ch) / 2)
-    card(ops, { x = cx, y = cy, w = cw, h = ch }, C)
-    heading(ops, cx + 22, cy + 18, state.status == "loading" and "Opening the doors…" or "The doors can't open", 26, C)
+    card(ops, { x = cx, y = cy, w = cw, h = ch })
+    heading(ops, cx + 22, cy + 18, state.status == "loading" and "Opening the doors…" or "The doors can't open", 26)
     local body = state.status == "loading" and "One moment." or (state.error or "Check your connection and try again.")
     text_op(ops, cx + 22, cy + 70, joined(wrap(measure, "body", body, 14, cw - 44)), "body", 14, C.soft)
     if state.status ~= "loading" then

@@ -5,32 +5,11 @@
 --
 -- Upload (SA-07) is not built here, so the upload row is a deliberate "coming soon" slot. The QR
 -- codes tab opens the SA-08 view (lua/studio_codes.lua) instead of a placeholder.
+local Draw = require "lua.studio_draw"
+
 local M = {}
 
-local function hex(s)
-  return { tonumber(s:sub(1, 2), 16) / 255, tonumber(s:sub(3, 4), 16) / 255, tonumber(s:sub(5, 6), 16) / 255, 1 }
-end
-
-M.C = {
-  wall = hex("fff1d2"),
-  card = hex("fffaf0"),
-  border = hex("ecd7b2"),
-  ink = hex("6d402e"),
-  soft = hex("9a7361"),
-  script = hex("c22252"),
-  pill = hex("ffef83"),
-  pill_edge = hex("d8a41c"),
-  bad = hex("c0533a"),
-  danger = hex("a83a2a"),
-  warn = hex("ffd9c7"),
-  warn_ink = hex("8a3a22"),
-  live = hex("d4ead9"),
-  live_ink = hex("2f5a3d"),
-  white = hex("ffffff"),
-  thumb = hex("f3ddba"),
-  gold = hex("d9b36c"),
-  mat = hex("f6e8cc"),
-}
+M.C = Draw.C
 
 M.UPLOAD_SOON = "Upload a new painting is coming soon in the game Studio."
 M.SAVE_OK = "Saved."
@@ -141,66 +120,18 @@ end
 
 -- Drawing helpers -----------------------------------------------------------------------------------
 
-local function text_op(ops, x, y, s, font, px, color, pivot)
-  if s == nil or s == "" then return end
-  ops[#ops + 1] = { k = "text", x = x, y = y, s = s, font = font, px = px, color = color or M.C.ink, pivot = pivot or "nw" }
-end
-
-local function box_op(ops, r, color, radius, layer)
-  ops[#ops + 1] = { k = "box", r = r, color = color, radius = radius or 0, layer = layer }
-end
-
-local function text_width(measure, font, s, px)
-  return measure(font, s or "", px)
-end
-
-local function wrap(measure, font, text, px, maxw)
-  local lines = {}
-  for para in (tostring(text or "") .. "\n"):gmatch("(.-)\n") do
-    if para == "" then
-      lines[#lines + 1] = ""
-    else
-      local line = ""
-      for word in para:gmatch("%S+") do
-        local try = line == "" and word or (line .. " " .. word)
-        if line ~= "" and measure(font, try, px) > maxw then
-          lines[#lines + 1] = line
-          line = word
-        else
-          line = try
-        end
-      end
-      lines[#lines + 1] = line
-    end
-  end
-  return lines
-end
-
-local function wrapped(measure, font, text, px, maxw)
-  return table.concat(wrap(measure, font, text, px, maxw), "\n")
-end
-
-local function fit(measure, font, s, px, w)
-  s = tostring(s or "")
-  if text_width(measure, font, s, px) <= w then return s end
-  local cut = s
-  while #cut > 0 and text_width(measure, font, cut .. "...", px) > w do cut = cut:sub(1, -2) end
-  return cut .. "..."
-end
+local text_op = Draw.text
+local box_op = Draw.box
+local text_width = Draw.text_width
+local wrap = Draw.wrap
+local wrapped = Draw.wrapped
+local fit = Draw.fit
+local heading = Draw.heading
+local field = Draw.field
 
 local function prepend_card(ops, at, r, layer)
   table.insert(ops, at, { k = "box", r = r, color = M.C.card, radius = 22, layer = layer })
   table.insert(ops, at, { k = "box", r = { x = r.x - 2, y = r.y - 2, w = r.w + 4, h = r.h + 4 }, color = M.C.border, radius = 24, layer = layer })
-end
-
-local function tag(measure, ops, hits, x, y, label, fg, bg, action, layer)
-  local w = math.max(44, text_width(measure, "ui", label, 12) + 20)
-  box_op(ops, { x = x, y = y, w = w, h = 20 }, bg, 10, layer)
-  text_op(ops, x + w / 2, y + 10, label, "ui", 12, fg, "c")
-  if action then
-    hits[#hits + 1] = { id = action, r = { x = x, y = y, w = w, h = 20 }, layer = layer }
-  end
-  return w
 end
 
 local function button(measure, ops, hits, x, y, w, h, label, kind, action, enabled, layer)
@@ -214,14 +145,6 @@ local function button(measure, ops, hits, x, y, w, h, label, kind, action, enabl
   hits[#hits + 1] = { id = action, enabled = enabled ~= false, r = { x = x, y = y, w = w, h = h }, layer = layer }
 end
 
-local function pill_width(measure, label, h)
-  return text_width(measure, "ui", label, math.max(14, h * 0.36)) + h * 1.1
-end
-
-local function heading(ops, x, y, s, px, color, layer)
-  text_op(ops, x, y, s, "title", px, color or M.C.script, "nw")
-end
-
 local function tag_colours(kind)
   if kind == "live" then return M.C.live_ink, M.C.live end
   if kind == "new" then return M.C.ink, M.C.pill end
@@ -229,17 +152,6 @@ local function tag_colours(kind)
 end
 
 -- A text input's box. The HTML5 overlay is placed by the GUI script from these rects.
-local function field(measure, ops, fields, x, y, w, id, label, value, height, tag_name, px)
-  text_op(ops, x, y, label, "ui", 14, M.C.ink, "nw")
-  local box = { x = x, y = y + 22, w = w, h = height }
-  box_op(ops, { x = box.x - 2, y = box.y - 2, w = box.w + 4, h = box.h + 4 }, M.C.border, 12)
-  box_op(ops, box, M.C.white, 10)
-  -- No value is drawn here on HTML5: the page's real input sits over the box. Keeping it blank in the
-  -- canvas also avoids a doubled line when the DOM input has the same text.
-  fields[id] = { x = box.x, y = box.y, w = box.w, h = box.h, px = px or 15, tag = tag_name or "input", label = label, value = value }
-  return box.y + box.h
-end
-
 -- The frame and plaque: the live "what visitors see" preview.
 local function preview(measure, view, x, y, w, ops, images)
   local form = view.form or {}
@@ -444,7 +356,7 @@ local function list_layout(view, x, y, w, measure)
     end
     text_op(ops, row.x + 60, row.y + 9, fit(measure, "ui", p.title, 15, row.w - 150), "ui", 15, M.C.ink, "nw")
     local fg, bg = tag_colours(p.tagKind)
-    tag(measure, ops, hits, row.x + 60, row.y + 34, tostring(p.tag or "storage"), fg, bg, nil, "scroll")
+    Draw.tag(measure, ops, row.x + 60, row.y + 34, tostring(p.tag or "storage"), fg, bg, "scroll")
     hits[#hits + 1] = { id = "select", data = p.id, r = row, layer = "scroll" }
     iy = iy + 68
   end

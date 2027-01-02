@@ -2,6 +2,8 @@
 -- pure layout: no Defold calls and no HTTP, so test/studio_test.lua runs it under LuaJIT.
 -- main/studio/studio.gui_script paints the ops with main/pond/ops.lua (a generic GUI painter) and
 -- routes /api/studio/* through lua/net.lua. CSS pixels, y down from the top, like the web.
+local Draw = require "lua.studio_draw"
+
 local M = {}
 local Paintings = require "lua.studio_paintings"
 local Guestboard = require "lua.studio_guestboard"
@@ -12,31 +14,7 @@ local Hang = require "lua.studio_hang"
 -- The QR codes tab of Paintings (SA-08), kept in its own module.
 local Codes = require "lua.studio_codes"
 
-local function hex(s)
-  return { tonumber(s:sub(1, 2), 16) / 255, tonumber(s:sub(3, 4), 16) / 255, tonumber(s:sub(5, 6), 16) / 255, 1 }
-end
-
-M.C = {
-  wall = hex("fff1d2"),
-  card = hex("fffaf0"),
-  border = hex("ecd7b2"),
-  ink = hex("6d402e"),
-  soft = hex("9a7361"),
-  script = hex("c22252"),
-  pill = hex("ffef83"),
-  pill_edge = hex("d8a41c"),
-  hall_wall = hex("741633"),
-  hall_ink = hex("fdebc8"),
-  atelier = hex("3a0f12"),
-  pond = hex("bfe3f2"),
-  pond_ink = hex("24402c"),
-  bad = hex("c0533a"),
-  warn = hex("ffd9c7"),
-  warn_ink = hex("8a3a22"),
-  live = hex("d4ead9"),
-  live_ink = hex("2f5a3d"),
-  white = hex("ffffff"),
-}
+M.C = Draw.C
 
 -- The web StudioNav's sections in document order. `soon` ones show the friendly panel for now.
 M.SECTIONS = {
@@ -106,50 +84,16 @@ function M.stats(overview)
   }
 end
 
--- Text wrapped to maxw at the web's CSS px. measure(font, s, px) returns width in px. Explicit
--- newlines are kept; return the lines and the width the longest one needed.
-function M.wrap(measure, font, text, px, maxw)
-  local lines = {}
-  for para in (tostring(text or "") .. "\n"):gmatch("(.-)\n") do
-    if para == "" then
-      lines[#lines + 1] = ""
-    else
-      local line = ""
-      for word in para:gmatch("%S+") do
-        local try = line == "" and word or (line .. " " .. word)
-        if line ~= "" and measure(font, try, px) > maxw then
-          lines[#lines + 1] = line
-          line = word
-        else
-          line = try
-        end
-      end
-      lines[#lines + 1] = line
-    end
-  end
-  return lines
-end
+M.wrap = Draw.wrap
 
-local function wrapped(measure, font, text, px, maxw)
-  return table.concat(M.wrap(measure, font, text, px, maxw), "\n")
-end
-
-local function text_op(ops, x, y, s, font, px, color, pivot)
-  if s == nil or s == "" then return end
-  ops[#ops + 1] = { k = "text", x = x, y = y, s = s, font = font, px = px, color = color or M.C.ink, pivot = pivot or "nw" }
-end
-
-local function box_op(ops, r, color, radius, layer)
-  ops[#ops + 1] = { k = "box", r = r, color = color, radius = radius or 0, layer = layer }
-end
-
-local function text_width(measure, font, s, px)
-  return measure(font, s or "", px)
-end
-
-local function hit(hits, h)
-  hits[#hits + 1] = h
-end
+local wrapped = Draw.wrapped
+local text_op = Draw.text
+local box_op = Draw.box
+local text_width = Draw.text_width
+local hit = Draw.hit
+local button_width = Draw.button_width
+local tag = Draw.tag
+local heading = Draw.heading
 
 -- A pill button: `kind` primary (pink), normal (yellow), quiet (outline drawn as a paler fill) or
 -- dark. `enabled` false keeps the hit but draws it faded, as the web's disabled button.
@@ -163,26 +107,11 @@ local function button(measure, ops, hits, x, y, w, h, label, kind, action, data,
   hit(hits, { id = action, data = data, enabled = enabled ~= false, r = { x = x, y = y, w = w, h = h }, layer = layer })
 end
 
-local function button_width(measure, label, h)
-  return text_width(measure, "ui", label, math.max(14, h * 0.36)) + h * 1.1
-end
-
 local function card(ops, r, layer)
   ops[#ops + 1] = { k = "image", texture = "dobo", anim = "box_cream", r = r, layer = layer }
 end
 
-local function tag(measure, ops, x, y, label, fg, bg, layer)
-  local w = math.max(44, text_width(measure, "ui", label, 12) + 20)
-  box_op(ops, { x = x, y = y, w = w, h = 20 }, bg, 10, layer)
-  text_op(ops, x + w / 2, y + 10, label, "ui", 12, fg, "c")
-  return w
-end
-
 -- A heading, the way the web's .st-top h1 / .st-card h2 use the script face.
-local function heading(ops, x, y, s, px, layer)
-  text_op(ops, x, y, s, "title", px, M.C.script, "nw")
-end
-
 -- The sidebar (desktop) or the brand row plus horizontal scroller (phone). The nav canvas is painted
 -- separately from the content so each can scroll on its own axis.
 local function nav_layout(view, W, H, measure)
@@ -295,7 +224,7 @@ local function overview_layout(view, W, H, measure, clip)
   local heading_px = wide and 44 or 34
   local actions_w = 0
 
-  heading(ops, x0, y, "Your museum", heading_px, "scroll")
+  heading(ops, x0, y, "Your museum", heading_px)
   -- The script face's tails reach well below its size: 2.1x keeps them off the subtitle.
   local heading_h = heading_px * 2.1
   local sub = wrapped(measure, "body", M.subtitle(o), wide and 16 or 14, wide and math.min(content_w, 640) or content_w)
@@ -327,7 +256,7 @@ local function overview_layout(view, W, H, measure, clip)
   if o.hidden then
     local r = { x = x0, y = y, w = content_w, h = 118 }
     card(ops, r, "scroll")
-    heading(ops, x0 + 20, y + 16, "Your paintings are hidden", 24, "scroll")
+    heading(ops, x0 + 20, y + 16, "Your paintings are hidden", 24)
     text_op(ops, x0 + 20, y + 66, wrapped(measure, "body", "Until your wall is hanging, visitors do not see your paintings in the hall.", 14, content_w - 40), "body", 14, M.C.soft, "nw")
     y = y + 134
   end
@@ -362,7 +291,7 @@ local function overview_layout(view, W, H, measure, clip)
   local rows = math.max(1, math.ceil(#rooms / cols))
   local card_h = 84 + rows * (rh + 10) + 8
   card(ops, { x = x0, y = y, w = content_w, h = card_h }, "scroll")
-  heading(ops, x0 + 20, y + 14, "The museum", 26, "scroll")
+  heading(ops, x0 + 20, y + 14, "The museum", 26)
   text_op(ops, x0 + 20, y + 66, "Open a room to hang paintings or move its doors", "body", 13, M.C.soft, "nw")
   for i, room in ipairs(rooms) do
     local rx = x0 + room_pad + ((i - 1) % cols) * (rw + room_gap)
@@ -409,7 +338,7 @@ local function overview_layout(view, W, H, measure, clip)
     end
     local h = 88 + ( #items == 0 and 30 or lines_h ) + 14
     card(ops, { x = cx, y = y, w = w, h = h }, "scroll")
-    heading(ops, cx + 18, y + 12, title, 24, "scroll")
+    heading(ops, cx + 18, y + 12, title, 24)
     if #items == 0 then
       text_op(ops, cx + 18, y + 68, empty, "body", 14, M.C.soft, "nw")
     else
@@ -537,8 +466,8 @@ function M.layout(view, W, H, measure)
   elseif view.view == "codes" then body = Codes.layout(view, W, H, measure, content_clip, M.C)
   elseif view.view == "paintings" then body = Paintings.layout(view, W, H, measure, content_clip)
   elseif view.view == "hang" then body = Hang.layout(view, W, H, measure, content_clip)
-  elseif view.view == "upload" then body = require("lua.studio_upload").layout(view, W, H, measure, content_clip, M)
-  elseif view.view == "performance" then body = require("lua.studio_performance").layout(view, W, H, measure, content_clip, M)
+  elseif view.view == "upload" then body = require("lua.studio_upload").layout(view, W, H, measure, content_clip)
+  elseif view.view == "performance" then body = require("lua.studio_performance").layout(view, W, H, measure, content_clip)
   elseif view.view == "guestboard" then body = Guestboard.layout(view, W, H, measure, content_clip, M)
   elseif view.view == "signin" then body = signin_layout(view, W, H, measure, content_clip)
   elseif view.view == "forbidden" then body = forbidden_layout(view, W, H, measure, content_clip)
@@ -547,7 +476,7 @@ function M.layout(view, W, H, measure)
   elseif view.view == "artrep" then body = require("lua.studio_art_reports").layout(view, W, H, measure, content_clip, M)
   elseif view.view == "doors" then body = Doors.layout(view, W, H, measure, content_clip, M.C)
   elseif view.view == "visits" or view.view == "analytics" then
-    body = require("lua.studio_visits").layout(view, W, H, measure, content_clip, M)
+    body = require("lua.studio_visits").layout(view, W, H, measure, content_clip)
   else body = message_layout(view, W, H, measure, content_clip) end
   -- The content canvas has its own vertical scroller: every content op belongs to it.
   for _, op in ipairs(body.ops) do op.layer = op.layer or "scroll" end

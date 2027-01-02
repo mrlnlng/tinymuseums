@@ -42,6 +42,11 @@ local function find_text(L, s)
   return nil
 end
 
+test("studio reports: each report names the range the shell asks for first", function()
+  eq(Performance.DEFAULT_DAYS, 7)
+  eq(require("lua.studio_visits").DEFAULT_DAYS, 7)
+end)
+
 test("studio_performance: ranges and path match the web page and the route", function()
   eq(Performance.range(1), 1)
   eq(Performance.range("30"), 30)
@@ -127,13 +132,13 @@ test("studio_performance: desktop paints each page table with good/fair/poor col
 
   local good = find_text(L, "2.10 s")
   ok(good, "the good p50 is painted")
-  eq(good.color[1], Performance.C.live_ink[1], "good uses the live ink")
+  eq(good.color[1], Studio.C.live_ink[1], "good uses the live ink")
   local poor = find_text(L, "0.300")
   ok(poor, "the poor p75 is painted")
-  eq(poor.color[1], Performance.C.bad[1], "poor uses the bad ink")
+  eq(poor.color[1], Studio.C.bad[1], "poor uses the bad ink")
   local fair = find_text(L, "3.20 s")
   ok(fair, "the fair p75 is painted")
-  eq(fair.color[1], Performance.C.warn_ink[1], "fair uses the warn ink")
+  eq(fair.color[1], Studio.C.warn_ink[1], "fair uses the warn ink")
   ok(L.content.content > 450, "two page tables make a long page")
   for _, op in ipairs(L.content.ops) do
     ok(op.layer == "scroll" or op.layer == "root", "content ops stay on the content canvas")

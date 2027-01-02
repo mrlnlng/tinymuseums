@@ -8,36 +8,11 @@
 -- widget. The simplest matching behaviour here is: the row wraps into lines inside the wall (the
 -- reading order is unchanged), and a press-drag-release on a painting drops it on the slot or
 -- frame under the pointer. Every drop is one POST; a cross-room move is one `place` request.
+local Draw = require "lua.studio_draw"
+
 local M = {}
 
-local function hex(s)
-  return { tonumber(s:sub(1, 2), 16) / 255, tonumber(s:sub(3, 4), 16) / 255, tonumber(s:sub(5, 6), 16) / 255, 1 }
-end
-
-M.C = {
-  wall = hex("fff1d2"),
-  card = hex("fffaf0"),
-  border = hex("ecd7b2"),
-  ink = hex("6d402e"),
-  soft = hex("9a7361"),
-  script = hex("c22252"),
-  pill = hex("ffef83"),
-  pill_edge = hex("d8a41c"),
-  hall_wall = hex("741633"),
-  hall_ink = hex("fdebc8"),
-  atelier = hex("3a0f12"),
-  floor = hex("8a5c3c"),
-  atelier_floor = hex("2a0a0c"),
-  gold = hex("d9b36c"),
-  art = hex("f6e8cc"),
-  tray = hex("e9d4ad"),
-  bad = hex("c0533a"),
-  warn = hex("ffd9c7"),
-  warn_ink = hex("8a3a22"),
-  live = hex("d4ead9"),
-  live_ink = hex("2f5a3d"),
-  white = hex("ffffff"),
-}
+M.C = Draw.C
 
 M.TITLE = "Hang paintings"
 M.SUBTITLE = "Drag paintings onto the wall. Nothing changes for visitors until you publish."
@@ -274,14 +249,10 @@ end
 
 ---------------------------------------------------------------- layout helpers (CSS px, y down)
 
-local function text_op(ops, x, y, s, font, px, color, pivot)
-  if s == nil or s == "" then return end
-  ops[#ops + 1] = { k = "text", x = x, y = y, s = s, font = font, px = px, color = color or M.C.ink, pivot = pivot or "nw" }
-end
-
-local function box_op(ops, r, color, radius)
-  ops[#ops + 1] = { k = "box", r = r, color = color, radius = radius or 0 }
-end
+local text_op = Draw.text
+local box_op = Draw.box
+local card = Draw.card
+local heading = Draw.heading
 
 local function button_width(measure, label, px, h)
   return measure("ui", label or "", px) + h * 1.1
@@ -303,15 +274,6 @@ local function button(measure, ops, hits, r, label, kind, action, data, enabled)
     hits[#hits + 1] = hit
   end
   return r
-end
-
-local function card(ops, r)
-  box_op(ops, { x = r.x - 2, y = r.y - 2, w = r.w + 4, h = r.h + 4 }, M.C.border, 26)
-  box_op(ops, r, M.C.card, 24)
-end
-
-local function heading(ops, x, y, s, px)
-  text_op(ops, x, y, s, "title", px, M.C.script)
 end
 
 local function wrapped(measure, font, text, px, maxw)
@@ -348,7 +310,7 @@ local function draw_frame(ops, images, r, work, selected, faded)
   end
   box_op(ops, r, { M.C.gold[1], M.C.gold[2], M.C.gold[3], a }, 6)
   local art = { x = r.x + r.w * 0.15, y = r.y + r.h * 0.11, w = r.w * 0.7, h = r.h * 0.78 }
-  box_op(ops, art, { M.C.art[1], M.C.art[2], M.C.art[3], a }, 2)
+  box_op(ops, art, { M.C.mat[1], M.C.mat[2], M.C.mat[3], a }, 2)
   if work and work.imageUrl then images[#images + 1] = { id = work.id, r = art } end
 end
 
@@ -616,7 +578,7 @@ function M.layout(view, W, H, measure, clip)
   local ucol = (upload_index - 1) % tray_cols
   local urow = math.floor((upload_index - 1) / tray_cols)
   local ur = { x = sx + 22 + ucol * (tile_w + tile_gap), y = tray_top + urow * (tile_h + tile_gap), w = tile_w }
-  box_op(ops, { x = ur.x, y = ur.y, w = ur.w, h = ur.w * 4 / 3 }, M.C.art, 10)
+  box_op(ops, { x = ur.x, y = ur.y, w = ur.w, h = ur.w * 4 / 3 }, M.C.mat, 10)
   text_op(ops, ur.x + ur.w / 2, ur.y + ur.w * 2 / 3, "+", "title", 28, M.C.gold, "c")
   text_op(ops, ur.x, ur.y + ur.w * 4 / 3 + 6, "Upload new", "body", 12, M.C.ink, "nw")
   hits[#hits + 1] = { id = "hang_upload", r = { x = ur.x, y = ur.y, w = ur.w, h = ur.w * 4 / 3 + 28 } }

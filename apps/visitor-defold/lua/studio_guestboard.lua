@@ -4,6 +4,8 @@
 --
 -- The shell (lua/studio.lua) calls M.layout for section "guestboard"; main/studio/guestboard.lua
 -- owns the requests and main/studio/studio.gui_script routes them through lua/net.lua.
+local Draw = require "lua.studio_draw"
+
 local M = {}
 
 M.PAGE_SIZE = 50
@@ -96,16 +98,11 @@ function M.action(h)
   return nil, nil
 end
 
-local function text_op(ops, x, y, s, font, px, color, pivot)
-  if s == nil or s == "" then return end
-  ops[#ops + 1] = { k = "text", x = x, y = y, s = s, font = font, px = px, color = color, pivot = pivot or "nw" }
-end
-
-local function box_op(ops, r, color, radius, layer)
-  ops[#ops + 1] = { k = "box", r = r, color = color, radius = radius or 0, layer = layer }
-end
-
-local function hit(hits, h) hits[#hits + 1] = h end
+local text_op = Draw.text
+local box_op = Draw.box
+local hit = Draw.hit
+local button_width = Draw.button_width
+local card = Draw.card
 
 -- The shell's pill button, so the section looks like the rest of the Studio.
 local function button(measure, ops, hits, x, y, w, h, label, kind, action, data, enabled, layer, C)
@@ -120,16 +117,6 @@ local function button(measure, ops, hits, x, y, w, h, label, kind, action, data,
   hit(hits, { id = action, data = data, enabled = enabled ~= false, r = { x = x, y = y, w = w, h = h }, layer = layer })
 end
 
-local function button_width(measure, label, h)
-  local w, _ = measure("ui", label, math.max(14, h * 0.36))
-  return w + h * 1.1
-end
-
-local function card(ops, r, layer, C)
-  box_op(ops, { x = r.x - 2, y = r.y - 2, w = r.w + 4, h = r.h + 4 }, C.border, 26, layer)
-  box_op(ops, r, C.card, 24, layer)
-end
-
 -- One note: the web's card with the name and date on the first line, the message wrapped under it,
 -- and a quiet Delete on the right. Returns the card height.
 local function note_card(S, ops, hits, x, y, w, note, measure, busy, C, layer)
@@ -137,7 +124,7 @@ local function note_card(S, ops, hits, x, y, w, note, measure, busy, C, layer)
   local message = type(note.message) == "string" and note.message or ""
   local lines = S.wrap(measure, "body", message, 14, w - 40)
   local h = math.max(84, 58 + #lines * 20)
-  card(ops, { x = x, y = y, w = w, h = h }, layer, C)
+  card(ops, { x = x, y = y, w = w, h = h }, nil, layer)
 
   text_op(ops, x + 18, y + 15, name, "ui", 14, C.ink, "nw")
   local name_w = measure("ui", name, 14)

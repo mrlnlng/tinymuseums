@@ -6,6 +6,8 @@
 -- can carry a "Library" tab beside it. Pure Lua (no Defold calls, no HTTP) so test/studio_codes_test.lua
 -- runs it under LuaJIT; main/studio/studio.gui_script sends the requests and lua/text_input.lua
 -- supplies the placement field.
+local Draw = require "lua.studio_draw"
+
 local M = {}
 
 M.SECTION = "paintings"
@@ -25,41 +27,18 @@ M.FIELDS = {
 
 M.GROUP = "tm-studio-codes"
 
--- The web page's palette is passed in by lua/studio.lua; this copy is only for a caller that omits it.
-M.C = {
-  wall = { 1, 0.945, 0.824, 1 },
-  card = { 1, 0.98, 0.941, 1 },
-  border = { 0.925, 0.843, 0.698, 1 },
-  ink = { 0.427, 0.251, 0.180, 1 },
-  soft = { 0.604, 0.451, 0.380, 1 },
-  script = { 0.761, 0.133, 0.322, 1 },
-  pill = { 1, 0.937, 0.514, 1 },
-  bad = { 0.753, 0.325, 0.227, 1 },
-  warn = { 1, 0.851, 0.780, 1 },
-  warn_ink = { 0.541, 0.227, 0.133, 1 },
-  live_ink = { 0.184, 0.353, 0.239, 1 },
-  white = { 1, 1, 1, 1 },
-}
+M.C = Draw.C
 
 local function trim(s)
   return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 M.trim = trim
 
-local function text_op(ops, x, y, s, font, px, color, pivot)
-  if s == nil or s == "" then return end
-  ops[#ops + 1] = { k = "text", x = x, y = y, s = s, font = font, px = px, color = color, pivot = pivot or "nw" }
-end
-
-local function box_op(ops, r, color, radius, layer)
-  ops[#ops + 1] = { k = "box", r = r, color = color, radius = radius or 0, layer = layer }
-end
-
-local function hit(hits, h) hits[#hits + 1] = h end
-
-local function button_width(measure, label, h)
-  return measure("ui", label, math.max(14, h * 0.36)) + h * 1.1
-end
+local text_op = Draw.text
+local box_op = Draw.box
+local hit = Draw.hit
+local button_width = Draw.button_width
+local card = Draw.card
 
 -- `kind`: primary (pink), normal (yellow), quiet (card), danger (warm red), dark. `enabled`
 -- false keeps the hit but draws it faded, like the web's disabled button.
@@ -73,29 +52,6 @@ local function button(measure, ops, hits, x, y, w, h, label, kind, action, data,
   text_op(ops, x + w / 2, y + h / 2 + 1, label, "ui", math.max(14, h * 0.36),
     { fg[1], fg[2], fg[3], enabled == false and 0.6 or 1 }, "c")
   hit(hits, { id = action, data = data, enabled = enabled ~= false, r = { x = x, y = y, w = w, h = h } })
-end
-
--- The same word wrap lua/studio.lua uses: the wrapped lines and the width the longest needed.
-function M.wrap(measure, font, text, px, maxw)
-  local lines = {}
-  for para in (tostring(text or "") .. "\n"):gmatch("(.-)\n") do
-    if para == "" then
-      lines[#lines + 1] = ""
-    else
-      local line = ""
-      for word in para:gmatch("%S+") do
-        local try = line == "" and word or (line .. " " .. word)
-        if line ~= "" and measure(font, try, px) > maxw then
-          lines[#lines + 1] = line
-          line = word
-        else
-          line = try
-        end
-      end
-      lines[#lines + 1] = line
-    end
-  end
-  return lines
 end
 
 local function joined(lines) return table.concat(lines, "\n") end
@@ -215,11 +171,6 @@ function M.copy_js(link)
     .. "window.__tmStudioCopy='copied'}catch(e){window.__tmStudioCopy='failed'}})(%s)"):format(quoted)
 end
 
-local function card(ops, r, C)
-  box_op(ops, { x = r.x - 2, y = r.y - 2, w = r.w + 4, h = r.h + 4 }, C.border, 26)
-  box_op(ops, r, C.card, 24)
-end
-
 -- Lay out the Paintings screen's QR codes tab. `view` carries the shell's `codes` state (see
 -- M.new). Returns { ops, hits, clip, content, fields } like lua/studio.lua's section layouts.
 function M.layout(view, W, H, measure, clip, C)
@@ -236,7 +187,7 @@ function M.layout(view, W, H, measure, clip, C)
 
   text_op(ops, x0, y, "Paintings", "title", heading_px, C.script)
   y = y + heading_px * 1.95
-  local sub = M.wrap(measure, "body", "Everything a visitor can read or click on a painting lives here.", 16, content_w)
+  local sub = Draw.wrap(measure, "body", "Everything a visitor can read or click on a painting lives here.", 16, content_w)
   text_op(ops, x0, y, joined(sub), "body", 16, C.soft)
   y = y + line_count(sub) * 22 + 14
 
@@ -257,16 +208,16 @@ function M.layout(view, W, H, measure, clip, C)
   local padding = wide and 24 or 18
   local card_w = content_w
   local inner = card_w - padding * 2
-  local lead = M.wrap(measure, "body",
+  local lead = Draw.wrap(measure, "body",
     "Make a separate code for each place you put one — that is the only way to find out whether the café "
     .. "poster does better than the business card.", 14, inner)
   local lead_h = line_count(lead) * 19
 
   local notice = state.notice
-  local notice_lines = notice and M.wrap(measure, "body", notice, 14, inner) or {}
+  local notice_lines = notice and Draw.wrap(measure, "body", notice, 14, inner) or {}
   local notice_h = notice and (line_count(notice_lines) * 19 + 12) or 0
 
-  local error_lines = state.error and M.wrap(measure, "body", state.error, 14, inner) or {}
+  local error_lines = state.error and Draw.wrap(measure, "body", state.error, 14, inner) or {}
   local error_h = state.error and (line_count(error_lines) * 19 + 10 + 44 + 12) or 0
 
   -- Form: label, input, button. On a phone the button takes its own row.
@@ -293,9 +244,9 @@ function M.layout(view, W, H, measure, clip, C)
     local scans_w = 52
     local link_w = wide and math.max(120, inner - placement_w - 16 - scans_w - 16 - actions_w) or inner
     for _, code in ipairs(state.codes) do
-      local placement_lines = M.wrap(measure, "body", code.placement or "", wide and 15 or 16, placement_w)
+      local placement_lines = Draw.wrap(measure, "body", code.placement or "", wide and 15 or 16, placement_w)
       local link = M.link_for(state, code)
-      local link_lines = M.wrap(measure, "body", link, wide and 13 or 12, link_w)
+      local link_lines = Draw.wrap(measure, "body", link, wide and 13 or 12, link_w)
       local row_h
       if wide then
         row_h = math.max(54, math.max(#placement_lines, #link_lines) * 19 + 24)
@@ -319,7 +270,7 @@ function M.layout(view, W, H, measure, clip, C)
 
   local card_h = padding + (wide and 56 or 50) + lead_h + 12 + notice_h + form_h + 18 + table_h + padding
   local r = { x = x0, y = y, w = card_w, h = card_h }
-  card(ops, r, C)
+  card(ops, r)
 
   local cy = r.y + padding
   text_op(ops, r.x + padding, cy, "Codes", "title", wide and 30 or 26, C.script)

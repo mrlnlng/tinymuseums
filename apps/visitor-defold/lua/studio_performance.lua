@@ -6,17 +6,15 @@
 -- The web's VitalsReporter samples one visit in four; the game sends no vitals (SA-15 deliberately
 -- did not add a producer: the inventory says only to add one if the data is actually wanted, and the
 -- owner asked for the report). The report therefore shows whatever the web has measured.
+local Draw = require "lua.studio_draw"
+local Report = require "lua.studio_report"
+
 local M = {}
 
 M.SECTION = { id = "performance", nav = "Performance", heading = "Performance" }
 
--- The web page's range links, in document order.
-M.RANGES = {
-  { days = 1, label = "24 hours" },
-  { days = 7, label = "7 days" },
-  { days = 30, label = "30 days" },
-}
-M.DEFAULT_DAYS = 7
+-- main/studio/studio.gui_script reads this from each report.
+M.DEFAULT_DAYS = Report.DEFAULT_DAYS
 
 M.LEAD = "Measured on real visits, one in four sampled. p75 is the figure Google grades pages on."
 M.EMPTY = "No visits measured in this period yet."
@@ -43,22 +41,14 @@ function M.is_section(id)
   return id == "performance"
 end
 
--- ?days= as both the web page and the route read it: one of 1/7/30, otherwise the 7-day default.
-function M.range(days)
-  local n = tonumber(days)
-  for _, range in ipairs(M.RANGES) do
-    if range.days == n then return range.days end
-  end
-  return M.DEFAULT_DAYS
-end
+M.range = Report.range
 
 -- The REST path this section reads, with the range the route understands.
 function M.path(days)
   return "api/studio/performance?days=" .. M.range(days)
 end
 
-local function round(x) return math.floor(x + 0.5) end
-M.round = round
+local round = Report.round
 
 local function metric(name)
   for _, m in ipairs(M.METRICS) do
@@ -90,9 +80,7 @@ function M.page_label(page)
   return M.PAGES[page] or tostring(page or "Other")
 end
 
-local function list(value)
-  return type(value) == "table" and value or {}
-end
+local list = Report.list
 
 -- The report's page groups, each with the metric/device rows already formatted as the web prints
 -- them. `data` is the route's JSON (may be nil while loading). Page order is the answer's own order
@@ -173,57 +161,17 @@ end
 
 -- Layout ----------------------------------------------------------------------------------------------
 
-local function box(ops, r, color, radius, layer)
-  ops[#ops + 1] = { k = "box", r = r, color = color, radius = radius or 0, layer = layer }
-end
-
-local function text(ops, x, y, s, font, px, color, pivot)
-  if s == nil or s == "" then return end
-  ops[#ops + 1] = { k = "text", x = x, y = y, s = s, font = font, px = px, color = color or M.C.ink, pivot = pivot or "nw" }
-end
-
-local function hit(hits, h) hits[#hits + 1] = h end
-
-local function card(ops, r, radius)
-  box(ops, { x = r.x - 2, y = r.y - 2, w = r.w + 4, h = r.h + 4 }, M.C.border, (radius or 20) + 2)
-  box(ops, r, M.C.card, radius or 20)
-end
-
-local function wrapped(measure, font, s, px, maxw, theme)
-  local wrap = theme and theme.wrap
-  if not wrap then return s end
-  return table.concat(wrap(measure, font, s, px, maxw), "\n")
-end
-
-local function heading(ops, x, y, s, px)
-  text(ops, x, y, s, "title", px, M.C.script)
-end
-
-local function note_text(ops, x, y, s, color)
-  text(ops, x, y, s, "body", 14, color or M.C.soft)
-end
-
--- The range selector: the current range is a strong pill, the others are quiet cards.
-local function ranges(measure, ops, hits, x, y, active)
-  local px = 16
-  for _, range in ipairs(M.RANGES) do
-    local label = range.label
-    local w = measure("ui", label, px) + 30
-    local current = range.days == active
-    box(ops, { x = x, y = y, w = w, h = 34 }, current and M.C.pill or M.C.card, 17)
-    if not current then box(ops, { x = x, y = y, w = w, h = 1 }, M.C.border, 0) end
-    text(ops, x + w / 2, y + 17, label, "ui", px, current and M.C.ink or M.C.soft, "c")
-    hit(hits, { id = "range", data = tostring(range.days), r = { x = x, y = y, w = w, h = 34 } })
-    x = x + w + 8
-  end
-  return y + 46
-end
+local C = Draw.C
+local text = Draw.text
+local heading = Draw.heading
+local note_text = Report.note
+local rule = Report.rule
 
 local function grade_color(grade)
-  if grade == "good" then return M.C.live_ink end
-  if grade == "fair" then return M.C.warn_ink end
-  if grade == "poor" then return M.C.bad end
-  return M.C.ink
+  if grade == "good" then return C.live_ink end
+  if grade == "fair" then return C.warn_ink end
+  if grade == "poor" then return C.bad end
+  return C.ink
 end
 
 -- One page's table. The web's columns: Metric, Device, p50, p75, Good, Visits. The first column is
@@ -249,86 +197,50 @@ local function page_table(measure, ops, x, y, w, page)
   for i, header in ipairs(headers) do
     local edge = edges[i]
     if i == 1 then
-      text(ops, edge.x, y, header:upper(), "ui", 10, M.C.soft)
+      text(ops, edge.x, y, header:upper(), "ui", 10, C.soft)
     else
-      text(ops, edge.x + edge.w - 2, y, header:upper(), "ui", 10, M.C.soft, "ne")
+      text(ops, edge.x + edge.w - 2, y, header:upper(), "ui", 10, C.soft, "ne")
     end
   end
   y = y + 18
-  box(ops, { x = x, y = y, w = w, h = 1 }, M.C.border, 0)
+  rule(ops, x, y, w)
   y = y + 8
   for _, row in ipairs(page.rows) do
     local label = row.first and row.label or ""
     if row.first and row.short then label = label .. " (" .. row.short .. ")" end
-    text(ops, edges[1].x, y, label, "ui", 12, M.C.ink)
-    text(ops, edges[2].x + edges[2].w - 2, y, row.device_label, "ui", 12, M.C.ink, "ne")
+    text(ops, edges[1].x, y, label, "ui", 12, C.ink)
+    text(ops, edges[2].x + edges[2].w - 2, y, row.device_label, "ui", 12, C.ink, "ne")
     text(ops, edges[3].x + edges[3].w - 2, y, row.p50, "ui", 12, grade_color(row.p50_grade), "ne")
     text(ops, edges[4].x + edges[4].w - 2, y, row.p75, "ui", 12, grade_color(row.p75_grade), "ne")
-    text(ops, edges[5].x + edges[5].w - 2, y, row.good, "ui", 12, M.C.ink, "ne")
-    text(ops, edges[6].x + edges[6].w - 2, y, row.samples, "ui", 12, M.C.ink, "ne")
+    text(ops, edges[5].x + edges[5].w - 2, y, row.good, "ui", 12, C.ink, "ne")
+    text(ops, edges[6].x + edges[6].w - 2, y, row.samples, "ui", 12, C.ink, "ne")
     y = y + 24
-    box(ops, { x = x, y = y - 5, w = w, h = 1 }, M.C.border, 0)
+    rule(ops, x, y - 5, w)
   end
   return y + 14
 end
 
-local function loading_layout(x0, y, w, ops)
-  local r = { x = x0, y = y, w = w, h = 110 }
-  card(ops, r)
-  heading(ops, r.x + 20, r.y + 18, "Loading the report…", 26)
-  note_text(ops, r.x + 20, r.y + 62, "One moment.")
-  return r.y + r.h + 20
-end
-
-local function error_layout(view, x0, y, w, ops, hits)
-  local r = { x = x0, y = y, w = w, h = 150 }
-  card(ops, r)
-  heading(ops, r.x + 20, r.y + 18, "The report can't open", 26)
-  note_text(ops, r.x + 20, r.y + 60, tostring(view.report_error))
-  local bw = 130
-  box(ops, { x = r.x + 20, y = r.y + 96, w = bw, h = 40 }, M.C.script, 20)
-  text(ops, r.x + 20 + bw / 2, r.y + 116, "Try again", "ui", 15, M.C.white, "c")
-  hit(hits, { id = "report_retry", r = { x = r.x + 20, y = r.y + 96, w = bw, h = 40 } })
-  return r.y + r.h + 20
-end
-
 -- The whole report content (the shell paints the nav and the scroller). `view` is
 -- { view, section, performance, performance_days, report_error }; `clip` is the content rect.
-function M.layout(view, W, H, measure, clip, theme)
-  -- The shell passes its palette and wrapping helper (lua/studio.lua) so the two files need not
-  -- require each other: that cycle fails the Defold build.
-  if theme and theme.C then M.C = theme.C end
-  local ops, hits = {}, {}
-  local wide = (W > 760 and H > 480)
-  local x0 = wide and 280 or 16
-  local w = wide and (W - x0 - 40) or (W - 32)
-  local y = wide and 32 or ((clip and clip.y or 102) + 16)
-  box(ops, { x = clip.x, y = clip.y, w = clip.w, h = clip.h }, M.C.wall, 0, "root")
-
-  heading(ops, x0, y, "Performance", wide and 44 or 34)
-  y = y + (wide and 90 or 64)
-  local lead = wrapped(measure, "body", M.LEAD, wide and 16 or 14, math.min(w, 660), theme)
-  text(ops, x0, y, lead, "body", wide and 16 or 14, M.C.soft)
-  y = y + (select(2, lead:gsub("\n", "\n")) + 1) * (wide and 24 or 21) + 12
-  y = ranges(measure, ops, hits, x0, y, M.range(view.performance_days or view.days))
-
-  if view.report_error then
-    y = error_layout(view, x0, y, w, ops, hits)
-    return { ops = ops, hits = hits, clip = clip, content = y + 20 }
-  elseif type(view.performance) ~= "table" then
-    y = loading_layout(x0, y, w, ops)
-    return { ops = ops, hits = hits, clip = clip, content = y + 20 }
-  end
+function M.layout(view, W, H, measure, clip)
+  local L, x0, y, w = Report.open(view, W, H, measure, clip, {
+    heading = M.SECTION.heading, lead = M.LEAD,
+    days = view.performance_days or view.days, range_h = 34, report = view.performance,
+  })
+  if L.content then return L end
+  local ops = L.ops
 
   local pages = M.pages(view.performance)
   if #pages == 0 then
     note_text(ops, x0, y + 4, M.EMPTY)
-    return { ops = ops, hits = hits, clip = clip, content = y + 52 }
+    L.content = y + 52
+    return L
   end
   for _, page in ipairs(pages) do
     y = page_table(measure, ops, x0, y + 8, w, page)
   end
-  return { ops = ops, hits = hits, clip = clip, content = y + 20 }
+  L.content = y + 20
+  return L
 end
 
 return M

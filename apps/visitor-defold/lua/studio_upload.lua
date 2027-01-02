@@ -7,6 +7,8 @@
 -- crypto.subtle, and does the PUT with XMLHttpRequest (the only way to see upload progress). The
 -- Studio only sends the small JSON calls: presign, then register the piece. Native has no file
 -- picker, so the view explains that the picker needs the browser.
+local Draw = require "lua.studio_draw"
+
 local M = {}
 
 M.GROUP = "tm-studio-upload"
@@ -371,58 +373,21 @@ end
 
 -- Layout ----------------------------------------------------------------------------------------------
 
-local function box_op(ops, r, color, radius, layer)
-  ops[#ops + 1] = { k = "box", r = r, color = color, radius = radius or 0, layer = layer }
-end
-
-local function text_op(ops, x, y, s, font, px, color, pivot)
-  if s == nil or s == "" then return end
-  ops[#ops + 1] = { k = "text", x = x, y = y, s = s, font = font, px = px, color = color or M.C.ink, pivot = pivot or "nw" }
-end
-
-local function text_width(measure, font, s, px)
-  return measure(font, s or "", px)
-end
-
-local function wrap(measure, font, s, px, maxw)
-  local lines = {}
-  for para in (tostring(s or "") .. "\n"):gmatch("(.-)\n") do
-    if para == "" then
-      lines[#lines + 1] = ""
-    else
-      local line = ""
-      for word in para:gmatch("%S+") do
-        local try = line == "" and word or (line .. " " .. word)
-        if line ~= "" and measure(font, try, px) > maxw then
-          lines[#lines + 1] = line
-          line = word
-        else
-          line = try
-        end
-      end
-      lines[#lines + 1] = line
-    end
-  end
-  return lines
-end
-
-local function wrapped(measure, font, s, px, maxw)
-  return table.concat(wrap(measure, font, s, px, maxw), "\n")
-end
-
-local function fit(measure, font, s, px, w)
-  s = tostring(s or "")
-  if text_width(measure, font, s, px) <= w then return s end
-  local cut = s
-  while #cut > 0 and text_width(measure, font, cut .. "...", px) > w do cut = cut:sub(1, -2) end
-  return cut .. "..."
-end
+local C = Draw.C
+local text_op = Draw.text
+local box_op = Draw.box
+local text_width = Draw.text_width
+local wrap = Draw.wrap
+local wrapped = Draw.wrapped
+local fit = Draw.fit
+local heading = Draw.heading
+local field = Draw.field
 
 local function button(measure, ops, hits, x, y, w, h, label, kind, action, enabled, layer)
-  local bg, fg = M.C.pill, M.C.ink
-  if kind == "primary" then bg, fg = M.C.script, M.C.white end
-  if kind == "danger" then bg, fg = M.C.bad, M.C.white end
-  if kind == "quiet" then bg, fg = M.C.card, M.C.ink end
+  local bg, fg = C.pill, C.ink
+  if kind == "primary" then bg, fg = C.script, C.white end
+  if kind == "danger" then bg, fg = C.bad, C.white end
+  if kind == "quiet" then bg, fg = C.card, C.ink end
   local colour = { bg[1], bg[2], bg[3], enabled == false and 0.45 or 1 }
   box_op(ops, { x = x, y = y, w = w, h = h }, colour, h / 2, layer)
   text_op(ops, x + w / 2, y + h / 2 + 1, label, "ui", math.max(13, h * 0.36),
@@ -430,72 +395,50 @@ local function button(measure, ops, hits, x, y, w, h, label, kind, action, enabl
   hits[#hits + 1] = { id = action, enabled = enabled ~= false, r = { x = x, y = y, w = w, h = h }, layer = layer }
 end
 
-local function button_width(measure, label, h)
-  return text_width(measure, "ui", label, math.max(13, h * 0.36)) + h * 1.1
-end
-
-local function card(ops, r, layer)
-  box_op(ops, { x = r.x - 2, y = r.y - 2, w = r.w + 4, h = r.h + 4 }, M.C.border, 22, layer)
-  box_op(ops, r, M.C.card, 20, layer)
-end
-
 -- The card behind content that was painted first (fields, preview art). It goes just after the
 -- root wall op (always index 1), not at index 1: the ops painter makes its scroll node at the first
 -- scrolled op, and a root op after that would draw over the whole scroller.
 local function prepend_card(ops, r, layer)
-  table.insert(ops, 3, { k = "box", r = r, color = M.C.card, radius = 20, layer = layer })
-  table.insert(ops, 2, { k = "box", r = { x = r.x - 2, y = r.y - 2, w = r.w + 4, h = r.h + 4 }, color = M.C.border, radius = 22, layer = layer })
-end
-
-local function heading(ops, x, y, s, px, layer)
-  text_op(ops, x, y, s, "title", px, M.C.script, "nw")
+  table.insert(ops, 3, { k = "box", r = r, color = C.card, radius = 20, layer = layer })
+  table.insert(ops, 2, { k = "box", r = { x = r.x - 2, y = r.y - 2, w = r.w + 4, h = r.h + 4 }, color = C.border, radius = 22, layer = layer })
 end
 
 -- A field's box; `fields[id]` is where the page's own input is laid over it.
-local function field(measure, ops, fields, x, y, w, id, label, value, height, tag_name, px)
-  text_op(ops, x, y, label, "ui", 14, M.C.ink, "nw")
-  local box = { x = x, y = y + 22, w = w, h = height }
-  box_op(ops, { x = box.x - 2, y = box.y - 2, w = box.w + 4, h = box.h + 4 }, M.C.border, 12)
-  box_op(ops, box, M.C.white, 10)
-  fields[id] = { x = box.x, y = box.y, w = box.w, h = box.h, px = px or 15, tag = tag_name or "input", label = label, value = value }
-  return box.y + box.h
-end
-
 -- The drop card, with the page's invisible file input over it. The preview image is laid over the
 -- thumbnail when a file is chosen; without one the canvas draws the placeholder.
 local function drop_card(state, x, y, w, measure, ops, hits)
   local inner = w - 36
   local r = { x = x, y = y, w = w, h = 128 }
-  card(ops, r)
+  Draw.card(ops, r, 20)
   local ix, iy = x + 18, y + 18
   local thumb = { x = ix, y = iy, w = 64, h = 84 }
-  box_op(ops, thumb, M.C.mat, 8)
+  box_op(ops, thumb, C.mat, 8)
   local title = state.file and state.file.name or "Choose the painting"
-  text_op(ops, ix + 78, iy + 2, fit(measure, "title", title, 20, inner - 78), "title", 20, M.C.script, "nw")
+  text_op(ops, ix + 78, iy + 2, fit(measure, "title", title, 20, inner - 78), "title", 20, C.script, "nw")
   local hint = state.file and (string.format("%s × %s · %s", tostring(state.file.width or "?"),
     tostring(state.file.height or "?"), M.format_bytes(state.file.size))) or M.HINT
-  text_op(ops, ix + 78, iy + 36, wrapped(measure, "body", hint, 12, inner - 78), "body", 12, M.C.soft, "nw")
+  text_op(ops, ix + 78, iy + 36, wrapped(measure, "body", hint, 12, inner - 78), "body", 12, C.soft, "nw")
   if state.file and M.small_image(state.file) then
-    text_op(ops, ix + 78, iy + 60, "Smaller than the 1200px the museum needs", "body", 11, M.C.bad, "nw")
+    text_op(ops, ix + 78, iy + 60, "Smaller than the 1200px the museum needs", "body", 11, C.bad, "nw")
   end
   if state.file and state.file.digest then
-    text_op(ops, ix + 78, iy + 76, "SHA-256 " .. state.file.digest:sub(1, 12) .. "…", "ui", 10, M.C.soft, "nw")
+    text_op(ops, ix + 78, iy + 76, "SHA-256 " .. state.file.digest:sub(1, 12) .. "…", "ui", 10, C.soft, "nw")
   end
   -- The progress line sits inside the card under the text.
   local label = M.progress_label(state)
   if label and (state.phase == "uploading" or state.phase == "presigning" or state.phase == "saving" or state.phase == "reading") then
-    text_op(ops, ix, y + r.h - 24, label, "ui", 11, M.C.soft, "nw")
+    text_op(ops, ix, y + r.h - 24, label, "ui", 11, C.soft, "nw")
     local bar = { x = ix + 180, y = y + r.h - 20, w = inner - 186, h = 8 }
-    box_op(ops, bar, M.C.border, 4)
+    box_op(ops, bar, C.border, 4)
     if state.phase == "uploading" then
       local fill = math.max(0, math.min(1, (state.progress or 0)))
-      box_op(ops, { x = bar.x, y = bar.y, w = bar.w * fill, h = bar.h }, M.C.script, 4)
+      box_op(ops, { x = bar.x, y = bar.y, w = bar.w * fill, h = bar.h }, C.script, 4)
     end
   elseif state.phase == "error" then
-    text_op(ops, ix, y + r.h - 24, wrapped(measure, "body", state.error or "Something went wrong.", 11, inner), "body", 11, M.C.bad, "nw")
+    text_op(ops, ix, y + r.h - 24, wrapped(measure, "body", state.error or "Something went wrong.", 11, inner), "body", 11, C.bad, "nw")
     hits[#hits + 1] = { id = "upload_retry", r = r, layer = "scroll" }
   elseif state.file then
-    text_op(ops, ix, y + r.h - 24, "Choose another file to replace it.", "ui", 11, M.C.soft, "nw")
+    text_op(ops, ix, y + r.h - 24, "Choose another file to replace it.", "ui", 11, C.soft, "nw")
   end
   -- The file input overlay covers the whole card.
   hits[#hits + 1] = { id = "upload_pick", r = r, layer = "scroll" }
@@ -517,62 +460,57 @@ local function preview_card(state, x, y, w, measure, ops)
   end
   local fx = x + (w - frame_w) / 2
   local fy = y + 28
-  box_op(ops, { x = fx - 8, y = fy - 8, w = frame_w + 16, h = frame_h + 16 }, M.C.pill_edge or M.C.border, 8)
-  box_op(ops, { x = fx - 3, y = fy - 3, w = frame_w + 6, h = frame_h + 6 }, M.C.mat, 5)
-  box_op(ops, { x = fx, y = fy, w = frame_w, h = frame_h }, M.C.thumb, 3)
+  box_op(ops, { x = fx - 8, y = fy - 8, w = frame_w + 16, h = frame_h + 16 }, C.pill_edge or C.border, 8)
+  box_op(ops, { x = fx - 3, y = fy - 3, w = frame_w + 6, h = frame_h + 6 }, C.mat, 5)
+  box_op(ops, { x = fx, y = fy, w = frame_w, h = frame_h }, C.thumb, 3)
   if not state.file then
-    text_op(ops, fx + frame_w / 2, fy + frame_h / 2, "your painting", "ui", 13, M.C.soft, "c")
+    text_op(ops, fx + frame_w / 2, fy + frame_h / 2, "your painting", "ui", 13, C.soft, "c")
   end
   local py = fy + frame_h + 22
   local desc = M.trim(form.description) ~= "" and form.description or "Your description shows here."
   local desc_lines = wrap(measure, "body", desc, 13, w - 32)
   local plaque_h = 72 + #desc_lines * 18 + 34
-  box_op(ops, { x = x, y = py, w = w, h = plaque_h }, M.C.white, 12)
-  text_op(ops, x + 16, py + 14, fit(measure, "title", M.trim(form.title) ~= "" and form.title or "Title", 20, w - 32), "title", 20, M.C.script, "nw")
+  box_op(ops, { x = x, y = py, w = w, h = plaque_h }, C.white, 12)
+  text_op(ops, x + 16, py + 14, fit(measure, "title", M.trim(form.title) ~= "" and form.title or "Title", 20, w - 32), "title", 20, C.script, "nw")
   local placeholder = M.trim(form.description) == ""
   for i, line in ipairs(desc_lines) do
-    text_op(ops, x + 16, py + 58 + (i - 1) * 18, line, "body", 13, placeholder and M.C.soft or M.C.ink, "nw")
+    text_op(ops, x + 16, py + 58 + (i - 1) * 18, line, "body", 13, placeholder and C.soft or C.ink, "nw")
   end
   local cta_y = py + plaque_h - 30
   local cta_x = x + 16
   if M.is_link(M.trim(form.shopUrl)) then
     local cw = text_width(measure, "ui", "Shop print", 13) + 24
-    box_op(ops, { x = cta_x, y = cta_y, w = cw, h = 24 }, M.C.pill, 12)
-    text_op(ops, cta_x + cw / 2, cta_y + 12, "Shop print", "ui", 13, M.C.ink, "c")
+    box_op(ops, { x = cta_x, y = cta_y, w = cw, h = 24 }, C.pill, 12)
+    text_op(ops, cta_x + cw / 2, cta_y + 12, "Shop print", "ui", 13, C.ink, "c")
     cta_x = cta_x + cw + 8
   end
   if M.is_link(M.trim(form.wallpaperUrl)) then
     local cw = text_width(measure, "ui", "Get wallpaper", 13) + 24
-    box_op(ops, { x = cta_x, y = cta_y, w = cw, h = 24 }, M.C.mat, 12)
-    text_op(ops, cta_x + cw / 2, cta_y + 12, "Get wallpaper", "ui", 13, M.C.ink, "c")
+    box_op(ops, { x = cta_x, y = cta_y, w = cw, h = 24 }, C.mat, 12)
+    text_op(ops, cta_x + cw / 2, cta_y + 12, "Get wallpaper", "ui", 13, C.ink, "c")
   end
   local cy = py + plaque_h + 14
   local checks = M.checks(state)
   local ch = 30 + #checks * 24 + 10
-  box_op(ops, { x = x, y = cy, w = w, h = ch }, M.C.card, 12)
-  text_op(ops, x + 14, cy + 10, "Ready to upload?", "ui", 14, M.C.ink, "nw")
+  box_op(ops, { x = x, y = cy, w = w, h = ch }, C.card, 12)
+  text_op(ops, x + 14, cy + 10, "Ready to upload?", "ui", 14, C.ink, "nw")
   for i, check in ipairs(checks) do
     local yy = cy + 34 + (i - 1) * 24
-    text_op(ops, x + 14, yy, check.ok and "OK" or "NO", "ui", 10, check.ok and M.C.live_ink or M.C.bad, "nw")
-    text_op(ops, x + 34, yy, check.label, "body", 13, check.ok and M.C.ink or M.C.soft, "nw")
+    text_op(ops, x + 14, yy, check.ok and "OK" or "NO", "ui", 10, check.ok and C.live_ink or C.bad, "nw")
+    text_op(ops, x + 34, yy, check.label, "body", 13, check.ok and C.ink or C.soft, "nw")
   end
   return fy + frame_h + 22 + plaque_h + 14 + ch, { x = fx, y = fy, w = frame_w, h = frame_h }
 end
 
 -- The whole section. `view` is { upload = state }. The GUI script keeps the form values live.
-function M.layout(view, W, H, measure, clip, theme)
-  if theme and theme.C then M.C = theme.C end
-  -- The shell's palette does not carry the painting thumb/mat tints (they live in studio_paintings);
-  -- add the same two here rather than editing the shared palette.
-  M.C.mat = M.C.mat or { 0.965, 0.91, 0.80, 1 }
-  M.C.thumb = M.C.thumb or { 0.953, 0.867, 0.729, 1 }
+function M.layout(view, W, H, measure, clip)
   local state = type(view) == "table" and type(view.upload) == "table" and view.upload or M.new()
   local wide = (W > 760 and H > 480)
   local x0 = wide and 280 or 16
   local content_w = wide and (W - x0 - 40) or (W - 32)
   local y = wide and 32 or (clip.y + 16)
   local ops, hits, fields = {}, {}, {}
-  box_op(ops, { x = clip.x, y = clip.y, w = clip.w, h = clip.h }, M.C.wall, 0, "root")
+  box_op(ops, { x = clip.x, y = clip.y, w = clip.w, h = clip.h }, C.wall, 0, "root")
 
   heading(ops, x0, y, "Upload a painting", wide and 40 or 32)
   local back_w = 130
@@ -581,7 +519,7 @@ function M.layout(view, W, H, measure, clip, theme)
   end
   y = y + (wide and 74 or 72)
   local sub = wrapped(measure, "body", "A painting from your computer. The museum makes its own copies after you upload.", wide and 15 or 14, content_w)
-  text_op(ops, x0, y, sub, "body", wide and 15 or 14, M.C.soft, "nw")
+  text_op(ops, x0, y, sub, "body", wide and 15 or 14, C.soft, "nw")
   y = y + (select(2, sub:gsub("\n", "\n")) + 1) * (wide and 21 or 20) + 14
   if not wide then
     button(measure, ops, hits, x0, y, back_w, 40, "Back to library", "quiet", "upload_back", true, "scroll")
@@ -589,7 +527,7 @@ function M.layout(view, W, H, measure, clip, theme)
   end
 
   if state.notice and state.notice ~= "" then
-    text_op(ops, x0, y, wrapped(measure, "body", state.notice, 13, content_w), "body", 13, state.notice_bad and M.C.bad or M.C.live_ink, "nw")
+    text_op(ops, x0, y, wrapped(measure, "body", state.notice, 13, content_w), "body", 13, state.notice_bad and C.bad or C.live_ink, "nw")
     y = y + (select(2, state.notice:gsub("\n", "\n")) + 1) * 18 + 10
   end
 
@@ -612,35 +550,35 @@ function M.layout(view, W, H, measure, clip, theme)
   local pad = 18
   local ix, iy = x0 + pad, form_card_y + pad
   local iw = left_w - pad * 2
-  text_op(ops, ix, iy, "About it", "ui", 15, M.C.soft, "nw")
+  text_op(ops, ix, iy, "About it", "ui", 15, C.soft, "nw")
   iy = iy + 26
   iy = field(measure, ops, fields, ix, iy, iw, "title", "Title", form.title or "", 42, "input", 16) + 16
   iy = field(measure, ops, fields, ix, iy, iw, "description", "Description", form.description or "", 104, "textarea", 15) + 6
   local hint = "What a visitor reads standing in front of it. At least 20 characters."
   local count = tostring(#M.trim(form.description or "")) .. " / 20"
-  local count_colour = #M.trim(form.description or "") >= 20 and M.C.live_ink or M.C.bad
+  local count_colour = #M.trim(form.description or "") >= 20 and C.live_ink or C.bad
   if iw < 420 then
     -- A phone wraps the hint; the count would sit on top of its last words.
     text_op(ops, ix + iw, iy, count, "ui", 12, count_colour, "ne")
-    text_op(ops, ix, iy + 16, wrapped(measure, "body", hint, 12, iw), "body", 12, M.C.soft, "nw")
+    text_op(ops, ix, iy + 16, wrapped(measure, "body", hint, 12, iw), "body", 12, C.soft, "nw")
     iy = iy + 16 + (select(2, wrapped(measure, "body", hint, 12, iw):gsub("\n", "\n")) + 1) * 15 + 8
   else
-    text_op(ops, ix, iy, hint, "body", 12, M.C.soft, "nw")
+    text_op(ops, ix, iy, hint, "body", 12, C.soft, "nw")
     text_op(ops, ix + iw, iy, count, "ui", 12, count_colour, "ne")
     iy = iy + 30
   end
-  text_op(ops, ix, iy, "Links", "ui", 15, M.C.soft, "nw")
+  text_op(ops, ix, iy, "Links", "ui", 15, C.soft, "nw")
   iy = iy + 26
   iy = field(measure, ops, fields, ix, iy, iw, "shopUrl", "Buy a print", form.shopUrl or "", 42, "input", 15) + 4
-  text_op(ops, ix, iy, "Where the “Shop print” button goes. Leave empty to hide it.", "body", 12, M.C.soft, "nw")
+  text_op(ops, ix, iy, "Where the “Shop print” button goes. Leave empty to hide it.", "body", 12, C.soft, "nw")
   iy = iy + 24
   iy = field(measure, ops, fields, ix, iy, iw, "wallpaperUrl", "Wallpaper download", form.wallpaperUrl or "", 42, "input", 15) + 4
-  text_op(ops, ix, iy, "Where “Get wallpaper” goes. Leave empty to hide it.", "body", 12, M.C.soft, "nw")
+  text_op(ops, ix, iy, "Where “Get wallpaper” goes. Leave empty to hide it.", "body", 12, C.soft, "nw")
   iy = iy + 30
 
   -- Error is shown in the drop card and here (the card may be scrolled away on a phone).
   if state.phase == "error" and state.error and state.error ~= "" then
-    text_op(ops, ix, iy, wrapped(measure, "body", state.error, 13, iw), "body", 13, M.C.bad, "nw")
+    text_op(ops, ix, iy, wrapped(measure, "body", state.error, 13, iw), "body", 13, C.bad, "nw")
     iy = iy + (select(2, state.error:gsub("\n", "\n")) + 1) * 18 + 8
   end
 
@@ -665,14 +603,14 @@ function M.layout(view, W, H, measure, clip, theme)
   local preview_end
   if split then
     local px = x0 + left_w + 16
-    text_op(ops, px, y, "What visitors see", "ui", 13, M.C.soft, "nw")
+    text_op(ops, px, y, "What visitors see", "ui", 13, C.soft, "nw")
     local pbox
     preview_end, pbox = preview_card(state, px, y + 24, right_w, measure, ops)
     preview_box = pbox or preview_box
     prepend_card(ops, { x = px - 12, y = y - 8, w = right_w + 24, h = preview_end - y + 24 }, "scroll")
   else
     local py = form_end + 16
-    text_op(ops, x0, py, "What visitors see", "ui", 13, M.C.soft, "nw")
+    text_op(ops, x0, py, "What visitors see", "ui", 13, C.soft, "nw")
     local pbox
     preview_end, pbox = preview_card(state, x0, py + 24, content_w, measure, ops)
     preview_box = pbox or preview_box

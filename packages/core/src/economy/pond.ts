@@ -95,7 +95,7 @@ interface RareVariant {
  * decide how often the same picture comes back: about 6 catches in 10 are Basic, so a kid sees a new
  * picture most casts and fills the journal in a few hundred catches rather than tens of thousands.
  */
-const RARE_VARIANTS = [
+export const RARE_VARIANTS = [
   { id: 'prismatic', odds: 1 / 60, fullMoonOdds: 1 / 60, multiplier: 5 },
   { id: 'moonlit', odds: 1 / 25, fullMoonOdds: 2 / 25, multiplier: 3 },
   { id: 'golden', odds: 1 / 10, fullMoonOdds: 1 / 10, multiplier: 2 },

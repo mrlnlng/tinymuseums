@@ -6,6 +6,7 @@ local V = require "lua.pondview"
 local R = require "lua.pondrisk"
 local T = require "lua.pondtables"
 local Share = require "lua.share"
+local Letters = require "lua.letters"
 local M = {}
 
 local LINE = 16
@@ -33,8 +34,9 @@ function M.build(self, kit)
   for i = 1, #R.NET_SHADOWS do n.net_fish[i] = art(self, "up-fish-a") end
   for i, p in ipairs(PADS) do n.pads[i] = art(self, p[1] == "plain" and "up-lily" or "up-lily-ripples") end
   n.stump = art(self, "up-stump")
-  n.count = art(self, "up-count")
-  n.count_number, n.count_word = K.text(self, "hand", K.rgb(PLUM), gui.PIVOT_W), K.text(self, "body", K.rgb(PLUM), gui.PIVOT_W)
+  n.count = K.node(self, "fish", "fish-count-sign")
+  n.count_fish = K.node(self, "fish")
+  n.count_number, n.count_word = K.text(self, "hand", K.rgb(PLUM)), K.text(self, "body", K.rgb(PLUM))
   n.scoop = K.node(self, "fish", "scoop-spot")
   for i = 1, 3 do n.rings[i] = K.node(self, "fish", "ring") end
   for i = 1, #self.splash_nodes do n.splashes[i] = art(self, "up-splash") end
@@ -82,7 +84,10 @@ function M.layout_frame(self)
     gui.set_scale(n.pads[i], vmath.vector3(p[5] and -1 or 1, 1, 1))
   end
   put(n.stump, 8, 262 + o, 78, 78 * 269 / 330)
-  put(n.count, 262, 196 + o, 131, 80)
+  -- The sign leans: today's fish (the one Wade's letter asks for), and how many were caught.
+  put(n.count, 286, 158 + o, 104, 121)
+  K.place_art(self, n.count_fish, "catch-" .. Letters.VALUES.fish_of_the_day, 316, 187 + o, 38, 44)
+  for _, node in ipairs({ n.count_fish, n.count_number, n.count_word }) do gui.set_rotation(node, vmath.vector3(0, 0, -6)) end
   local kind = self.look and self.look.kind or "bunny"
   if not pcall(gui.play_flipbook, n.paw, "up-paw-" .. kind) then gui.play_flipbook(n.paw, "up-paw-bunny") end
   for node, name in pairs({ [self.close] = "up-close", [self.gear] = "up-gear", [self.d_reel_track] = "up-bar",
@@ -149,12 +154,8 @@ function M.layout_scene(self)
     if #self.kept > 0 and self.score_seen then self.score_at = self.clock end
     self.score_seen = #self.kept
   end
-  K.put_text(self, n.count_word, "caught", 0, 0, 14)
-  K.put_text(self, n.count_number, tostring(#self.kept), 0, 0, 24)
-  local number, word = K.width_of(self, n.count_number), K.width_of(self, n.count_word)
-  local cx, cy = 262 + 83 - (number + 6 + word) / 2, 196 + up.o + 25
-  K.put_text(self, n.count_number, tostring(#self.kept), cx - number * (pop - 1) / 2, cy - 2, 24 * pop)
-  K.put_text(self, n.count_word, "caught", cx + number + 6, cy + 1, 14)
+  K.put_text(self, n.count_number, tostring(#self.kept), 362, 185 + up.o, 24 * pop)
+  K.put_text(self, n.count_word, "caught", 360, 204 + up.o, 13)
   for i, k in ipairs(SPARKLES) do
     local t = sway(k[4])
     local w = k[3] * (1 - 0.4 * t)

@@ -24,20 +24,35 @@ end
 
 -- The bottom of the window: the reel right, with a member's bait and rod/net switch over it and the pouch over those,
 -- and the banner that says what to do left. The power bar stands over the reel.
-function M.dock(c, up)
+function M.dock(c, up, net)
   local low = up.low
   c.button = { x = 254, y = low - 139, w = 136, h = 139 }
   c.ring, c.button_cx, c.button_cy = c.button, 322, low - 70
   c.banner = { x = 14, y = low - 62, w = 228, h = 62 }
-  local row = c.button.y - 64
-  c.toggle = { x = M.W - 14 - 108, y = row, w = 108, h = 54 }
-  c.bait = { x = c.toggle.x - 88, y = row, w = 54, h = 54 }
-  c.badge = { x = c.bait.x + 34, y = row - 8, w = 28, h = 24 }
-  c.name = { x = c.bait.x + 27, y = row + 64 }
-  for i = 1, 2 do c.tools[i] = { x = c.toggle.x + 4 + (i - 1) * 52, y = c.toggle.y + 3, w = 48, h = 48 } end
-  c.pouch = { x = 26, y = row - 184, w = 350, h = 168, pad = 11, head = 26 }
+  -- Above the reel: the bait, and under it the tool to swap to (owned only, so without it the bait takes its place).
+  local x = M.W - 72
+  c.tools[1] = { x = x, y = low - 205, w = 58, h = 58 }
+  c.bait = { x = x, y = low - (net and 271 or 205), w = 58, h = 58 }
+  c.badge = { x = x + 38, y = c.bait.y - 5, w = 28, h = 24 }
+  c.pouch = { x = 26, y = c.bait.y - 176, w = 350, h = 168, pad = 11, head = 26 }
   for i = 1, 4 do c.tiles[i] = { x = 37 + (i - 1) * 83, y = c.pouch.y + 46, w = 79, h = 110 } end
   c.meter = { x = M.W - 51, y = low - 391, w = 29, h = 236 }
+end
+
+-- One bar centred under the sign: the stamps, then the chips that fit beside them (the streak, the luck); the others
+-- hang in rows below it. specs: { slim = true for one that may sit in the bar }, widths: theirs.
+function M.purse(h, up, stamp_w, specs, widths)
+  local y, w, inside, below = up.top + 80, stamp_w, {}, {}
+  for i, c in ipairs(specs) do
+    if c.slim and w + widths[i] <= 166 then inside[#inside + 1] = i; w = w + widths[i] else below[#below + 1] = i end
+  end
+  h.stamps = { x = M.W / 2 - w / 2, y = y, w = w, h = 32 }
+  local x = h.stamps.x + stamp_w - 8
+  for _, i in ipairs(inside) do h.chips[i] = { x = x, y = y + 3, w = widths[i], h = 24, bare = true }; x = x + widths[i] end
+  for k, i in ipairs(below) do
+    local wide = widths[i] + (specs[i].slim and 8 or 0) -- its own pill needs an end
+    h.chips[i] = { x = M.W / 2 - wide / 2, y = y + 8 + k * 29, w = wide, h = 24 }
+  end
 end
 
 -- A point of the sideways view's water (lua/pondgame.lua landing_for_power) as it is seen here: x, y and how large

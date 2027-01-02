@@ -20,9 +20,6 @@ images {
   image: "/assets/pond/upright/up-close.png"
 }
 images {
-  image: "/assets/pond/upright/up-count.png"
-}
-images {
   image: "/assets/pond/upright/up-fish-a.png"
 }
 images {

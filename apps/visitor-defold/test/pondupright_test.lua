@@ -15,11 +15,12 @@ test("pond upright: the buttons are thumb sized, apart, and clear of the notch a
   for _, s in ipairs(SIZES) do
     local up, name = U.frame(s[1], s[2], { top = 47, bottom = 34 }), s[1] .. "x" .. s[2]
     local c = P.layout(U.W, up.H, { u = 1, owns_net = true, member = true })
-    U.dock(c, up)
+    U.dock(c, up, true)
     ok(up.H >= 590 and up.side >= 0, name .. " window")
     ok(c.button.w * up.f >= 100 and c.button.x + c.button.w < U.W, name .. " button")
-    ok(c.button.y + c.button.h <= up.H - up.bottom and c.toggle.y + c.toggle.h < up.H - up.bottom, name .. " home bar")
-    ok(c.toggle.y + c.toggle.h < c.button.y and c.bait.x + c.bait.w < c.toggle.x and c.name.x + 24 < c.button.x, name .. " dock")
+    ok(c.button.y + c.button.h <= up.H - up.bottom, name .. " home bar")
+    local tool = c.tools[1]
+    ok(tool.y + tool.h < c.button.y and c.bait.y + c.bait.h < tool.y and tool.w * up.f >= 44, name .. " dock")
     ok(c.pouch.y > up.top + 50 and c.pouch.y + c.pouch.h < c.badge.y, name .. " pouch " .. c.pouch.y)
     ok(c.banner.x + c.banner.w < c.button.x and c.meter.y > up.top + 58 and c.meter.y + c.meter.h < c.button.y, name .. " banner and meter")
   end
@@ -28,6 +29,7 @@ end)
 test("pond upright: the designer's own screen has the designer's own places", function()
   local up, c = U.frame(402, 874, { top = 59, bottom = 34 }), { tools = {}, tiles = {} }
   U.dock(c, up)
+  eq(c.bait.y, c.tools[1].y) -- no net: the bait sits right above the reel
   eq(up.f, 1); eq(up.top, 54); eq(up.o, 0); eq(up.shore, 268); eq(up.deep, 768)
   eq(c.button.x, 254); eq(c.button.y, 701); eq(c.banner.y, 778); eq(c.meter.x, 351); eq(c.meter.y, 449)
   local x, y = U.water(G.landing_for_power(0.9), up)
@@ -88,4 +90,17 @@ test("pond upright: the button's word and the banner's two lines", function()
   eq(select(2, U.banner({ phase = "bite" })), "Tap the reel now")
   eq(U.banner({ phase = "idle" }, nil, "Snap! The line broke."), "Snap!")
   eq(U.banner({ phase = "idle" }, nil, "Another visitor is fishing here"), "Another visitor is fishing here")
+end)
+
+test("pond upright: the stamps, streak and luck share a bar that clears the sign; longer chips hang below", function()
+  local up = U.frame(402, 874, { top = 59, bottom = 34 })
+  local h = { chips = {} }
+  U.purse(h, up, 70, {}, {})
+  eq(h.stamps.x + h.stamps.w / 2, 201); eq(h.stamps.w, 70)
+  U.purse(h, up, 70, { { slim = true }, {}, {}, { slim = true } }, { 50, 90, 120, 40 })
+  eq(h.stamps.w, 160)
+  ok(h.chips[1].bare and h.chips[4].bare and h.chips[4].x + 40 < h.stamps.x + 160 and h.stamps.x + 160 < 286, "in the bar")
+  ok(not h.chips[2].bare and h.chips[2].y > h.stamps.y + h.stamps.h and h.chips[3].y >= h.chips[2].y + 24, "below it")
+  U.purse(h, up, 110, { { slim = true }, { slim = true } }, { 50, 40 })
+  ok(h.chips[1].bare and not h.chips[2].bare, "many stamps push the luck below")
 end)

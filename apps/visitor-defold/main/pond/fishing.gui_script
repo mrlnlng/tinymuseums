@@ -1168,12 +1168,12 @@ local function chip_specs(self)
   local lost = self.streak_lost_until and self.clock < self.streak_lost_until
   local chip = R.streak_chip(st.streak)
   if lost then out[#out + 1] = { icon = "emoji-fire", label = "Streak lost", colors = CHIP.lost, lost = true }
-  elseif chip then out[#out + 1] = { icon = "emoji-fire", label = "×" .. R.format_multiplier(chip.multiplier), colors = CHIP[chip.tier], px = chip.tier == 4 and 13 or 11, fresh = true } end
+  elseif chip then out[#out + 1] = { icon = "emoji-fire", label = "×" .. R.format_multiplier(chip.multiplier), slim = true, colors = CHIP[chip.tier], px = chip.tier == 4 and 13 or 11, fresh = true } end
   local ch = chain_of(self)
   if (ch.level or 0) > 0 then out[#out + 1] = { icon = "emoji-hook", label = ("Chain %d · %d"):format(ch.level, ch.pot or 0), colors = CHIP.leaf } end
   local wg = self.server_wager or self.locked_wager
   if wg then out[#out + 1] = { icon = "emoji-target", label = ("%s %s · %d"):format(T.TIER_LABEL[wg.tier], R.format_payout(wg.multiplier), wg.stake), colors = CHIP.wager } end
-  if (tonumber(st.lucky) or 0) > 0 then out[#out + 1] = { icon = "emoji-clover", label = "Lucky · " .. st.lucky, colors = CHIP.leaf } end
+  if (tonumber(st.lucky) or 0) > 0 then out[#out + 1] = { icon = "emoji-clover", label = (self.up and "" or "Lucky · ") .. st.lucky, slim = true, colors = CHIP.leaf } end
   return out
 end
 
@@ -1186,7 +1186,7 @@ local function layout_hud(self)
   for i, c in ipairs(specs) do
     local n = self.chips[i].label
     put_text(self, n, c.label, 0, 0, c.px or 12)
-    widths[i] = 38 + width_of(self, n)
+    widths[i] = (self.up and c.slim and 30 or 38) + width_of(self, n)
   end
   local st = pond(self)
   local count = st and tostring(st.stamps) or "..."
@@ -1216,7 +1216,7 @@ local function layout_hud(self)
     h.gear = { x = self.W - 57, y = self.up.top + 9, w = 40, h = 46 }
     h.close = { x = 17, y = h.gear.y, w = 40, h = 46 }
     h.settings.y = h.gear.y + 56
-    if h.stamps then h.stamps.x = 12 end -- members only
+    if h.stamps then U.purse(h, self.up, pw, specs, widths) end -- members only
   end
   for _, n in ipairs(plate_nodes(self.stamps)) do show(n, false) end
   show(self.stamps_icon, m); show(self.stamps_count, m)
@@ -1237,7 +1237,7 @@ local function layout_hud(self)
       local bump = spec.fresh and self.streak_fresh_at and math.max(0, 1 - (self.clock - self.streak_fresh_at) / 0.45) or 0
       local k = 1 + 0.18 * math.sin(bump * math.pi)
       local rr = { x = r.x + r.w / 2 - r.w * k / 2, y = r.y + r.h / 2 - r.h * k / 2, w = r.w * k, h = r.h * k }
-      place_plate(self, c.plate, rr, 12, 2)
+      if not r.bare then place_plate(self, c.plate, rr, 12, 2) end
       place_art(self, c.icon, spec.icon, r.x + 10 + 6.5, r.y + 12, 13, 14)
       put_text(self, c.label, spec.label, r.x + 10 + 13 + 5, r.y + 12.5, spec.px or 12)
       if spec.lost then
@@ -1512,7 +1512,7 @@ local function layout_controls2(self)
   local c = P.layout(self.W, self.H, { u = u, safe = self.safe_layout, phase = s.phase, owns_net = owns_net(self),
     member = m, reel = s.reel, easy = self.easy, power = s.power,
     bar_top = not self.up and Screen.toolbar_top(self.base) or nil })
-  if self.up then U.dock(c, self.up) end
+  if self.up then U.dock(c, self.up, owns_net(self)) end
   self.layout = c
 
   -- The old tray, meter and picker-of-the-tray never draw in the thumb dock.
@@ -1736,18 +1736,27 @@ local function layout_controls2(self)
     end
     local row = T.BAIT_BY_ID[self.bait]
     local nm = row and row.name or "Bait"
-    gui.set_pivot(self.d_bait_name, self.up and gui.PIVOT_CENTER or gui.PIVOT_W)
-    gui.set_pivot(self.d_bait_name_shadow, self.up and gui.PIVOT_CENTER or gui.PIVOT_W)
-    put_text(self, self.d_bait_name, nm, c.name.x, c.name.y, (self.up and 14 or 12) * u)
-    local show_name = self.up ~= nil or c.name.x + width_of(self, self.d_bait_name) + 4 * u < c.ring.x
+    if not self.up then put_text(self, self.d_bait_name, nm, c.name.x, c.name.y, 12 * u) end
+    local show_name = not self.up and c.name.x + width_of(self, self.d_bait_name) + 4 * u < c.ring.x
     show(self.d_bait_name, show_name)
     if show_name then
-      put_text(self, self.d_bait_name_shadow, nm, c.name.x + u, c.name.y + u, (self.up and 15 or 12) * u)
+      put_text(self, self.d_bait_name_shadow, nm, c.name.x + u, c.name.y + u, 12 * u)
       gui.set_color(self.d_bait_name_shadow, rgb(0x2b1c16, 0.7 * dalpha))
       gui.set_color(self.d_bait_name, rgb(0xfff8ee, dalpha))
     end
     self.boxes.summary = br
-    if owns_net(self) then
+    if owns_net(self) and self.up then -- one button, showing the tool a tap swaps to
+      local tr = c.tools[1]
+      skin(self, self.d_tool_active[1], "btn_round_cream", tr, false, dalpha)
+      probe_image(self, "toggle.face", "btn_round_cream", tr, "dobo")
+      for i = 1, net and 1 or 2 do -- the net's thin lines are drawn twice, a hair apart, to read at this size
+        local icon, off = self.d_tool_icons[i], net and 0 or i - 1.5
+        gui.set_texture(icon, net and "fishing_icons" or "fish")
+        place_art(self, icon, net and "icon-rod" or "fish-net", tr.x + tr.w / 2 + off, tr.y + tr.h * 0.45 + off, net and 36 or 50, net and 36 or 50)
+        paint(icon, net and 0xffffff or 0x5e3a26)
+      end
+      self.boxes.tools, self.toggle_box = { tr }, tr
+    elseif owns_net(self) then
       local tg = c.toggle
       place(self, self.d_toggle_shadow, { x = tg.x, y = tg.y + 2 * u, w = tg.w, h = tg.h })
       skin(self, self.d_toggle, "btn_pill_cream", tg, true, dalpha)
@@ -3878,7 +3887,12 @@ local function tap_ui(self, x, y)
     return true
   end
   for i, r in ipairs(b.tools or {}) do
-    if inside(r, x, y) then select_tool(self, i == 1 and "rod" or "net") return true end
+    if inside(r, x, y) then
+      local rod = i == 1
+      if self.up then rod = self.tool == "net" end -- its one button swaps
+      select_tool(self, rod and "rod" or "net")
+      return true
+    end
   end
   if b.tools and inside(self.toggle_box, x, y) then return true end
   return false

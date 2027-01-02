@@ -54,26 +54,18 @@ export function cleanItemId(placementId: string): string {
   return `clean:${placementId}`
 }
 
-function areaOf(spec: { width: number; height: number } | undefined): number {
-  return spec ? spec.width * spec.height : 1
-}
-
 /**
  * What repairing a piece of damage costs, and how long it takes: both grow with its size. Everyday
  * junk is free, so its price is zero (the broom removes it).
  */
 export function cleanupFor(ref: string): { price: number; seconds: number } {
   const set = SET_WORK[ref]
-  const area = areaOf(THEMES.cozy.messes?.[ref])
+  const mess = THEMES.cozy.messes?.[ref]
+  const area = mess ? mess.width * mess.height : 1
   const seconds = set ? set.seconds : Math.round(3 + area * 6)
   if (!isRepair(ref)) return { price: 0, seconds }
   if (set) return { price: set.price, seconds }
   return { price: 5 * Math.max(1, Math.round(area * 4)), seconds }
-}
-
-/** How long a new thing takes to put together where it was set down, from 2 to 8 seconds. */
-export function buildSecondsFor(ref: string): number {
-  return Math.max(2, Math.min(8, Math.round(2 + areaOf(THEMES.cozy.props[ref]) * 1.5)))
 }
 
 /** A dust or cobweb spot the server draws for a room; it is decoration, never a placement, so it blocks nothing. */

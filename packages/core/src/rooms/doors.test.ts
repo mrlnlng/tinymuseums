@@ -2,14 +2,19 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  addPassage, anchorDoors, annexColumns, checkDoors, DEFAULT_DOORS, doorName, doorTarget, editDoor, HALL_PLAN, hallPlace, placeHallDoors, planAnchors, readDoors, removeDoor,
+  addPassage, anchorDoors, annexColumns, checkDoors, DEFAULT_DOORS, doorName, editDoor, HALL_PLAN, hallPlace, placeHallDoors, planAnchors, readDoors, removeDoor,
   type HallDoorRecord, type MuseumDoor,
 } from './doors.ts'
 
 test('the museum as built is a valid set of doors', () => {
-  assert.equal(checkDoors(DEFAULT_DOORS).ok, true)
-  assert.deepEqual(doorTarget(DEFAULT_DOORS, 'hall', 'atelier'), { room: 'atelier', door: 'gallery' })
-  assert.deepEqual(doorTarget(DEFAULT_DOORS, 'pond', 'hall'), { room: 'hall', door: null })
+  const checked = checkDoors(DEFAULT_DOORS)
+  assert.ok(checked.ok)
+  assert.partialDeepStrictEqual(checked.doors.find((door) => door.id === 'atelier'), {
+    room: 'hall', to: 'atelier', toDoor: 'gallery',
+  })
+  assert.partialDeepStrictEqual(checked.doors.find((door) => door.id === 'hall'), {
+    room: 'pond', to: 'hall', toDoor: null,
+  })
 })
 
 test('a new door comes with its way back, and both go together', () => {

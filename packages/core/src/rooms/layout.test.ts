@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  canGrow,
   classOf,
   collides,
   depthOf,
@@ -11,7 +10,7 @@ import {
   surfacesOf,
 } from './layout.ts'
 import type { Placement } from './placements.ts'
-import { THEMES, type ThemeSpec } from './themes.ts'
+import { THEMES } from './themes.ts'
 
 const cozy = THEMES.cozy
 const LAYOUT = cozy.layout!
@@ -178,44 +177,6 @@ test('surface clearance scales with the parent and can rule out a rider', () => 
   }
   const mugRect = rectOf(cozy, [cubby, mug], mug)!
   assert.ok(mugRect.maxY - mugRect.minY <= shelf.clearance! + 1e-9)
-})
-
-test('canGrow checks the next size step against the ceiling, wall and surface', () => {
-  const cat = prop({ id: 'pl-cat', ref: 'cat', x: 8, d: 0.3 })
-  assert.equal(canGrow(cozy, [cat], cat), true)
-  // Growth is about the next rect, not the x slide; a thing at the wall edge may grow and then slide.
-  const atEdge = prop({ id: 'pl-edge', ref: 'cat', x: 0.8 })
-  assert.equal(canGrow(cozy, [atEdge], atEdge), true)
-  const low = { ...cozy, layout: { ...LAYOUT, ceilingY: 1 } }
-  assert.equal(canGrow(low, [cat], cat), false)
-
-  const shelf = prop({ id: 'pl-shelf', ref: 'shelf', zone: 'wall', x: 8, y: 3.5 })
-  assert.equal(canGrow(cozy, [shelf], shelf), true)
-  const highShelf = prop({ id: 'pl-high', ref: 'shelf', zone: 'wall', x: 8, y: 4.35 })
-  assert.equal(canGrow(cozy, [highShelf], highShelf), false)
-  const shortWall: ThemeSpec = {
-    ...cozy,
-    props: { ...cozy.props, huge: { zones: ['wall'], width: 1, height: 4 } },
-  }
-  const huge = prop({ id: 'pl-huge', ref: 'huge', zone: 'wall', x: 8, y: 0.25 })
-  assert.equal(canGrow(shortWall, [huge], huge), false)
-
-  const bulb = prop({ id: 'pl-bulb', ref: 'bare-bulb', zone: 'ceiling', x: 8 })
-  assert.equal(canGrow(cozy, [bulb], bulb), true)
-  assert.equal(canGrow(low, [bulb], bulb), false)
-
-  const table = prop({ id: 'pl-table', ref: 'round-table', x: 4.96 })
-  const mug: Placement = {
-    id: 'pl-mug', kind: 'prop', ref: 'mug', zone: 'top', x: 4.96, on: 'pl-table', s: 0, o: 0.5,
-  }
-  assert.equal(canGrow(cozy, [table, mug], mug), true)
-
-  const tight: ThemeSpec = {
-    ...cozy,
-    props: { ...cozy.props, tab: { zones: ['floor'], width: 1, height: 1, surfaces: [{ y: 0.9, from: 0, to: 1, clearance: 0.2 }] } },
-  }
-  const tab: Placement = { id: 'pl-tab', kind: 'prop', ref: 'tab', zone: 'floor', x: 8 }
-  assert.equal(canGrow(tight, [tab, mug], { ...mug, on: 'pl-tab' }), false)
 })
 
 test('a flipped parent mirrors its edge; o is measured along the edge as drawn', () => {

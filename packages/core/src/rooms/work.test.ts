@@ -8,7 +8,6 @@ import {
   CLOSET_MESSES,
   DUST_INTERVAL_MS,
   DUST_MAX,
-  buildSecondsFor,
   cleanItemId,
   cleanupFor,
   dustSpotsFor,
@@ -47,14 +46,6 @@ test('damage is repaired; dust, cobwebs and loose junk are swept', () => {
     assert.equal(isFreeMess(ref), !isRepair(ref), ref)
   }
   assert.ok(cleanupFor('wall-wear').seconds >= cleanupFor('dust').seconds)
-})
-
-test('building takes 2 to 8 seconds, longer for bigger things', () => {
-  for (const ref of Object.keys(THEMES.cozy.props)) {
-    const seconds = buildSecondsFor(ref)
-    assert.ok(seconds >= 2 && seconds <= 8, ref)
-  }
-  assert.ok(buildSecondsFor('armchair') > buildSecondsFor('mug'))
 })
 
 const DAY = 24 * 60 * 60 * 1000

@@ -1,4 +1,4 @@
-import { collides, footprintOf, surfacesOf, GEOMETRY_SLACK } from './layout.ts'
+import { collides, footprintOf, surfacesOf, GEOMETRY_SLACK, type Surface } from './layout.ts'
 import type { PlacementKind, ThemeSpec } from './themes.ts'
 
 export interface Placement {
@@ -173,85 +173,58 @@ export function validatePlacements(
         }
       }
 
+      let surface: Surface | undefined
       if (placement.zone === 'top') {
-        if (placement.s !== undefined || placement.o !== undefined) {
+        const { on, s, o, y } = placement
+        if (on === undefined) return fail('invalid_rest')
+        const parent = byId.get(on)
+        if (!parent || parent.id === placement.id) return fail('invalid_rest')
+        const parentProp = parent.kind === 'prop' ? theme.props[parent.ref] : undefined
+        if (!parentProp?.surfaces?.length) return fail('invalid_rest')
+
+        if (s !== undefined || o !== undefined) {
           if (
-            placement.on === undefined ||
-            placement.s === undefined ||
-            !Number.isInteger(placement.s) ||
-            placement.s < 0 ||
-            (placement.o !== undefined &&
-              (!Number.isFinite(placement.o) || placement.o < 0 || placement.o > 1))
+            s === undefined ||
+            !Number.isInteger(s) ||
+            s < 0 ||
+            s >= parentProp.surfaces.length ||
+            (o !== undefined && (!Number.isFinite(o) || o < 0 || o > 1))
           ) {
             return fail('invalid_rest')
           }
-          const parent = byId.get(placement.on)
-          if (!parent || parent.id === placement.id) return fail('invalid_rest')
-          const parentProp = parent.kind === 'prop' ? theme.props[parent.ref] : undefined
-          if (!parentProp?.surfaces?.length || placement.s >= parentProp.surfaces.length) {
-            return fail('invalid_rest')
-          }
-          const surface = surfacesOf(theme, placements).find(
-            (edge) => edge.parentId === placement.on && edge.s === placement.s,
-          )
+          surface = surfacesOf(theme, placements).find((edge) => edge.parentId === on && edge.s === s)
           if (!surface) return fail('invalid_rest')
-          const footprint = footprintOf(theme, placements, placement)
-          if (!footprint || footprint.minY === undefined || footprint.maxY === undefined) {
-            return fail('invalid_rest')
-          }
-          if (
-            surface.clearance !== undefined &&
-            footprint.maxY - footprint.minY > surface.clearance + EDGE_SLACK
-          ) {
-            return fail('invalid_rest')
-          }
-          if (
-            footprint.minX < zone.minX - EDGE_SLACK ||
-            footprint.maxX > zone.maxX + EDGE_SLACK
-          ) {
-            return fail('out_of_bounds')
-          }
         } else {
-          if (placement.y === undefined || placement.on === undefined) return fail('invalid_rest')
-          const parent = byId.get(placement.on)
-          if (!parent || parent.id === placement.id) return fail('invalid_rest')
-          const parentProp = parent.kind === 'prop' ? theme.props[parent.ref] : undefined
-          if (!parentProp?.surfaces?.length) return fail('invalid_rest')
-          const wall = theme.zones.wall
-          const wallTop = wall?.maxY ?? theme.floorY
-          if (placement.y < theme.floorY - EDGE_SLACK || placement.y > wallTop + EDGE_SLACK) {
-            return fail('out_of_bounds')
-          }
-          const footprint = footprintOf(theme, placements, placement)
-          if (
-            !footprint ||
-            footprint.minX < zone.minX - EDGE_SLACK ||
-            footprint.maxX > zone.maxX + EDGE_SLACK
-          ) {
-            return fail('out_of_bounds')
-          }
+          if (y === undefined) return fail('invalid_rest')
+          const wallTop = theme.zones.wall?.maxY ?? theme.floorY
+          if (y < theme.floorY - EDGE_SLACK || y > wallTop + EDGE_SLACK) return fail('out_of_bounds')
         }
-      } else {
-        const footprint = footprintOf(theme, placements, placement)
-        if (
-          !footprint ||
-          footprint.minX < zone.minX - EDGE_SLACK ||
-          footprint.maxX > zone.maxX + EDGE_SLACK
-        ) {
-          return fail('out_of_bounds')
-        }
-        if (
-          placement.zone === 'wall' &&
-          placement.y !== undefined &&
-          zone.minY !== undefined &&
-          zone.maxY !== undefined &&
-          (footprint.minY === undefined ||
-            footprint.maxY === undefined ||
-            footprint.minY < zone.minY - EDGE_SLACK ||
-            footprint.maxY > zone.maxY + EDGE_SLACK)
-        ) {
-          return fail('out_of_bounds')
-        }
+      }
+
+      const footprint = footprintOf(theme, placements, placement)
+      if (
+        surface &&
+        (!footprint ||
+          footprint.minY === undefined ||
+          footprint.maxY === undefined ||
+          (surface.clearance !== undefined && footprint.maxY - footprint.minY > surface.clearance + EDGE_SLACK))
+      ) {
+        return fail('invalid_rest')
+      }
+      if (!footprint || footprint.minX < zone.minX - EDGE_SLACK || footprint.maxX > zone.maxX + EDGE_SLACK) {
+        return fail('out_of_bounds')
+      }
+      if (
+        placement.zone === 'wall' &&
+        placement.y !== undefined &&
+        zone.minY !== undefined &&
+        zone.maxY !== undefined &&
+        (footprint.minY === undefined ||
+          footprint.maxY === undefined ||
+          footprint.minY < zone.minY - EDGE_SLACK ||
+          footprint.maxY > zone.maxY + EDGE_SLACK)
+      ) {
+        return fail('out_of_bounds')
       }
 
       if (!can.ownsProp(placement.ref)) return fail('not_owned')

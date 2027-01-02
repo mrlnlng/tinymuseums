@@ -355,11 +355,6 @@ export function freeSpot(
 
 const ROOM_LABEL = (room: DoorRoom) => doorRoom(room)!.label.replace(/^The /, 'the ')
 
-/** A guide's offer to take the visitor through their door. */
-export function guideOffer(door: Pick<MuseumDoor, 'to'>): string {
-  return `Take me to ${ROOM_LABEL(door.to)}`
-}
-
 /** What a door is called: its sign, or where it goes when it has none. */
 export function doorName(door: Pick<MuseumDoor, 'label' | 'to'>): string {
   return door.label || `To ${ROOM_LABEL(door.to)}`
@@ -404,10 +399,4 @@ export function editDoor(
 ): DoorsCheck {
   if (!doors.some((door) => door.id === id)) return { ok: false, reason: 'unknown_door' }
   return checkDoors(doors.map((door) => (door.id === id ? { ...door, ...change } : door)))
-}
-
-/** Where a door leads: its partner, or the entrance of the room it opens into. */
-export function doorTarget(doors: readonly MuseumDoor[], room: string, id: string): { room: DoorRoom; door: string | null } | null {
-  const door = doors.find((d) => d.room === room && d.id === id)
-  return door ? { room: door.to, door: door.toDoor } : null
 }

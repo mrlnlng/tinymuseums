@@ -1,5 +1,6 @@
-import { claim, complete, closePool, ensureAuctionCloses, ensureRetentionScheduled, fail, purgeRateLimits, requeueStale } from '@tiny/core'
-import { purgeRetiredMedia, repairUnframed, runJob } from '@tiny/core/worker'
+import { claim, closePool, ensureAuctionCloses, ensureRetentionScheduled, purgeRateLimits, requeueStale } from '@tiny/core'
+import { purgeRetiredMedia, repairUnframed } from '@tiny/core/worker'
+import { processJob } from './process-job.ts'
 
 const IDLE_DELAY_MS = 750
 const STALE_SWEEP_MS = 60_000
@@ -53,14 +54,7 @@ async function loop(): Promise<void> {
     }
 
     const started = Date.now()
-    try {
-      await runJob(job)
-      await complete(job.id)
-      console.log(`[worker] ${job.kind} #${job.id} in ${Date.now() - started}ms`)
-    } catch (error) {
-      console.error(`[worker] ${job.kind} #${job.id} failed`, error)
-      await fail(job.id, job.attempts, error)
-    }
+    if (await processJob(job)) console.log(`[worker] ${job.kind} #${job.id} in ${Date.now() - started}ms`)
   }
 }
 

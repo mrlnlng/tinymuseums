@@ -1,5 +1,6 @@
-import { claim, complete, ensureAuctionCloses, ensureRetentionScheduled, fail, purgeRateLimits, requeueStale } from '@tiny/core'
-import { purgeRetiredMedia, repairUnframed, runJob } from '@tiny/core/worker'
+import { claim, ensureAuctionCloses, ensureRetentionScheduled, purgeRateLimits, requeueStale } from '@tiny/core'
+import { purgeRetiredMedia, repairUnframed } from '@tiny/core/worker'
+import { processJob } from './process-job.ts'
 
 const TIME_BUDGET_MS = 105_000
 
@@ -34,15 +35,8 @@ export async function handler(): Promise<DrainResult> {
       return { processed, failed, drained: true }
     }
 
-    try {
-      await runJob(job)
-      await complete(job.id)
-      processed++
-    } catch (error) {
-      console.error(`[worker] ${job.kind} #${job.id} failed`, error)
-      await fail(job.id, job.attempts, error)
-      failed++
-    }
+    if (await processJob(job)) processed++
+    else failed++
   }
 
   return { processed, failed, drained: false }

@@ -155,7 +155,7 @@ function M.slot(s, root, x, y, size, selected)
   return M.image(s, root, name, x, y, size * a.w / a.h, size)
 end
 
--- Button with a centred label: the owner's hit list (owner.buttons) gets { node, action, label, x, y, w, h }, like UI.button.
+-- Button with a centred label: the owner's hit list (owner.buttons) gets { node, action, label, x, y, w, h }.
 -- opts: color (default "pink" for primary, else "cream"), kind ("pill" default), size (font px, default 16), text (label colour).
 function M.text_button(owner, root, value, x, y, w, h, action, opts)
   opts = opts or {}

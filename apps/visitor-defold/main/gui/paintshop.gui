@@ -16,10 +16,6 @@ textures {
   texture: "/assets/my-studio/my-studio.atlas"
 }
 textures {
-  name: "talk"
-  texture: "/assets/npc-talk/npc-talk.atlas"
-}
-textures {
   name: "economy"
   texture: "/main/gui/economy.atlas"
 }

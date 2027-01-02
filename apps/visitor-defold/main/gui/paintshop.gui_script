@@ -178,7 +178,7 @@ local SIDE_PAGES = { "Paints", "Canvases" }
 -- strip is taller and its tab art larger: (SIDE_STRIP - join) * 0.64 keeps every tap target >= 44 css px.
 local SIDE_STRIP = 78
 
--- A label vertically centred in a box of height h (the same offset UI.button uses).
+-- A label vertically centred in a box of height h.
 local function text_in(s, root, value, x, y, w, h, size, color, heading, center)
   return UI.label(s, root, value, x, y + (h - size) / 2 - 3, w, size, { center = center ~= false, heading = heading, color = color })
 end

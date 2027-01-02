@@ -16,10 +16,6 @@ textures {
   texture: "/main/gui/economy.atlas"
 }
 textures {
-  name: "paintart"
-  texture: "/assets/paint-art/paintart.atlas"
-}
-textures {
   name: "handoff"
   texture: "/assets/painting-handoff/painting-handoff.atlas"
 }

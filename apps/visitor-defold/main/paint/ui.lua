@@ -34,23 +34,6 @@ function M.label(s, root, value, x, y, width, size, options)
   return n
 end
 
-function M.button(owner, root, value, x, y, w, h, action, options)
-  options = options or {}
-  local s = owner.screen
-  local n = M.box(s, root, x, y, w, h, options.primary and M.WINE or (options.color or M.PINK))
-  gui.set_texture(n, "talk")
-  gui.play_flipbook(n, "pill")
-  gui.set_slice9(n, vmath.vector4(27, 27, 27, 27))
-  gui.set_size(n, vmath.vector3(w * s.css * 3, h * s.css * 3, 0))
-  gui.set_scale(n, vmath.vector3(1 / 3, 1 / 3, 1))
-  local size = options.size or 16
-  M.label(s, root, value, x, y + (h - size) / 2 - 3, w, size, {
-    center = true, color = options.primary and 0xfff6e8 or M.INK,
-  })
-  if action then owner.buttons[#owner.buttons + 1] = { node = n, action = action, label = value, x = x, y = y, w = w, h = h } end
-  return n
-end
-
 function M.circle(s, root, x, y, size, color)
   local n = gui.new_pie_node(vmath.vector3(), vmath.vector3(1, 1, 0))
   gui.set_parent(n, root)
@@ -66,11 +49,6 @@ function M.point(s, gx, gy)
 end
 
 -- Shop helpers (additive): picture-first widgets drawn from boxes and circles.
-function M.shade(hex, f)
-  local r, g, b = math.floor(hex / 65536), math.floor(hex / 256) % 256, hex % 256
-  return math.floor(r * f) * 65536 + math.floor(g * f) * 256 + math.floor(b * f)
-end
-
 function M.spin(node, deg)
   gui.set_rotation(node, vmath.vector3(0, 0, deg))
   return node
@@ -79,26 +57,6 @@ end
 -- Invisible tap target registered with the owner's button list.
 function M.hit_area(owner, x, y, w, h, action)
   if action then owner.buttons[#owner.buttons + 1] = { action = action, x = x, y = y, w = w, h = h } end
-end
-
--- Stamp coin: a gold disc with a ring and just the number.
-function M.coin(s, root, x, y, size, value, color)
-  local gold = color or M.GOLD
-  M.circle(s, root, x, y, size, M.shade(gold, 0.72))
-  M.circle(s, root, x + size * 0.08, y + size * 0.08, size * 0.84, gold)
-  M.circle(s, root, x + size * 0.18, y + size * 0.18, size * 0.64, M.shade(gold, 0.93))
-  local text = tostring(value)
-  local fs = math.max(8, size * (#text >= 3 and 0.38 or 0.46))
-  M.label(s, root, text, x - size * 0.2, y + (size - fs) / 2 - 1, size * 1.4, fs, { center = true })
-end
-
--- A row of small pips; the first `filled` are solid.
-function M.pips(s, root, cx, y, n, filled, size)
-  local gap = size * 0.55
-  local x = cx - (n * size + (n - 1) * gap) / 2
-  for i = 1, n do
-    M.circle(s, root, x + (i - 1) * (size + gap), y, size, i <= filled and M.INK or 0xe3d5c2)
-  end
 end
 
 -- Redesign helpers (additive). A rounded rectangle of true corner radius r, drawn from the economy atlas's white

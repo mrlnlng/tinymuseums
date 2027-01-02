@@ -1,13 +1,11 @@
--- Hand-painted art helpers for the painting feature (see lua/paint_art.lua and tools/export-paint-art.mjs).
+-- Hand-painted art helpers for the painting feature (see tools/export-paint-art.mjs).
 -- The GUI that uses these needs a texture named "paintart" -> /assets/paint-art/paintart.atlas in its .gui file.
 -- All x, y, w, h are css px in the owner's screen layout `s`, like main/paint/ui.lua. Single owner: do not edit
 -- this file in a worker branch; report what is missing.
 local UI = require "main.paint.ui"
-local Art = require "lua.paint_art"
 
 local M = {}
 M.TEXTURE = "paintart"
-local SCALE = Art.SCALE
 
 -- A picture stretched to (w, h); `color` (0xRRGGBB) tints the white fill layers, nil keeps it as drawn.
 function M.image(s, root, name, x, y, w, h, color, alpha)
@@ -16,22 +14,6 @@ function M.image(s, root, name, x, y, w, h, color, alpha)
   gui.play_flipbook(n, name)
   if alpha then gui.set_color(n, UI.rgb(color or 0xffffff, alpha)) end
   return n
-end
-
--- A stretchable frame (sheet9, board9, cradle9, card9, card9_light, pill_*): 9-slice, borders keep their painted size.
-function M.frame(s, root, name, x, y, w, h, color)
-  local a = Art.art[name]
-  local n = M.image(s, root, name, x, y, w, h, color)
-  gui.set_slice9(n, vmath.vector4(a.slice, a.slice, a.slice, a.slice))
-  gui.set_size(n, vmath.vector3(w * s.css * SCALE, h * s.css * SCALE, 0))
-  gui.set_scale(n, vmath.vector3(1 / SCALE, 1 / SCALE, 1))
-  return n
-end
-
--- An image at its natural logical size, top-left at (x, y); `k` scales it.
-function M.sprite(s, root, name, x, y, k, color)
-  local a = Art.art[name]
-  return M.image(s, root, name, x, y, a.w * (k or 1), a.h * (k or 1), color)
 end
 
 -- A paint tube `h` css px tall in pigment `color`; (x, y) is the top-left of its box (w = h * 44 / 84).

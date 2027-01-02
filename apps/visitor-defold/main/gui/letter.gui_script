@@ -14,7 +14,6 @@ local Overlays = require "lua.overlays"
 local Cursor = require "lua.cursor"
 local UI = require "lua.decor_ui"
 local Notes = require "lua.art_notes"
-local PaintArt = require "lua.paint_art"
 local Site = require "main.site"
 local Net = require "lua.net"
 local Dobo = require "main.ui_kit.dobo"
@@ -137,14 +136,12 @@ end
 
 local DARK = rgba("5b3425")
 
--- A paint-art picture at a CSS box (frames 9-slice), relative to the sheet's centre like `picture`; `color` tints white fills.
+-- A paint-art picture at a CSS box, relative to the sheet's centre like `picture`; `color` tints white fills.
 local function art(self, name, r, origin, css, parent, color)
-  local a = PaintArt.art[name]
   local n = gui.new_box_node(vmath.vector3(), vmath.vector3(r.w * 3, r.h * 3, 0))
   gui.set_pivot(n, gui.PIVOT_NW)
   gui.set_texture(n, "paintart")
   gui.play_flipbook(n, name)
-  if a.slice then gui.set_slice9(n, vmath.vector4(a.slice, a.slice, a.slice, a.slice)) end
   if color then gui.set_color(n, color) end
   gui.set_scale(n, vmath.vector3(css / 3, css / 3, 1))
   gui.set_position(n, vmath.vector3((r.x - origin.x) * css, (origin.y - r.y) * css, 0))

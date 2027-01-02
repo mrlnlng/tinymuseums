@@ -176,3 +176,11 @@ test("pondgame: easing a tight line keeps progress, slack loses it", function()
   local slack = G.step_reel(eased, false, false, 0.35, seeded(11))
   ok(slack.progress < eased.progress)
 end)
+
+test("pondgame: every cast power lands inside the water", function()
+  local A = require "lua.pondambience"
+  for power = 0, 100 do
+    local at = G.landing_for_power(power / 100)
+    ok(A.inside_polygon(A.WATER, at.x, at.y), "cast " .. power)
+  end
+end)

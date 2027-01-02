@@ -713,6 +713,7 @@ local function build(self)
   -- The reveal card.
   -- pond-reveal-dim: rgb(4 8 18) from 48% in the middle to 86% at the edges, where the card leaves it showing.
   self.reveal_cinema = cinema_pool(self, 48)
+  self.cinema_name = text(self, "title", CREAM)
   -- Keep the expanded settings above the action dock on short, landscape screens.
   local settings_layer = self.reveal_cinema[1].node
   for _, n in ipairs(plate_nodes(self.settings)) do gui.move_below(n, settings_layer) end
@@ -2538,11 +2539,29 @@ local function layout_tackle(self)
   show(self.bubble, cast and gold)
   if not cast then self.float_key = nil; finish_pool(self.reel_cinema); return end
   local bob, rest = V.bobber(s, rod.tip, self.clock, still(self))
+  local compact = self.phone or math.min(self.W, self.H) < 470
+  local lily_x, lily_y
   if pose then
-    bob = pose
-    local unit = math.max(.52, math.min(1.35, math.min(self.W / 490, self.H / 350)))
+    local anchor = s.landing.x - .11
+    local function point(p)
+      local x, y = V.point(w, p)
+      if compact then
+        local enter = math.min(1, progress / .15)
+        x = x + (p.x - anchor) * self.W * .30 * enter
+        x = math.max(self.W * .19, math.min(self.W * .76, x))
+        y = math.max(self.H * .31, math.min(self.H * .67, y))
+      end
+      return x, y
+    end
+    local fx, fy = point(pose)
+    bob = { x = (fx - w.x) / w.w, y = (fy - w.y) / w.h }
+    if pose.wrap then
+      local lx, ly = point({ x = pose.lx, y = pose.ly })
+      lily_x, lily_y = (lx - w.x) / w.w, (ly - w.y) / w.h
+    end
     local age = s.phase == "landing" and (self.clock - (self.land_fx_at or self.clock)) or 0
-    Cinema.reel_layer(self.reel_cinema.paint, style, progress, s.landing, function(p) return V.point(w, p) end, unit, age)
+    Cinema.reel_layer(self.reel_cinema.paint, style, progress, s.landing, point,
+      Cinema.reel_unit(self.W, self.H, compact), age)
   elseif s.phase == "landing" then
     bob = { x = rod.tip.x - 0.01, y = rod.tip.y + 0.04 }
   end
@@ -2554,11 +2573,12 @@ local function layout_tackle(self)
   local fx, fy, fw, fh
   if bait_art then
     -- The shop's bait icon sits where the float was, at the float's width; its lower edge is on the water.
-    local bw, bh = place_art(self, self.bobber, bait_art, bx, by + 1, 21, 30)
+    local k = pose and compact and 1.2 or 1
+    local bw, bh = place_art(self, self.bobber, bait_art, bx, by + 1, 21 * k, 30 * k)
     fx, fy, fw, fh = bx - bw / 2, by + 1 - bh / 2, bw, bh
   else
     -- No bait selected: keep the float drawing, including the taller hooked float in flight.
-    fw = 18
+    fw = pose and compact and 22 or 18
     fh = fw * (s.phase == "flying" and 124 or 80) / 84
     gui.play_flipbook(self.bobber, float_art)
     place(self, self.bobber, { x = bx - fw / 2, y = by - fh * 0.42, w = fw, h = fh })
@@ -2586,7 +2606,7 @@ local function layout_tackle(self)
     if pose and pose.wrap then
       local mid_x, mid_y = (p0.x + 2 * p1.x + p2.x) / 4, (p0.y + 2 * p1.y + p2.y) / 4
       local pull = math.sin(math.pi * t) ^ 2 * pose.wrap
-      x, y = x + (pose.lx - mid_x) * pull, y + (pose.ly - mid_y) * pull
+      x, y = x + (lily_x - mid_x) * pull, y + (lily_y - mid_y) * pull
     end
     return V.point(w, { x = x, y = y })
   end
@@ -2597,7 +2617,7 @@ local function layout_tackle(self)
     local seg = self.line[i]
     local len = math.sqrt((zx - ax) ^ 2 + (zy - ay) ^ 2)
     gui.set_position(seg, vmath.vector3(self.ox + ((ax + zx) / 2 + shake) * self.scale, self.oy + (self.H - (ay + zy) / 2) * self.scale, 0))
-    gui.set_size(seg, vmath.vector3((len + 0.6) * self.scale, (s.phase == "reeling" and 1.8 + tension * 1.4 or 1.8) * self.scale, 0))
+    gui.set_size(seg, vmath.vector3((len + 0.6) * self.scale, (s.phase == "reeling" and (pose and compact and 2.65 or 1.8) + tension * 1.4 or 1.8) * self.scale, 0))
     gui.set_rotation(seg, vmath.vector3(0, 0, math.deg(math.atan2(-(zy - ay), zx - ax))))
     gui.set_color(seg, vmath.vector4(r, g, b, 0.92))
     ax, ay = zx, zy
@@ -2929,6 +2949,12 @@ end
 -- right, as in 5-caught.png. Richer reveal fields (wager, chain bonus, treasure, trophy, guest note,
 -- breakdown) ride as one short line so the card still fits a 283 px landscape phone.
 local function layout_card2(self)
+  -- Restore the original per-node opacity before layout reuses the card's nodes on the next frame.
+  if self.card_blend_colors then
+    for n, color in pairs(self.card_blend_colors) do gui.set_color(n, color) end
+    self.card_blend_colors = nil
+  end
+  show(self.cinema_name, false)
   local v = self.reveal
   local nodes = { self.dim, self.card_water, self.card_edge, self.card, self.tier_pill, self.tier, self.card_hint, self.catch_art,
     self.gold_art, self.catch_name, self.catch_size, self.crown, self.variant_pill, self.variant, self.pearl_pill_edge,
@@ -2947,27 +2973,51 @@ local function layout_card2(self)
   self.boxes.card, self.boxes.bank, self.boxes.use_bait, self.boxes.breakdown, self.boxes.journal = nil, nil, nil, nil, nil
   self.boxes.share = nil
   self.card_shown = v ~= nil
-  local cinema = self.reveal_fx
+  local cinema, card_mix = self.reveal_fx, 1
   if v and cinema and cinema.view == v and not self.settled and not still(self) then
-    local t = (self.clock - self.reveal_at) / cinema.duration
-    if t < 1 then
-      local land = self.s.landing
-      local point = { x = land.x - .2, y = land.y + .012 }
-      local px, py
-      if self.up then px, py = U.water(point, self.up) else px, py = V.point(self.world, point) end
-      local art = V.catch_of(v.species, v.variant)
-      Cinema.reveal_layer(self.reveal_cinema.paint, "catch-" .. art.id, cinema.style, t, self.W, self.H,
-        math.max(0, math.min(self.W, px)), math.max(0, math.min(self.H * .85, py)), first_person(self))
-      finish_pool(self.reveal_cinema)
-      return
+    local u, blend, hero = Cinema.reveal_timing(cinema.style, self.clock - self.reveal_at)
+    card_mix = blend
+    local land = self.s.landing
+    local point = { x = land.x - .2, y = land.y + .012 }
+    local px, py
+    if self.up then px, py = U.reel_point(point, land, 1, self.up, first_person(self))
+    else px, py = V.point(self.world, point) end
+    local art = V.catch_of(v.species, v.variant)
+    Cinema.reveal_layer(self.reveal_cinema.paint, "catch-" .. art.id, cinema.style, u, self.W, self.H,
+      math.max(0, math.min(self.W, px)), math.max(0, math.min(self.H * .85, py)), first_person(self), hero)
+    local name_alpha = math.min(1, math.max(0, (u - .69) / .19)) * hero
+    if name_alpha > 0 then
+      local unit = math.min(self.W / 415, self.H / 325, 1.7)
+      local name_y = self.H * .42 + unit * 113
+      put_text(self, self.cinema_name, art.name, 0, 0, 27 * unit)
+      local font = math.min(27 * unit, 27 * unit * (self.W - 36) / math.max(1, width_of(self, self.cinema_name)))
+      put_text(self, self.cinema_name, art.name, self.W / 2, name_y, font)
+      local w = math.min(self.W - 14, width_of(self, self.cinema_name) + 30 * unit)
+      self.reveal_cinema.paint("fish", "round", self.W / 2, name_y, w, 38 * unit, 0x223441, name_alpha * .94)
+      gui.set_color(self.cinema_name, rgb(0xfff8ea, name_alpha))
+      show(self.cinema_name, true)
     end
   end
   finish_pool(self.reveal_cinema)
-  if not v then return end
+  if not v or card_mix <= 0 then return end
+
+  local function blend_card()
+    if card_mix >= 1 then return end
+    local originals = {}
+    for _, n in ipairs(nodes) do
+      if gui.is_enabled(n) and not originals[n] then
+        local color = gui.get_color(n)
+        originals[n] = color
+        gui.set_color(n, vmath.vector4(color.x, color.y, color.z, color.w * card_mix))
+      end
+    end
+    self.card_blend_colors = originals
+    self.boxes.bank, self.boxes.journal, self.boxes.share, self.boxes.use_bait, self.boxes.breakdown = nil, nil, nil, nil, nil
+  end
 
   local u = P.unit(self.W, self.H, self.phone, self.base and self.base.shrink)
   local chain = chain_of(self)
-  local can_chain = V.can_chain(v, chain.level, self.settled)
+  local can_chain = V.can_chain(v, chain.level, self.settled or card_mix > 0 and cinema and cinema.view == v)
   local variant_row = T.VARIANT_BY_ID[v.variant]
   local variant_label = (variant_row and variant_row.label or "Basic")
   local tier_label = T.TIER_LABEL[v.tier] or "Common"
@@ -2992,7 +3042,8 @@ local function layout_card2(self)
   local extra_text = table.concat(extras, " · ")
   if self.up then
     local card = Up.layout_card(self, v, { extra = extra_text, variant = variant_label, tier = tier_label, can_chain = can_chain })
-    if Session.hooks and self.reveal_probed ~= v then
+    blend_card()
+    if card_mix >= 1 and Session.hooks and self.reveal_probed ~= v then
       self.reveal_probed = v
       probe(("TM_FISH card %s %s %s card=%.1f,%.1f,%.1f,%.1f upright"):format(tostring(v.tier), tostring(v.variant), tostring(v.species), card.x, card.y, card.w, card.h))
       for _, name in ipairs({ "bank", "journal", "share", "use_bait" }) do
@@ -3109,7 +3160,8 @@ local function layout_card2(self)
     gui.set_pivot(self.card_share_label, gui.PIVOT_CENTER)
     self.boxes.share = r
   end
-  if Session.hooks and self.card_rect_probe ~= v then
+  blend_card()
+  if card_mix >= 1 and Session.hooks and self.card_rect_probe ~= v then
     self.card_rect_probe = v
     probe_image(self, "catch.frame", "card-wood", { x = ax + (ab - frame_w) / 2, y = ay + (ab - frame_h) / 2,
       w = frame_w, h = frame_h }, "fishing_ui")
@@ -3281,7 +3333,7 @@ local function reveal(self, view, found)
     local style = Cinema.reveal_style(view, self.prefs.catch_fx)
     local duration = Cinema.DURATION[style]
     self.reveal_fx = { view = view, style = style, duration = duration }
-    settle = duration
+    settle = Cinema.card_at(style) + Cinema.DISSOLVE
   end
   local serial = self.reveal_serial + 1
   self.reveal_serial = serial

@@ -62,6 +62,15 @@ function M.water(p, up)
   return 288 - 110 * near, up.shore + (up.tall and 92 or 72) + near * 0.6 * (up.deep - up.shore), 1 + 0.25 * near
 end
 
+function M.reel_point(p, landing, progress, up, first)
+  local middle = landing.x - .10
+  local cx, cy = M.water({ x = middle }, up)
+  local x = clamp(cx + (p.x - middle) * (first and 675 or 595), 59, M.W - 75)
+  local y = clamp(cy - (p.x - middle) * 300 + (p.y - landing.y - .012 * progress) * 870,
+    up.shore + 52, up.deep - 108)
+  return x, y
+end
+
 -- A point near the net's spot, spread so that the scoop's reach is easy to see.
 M.NET = { x = 200, across = 1500, down = 1500 }
 function M.net_y(up) return up.shore + 0.6 * (up.deep - up.shore) end
@@ -79,7 +88,7 @@ function M.rod(s, flight, up, extra_lean, first_person)
   elseif s.phase == "reeling" then lean = lean + 3 + 5 * (s.reel and s.reel.tension or 0) end
   lean = lean + (extra_lean or 0)
   local x, y, k = 88, up.deep - (up.tall and 66 or 52), up.tall and 0.29 or 0.215
-  if first_person then x, y, k = x - 18, y + 22, k * 1.16 end
+  if first_person then x, y, k, lean = x - 30, y + 34, k * 1.1, lean - 5 end
   local a = math.rad(lean)
   local function at(px, py)
     local dx, dy = (px - 69) * k, (py - 1170) * k

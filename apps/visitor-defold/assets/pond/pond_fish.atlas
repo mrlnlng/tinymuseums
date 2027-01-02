@@ -113,6 +113,9 @@ images {
   image: "/assets/pond/disc.png"
 }
 images {
+  image: "/assets/pond/cinema-glow.png"
+}
+images {
   image: "/assets/pond/soft-disc.png"
 }
 images {

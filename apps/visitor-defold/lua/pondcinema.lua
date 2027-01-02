@@ -19,7 +19,21 @@ function M.choice(row, prefs, next_choice)
   return row.choices[index], row.names[index]
 end
 
-M.DURATION = { moon = 1.85, curtain = 1.27, postcard = 1.40, bubble = 1.22 }
+M.DURATION = { moon = 2.65, curtain = 2.15, postcard = 2.25, bubble = 2.10 }
+M.HOLD, M.DISSOLVE = .65, .51
+
+function M.card_at(style) return M.DURATION[style] + M.HOLD end
+
+function M.reveal_timing(style, elapsed)
+  local handoff = (elapsed - M.card_at(style)) / M.DISSOLVE
+  -- Let the hero art recede before the card's second fish illustration comes into focus.
+  return clamp(elapsed / M.DURATION[style]), smooth((handoff - .35) / .65), 1 - smooth(handoff / .57)
+end
+
+-- Give short screens larger shapes instead of scaling details down with the pond.
+function M.reel_unit(w, h, compact)
+  return compact and 1.2 or math.max(.82, math.min(1.35, math.min(w / 490, h / 350)))
+end
 M.ACCENT = { moon = 0.70, curtain = 0.40, postcard = 0.74, bubble = 0.62 }
 
 function M.reveal_style(view, pref)
@@ -45,7 +59,7 @@ function M.reel_pose(style, progress, landing)
       lx = lx, ly = ly, wrap = orbit, angle = theta, heat = orbit, lean = -6 * orbit + 13 * smooth((p - .77) / .23) }
   end
   local charge = smooth(p / .57)
-  local sprint = clamp((p - .56) / .44) ^ 2.2
+  local sprint = clamp((p - .36) / .64) ^ 1.6
   return { x = mix(landing.x + .018 * charge, landing.x - .2, sprint),
     y = y - .022 * sin(pi * sprint), heat = charge, sprint = sprint, lean = -12 * charge + 23 * sprint }
 end
@@ -70,58 +84,72 @@ end
 function M.reel_layer(paint, style, p, landing, point, unit, age)
   local pose = M.reel_pose(style, p, landing)
   local x, y = point(pose)
-  local fade = 1 - smooth(age / .45)
+  local fade = 1 - smooth(age / .66)
   if fade <= 0 then return end
   if style == "comet" then
     local strength = fade * pose.heat
-    paint("fish", "soft-disc", x, y, 120 * unit, 92 * unit, 0xffbe64, strength * .75)
-    for i = 1, 12 do
-      local back = p - i * .025 - age * .32
-      if back > .53 then
+    paint("fish", "cinema-glow", x, y, 133 * unit, 91 * unit, 0xffb04e, strength * .92)
+    local arc = (23 + 22 * pose.sprint) * unit
+    ring(paint, x, y + 3, arc, strength * .92, 0xffe6a1)
+    paint("fish", "ring", x, y + 2, (33 + pose.sprint * 8) * unit, 15 * unit, 0xfff2c5, strength)
+    for i = 8, 1, -1 do
+      local back = p - i * .048 - age * .30
+      if back > .33 then
         local tx, ty = point(M.reel_pose(style, back, landing))
-        local alpha = strength * (1 - i / 13)
-        paint("fish", "soft-disc", tx + 8 * unit, ty + 3 * unit, (38 + i * 4) * unit, 9 * unit, 0xffe397, alpha)
-        if i % 3 == 0 then paint("fish", "emoji-star", tx + 6 * unit, ty - 9 * unit, 11 * unit, 11 * unit, 0xffefb4, alpha, i * 21) end
+        local alpha = strength * (1 - i / 10)
+        local dx, dy = x - tx, y - ty
+        local turn = math.deg(math.atan2(-dy, dx))
+        paint("fish", "disc", tx, ty, (28 + i * 2) * unit, (13 - i * .55) * unit, 0xc77628, alpha, turn)
+        paint("fish", "disc", tx, ty, (23 + i * 2) * unit, (7 - i * .42) * unit, 0xffefae, alpha, turn)
+        if i % 2 == 0 then paint("fish", "emoji-star", tx, ty - (11 + i) * unit, 17 * unit, 17 * unit, 0xffefb4, alpha, i * 21) end
       end
     end
-    ring(paint, x, y + 3, (19 + 45 * pose.sprint) * unit, strength * .65, 0xffdf91)
   elseif style == "deep" then
     local depth = pose.depth
-    paint("fish", "soft-disc", x, y, (46 + 70 * depth) * unit, 30 * unit, 0x153854, depth * fade)
-    ring(paint, x, y - depth * 24 * unit, (23 + depth * 53) * unit, fade * .78, 0x9fefff)
-    for i = 1, 10 do
-      local q = p - .2 - i * .051 + age * .6
-      if q > 0 and q < .35 then
-        local bx, by = point(M.reel_pose(style, .2 + i * .051, landing))
-        local d = (4 + i % 4) * unit
-        paint("fish", "disc", bx + sin(i * 2) * 12 * unit, by - q * 148 * unit,
-          d, d, 0xd9faff, fade * sin(q / .35 * pi))
+    local surface = y - depth * 32 * unit
+    paint("fish", "cinema-glow", x, y, (72 + 63 * depth) * unit, (34 + 24 * depth) * unit, 0x17485b, depth * fade * .82)
+    paint("fish", "fish-shadow", x - 8 * unit, y, (30 + 59 * depth) * unit, (14 + 19 * depth) * unit,
+      0x1b5971, depth * fade, -12)
+    ring(paint, x, surface, (29 + depth * 43) * unit, fade * .88, 0x9fefff)
+    paint("fish", "ring", x, surface, (52 + depth * 45) * unit, (13 + depth * 12) * unit, 0xcdffff, fade * .86)
+    for i = 1, 9 do
+      local q = p - .15 - i * .068 + age * .6
+      if q > 0 and q < .40 then
+        local bx, by = point(M.reel_pose(style, .15 + i * .068, landing))
+        local d = (8 + i % 4 * 2) * unit
+        paint("fish", "ring", bx + sin(i * 2) * 13 * unit, by - q * 124 * unit,
+          d, d, 0xd9faff, fade * sin(q / .40 * pi))
       end
     end
   else
     local lx, ly = point({ x = pose.lx, y = pose.ly })
     local release = smooth((p - .72) / .28)
-    paint("props", "lily-pad", lx, ly, 71 * unit, 30 * unit, 0xffffff, fade * smooth(p / .17),
-      -pose.wrap * 12 + sin(release * pi * 2 + age * 18) * 13 * fade * release)
-    ring(paint, lx, ly, (30 + 56 * release + age * 74) * unit, fade * math.max(pose.wrap, release), 0xe0f4a8)
+    paint("props", "lily-pad", lx, ly, 91 * unit, 51 * unit, 0xffffff, fade * smooth(p / .17),
+      -pose.wrap * 18 + sin(release * pi * 2 + age * 18) * 18 * fade * release)
+    ring(paint, lx, ly + 7 * unit, (38 + 49 * release + age * 61) * unit, fade * math.max(pose.wrap, release), 0xe0f4a8)
+    paint("fish", "ring", lx, ly + 5 * unit, (101 + 51 * release) * unit, 43 * unit,
+      0xedffba, fade * pose.wrap * .92)
+    paint("fish", "ring", lx, ly + 8 * unit, (113 + 51 * release) * unit, 48 * unit,
+      0xffabc8, fade * pose.wrap * .7)
+    paint("fish", "ring", x, y, 31 * unit, 17 * unit, 0xfff7ce, fade * pose.wrap)
     for i = 1, 8 do
       local back = p - i * .03
-      if back > .16 then
+      if back > .12 then
         local tx, ty = point(M.reel_pose(style, back, landing))
-        paint("fish", "disc", tx, ty + 3 * unit, (10 + i) * unit, 4 * unit, 0xeaffbd, fade * (1 - i / 9) * .75)
+        paint("fish", "disc", tx, ty + 3 * unit, (12 + i) * unit, 7 * unit,
+          i % 2 == 0 and 0xffb6d3 or 0xf6ffc7, fade * (1 - i / 9) * .96, i * 19)
       end
     end
     particles(paint, lx, ly, (p - .76) * 1.6 + age * 2, unit * .56, 0xffcad5, "disc", 10)
   end
 end
 
-function M.reveal_layer(paint, fish, style, u, w, h, from_x, from_y, first)
-  local unit = math.min(w / 530, h / 365, 1.7)
+function M.reveal_layer(paint, fish, style, u, w, h, from_x, from_y, first, opacity)
+  local unit = math.min(w / 415, h / 325, 1.7)
   local cx, cy = w * .5, h * .42
   local size = unit * (first and 157 or 136)
   local age = clamp(u)
-  local handoff = smooth((age - .83) / .17)
-  local base = 1 - handoff
+  local base = opacity or 1
   local rise = out((age - .09) / .54)
   local x, y = mix(from_x, cx, rise), mix(from_y, cy, rise)
   local function fx(texture, art, px, py, fw, fh, tint, alpha, angle)
@@ -132,7 +160,7 @@ function M.reveal_layer(paint, fish, style, u, w, h, from_x, from_y, first)
     local night = smooth(age / .33)
     local focus = smooth((age - .37) / .37)
     fx("fish", "white", cx, h * .5, w, h, 0x14234d, .87 * night)
-    fx("fish", "soft-disc", cx, cy, unit * 319, unit * 302, 0x87a9ff, .90 * night)
+    fx("fish", "cinema-glow", cx, cy, unit * 352, unit * 330, 0x88acff, .98 * night)
     fx("fish", "disc", cx, cy - 20 * unit, 128 * unit, 128 * unit, 0xc7e2ff, night)
     fx("fish", "disc", cx + 5 * unit, cy - 24 * unit, 122 * unit, 122 * unit, 0x273361, night)
     fx("fish", "rays", cx, cy, 379 * unit, 367 * unit, 0x9eb7fc, .68 * focus, age * 32)
@@ -198,20 +226,20 @@ function M.reveal_layer(paint, fish, style, u, w, h, from_x, from_y, first)
     fish_size = size * mix(.25, .81, lift) * (1 + .21 * smooth(pop * 5) + .10 * sin(pop * pi * 2) * (1 - pop))
     local d = (55 + lift * 158) * unit
     if age < .62 then
-      fx("fish", "soft-disc", x, y, d, d, 0xdcbcff, .88)
-      fx("fish", "bubble", x, y, d * (1 + wobble * .09), d * (1 - wobble * .08), 0xe0e9ff, .95)
+      fx("fish", "cinema-glow", x, y, d * 1.22, d * 1.22, 0xd6a8ff, .84)
+      fx("fish", "ring", x, y, d * (1 + wobble * .09), d * (1 - wobble * .08), 0xf7e5ff, .93)
       for i = 1, 6 do
         local theta = age * 7 + i * pi / 3
-        fx("fish", "bubble", x + cos(theta) * d * .55, y + sin(theta) * d * .43,
+        fx("fish", "ring", x + cos(theta) * d * .55, y + sin(theta) * d * .43,
           20 * unit, 20 * unit, i % 2 == 0 and 0xffd7f6 or 0xcaffff, lift * .88)
       end
     else
       for i = 1, 2 do
         local q = clamp((pop - (i - 1) * .25) / .75)
         local span = (106 + 143 * out(q)) * unit
-        fx("props", "ripple-a", x, y, span, span * .75, i == 1 and 0xffcffa or 0xc8fcff, sin(pi * q))
+        fx("fish", "ring", x, y, span, span * .75, i == 1 and 0xffcffa or 0xc8fcff, sin(pi * q))
       end
-      particles(fx, x, y + 15 * unit, pop, unit, 0xffd3f5, "bubble", 22)
+      particles(fx, x, y + 15 * unit, pop, unit, 0xffd3f5, "ring", 22)
     end
   end
   fx("fish", fish, x, y, fish_size, fish_size, 0xffffff, smooth(age / .17), fish_angle)

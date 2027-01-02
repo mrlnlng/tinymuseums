@@ -104,3 +104,17 @@ test("pond upright: the stamps, streak and luck share a bar that clears the sign
   U.purse(h, up, 110, { { slim = true }, { slim = true } }, { 50, 40 })
   ok(h.chips[1].bare and not h.chips[2].bare, "many stamps push the luck below")
 end)
+
+test("the portrait reel choreography has room to travel in both viewpoints", function()
+  local U = require "lua.pondupright"
+  for _, height in ipairs({ 640, 844 }) do
+    local up = U.frame(390, height)
+    for _, first in ipairs({ false, true }) do
+      local landing = { x = .53, y = .80 }
+      local x0, y0 = U.reel_point(landing, landing, 0, up, first)
+      local x1, y1 = U.reel_point({ x = .33, y = .812 }, landing, 1, up, first)
+      ok(x0 - x1 >= 110, "reel path is compressed on a narrow phone")
+      ok(y1 > y0 and y1 <= up.deep - 108, "end of reel competes with foreground controls")
+    end
+  end
+end)

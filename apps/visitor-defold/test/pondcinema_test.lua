@@ -56,3 +56,19 @@ test("the reel and reveal effects stay within their GUI node pools", function()
     end
   end
 end)
+
+test("a completed reveal holds before the hero fades and the stats card appears", function()
+  for style, duration in pairs(C.DURATION) do
+    local u, card, hero = C.reveal_timing(style, duration + .30)
+    eq(u, 1)
+    eq(card, 0)
+    eq(hero, 1)
+    local handoff = C.card_at(style)
+    u, card, hero = C.reveal_timing(style, handoff + C.DISSOLVE * .48)
+    ok(card > 0 and card < .25, "card entered too early")
+    ok(hero > 0 and hero < .25, "hero illustration competes with card")
+    u, card, hero = C.reveal_timing(style, handoff + C.DISSOLVE + .01)
+    eq(card, 1)
+    eq(hero, 0)
+  end
+end)

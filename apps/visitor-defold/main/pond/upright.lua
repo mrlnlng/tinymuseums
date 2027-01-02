@@ -109,10 +109,11 @@ local function oval(self, n, x, y, w, h, alpha)
 end
 
 -- The paw closes on the handle of the rod, or of the net.
-local function hold(self, rod)
+local function hold(self, rod, drop)
   local n, up = self.upn, self.up
-  local k, x, y = up.tall and 1 or 108 / 128, rod.x, rod.y
-  K.place(self, n.rod, { x = rod.middle.x - rod.w / 2, y = rod.middle.y - rod.h / 2, w = rod.w, h = rod.h })
+  drop = drop or 0
+  local k, x, y = up.tall and 1 or 108 / 128, rod.x - drop * .27, rod.y + drop
+  K.place(self, n.rod, { x = rod.middle.x - rod.w / 2 - drop * .27, y = rod.middle.y - rod.h / 2 + drop, w = rod.w, h = rod.h })
   gui.set_rotation(n.rod, vmath.vector3(0, 0, -rod.turn))
   K.place(self, n.paw, { x = x - 3 - 112 * k, y = y - 2 - 55 * k, w = 190 * k, h = 260 * k })
   K.show(n.paw, true)
@@ -148,7 +149,7 @@ local IN_WATER = { waiting = true, bite = true, reeling = true, landing = true }
 function M.layout_scene(self)
   local n, s, up, calm = self.upn, self.s, self.up, K.still(self)
   for _, list in ipairs({ n.net_fish, n.rings, n.splashes, n.line, n.fish }) do K.hide(list) end
-  K.hide({ n.scoop, n.float, n.bubble, n.splash, n.treasure, n.net, n.rod })
+  K.hide({ n.scoop, n.float, n.bubble, n.splash, n.treasure, n.net, n.rod, n.paw })
   -- 0 to 1 and back, every `seconds`.
   local function sway(seconds) return calm and 0 or (1 - math.cos(self.clock / seconds * math.pi * 2)) / 2 end
   local pop = self.score_at and self.clock - self.score_at < 0.6 and V.score_pop(self.clock - self.score_at, calm) or 1
@@ -180,6 +181,17 @@ function M.layout_scene(self)
     return net_scene(self)
   end
 
+  if s.phase == "reveal" and self.reveal_fx then
+    K.finish_pool(n.reel_cinema)
+    local u = math.max(0, math.min(1, (self.clock - self.reveal_at) / .38))
+    if u < 1 and not calm then
+      local rod = U.rod(s, 0, up, nil, K.first_person(self))
+      hold(self, rod, (1 - (1 - u) ^ 2) * self.H * .47)
+      K.show(n.rod, true)
+    end
+    return
+  end
+
   local tension, progress = s.reel and s.reel.tension or 0, s.reel and s.reel.progress or 0
   local flight = s.phase == "flying" and math.min(1, s.elapsed / G.FLIGHT_SECONDS) or 0
   local pose, style
@@ -187,18 +199,23 @@ function M.layout_scene(self)
     style = K.reel_style(self)
     pose = Cinema.reel_pose(style, progress, s.landing)
   end
-  local rod = U.rod(s, flight, up, pose and -pose.lean * .7, K.first_person(self))
+  local first = K.first_person(self)
+  local rod = U.rod(s, flight, up, pose and -pose.lean * .9, first)
   hold(self, rod); K.show(n.rod, true)
   local tip = rod.tip
   local x, y, k = U.water({ x = s.landing.x - progress * 0.2 }, up)
+  -- Ease the float and its effects into the wider composition together.
+  local enter = math.min(1, progress / .15)
+  enter = enter * enter * (3 - 2 * enter)
   local function point(p)
-    local px, py = U.water(p, up)
-    return px, py + (p.y - s.landing.y - .012 * progress) * 640
+    local sx, sy = U.water(p, up)
+    local px, py = U.reel_point(p, s.landing, progress, up, first)
+    return sx + (px - sx) * enter, sy + (py - sy) * enter
   end
   if pose then
     x, y = point(pose)
     local age = s.phase == "landing" and (self.clock - (self.land_fx_at or self.clock)) or 0
-    Cinema.reel_layer(n.reel_cinema.paint, style, progress, s.landing, point, .92, age)
+    Cinema.reel_layer(n.reel_cinema.paint, style, progress, s.landing, point, Cinema.reel_unit(self.W, self.H, true), age)
   end
   K.finish_pool(n.reel_cinema)
   local running = s.phase == "reeling" and s.reel and s.reel.run_active
@@ -257,8 +274,11 @@ function M.layout_scene(self)
     by = s.phase == "bite" and taut or s.phase == "reeling" and slack + (by - slack) * tension or slack
   end
   local r, g, b = V.line_colour(tension)
+  if pose and pose.wrap and tension < G.DANGER_TENSION then
+    r, g, b = 1 - pose.wrap * .24, 1, 1 - pose.wrap * .35
+  end
   local shake = V.line_shake(self.clock, running, calm)
-  local thick = 2 + tension * 1.2
+  local thick = (pose and 3.1 or 2) + tension * 1.2
   local ax, ay = rod.reel.x, rod.reel.y
   for i, seg in ipairs(n.line) do
     local t = (i - 1) / (#n.line - 1)

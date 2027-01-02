@@ -1,7 +1,6 @@
 import { grantSweep, hit, sweepRoom } from '@tiny/core'
 import { json, limited } from '@/shared/lib/member-route'
-import { readJsonBody } from '@/shared/lib/read-json-body'
-import { roomEditor } from '../../editor'
+import { readRoomBody, roomEditor } from '../../editor'
 
 const MAX_BODY_BYTES = 8 * 1024
 const PER_EDITOR = { limit: 30, windowSeconds: 60 }
@@ -23,17 +22,9 @@ export async function POST(
     if (!rate.allowed) return limited(rate)
   }
 
-  const parsed = await readJsonBody(request, MAX_BODY_BYTES)
-  if (!parsed.ok) {
-    return parsed.error === 'too_large'
-      ? json({ error: 'too_large' }, 413)
-      : json({ error: 'invalid' }, 400)
-  }
-  const body = (typeof parsed.body === 'object' && parsed.body !== null ? parsed.body : {}) as {
-    ids?: unknown
-    done?: unknown
-    tzOffset?: unknown
-  }
+  const parsed = await readRoomBody(request, MAX_BODY_BYTES)
+  if (!parsed.ok) return parsed.response
+  const { body } = parsed
   const ids = Array.isArray(body.ids)
     ? body.ids.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 40).slice(0, 24)
     : []

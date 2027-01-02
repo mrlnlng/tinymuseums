@@ -2,6 +2,7 @@ import type { WalletView } from '@tiny/core'
 import { localDay } from '@tiny/core/economy'
 import { readLocal, writeLocal } from '@/shared/lib/browser-storage'
 import { defaultStore } from '@/shared/lib/slots'
+import { isRecord } from '@/shared/lib/validate'
 import { track } from '@/shared/lib/visit'
 import { tzOffsetNow, type ClaimRequest } from './lib/claim.ts'
 import { CARRY_CAP, carryPrune, carryRemove, chunk, type CarryEntry } from './lib/carry.ts'
@@ -32,10 +33,6 @@ let flushQueued = false
 let retryTimer: number | null = null
 const cappedTracked = new Set<string>()
 const walletListeners = new Set<() => void>()
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function isRequest(value: unknown): value is ClaimRequest {
   return isRecord(value) && typeof value.source === 'string' && typeof value.tzOffset === 'number'

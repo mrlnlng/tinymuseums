@@ -1,13 +1,11 @@
+import { isRecord } from '../../../shared/lib/validate.ts'
+
 export const MAX_WALLET_BODY_BYTES = 56 * 1024
 export const MAX_CLAIM_BATCH = 64
 
 export type ParsedWalletClaim =
   | { kind: 'single'; request: Record<string, unknown> }
   | { kind: 'batch'; requests: Record<string, unknown>[] }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function integerOffset(value: unknown): number | null {
   let number: number

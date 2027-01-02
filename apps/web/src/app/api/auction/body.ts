@@ -1,13 +1,11 @@
+import { isRecord } from '../../../shared/lib/validate.ts'
+
 export const MAX_AUCTION_BODY_BYTES = 1024
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** The reserve presets (spec 9.3); the domain turns one into the lot's reserve price. */
 export type Reserve = 'none' | 'fair' | 'firm' | 'proud'
 const RESERVES: readonly Reserve[] = ['none', 'fair', 'firm', 'proud']
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 export function isUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID.test(value)

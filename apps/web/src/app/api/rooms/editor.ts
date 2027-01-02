@@ -1,7 +1,9 @@
 import { canEdit, getRoom, type RoomRow } from '@tiny/core'
 import { currentMember } from '@/shared/lib/member-session'
 import { checkMemberMutation, json } from '@/shared/lib/member-route'
+import { readJsonBody } from '@/shared/lib/read-json-body'
 import { currentArtist, isHallOwner } from '@/shared/lib/session'
+import { isRecord } from '@/shared/lib/validate'
 
 export type RoomEditor =
   | { ok: true; room: RoomRow; actor: { memberId: string | null; isOwnerArtist: boolean }; editorId: string | null }
@@ -29,4 +31,17 @@ export async function roomEditor(request: Request, slug: string, requireJson: bo
   const denied = checkMemberMutation(request, requireJson, session?.native ?? false)
   if (denied) return { ok: false, response: denied }
   return { ok: true, room, actor, editorId: actor.memberId ?? artist?.id ?? null }
+}
+
+/** Reads a room edit's JSON. A body that is not an object reads as an empty one. */
+export async function readRoomBody(
+  request: Request,
+  maxBytes: number,
+): Promise<{ ok: true; body: Record<string, unknown> } | { ok: false; response: Response }> {
+  const parsed = await readJsonBody(request, maxBytes)
+  if (parsed.ok) return { ok: true, body: isRecord(parsed.body) ? parsed.body : {} }
+  return {
+    ok: false,
+    response: parsed.error === 'too_large' ? json({ error: 'too_large' }, 413) : json({ error: 'invalid' }, 400),
+  }
 }

@@ -1,10 +1,7 @@
 import { isPondJunk, POND_TRADE_MAX, type PondJunkId } from '@tiny/core'
+import { isRecord } from '../../../shared/lib/validate.ts'
 
 export const MAX_POND_BODY_BYTES = 8 * 1024
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 export function catchIdOf(body: unknown): string | null {
   if (!isRecord(body)) return null

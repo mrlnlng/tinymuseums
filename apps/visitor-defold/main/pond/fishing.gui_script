@@ -81,11 +81,9 @@ local function rgb(hex, a)
 end
 local BACKDROP, GRASS = rgb(0x38592c), rgb(0x6c972f)
 local CREAM, WOOD_DARK = rgb(0xfff8ea), rgb(0x5b3a25)
-local INK, INK_SOFT, BAR_TEXT = rgb(0x4a2c1c), rgb(0x8a6a50), rgb(0xfff3df)
 -- pond-only.css --ink / --ink-soft, the HUD and tray's text.
 local INK2, SOFT2, CRIMSON = rgb(0x6d402e), rgb(0x9a7361), rgb(0xc22252)
 local PLATE = rgb(0x2b1a0f, 0.22)
-local TIER_BORDER = { common = rgb(0xd9c9a6), uncommon = rgb(0x9dcf9c), rare = rgb(0x8fbfe8), legendary = rgb(0xf3cf63) }
 -- Hud.tsx chips: edge and fill per kind (museum.css .pond-chip.is-*).
 local CHIP = { [1] = { 0x6d402e, 0xfff8ea }, [2] = { 0xe0892f, 0xfff1dc }, [3] = { 0xe0602f, 0xffe8d8 }, [4] = { 0xc22252, 0xffe3e7 },
   wager = { 0xc99528, 0xfff4d2 }, leaf = { 0x5f9a2e, 0xf2fae6 }, lost = { 0x6d402e, 0xfff8ea } }
@@ -532,70 +530,11 @@ local function build(self)
       value = text(self, "body", INK2, gui.PIVOT_E) }
   end
 
-  -- The cast or reel meter.
-  self.meter_edge = rounded(self, WOOD_DARK)
-  self.meter = rounded(self, CREAM)
-  self.meter_status = text(self, "body", INK, gui.PIVOT_W)
-  self.meter_count = text(self, "body", INK_SOFT, gui.PIVOT_E)
-  self.track_edge = rounded(self, rgb(0x6d402e))
-  self.track = rounded(self, rgb(0xffffff))
-  self.fill = rounded(self, rgb(0xf6a9c1))
-  self.safe = node(self); gui.set_color(self.safe, rgb(0x8fc75a))
-  self.gold = node(self); gui.set_color(self.gold, rgb(0xf6c544))
-  -- Hatched zones (the cast's gold, the reel's danger): a striped strip cut to the zone by a stencil.
-  local function hatched(anim)
-    local clip = node(self)
-    gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
-    gui.set_clipping_visible(clip, false)
-    local strip = node(self, "fish", anim, clip)
-    gui.set_pivot(strip, gui.PIVOT_W)
-    return clip, strip
-  end
-  self.danger, self.danger_strip = hatched("stripes-danger")
-  self.cast_gold, self.cast_gold_strip = hatched("stripes-gold")
-  self.snap = node(self); gui.set_color(self.snap, rgb(0xe0564f))
-  self.marker_ring = node(self, "fish", "disc"); gui.set_color(self.marker_ring, rgb(0x5b3a25))
-  self.marker = node(self, "fish", "disc"); gui.set_color(self.marker, rgb(0xffffff))
-  self.haul_track = rounded(self, rgb(0xe6dcc8))
-  self.haul = rounded(self, rgb(0x4a9ad8))
-  self.reel_fish = node(self, "fish", "reel-fish")
-  self.reel_goal = node(self, "fish", "reel-goal")
-  -- The first hook's tip above the reel meter.
-  self.tip = plate(self, WOOD_DARK, rgb(0xfff8e6), PLATE)
-  self.tip_arrow = node(self); gui.set_color(self.tip_arrow, WOOD_DARK)
-  self.tip_arrow_fill = node(self); gui.set_color(self.tip_arrow_fill, rgb(0xfff8e6))
-  self.tip_strong = text(self, "ui", CRIMSON)
-  self.tip_text = text(self, "body", INK2)
   -- The first-time fisher's step bubble at the top centre (lua/pondtutorial.lua).
   self.tut = plate(self, WOOD_DARK, rgb(0xfff8e6), PLATE)
   self.tut_dot = disc(self, rgb(0xc8234f))
   self.tut_title = text(self, "ui", CRIMSON, gui.PIVOT_W)
   self.tut_note = text(self, "body", INK2, gui.PIVOT_W)
-
-  -- The bottom panel: the hint bar, the bait pouch, the rod/net switch and the action button.
-  self.panel_shadow = rounded(self, rgb(0x2b1a0f, 0.3))
-  self.panel_edge = rounded(self, WOOD_DARK)
-  self.panel = rounded(self, CREAM)
-  self.bar = rounded(self, rgb(0x87553c))
-  self.bar_square = node(self); gui.set_color(self.bar_square, rgb(0x87553c))
-  self.hint = text(self, "body", BAR_TEXT, gui.PIVOT_W)
-  self.pouch = plate(self, rgb(0xc8a47f), CREAM)
-  self.pouch_glyph = node(self, "fish", "emoji-worm")
-  self.pouch_name = text(self, "body", INK2, gui.PIVOT_W)
-  self.pouch_inf = node(self, "fish", "emoji-infinity"); gui.set_color(self.pouch_inf, SOFT2)
-  self.pouch_small = text(self, "body", SOFT2, gui.PIVOT_W)
-  self.toggle = plate(self, rgb(0xc8a47f), CREAM)
-  self.tools = {}
-  for i = 1, 2 do
-    self.tools[i] = { plate = plate(self, rgb(0xd8b26a), rgb(0xffe9a4)), icon = node(self, "fish", i == 1 and "icon-rod-disc" or "fish-net"),
-      label = text(self, "body", INK2, gui.PIVOT_W) }
-  end
-  self.action_ring = rounded(self, rgb(0x2b1a0f))
-  self.action_low = rounded(self, rgb(0x8e1438))
-  self.action = rounded(self, rgb(0xc22252))
-  self.action_icon = node(self, "fish", "icon-rod")
-  self.action_label = text(self, "ui", rgb(0xffffff), gui.PIVOT_W)
-  self.action_sub = text(self, "body", rgb(0xffffff), gui.PIVOT_W)
 
   -- The action dock and its separate balance display.
   self.d_button = disc(self, rgb(0xc8234f))
@@ -658,7 +597,6 @@ local function build(self)
   self.card_art_frame = node(self, "fishing_ui", "card-wood")
   self.card_kicker = text(self, "ui", rgb(0x7a2a3a), gui.PIVOT_W)
   self.card_fish_icon = node(self, "fishing_icons", "icon-fish")
-  self.card_journal = text(self, "body", rgb(0x7a2a3a), gui.PIVOT_E)
   self.card_chain = plate(self, rgb(0x799a58), rgb(0xf1f9e5))
   self.card_chain_label = text(self, "ui", rgb(0x315a22))
   self.card_journal_plate = plate(self, rgb(0x3a2418), rgb(0xfff8ee))
@@ -668,26 +606,11 @@ local function build(self)
   self.card_share_label = text(self, "ui", rgb(0x3a2418))
   gui.move_above(self.d_toggle, self.d_toggle_shadow)
 
-  -- The pouch's options (bait tiles and the call-your-shot button).
-  self.options = plate(self, rgb(0x855b40), rgb(0xfff8ea), rgb(0x40220d, 0.2))
-  self.tiles = {}
-  for i = 1, 4 do
-    self.tiles[i] = { halo = rounded(self, rgb(0x9ccc65, 0.38)), plate = plate(self, rgb(0x9ccc65), rgb(0xffffff)), glyph = node(self, "fish", "emoji-worm"),
-      name = text(self, "body", INK2), badge = rounded(self, INK2), badge_text = text(self, "body", rgb(0xffffff)),
-      badge_icon = node(self, "fish", "stamp"), badge_inf = node(self, "fish", "emoji-infinity"), dashes = {} }
-    -- .pond-bait-tile.is-empty: the border dashed (straight runs between the rounded corners).
-    for k = 1, 28 do self.tiles[i].dashes[k] = node(self) end
-  end
-  self.shot = plate(self, INK2, rgb(0xffffff), PLATE)
-  self.shot_icon = node(self, "fish", "icon-target")
-  self.shot_label = text(self, "ui", INK2, gui.PIVOT_W)
-
   -- The wager picker (WagerPicker.tsx).
   self.picker = plate(self, WOOD_DARK, rgb(0xfff8e9), rgb(0x000000, 0.3))
   self.picker_title = text(self, "title", rgb(0x6b3f24), gui.PIVOT_W)
   self.picker_close = plate(self, rgb(0xc6a486), rgb(0xf6ead8))
   self.picker_x = node(self, "ui", "close")
-  self.picker_note = text(self, "body", SOFT2, gui.PIVOT_W)
   self.rows = {}
   for i = 1, 4 do
     self.rows[i] = { halo = rounded(self, rgb(0xb8860b, 0.18)), plate = plate(self, rgb(0xdcc9a8), rgb(0xfffdf7)),
@@ -722,15 +645,10 @@ local function build(self)
   end
   self.dim = node(self, "fish", "reveal-dim")
   self.card_water = node(self, "fishing_water", "water")
-  self.card_edge = rounded(self, TIER_BORDER.common)
+  self.card_edge = rounded(self, rgb(0xd9c9a6))
   self.card = rounded(self, rgb(0xfffaf0))
   self.tier_pill = rounded(self, rgb(0xefe6d2))
   self.tier = text(self, "body", rgb(0x6d5a3f))
-  self.card_hint = text(self, "body", rgb(0x9a7361), gui.PIVOT_E)
-  self.rays = node(self, "fish", "rays")
-  -- .pond-reveal-aura.is-golden: a warm glow behind a Premium fish, and the drop-shadow round it.
-  self.aura = node(self, "fish", "disc")
-  gui.set_blend_mode(self.aura, gui.BLEND_ADD_ALPHA)
   self.catch_art = node(self, "fish", "catch-star-snapper")
   -- A Premium fish's warm cast: the same art drawn again in gold above the base (the GUI cannot run the
   -- web's CSS filter; a baked gold copy cost too much atlas memory).
@@ -743,53 +661,16 @@ local function build(self)
   self.catch_size = text(self, "body", rgb(0x6d5a3f))
   -- The trophy crown after the size (RevealCard's ♛), drawn as its own art since the fonts lack it.
   self.crown = node(self, "fish", "trophy-crown")
-  -- .pond-reveal-flash.is-legendary: the gold burst under the card on the first frames.
-  self.flash = node(self, "fish", "white")
-  -- .pond-confetti: 26 falling pieces on a legendary reveal.
-  self.confetti = {}
-  local CONFETTI = { 0xf3d35c, 0xf08aa6, 0x7fd4c4, 0x9ab8ff, 0xffb36b, 0xfff2c6 }
-  for i = 1, 26 do
-    local n = node(self, "fish", "white")
-    gui.set_color(n, rgb(CONFETTI[(i - 1) % #CONFETTI + 1]))
-    self.confetti[i] = { n = n, x = math.random(), delay = math.random() * 1.2, duration = 1.8 + math.random() * 1.8,
-      spin = math.random() * 720 - 360 }
-  end
-  self.badges = {}
-  for i = 1, 3 do
-    self.badges[i] = { pill = rounded(self, rgb(0xefe6d2)), label = text(self, "ui", rgb(0x6d5a3f)) }
-  end
-  self.pearl_pill_edge = rounded(self, rgb(0xe2d3b4))
+  -- Preserve the shared random sequence after removing the old confetti pool.
+  for _ = 1, 26 * 4 do math.random() end
   self.pearl_pill = rounded(self, rgb(0xfff8ea))
-  self.pearl = node(self, "fish", "stamp")
-  self.pearl_plus = text(self, "body", rgb(0x4a2c1c), gui.PIVOT_W)
   self.pearl_count = text(self, "ui", rgb(0x4a2c1c), gui.PIVOT_W)
-  self.pearl_word = text(self, "body", rgb(0x4a2c1c), gui.PIVOT_W)
   self.breakdown = text(self, "body", rgb(0x8a6a50))
-  self.breakdown_line = node(self); gui.set_color(self.breakdown_line, rgb(0x8a6a50))
-  self.wager_burst = plate(self, rgb(0xb8860b), rgb(0xffd15c), rgb(0xb4780a, 0.3))
-  self.wager_burst_big = text(self, "ui", rgb(0x5b3908))
-  self.wager_burst_small = text(self, "body", rgb(0x7c4f16))
-  self.chain_burst = plate(self, rgb(0x8fb76a), rgb(0xe4f7cc), rgb(0x3c641e, 0.24))
-  self.chain_burst_big = text(self, "ui", rgb(0x315a22))
-  self.chain_burst_small = text(self, "body", rgb(0x4f7f4b))
-  self.missed_line = text(self, "body", rgb(0x8a4b3a))
   self.treasure_icon = node(self, "fish", "emoji-toolbox")
-  self.treasure_line = text(self, "body", rgb(0x8a5b06), gui.PIVOT_W)
-  self.room_rule = node(self); gui.set_color(self.room_rule, rgb(0xd8c9a6))
-  self.room_line = text(self, "body", rgb(0x4f7f4b))
-  self.guest_note = text(self, "body", rgb(0x8a6a50))
-  self.chain_rule = node(self); gui.set_color(self.chain_rule, rgb(0xd8c9a6))
-  self.chain_line = text(self, "body", rgb(0x6d5a3f))
   self.bank = plate(self, rgb(0x8a5a32), rgb(0xf3c45c))
   self.bank_label = text(self, "ui", rgb(0x4a2c1c))
-  self.bait_button = plate(self, rgb(0x799a58), rgb(0xf1f9e5))
-  self.bait_label = text(self, "ui", rgb(0x315a22))
 
   -- Today's special and keepsake cards after the catch.
-  -- RevealCard's LEGENDARY stamp (pond-reveal-stamp), above the art.
-  self.stamp_edge = rounded(self, rgb(0xc22252))
-  self.stamp_fill = rounded(self, rgb(0xfffaf0))
-  self.stamp = text(self, "ui", rgb(0xc22252))
   self.found_dim = node(self); gui.set_color(self.found_dim, vmath.vector4(0.04, 0.05, 0.09, 0.55))
   self.found_card = plate(self, rgb(0x50291d), rgb(0xfffaf0), rgb(0x090d18, 0.3))
   self.found_kicker = text(self, "ui", rgb(0xa52b50))
@@ -808,7 +689,7 @@ local function build(self)
   for _, n in ipairs({ self.card_art_frame, self.card_chain.edge, self.card_chain.fill,
     self.card_journal_plate.edge, self.card_journal_plate.fill, self.card_share_plate.edge, self.card_share_plate.fill,
     self.card_chain_label, self.card_journal_label, self.card_share_label,
-    self.card_journal_icon, self.card_kicker, self.card_fish_icon, self.card_journal }) do
+    self.card_journal_icon, self.card_kicker, self.card_fish_icon }) do
     if n then gui.move_above(n, self.card) end
   end
   -- move_above puts each node directly over the card, so the fills moved last would sit under their edges.
@@ -1349,15 +1230,6 @@ local function layout_controls2(self)
   if self.up then U.dock(c, self.up, owns_net(self)) end
   self.layout = c
 
-  -- The old tray, meter and picker-of-the-tray never draw in the thumb dock.
-  hide({ self.panel_shadow, self.panel_edge, self.panel, self.bar, self.bar_square, self.hint,
-    self.meter_edge, self.meter, self.meter_status, self.meter_count, self.track_edge, self.track, self.fill,
-    self.gold, self.safe, self.danger, self.danger_strip, self.cast_gold, self.cast_gold_strip, self.snap,
-    self.marker_ring, self.marker, self.haul_track, self.haul, self.reel_fish, self.reel_goal, self.tip_arrow,
-    self.tip_arrow_fill, self.tip_strong, self.tip_text, self.action_ring, self.action_low, self.action,
-    self.action_icon, self.action_label, self.action_sub })
-  hide(plate_nodes(self.tip)); hide(plate_nodes(self.pouch)); hide(plate_nodes(self.toggle))
-  for _, t in ipairs(self.tools) do hide(plate_nodes(t.plate)); show(t.icon, false); show(t.label, false) end
   self.boxes.summary, self.boxes.tools, self.toggle_box, self.boxes.reel, self.boxes.balance = nil, nil, nil, nil, nil
   -- A snapped line: a quick red flash over the scene and a small shake of the button and tip.
   local snap_t = self.snap_at and (self.clock - self.snap_at) or 9
@@ -1785,16 +1657,7 @@ local function layout_options2(self)
     all[#all + 1] = t.card
     all[#all + 1] = t.art; all[#all + 1] = t.name; all[#all + 1] = t.count; all[#all + 1] = t.check; all[#all + 1] = t.check_art
   end
-  local old = {}
-  for _, n in ipairs(plate_nodes(self.options)) do old[#old + 1] = n end
-  for _, n in ipairs(plate_nodes(self.shot)) do old[#old + 1] = n end
-  old[#old + 1] = self.shot_icon; old[#old + 1] = self.shot_label
-  for _, t in ipairs(self.tiles) do
-    for _, n in ipairs({ t.halo, t.glyph, t.name, t.badge, t.badge_text, t.badge_icon, t.badge_inf }) do old[#old + 1] = n end
-    for _, n in ipairs(t.dashes) do old[#old + 1] = n end
-    for _, n in ipairs(plate_nodes(t.plate)) do old[#old + 1] = n end
-  end
-  hide(old); hide(all)
+  hide(all)
   self.boxes.tiles, self.boxes.shot, self.boxes.options, self.boxes.shop = nil, nil, nil, nil
   if not open then return end
   local p = c.pouch
@@ -1869,7 +1732,7 @@ local function layout_picker2(self)
   local c = self.layout
   local u = c and c.u or P.unit(self.W, self.H, self.phone, self.base and self.base.shrink)
   local all = plate_nodes(self.picker)
-  for _, n in ipairs({ self.picker_title, self.picker_x, self.picker_note, self.stake_box, self.stake_icon, self.stake_value,
+  for _, n in ipairs({ self.picker_title, self.picker_x, self.stake_box, self.stake_icon, self.stake_value,
     self.stake_word, self.stake_left, self.cancel_label, self.lock_label }) do all[#all + 1] = n end
   for _, p in ipairs({ self.picker_close, self.cancel, self.lock }) do for _, n in ipairs(plate_nodes(p)) do all[#all + 1] = n end end
   for _, row in ipairs(self.rows) do
@@ -1900,7 +1763,6 @@ local function layout_picker2(self)
   place_plate(self, self.picker_close, b.close, 22 * pu, 1.5 * pu)
   place(self, self.picker_x, { x = b.close.x + 11 * pu, y = b.close.y + 11 * pu, w = 22 * pu, h = 22 * pu })
   show(self.picker_x, true)
-  show(self.picker_note, false)
   local rows = R.wager_rows(st.odds)
   local gw = (pr.w - 28 * pu - 6 * pu) / 2
   b.rows = {}
@@ -2159,19 +2021,14 @@ local function layout_card2(self)
   end
   show(self.cinema_name, false)
   local v = self.reveal
-  local nodes = { self.dim, self.card_water, self.card_edge, self.card, self.tier_pill, self.tier, self.card_hint, self.catch_art,
-    self.gold_art, self.catch_name, self.catch_size, self.crown, self.variant_pill, self.variant, self.pearl_pill_edge,
-    self.pearl_pill, self.pearl, self.pearl_plus, self.pearl_count, self.pearl_word, self.breakdown, self.breakdown_line,
-    self.card_art_frame, self.card_kicker, self.card_fish_icon, self.card_journal, self.card_journal_icon,
-    self.card_journal_label, self.card_share_label, self.card_chain_label, self.stamp_edge,
-    self.stamp_fill, self.stamp, self.rays, self.aura, self.flash, self.missed_line, self.treasure_icon, self.treasure_line,
-    self.room_rule, self.room_line, self.guest_note, self.chain_rule, self.chain_line, self.wager_burst_big,
-    self.wager_burst_small, self.chain_burst_big, self.chain_burst_small, self.bank_label, self.bait_label }
-  for _, p in ipairs({ self.bank, self.bait_button, self.wager_burst, self.chain_burst, self.card_journal_plate, self.card_share_plate, self.card_chain }) do
+  local nodes = { self.dim, self.card_water, self.card_edge, self.card, self.tier_pill, self.tier, self.catch_art,
+    self.gold_art, self.catch_name, self.catch_size, self.crown, self.variant_pill, self.variant,
+    self.pearl_pill, self.pearl_count, self.breakdown, self.treasure_icon, self.card_art_frame, self.card_kicker,
+    self.card_fish_icon, self.card_journal_icon, self.card_journal_label, self.card_share_label, self.card_chain_label,
+    self.bank_label }
+  for _, p in ipairs({ self.bank, self.card_journal_plate, self.card_share_plate, self.card_chain }) do
     for _, n in ipairs(plate_nodes(p)) do nodes[#nodes + 1] = n end
   end
-  for _, b in ipairs(self.badges) do nodes[#nodes + 1] = b.pill; nodes[#nodes + 1] = b.label end
-  for _, c in ipairs(self.confetti) do nodes[#nodes + 1] = c.n end
   hide(nodes)
   self.boxes.card, self.boxes.bank, self.boxes.use_bait, self.boxes.breakdown, self.boxes.journal = nil, nil, nil, nil, nil
   self.boxes.share = nil

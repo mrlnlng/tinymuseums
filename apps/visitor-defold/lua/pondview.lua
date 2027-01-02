@@ -65,14 +65,13 @@ function M.bunny_box()
 end
 
 -- The baked standing rig (Angler.tsx): its frame in the rig's layer canvas, the paw's fraction of it
--- (GRIP in Angler.tsx), and the hat attachment's box in the same canvas. rig.ts SPECS.bunny: frame
+-- (GRIP in Angler.tsx). rig.ts SPECS.bunny: frame
 -- 1520 x 2214 from (48 top), sprite 1914 tall, feet 2162; the camera shows canvas x 112..1632.
 M.RIG = {
   aspect = 1520 / 2214,
   sprite_scale = 2214 / 1914,
   feet = (2162 - 48) / 2214,
   paw = { x = (1422 - 112) / 1520, y = (1417 - 48) / 2214 },
-  hat = { x = (218 - 112) / 1520, y = (250 - 48) / 2214, w = 1133 / 1520 },
 }
 
 -- The standing figure's box as the web Angler draws it: the rig canvas is taller than the old sprite
@@ -81,12 +80,6 @@ function M.angler_frame(box, world)
   local h = box.h * M.RIG.sprite_scale
   local w = world and h * (M.RIG.aspect / (world.w / world.h)) or box.w
   return { x = box.x + box.w / 2 - w / 2, y = box.y + box.h - h * M.RIG.feet, w = w, h = h }
-end
-
--- The hat attachment's box on the angler frame.
-function M.angler_hat(frame)
-  local w = frame.w * M.RIG.hat.w
-  return { x = frame.x + frame.w * M.RIG.hat.x, y = frame.y + frame.h * M.RIG.hat.y, w = w, h = w / (1063 / 697) }
 end
 
 -- The paw, in stage units (1668 tall). At rest, or in the web rig's own frame when world is given.
@@ -368,14 +361,6 @@ function M.lost_notice(reason, chain_at_cast, wager_stake, treasure_grabbed, sha
   if wager_stake then return ("Missed the call (−%d)"):format(wager_stake), treasure_grabbed and "The chest sank with it." or lost[1] end
   if treasure_grabbed then return "The chest sank with it", lost[1] end
   return M.got_away(reason, shadow, progress)
-end
-
--- The action button's colour and its darker bottom edge, per phase (pond-only.css .pond-action.is-*).
-function M.action_colour(s)
-  if s.phase == "bite" then return 0xe3a03a, 0xb0741c end
-  if s.phase == "reeling" then return 0x4f9a3c, 0x2f6a22 end
-  if s.phase == "charging" and G.is_perfect_power(s.power) then return 0xd8336a, 0x8e1438 end
-  return 0xc22252, 0x8e1438
 end
 
 M.LOST = {

@@ -11,7 +11,6 @@ import VitalsReporter from '@/shared/components/VitalsReporter'
 import VisitTracker from '@/shared/components/VisitTracker'
 import { SCREEN_SCALE_SCRIPT } from '@/shared/lib/screen-scale'
 import '../styles/globals.css'
-import '../styles/pond-room.css'
 
 const inspiratiq = localFont({
   src: '../../public/fonts/Inspiratiq_tiny_museum-Regular.otf',

@@ -896,8 +896,3 @@ html.is-scaled .screen-chrome { scale: var(--tap-boost); }
 html.is-scaled .screen-chrome { transform-origin: 100% 0; }
 /* The settings menu hangs from the grown corner buttons; it scrolls rather than run off the bottom. */
 html.is-scaled .settings-panel { max-height: calc(100 * var(--dvh) / var(--tap-boost) - 64px); overflow-y: auto; overscroll-behavior: contain; }
-
-@keyframes pond-room-glow {
-  0%, 100% { opacity: 0.72; transform: translateY(0); }
-  50% { opacity: 1; transform: translateY(-3px); }
-}

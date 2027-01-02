@@ -440,3 +440,18 @@ test('personal rooms accept wall props against the ceiling and just above the tr
     ok: false, reason: 'out_of_bounds', id: 'high',
   })
 })
+
+test('fish trophies all hang on the wall or lean on the floor', () => {
+  const refs = [
+    'fish-minnow',
+    'fish-perch',
+    'fish-carp',
+    'fish-koi',
+    'fish-golden-koi',
+    'fish-star-snapper',
+    'fish-crab',
+    'fish-puffer',
+    'fish-blobfish',
+  ]
+  for (const ref of refs) assert.deepEqual(THEMES.cozy.props[ref]?.zones, ['wall', 'floor'])
+})

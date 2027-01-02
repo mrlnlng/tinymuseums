@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { nameFromSeed, randomSeed, type NameCheck } from '@tiny/core/presence'
 import { presence } from '@tiny/core/slots'
 import { useMember, useSlot } from '@/shared/lib/slots'
-import { announceNameChange } from './room-events'
 
 export type NameError = Extract<NameCheck, { ok: false }>['reason'] | 'failed'
 
@@ -74,11 +73,7 @@ export function useVisitorName(): VisitorName {
   return {
     name: current?.name ?? null,
     chosen: current?.chosen ?? false,
-    choose: async (name) => {
-      const failed = await send(memberId, { name })
-      if (!failed) announceNameChange()
-      return failed
-    },
+    choose: (name) => send(memberId, { name }),
     suggest: async () => {
       try {
         const { ok, data } = await requestName(memberId, { suggest: true })

@@ -8,12 +8,6 @@ images {
   image: "/assets/sheets/edit-pencil.png"
 }
 images {
-  image: "/assets/sheets/home-bg.png"
-}
-images {
-  image: "/assets/sheets/home-title.png"
-}
-images {
   image: "/assets/sheets/home-card.png"
 }
 images {

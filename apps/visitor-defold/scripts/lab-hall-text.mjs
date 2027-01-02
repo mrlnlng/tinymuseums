@@ -178,37 +178,6 @@ for (const vp of SIZES) {
     }
   }
 
-  // H2-19: the guest Home page's script heading keeps the 'y' ascender and descender.
-  await web.page.goto(WEB + '/museum/home', { waitUntil: 'domcontentloaded', timeout: 60000 })
-  await web.page.evaluate(() => document.fonts.ready)
-  await web.page.waitForTimeout(900)
-  const wh = await web.page.evaluate(() => {
-    const t = document.querySelector('.personal-home-title'); const r = t.getBoundingClientRect()
-    return { x: r.x, y: r.y, w: r.width, h: r.height, fs: parseFloat(getComputedStyle(t).fontSize) }
-  })
-  const wClip = { x: Math.max(0, wh.x), y: Math.max(0, wh.y - 10), width: Math.min(VP[vp].viewport.width - Math.max(0, wh.x), wh.w), height: wh.h + 20 }
-  const whInk = await inkBottom(web.page, wClip, true)
-
-  const hb = rectOf(def, /TM_HOME rect ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
-  check(!!hb, `${vp} guest Home button measured`)
-  if (hb) {
-    await tapRect(def.page, def.rect, hb, touch)
-    await def.page.waitForTimeout(400)
-    for (let i = 0; i < 20 && !last(def, /TM_SHEET home title=/); i++) await def.page.waitForTimeout(250)
-    const tr = (() => { const m = last(def, /TM_SHEET home title=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/); return m && { x: +m[1], y: +m[2], w: +m[3], h: +m[4] } })()
-    check(!!tr, `${vp} guest Home title measured`)
-    if (tr) {
-      const dClip = { x: Math.max(0, def.rect.x + tr.x), y: Math.max(0, def.rect.y + tr.y), width: Math.min(VP[vp].viewport.width - (def.rect.x + tr.x), tr.w), height: tr.h }
-      const dhInk = await inkBottom(def.page, dClip, true)
-      const titleS = wh.fs / 26 // the asset is captured at 26 px
-      check(whInk.h > 0 && dhInk.h > 0 && Math.abs(dhInk.h - whInk.h) <= 2.5,
-        `${vp} guest Home heading is not clipped (H2-19)`, `web=${whInk.h}px def=${dhInk.h}px clip=${JSON.stringify(dClip)}`)
-      check(dhInk.top !== null && dhInk.top - dClip.y > 8 * titleS && dClip.y + dClip.height - dhInk.bottom > 0.5 * titleS,
-        `${vp} guest Home heading keeps its overhang above and below`, `top=${dhInk.top} bottom=${dhInk.bottom} box=${dClip.y}..${dClip.y + dClip.height}`)
-    }
-  }
-  await def.page.keyboard.press('Escape')
-  await def.page.waitForTimeout(700)
   await web.page.goto(WEB + '/museum', { waitUntil: 'domcontentloaded', timeout: 60000 })
   await web.page.waitForTimeout(3500)
   await web.page.keyboard.press('Escape')

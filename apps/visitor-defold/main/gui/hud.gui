@@ -24,9 +24,5 @@ textures {
   texture: "/assets/dobo/doboicons.atlas"
 }
 material: "/builtins/materials/gui.material"
-materials {
-  name: "over"
-  material: "/main/materials/gui_over.material"
-}
 adjust_reference: ADJUST_REFERENCE_PARENT
 max_nodes: 200

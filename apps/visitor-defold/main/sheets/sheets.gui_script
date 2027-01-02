@@ -36,9 +36,6 @@ local PLACEHOLDER = vmath.vector4(107 / 255, 107 / 255, 107 / 255, 1)
 local SCRIM = vmath.vector4(70 / 255, 45 / 255, 25 / 255, 0.35)
 local ACCOUNT_SCRIM = vmath.vector4(46 / 255, 8 / 255, 22 / 255, 0.5)
 -- The help desk keeps its theatre illustrations and uses the shared sheet and controls.
-local HELP_PANEL = vmath.vector4(237 / 255, 219 / 249, 190 / 237, 1)
-local HELP_TEXT = vmath.vector4(132 / 255, 13 / 255, 49 / 255, 1)
-local HELP_LABEL_TEXT = vmath.vector4(184 / 255, 51 / 255, 84 / 255, 1)
 -- The help desk (helpdesk mock): the cream card and darker panel are the sheets' home-card tinted,
 -- the crimson pills are pill-pink tinted. No new art is drawn.
 local HELP_INK = vmath.vector4(0x50 / 255, 0x2d / 255, 0x27 / 255, 1) -- the pack's outline brown
@@ -86,37 +83,6 @@ end
 local function text_width(self, font, text, px, tracking)
   local m = metrics(self, font, text)
   return m.width * px / FONT_SIZE[font] + (tracking or 0) * px * math.max(0, #text - 1)
-end
-
--- A browser also breaks a line after a hyphen ("guilt-/free"); Defold breaks only at spaces. The help
--- tips used a zero-width space for that, but the body font drew it with a space's advance, so a tip
--- that fitted on one line read "guilt- free" (H2-29). Wrap the tips ourselves at the browser's
--- opportunities, spaces and after a hyphen, and hand the label the explicit lines. The width is the
--- label's own, so the line count is the browser's too.
-local function wrap_hyphens(self, text, px, w)
-  local lines, line = {}, ""
-  local function fits(s) return text_width(self, "body", s, px) <= w end
-  local function push(piece, sep)
-    local candidate = line == "" and piece or line .. sep .. piece
-    if line == "" or fits(candidate) then
-      line = candidate
-    else
-      lines[#lines + 1] = line
-      line = piece
-    end
-  end
-  for word in text:gmatch("%S+") do
-    local first = true
-    -- Each piece ends at a hyphen; a break is allowed between pieces, not required.
-    for piece in word:gmatch("[^%-]*%-?") do
-      if piece ~= "" then
-        push(piece, first and " " or "")
-        first = false
-      end
-    end
-  end
-  if line ~= "" then lines[#lines + 1] = line end
-  return table.concat(lines, "\n"), #lines
 end
 
 -- The member's email (.account-email, overflow-wrap: anywhere): a line breaks after a hyphen where the
@@ -169,19 +135,10 @@ local function wrap_legal(self, runs, w)
 end
 
 -- Nodes are rebuilt on every change; a card has a few dozen.
-local FONT_NAMES = { "body", "ui", "bold", "note", "title" }
-local function font_name(n)
-  local f = gui.get_font(n)
-  for _, name in ipairs(FONT_NAMES) do
-    if f == hash(name) or f == name then return name end
-  end
-  return tostring(f)
-end
-
 local function clear(self)
   for _, n in ipairs(self.nodes) do gui.delete_node(n) end
   if self.clip_node then gui.delete_node(self.clip_node) end
-  self.nodes, self.hits, self.field_nodes, self.caret = {}, {}, {}, nil
+  self.nodes, self.hits, self.caret = {}, {}, nil
   self.clip, self.clip_node = nil, nil
   self.wheels = nil -- their labels went with the nodes; the birthday card draws them again
   self.page_items = nil
@@ -531,8 +488,6 @@ local function ellipse(self, cx, cy, w, h, color)
   return n
 end
 
-local function circle(self, cx, cy, d, color) return ellipse(self, cx, cy, d, d, color) end
-
 local function draw_peek(self, card, name)
   local P = PEEKS[name]
   if not P then return end
@@ -568,13 +523,8 @@ local function draw_field_account(self, it)
   label(self, it.label, "body", 14, INK, r.x + 4, r.y + it.label_h / 2, gui.PIVOT_W)
   local box = { x = r.x, y = r.y + it.label_h + 6, w = r.w, h = it.input_h }
   it.input_box = box
-  self.fields_bottom = math.max(self.fields_bottom or 0, box.y + box.h)
   self.field_probes[#self.field_probes + 1] = { name = it.name, box = box }
   local input = input_box(self, box, self.focus == f, it.error)
-  if self.focus == f then
-    self.focus_box = box
-    if it.error then self.focus_error_bottom = box.y + box.h + 8 + (it.error_h or 0) end
-  end
   gui.set_clipping_mode(input, gui.CLIPPING_MODE_STENCIL)
   it.inner = box.w - 28 - (it.eye and 40 or 0)
   -- On the web build the page's own <input> draws the text, its caret and any selection.
@@ -857,7 +807,6 @@ local function draw_account_spinner(self, it)
     rect(self, { x = cx + i * 16, y = cy - 4, w = 8, h = 8 }, "dot", vmath.vector4(SCRIPT.x, SCRIPT.y, SCRIPT.z, a))
   end
   label(self, it.text, "body", 13, INK_SOFT, r.x + r.w / 2 + 22, cy, gui.PIVOT_CENTER)
-  self.fields_bottom = math.max(self.fields_bottom or 0, r.y + r.h)
   if Session.hooks then probe("TM_SHEET spinner") end
 end
 
@@ -1019,8 +968,6 @@ end
 local function draw_field(self, it)
   local r, f = it.box, it.field
   local focused = self.focus == f
-  if focused then self.focus_box = r end
-  self.fields_bottom = math.max(self.fields_bottom or 0, r.y + r.h)
   local box = input_box(self, r, focused)
   -- Long text scrolls inside its box rather than spilling over the card.
   gui.set_clipping_mode(box, gui.CLIPPING_MODE_STENCIL)
@@ -1155,7 +1102,6 @@ function draw_item(self, it)
   elseif it.kind == "input" or it.kind == "textarea" then
     draw_field(self, it)
   elseif it.kind == "actions" then
-    self.actions_bottom = math.max(self.actions_bottom or 0, r.y + r.h)
     for i, b in ipairs(it.buttons) do
       draw_button(self, it.button_boxes[i], b)
       local bb = it.button_boxes[i]
@@ -1237,7 +1183,6 @@ end
 
 local function place_page_fields(self)
   local list, boxes, by_field = page_fields(self)
-  self.page_ids = by_field
   local focus = self.focus and by_field[self.focus] or nil
   if self.skip_focus then focus = nil; self.skip_focus = false end
   -- Only fields that left the view are hidden; the ones still drawn stay mounted (a redraw while the
@@ -1399,7 +1344,7 @@ local function render_account_card(self)
   self.sideways_phone = (html5 and self.screen and self.screen.sideways and self.touch) or false
   local items = card_items(self)
   self.card_items = items
-  self.caret, self.fields_bottom, self.actions_bottom, self.focus_box, self.focus_error_bottom = nil, nil, nil, nil, nil
+  self.caret = nil
   self.field_probes = {}
   measure_account(self, items, Sheet.account_inner(W))
   local chrome = Flow.chrome(self.account)
@@ -1479,7 +1424,6 @@ local function render_account_card(self)
     if Session.hooks then probe(("TM_SHEET scrollcue %.1f"):format(self.scroll)) end
   end
 
-  self.card_y = card.y
   -- Native: log the paste source once when the code view first shows, so an empty clipboard is seen too.
   if not html5 and self.account.view == "code" and not self.clip_probed then clip_probe(self, clip_text()) end
   -- Web: the card is laid out against the visible bottom, so it never needs lifting. Native: the card
@@ -1550,7 +1494,6 @@ local function render_card(self)
   self.clip = nil
   -- The card above is already capped at the visible bottom and its body scrolls to the focused field,
   -- so on the web no lift is needed. Native: the card is translated up to clear the keyboard.
-  self.card_y = card.y
   self.kb_shift = native_kb_lift(self, items, card)
   place_root(self)
   self.card_rect = card
@@ -1706,77 +1649,6 @@ local function render_help(self)
   if self.help_still then probe(("TM_SHEET help still page=%d/%d"):format(self.help_page, #pages)) end
 end
 
--- HomeSignIn.tsx /museum/home on a computer or /museum/home on a phone: the cream page with the
--- centred card (Tiny Museum kicker, Beth Ellen title, the room copy, Open account and Back to the
--- museum), not the small account card pinned over the hall (H2-19).
-local HOME_COPY = "Your room is a cozy corner of the museum for the things you collect. Sign in or make an account to open it."
-local function render_home(self)
-  local W, H = self.W, self.H
-  -- HomeSignIn's page is a radial cream gradient, lightest at 50% 18%; a vertical ramp of the same
-  -- stops keeps the card standing out on a phone and across the wide stage.
-  rect(self, { x = 0, y = 0, w = W, h = H }, "home-bg")
-  -- The cream page outside the card is the sheet's scrim: a tap there goes back to the museum, as
-  -- the account, bug and help cards' scrims do. The card's own hit (registered below) swallows taps
-  -- inside it, and its buttons are registered after that, so they win.
-  hit(self, { x = 0, y = 0, w = W, h = H }, "close")
-  local pad = math.max(24, math.min(40, W * 0.05))
-  local cw = math.min(440, W - 48)
-  local inner = cw - 2 * pad
-  local kicker_px = 12
-  local title_px = math.max(26, math.min(34, W * 0.05))
-  local copy_px, back_px = 15, 16
-  -- The h1 is a transparent capture of the web's own title (the script face's Defold line metrics are
-  -- ~1.85 em against the web's 1.08, so live labels could not match its two tight lines). The capture
-  -- is the 390 card's 294 x 57 box at the 26 px phone size, with TITLE_PAD of the script's overhang
-  -- above and below so the 'y' ascender and descender are not cut; scale it by the title size.
-  local TITLE_W, TITLE_H, TITLE_PAD = 294, 57, 10
-  local title_s = title_px / 26
-  local title_h = TITLE_H * title_s
-  -- HomeSignIn's copy is max-width 34ch (340 px at 15 px), inside the card's 2 px border.
-  local copy_w = math.min(inner - 4, 340)
-  local copy_lines = line_count(self, "body", HOME_COPY, copy_px, copy_w)
-  local copy_h = copy_lines * copy_px * 1.55
-  local btn_w, btn_h = 160, 42
-  local kicker_h = kicker_px * 1.2
-  local ch = pad * 2 + kicker_h + 8 + title_h + 12 + copy_h + 22 + btn_h + 14 + back_px * 1.4
-  local x = (W - cw) / 2
-  local y = math.max(24, (H - ch) / 2)
-  sliced(self, { x = x - 50, y = y - 50 + 12, w = cw + 100, h = ch + 100 }, "card-shadow", 70)
-  -- HomeSignIn's card is --paper (#fff9ed) with 28 px corners, not the sheets' --wall card.
-  cozy(self, { x = x, y = y, w = cw, h = ch }, "box_cream")
-  hit(self, { x = x, y = y, w = cw, h = ch }) -- taps on the card itself do nothing
-  local cy = y + pad
-  local k = label(self, "TINY MUSEUM", "ui", kicker_px, SCRIPT, x + cw / 2, cy + kicker_h / 2)
-  gui.set_tracking(k, 0.16)
-  cy = cy + kicker_h + 8
-  local tw = TITLE_W * title_s
-  -- The capture's TITLE_PAD overhang is drawn outside the 57 px line box, so the copy below keeps the
-  -- web's spacing and the ink lands where the web draws it.
-  local tx = x + (cw - tw) / 2
-  local ty = cy - TITLE_PAD * title_s
-  local th = (TITLE_H + 2 * TITLE_PAD) * title_s
-  rect(self, { x = tx, y = ty, w = tw, h = th }, "home-title")
-  if Session.hooks then probe(("TM_SHEET home title=%.1f,%.1f,%.1f,%.1f"):format(tx, ty, tw, th)) end
-  cy = cy + title_h + 12
-  local copy_node = label(self, HOME_COPY, "body", copy_px, INK_SOFT, x + cw / 2, cy, gui.PIVOT_N, copy_w, copy_px * 1.55)
-  cy = cy + copy_h + 22
-  local bx = x + (cw - btn_w) / 2
-  cozy(self, { x = bx, y = cy, w = btn_w, h = btn_h }, "btn_rect_pink", true)
-  local bl = label(self, "OPEN ACCOUNT", "ui", 17, INK, bx + btn_w / 2, cy + btn_h / 2)
-  gui.set_tracking(bl, 0.04)
-  hit(self, { x = bx, y = cy, w = btn_w, h = btn_h }, "open_account")
-  if Session.hooks then probe(("TM_SHEET button 1 open_account %.1f,%.1f"):format(bx + btn_w / 2, cy + btn_h / 2)) end
-  cy = cy + btn_h + 14
-  local back = label(self, "BACK TO THE MUSEUM", "ui", back_px, SCRIPT, x + cw / 2, cy + back_px * 0.7)
-  hit(self, { x = x + pad, y = cy, w = inner, h = back_px * 1.4 }, "close")
-  if Session.hooks then probe(("TM_SHEET button 2 close %.1f,%.1f"):format(x + cw / 2, cy + back_px * 0.7)) end
-  if Session.hooks then probe(("TM_SHEET home card=%.1f,%.1f,%.1f,%.1f"):format(x, y, cw, ch)) end
-  if Session.hooks then probe("TM_FONT home.kicker " .. font_name(k)) end
-  if Session.hooks then probe("TM_FONT home.copy " .. font_name(copy_node)) end
-  if Session.hooks then probe("TM_FONT home.button " .. font_name(bl)) end
-  if Session.hooks then probe("TM_FONT home.back " .. font_name(back)) end
-end
-
 -- The layout the open sheet was drawn for. The CSS size alone is not enough: a sheet can be opened
 -- in a frame where the browser has already laid the canvas out at its new size but the engine still
 -- reports the old backing size (a Safari bar change), or before the engine has taken its real canvas
@@ -1811,11 +1683,10 @@ end
 local focus_stops -- the keyboard focus stops, built after each render
 local function render(self)
   clear(self)
-  self.kb_shift, self.focus_box, self.card_y, self.fields_bottom, self.actions_bottom = 0, nil, nil, nil, nil
+  self.kb_shift = 0
   root(self)
   if not self.sheet then Cursor.stops("sheets", nil, nil); return end
   if self.sheet == "help" then render_help(self)
-  elseif self.sheet == "home" then render_home(self)
   else render_card(self) end
   focus_stops(self)
   if Session.hooks then probe(("TM_SHEET nodes %d"):format(#self.nodes + (self.clip_node and 1 or 0))) end
@@ -1912,12 +1783,10 @@ local function close(self, quiet)
     -- Native: keep the half-done sign-in (the code is in the mail app) for the next open.
     if not html5 then KEPT = Flow.snapshot(self.account, os.time(), Account.version) end
   end
-  if self.sheet == "home" then msg.post(HUD, "top", { on = false }) end
   -- The portrait turn card may come back once the desk is closed.
   if html5 then html5.run(TextInput.escape_js(GROUP, false)); html5.run(TextInput.hide_group_js(GROUP)) end
   self.sheet, self.focus, self.drag, self.kb_up = nil, nil, nil, false
   self.wheel_drag, self.wheel_anim, self.wheels = nil, nil, nil
-  self.room_gen = nil
   Cursor.release("sheets")
   Cursor.stops("sheets", nil, nil)
   Overlays.set("sheet", false)
@@ -2173,7 +2042,6 @@ end
 local function open(self, m)
   local sheet = m.sheet
   if self.sheet == sheet then return end
-  if self.sheet == "home" and sheet ~= "home" then msg.post(HUD, "top", { on = false }) end
   if self.sheet then clear(self) end
   if html5 then html5.run(TextInput.hide_group_js(GROUP)); html5.run(TextInput.escape_js(GROUP, false)) end
   self.sheet = sheet
@@ -2181,26 +2049,19 @@ local function open(self, m)
   if sheet == "account" then
     local alone = Here.alone
     if alone == nil then alone = sys.load(SAVE).alone == true end
-    local from_home = m.home == true or m.from_home == true
+    local home = m.home == true
     -- A request still in flight keeps its flow object: closing and reopening the card must show the
     -- answer it brings instead of dropping it into a flow that has already loaded (bug 5).
-    local reuse = self.account and self.account.busy and self.account.from_home == from_home
+    local reuse = self.account and self.account.busy and self.account.from_home == home
     local held = KEPT
     KEPT = nil
-    local kept = not reuse and not html5 and Flow.keep(held, os.time(), Account.version, m.mode, from_home and not m.from_home)
-    if reuse then
-      if m.from_home then Flow.act(self.account, "open_account") end
-    elseif kept then
+    local kept = not reuse and not html5 and Flow.keep(held, os.time(), Account.version, m.mode, home)
+    if kept then
       -- Back from the mail app: the same card, idle, with no keyboard.
       self.account = Flow.revive(held.state)
       load_member(self)
-    else
-      -- Home's Open account shows the ordinary sign-in form, not the guest notice card: the card that
-      -- opened the flow asked for an account already. Signing in there still asks the house for the
-      -- room (HomeSignIn.tsx's router.refresh on /museum/home): from_home, not the notice card.
-      self.account = Flow.new(not html5, m.from_home and "sign-in" or m.mode, seed(), alone,
-        from_home and not m.from_home, { nudge = m.nudge == true })
-      if m.from_home then Flow.act(self.account, "open_account") end
+    elseif not reuse then
+      self.account = Flow.new(not html5, m.mode, seed(), alone, home, { nudge = m.nudge == true })
       load_member(self)
     end
     -- The purse follows the wallet the economy keeps (Purse.tsx useWallet).
@@ -2218,11 +2079,6 @@ local function open(self, m)
   elseif sheet == "bug" then
     self.bug = Bug.new()
     self.focus = self.bug.fields.message
-  elseif sheet == "home" then
-    -- The web's chrome stays over the guest home page (only the gear shows, z-index 30 over 20).
-    msg.post(HUD, "top", { on = true })
-    -- The room this page belongs to: a room change closes it (see update).
-    self.room_gen = Session.gen
   end
   if html5 and sheet ~= "help" then html5.run(TextInput.escape_js(GROUP, true)) end
   -- The hall already played `open` for the help-center cat.
@@ -2236,7 +2092,7 @@ local function open(self, m)
 end
 
 function init(self)
-  self.nodes, self.hits, self.field_nodes = {}, {}, {}
+  self.nodes, self.hits = {}, {}
   self.font_res = { body = gui.get_font_resource("body"), ui = gui.get_font_resource("ui"), bold = gui.get_font_resource("bold"),
     note = gui.get_font_resource("note"), title = gui.get_font_resource("title") }
   self.one = {}
@@ -2305,10 +2161,6 @@ function update(self, dt)
   else
     self.wheel_carry = 0
   end
-  -- The guest home is the web's /museum/home page, not an overlay on this room: a room change takes
-  -- the page with it, including a change already under way when the sheet was opened. Without this a
-  -- sheet opened during the door fade stayed in front of the room that arrived (the pond).
-  if self.sheet == "home" and self.room_gen and Session.gen ~= self.room_gen then close(self, true) end
   -- The resend link counts down each second and becomes tappable again when it reaches zero.
   if self.sheet == "account" and self.account and self.account.resend_until and self.account.resend_until > 0 then
     local left = self.account.resend_until - os.time()
@@ -2380,7 +2232,7 @@ function update(self, dt)
     local want = html5.run("var r=window.__tmSheet||'';window.__tmSheet='';r")
     if want ~= "" then open(self, { sheet = want }) end
   end
-  if html5 and self.sheet and self.sheet ~= "help" and self.sheet ~= "home" then read_page_fields(self) end
+  if html5 and self.sheet and self.sheet ~= "help" then read_page_fields(self) end
   if self.sheet == "help" then
     local S = Screen.ui_live()
     if screen_key(S) ~= self.screen_key then render(self) end
@@ -2436,7 +2288,6 @@ function on_message(self, message_id, message)
       end
     end
   elseif message_id == hash("wallet") then
-    self.wallet = Session.wallet or message -- the message is a note; the items are on Session.wallet
     if self.sheet == "account" then
       self.account.balance = message.is_member and type(message.balance) == "number" and message.balance or nil
       probe("TM_PURSE " .. tostring(self.account.balance))
@@ -2466,7 +2317,8 @@ function act(self, action)
     close(self, true)
     return open(self, { sheet = "bug" })
   end
-  if action == "open_account" then return open(self, { sheet = "account", from_home = true }) end
+  -- The house notice's Open account has no effect today: what it should do is the owner's call.
+  if action == "open_account" then return end
   if self.sheet == "account" then account_act(self, action) else bug_act(self, action) end
   -- A field that went away (another card) loses the focus. On touch the next view does not focus its
   -- first field by itself: the keyboard opens only when the player taps a field.
@@ -2619,7 +2471,7 @@ end
 
 local function press_hit(self, x, y)
   if Cursor.focused() then Cursor.clear() end
-  local page = html5 and self.sheet ~= "help" and self.sheet ~= "home"
+  local page = html5 and self.sheet ~= "help"
   for i = #self.hits, 1, -1 do
     local h = self.hits[i]
     if x >= h.x and x <= h.x + h.w and y >= h.y and y <= h.y + h.h then
@@ -2705,7 +2557,7 @@ function on_input(self, action_id, action)
     if self.wheels and action.screen_x then self.pointer_x = sheet_point(self, action) end
   end
   local f = self.focus
-  local page = html5 and self.sheet ~= "help" and self.sheet ~= "home"
+  local page = html5 and self.sheet ~= "help"
   local dir = action_id == H.LEFT and "left" or action_id == H.RIGHT and "right"
     or action_id == H.HOME and "home" or action_id == H.END and "end"
   if action_id == H.BACK and action.pressed then
@@ -2739,7 +2591,7 @@ function on_input(self, action_id, action)
     f.text, f.cursor = TextInput.backspace_at(f.text, f.cursor)
     self.blink = 0
     render(self)
-  elseif action_id == H.TAB and action.pressed and self.sheet ~= "help" and self.sheet ~= "home" then
+  elseif action_id == H.TAB and action.pressed and self.sheet ~= "help" then
     local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
     local f = Cursor.tab(back)
     if Session.hooks then probe("TM_SHEET focus " .. (f and f.id or "none")) end

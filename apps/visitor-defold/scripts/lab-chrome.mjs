@@ -468,46 +468,6 @@ async function controls(b) {
       check(count(P, /TM_HUD cancel gear/) > before, `${vp} a press dragged off the gear cancels (D2-11)`, detail)
     }
 
-    // H2-19: the guest's Home is a full page, its Open account opens the account card.
-    const hb = rect(P, /TM_HOME rect ([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)/)
-    if (hb) {
-      await tap(P, hb.x + hb.w / 2, hb.y + hb.h / 2)
-      for (let i = 0; i < 12 && !last(P, /TM_SHEET home card=/); i++) await P.page.waitForTimeout(250)
-      const card = last(P, /TM_SHEET home card=([\d.]+),([\d.]+),([\d.]+),([\d.]+)/)
-      check(!!card && +card[3] >= 300, `${vp} Home opens the full guest home page`, card && card.slice(1).join(','))
-      // H2-19: the gear draws over the guest Home page on the web and stays tappable; the sheet must
-      // not consume the press before the HUD sees it.
-      const gearBefore = count(P, /TM_HUD panel opened/)
-      await tap(P, gear.x + gear.w / 2, gear.y + gear.h / 2)
-      await P.page.waitForTimeout(500)
-      check(count(P, /TM_HUD panel opened/) > gearBefore, `${vp} the gear opens settings over the guest Home page`,
-        lines(P).slice(-6).join(' | '))
-      await esc(P)
-      await P.page.waitForTimeout(400)
-      if (card) {
-        const cx = Math.round(P.rect.x + +card[1] + +card[3] / 2), cy = Math.round(P.rect.y + +card[2] + +card[4] / 2)
-        const buf = await P.page.screenshot({ clip: { x: cx - 8, y: cy - 8, width: 16, height: 16 } })
-        const { data, info } = await sharp(buf).raw().toBuffer({ resolveWithObject: true })
-        let r = 0, g = 0, b = 0
-        for (let i = 0; i < data.length; i += info.channels) { r += data[i]; g += data[i + 1]; b += data[i + 2] }
-        const n = data.length / info.channels
-        r /= n; g /= n; b /= n
-        check(g > 140 && r > 180 && b > 110, `${vp} the home card is drawn at its centre`, `rgb(${r.toFixed(0)},${g.toFixed(0)},${b.toFixed(0)})`)
-      }
-      await P.shot('home')
-      const ff = (n) => { const m = last(P, new RegExp('TM_FONT home\\.' + n + ' (\\S+)')); return m && m[1] }
-      check(ff('kicker') === 'ui' && ff('copy') === 'body' && ff('button') === 'ui' && ff('back') === 'ui',
-        `${vp} home labels use the web fonts`, `kicker=${ff('kicker')} copy=${ff('copy')} button=${ff('button')} back=${ff('back')}`)
-      const open = last(P, /TM_SHEET button 1 open_account ([\d.]+),([\d.]+)/)
-      if (open) {
-        const at = lines(P).length
-        await tapPage(P, P.rect.x + +open[1], P.rect.y + +open[2])
-        await P.page.waitForTimeout(1500)
-        check(lines(P).slice(at).some((t) => /TM_SHEET account/.test(t)), `${vp} Open account opens the account card from Home`, lines(P).slice(at).filter((t) => /TM_SHEET/.test(t)).join(' | '))
-      }
-      await esc(P)
-    }
-
     // Side-by-side stills: settings open.
     if (vp === 'd1080' || vp === 'ph') {
       await tap(P, gear.x + gear.w / 2, gear.y + gear.h / 2)

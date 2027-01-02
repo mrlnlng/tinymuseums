@@ -4,8 +4,9 @@ package.path = "./?.lua;" .. package.path
 local D = require "lua.studio_doors"
 local Model = require "lua.studio_doors_model"
 local Studio = require "lua.studio"
+local Probe = require "test.studio_layout_probe"
 
-local function measure(_font, s, px) return #tostring(s or "") * px * 0.55, px * 1.5 end
+local measure, find_hit, texts = Probe.measure, Probe.find_hit, Probe.texts
 
 local function door(over)
   local d = {
@@ -54,21 +55,6 @@ local function layout(s, W, H)
   W, H = W or 1366, H or 768
   local clip = W > 760 and { x = 240, y = 0, w = W - 240, h = H } or { x = 0, y = 102, w = W, h = H - 102 }
   return D.layout({ doors = s, view = "doors", section = "doors" }, W, H, measure, clip)
-end
-
-local function find_hit(L, id, data)
-  for _, set in ipairs({ L.hits, L.nav and L.nav.hits or {} }) do
-    for _, h in ipairs(set) do
-      if h.id == id and (data == nil or h.data == data) then return h end
-    end
-  end
-  return nil
-end
-
-local function texts(L)
-  local list = {}
-  for _, op in ipairs(L.ops) do if op.k == "text" then list[#list + 1] = op.s end end
-  return table.concat(list, "\n")
 end
 
 test("doors: the loaded editor picks the first hall door and knows the table's statuses", function()

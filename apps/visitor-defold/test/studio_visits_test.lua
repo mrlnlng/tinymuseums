@@ -3,8 +3,9 @@
 package.path = "./?.lua;" .. package.path
 local Studio = require "lua.studio"
 local Visits = require "lua.studio_visits"
+local Probe = require "test.studio_layout_probe"
 
-local function measure(_font, s, px) return #tostring(s or "") * px * 0.55, px * 1.5 end
+local measure, find_hit, texts = Probe.measure, Probe.find_hit, Probe.texts
 
 local VISITS = {
   visitors = 12,
@@ -39,22 +40,6 @@ local function view(over)
   local v = { view = "visits", section = "visits", days = 7, report = VISITS }
   for k, value in pairs(over or {}) do v[k] = value end
   return v
-end
-
-local function texts(L)
-  local out = {}
-  for _, op in ipairs(L.content.ops) do if op.k == "text" then out[#out + 1] = op.s end end
-  for _, op in ipairs(L.nav.ops) do if op.k == "text" then out[#out + 1] = op.s end end
-  return table.concat(out, "\n")
-end
-
-local function find_hit(L, id, data)
-  for _, set in ipairs({ L.content.hits, L.nav.hits }) do
-    for _, h in ipairs(set) do
-      if h.id == id and (data == nil or h.data == data) then return h end
-    end
-  end
-  return nil
 end
 
 test("studio_visits: ranges and paths match the web page and the route", function()
@@ -216,10 +201,5 @@ test("studio_visits: loading and failure panels keep the section and offer a ret
 end)
 
 test("SA-16: the visits and visitors reports have a complete, stable Tab order", function()
-  local Focus = require "lua.studio_focus"
-  for _, size in ipairs({ { 1366, 768 }, { 390, 844 } }) do
-    for _, v in ipairs({ view(), view({ view = "analytics", section = "analytics", report = ANALYTICS }) }) do
-      eq(table.concat(Focus.audit(Studio.layout(v, size[1], size[2], measure), v.view), "; "), "", v.view .. " " .. size[1])
-    end
-  end
+  Probe.check_tab_order({ view(), view({ view = "analytics", section = "analytics", report = ANALYTICS }) })
 end)

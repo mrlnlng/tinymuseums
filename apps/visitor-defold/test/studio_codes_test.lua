@@ -4,8 +4,9 @@
 package.path = "./?.lua;" .. package.path
 local Codes = require "lua.studio_codes"
 local Studio = require "lua.studio"
+local Probe = require "test.studio_layout_probe"
 
-local function measure(_font, s, px) return #tostring(s or "") * px * 0.55, px * 1.5 end
+local measure, find_hit, texts = Probe.measure, Probe.find_hit, Probe.texts
 
 local function state_with(codes)
   local state = Codes.new()
@@ -17,27 +18,6 @@ end
 
 local function view_with(codes)
   return { view = "codes", section = "paintings", codes = state_with(codes) }
-end
-
-local function find_hit(L, id, data)
-  local sets = L.nav and { L.nav.hits, L.content.hits } or { L.hits }
-  for _, set in ipairs(sets) do
-    for _, h in ipairs(set) do
-      if h.id == id and (data == nil or h.data == data) then return h end
-    end
-  end
-  return nil
-end
-
-local function texts(L)
-  local list = {}
-  if L.nav then
-    for _, op in ipairs(L.nav.ops) do if op.k == "text" then list[#list + 1] = op.s end end
-    for _, op in ipairs(L.content.ops) do if op.k == "text" then list[#list + 1] = op.s end end
-  else
-    for _, op in ipairs(L.ops) do if op.k == "text" then list[#list + 1] = op.s end end
-  end
-  return table.concat(list, "\n")
 end
 
 local CODES = {
@@ -257,10 +237,5 @@ test("the shell: Paintings opens the codes tab and the sidebar stays available",
 end)
 
 test("SA-16: the QR codes tab has a complete, stable Tab order with its labelled field", function()
-  local Focus = require "lua.studio_focus"
-  for _, size in ipairs({ { 1366, 768 }, { 390, 844 } }) do
-    for _, codes in ipairs({ CODES, {} }) do
-      eq(table.concat(Focus.audit(Studio.layout(view_with(codes), size[1], size[2], measure), "codes"), "; "), "", "codes " .. size[1])
-    end
-  end
+  Probe.check_tab_order({ view_with(CODES), view_with({}) })
 end)

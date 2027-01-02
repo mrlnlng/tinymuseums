@@ -2,7 +2,7 @@
 package.path = "./?.lua;" .. package.path
 local A = require "lua.studio_art_reports"
 local Studio = require "lua.studio"
-local function measure(_f, s, px) return #tostring(s or "") * px * 0.55, px * 1.5 end
+local measure = require("test.studio_layout_probe").measure
 
 local saved_json = json
 test("studio art reports parse, lay out and handle actions", function()

@@ -2,8 +2,9 @@
 -- desktop sidebar vs phone top scroller, and the overview's actions and links.
 package.path = "./?.lua;" .. package.path
 local Studio = require "lua.studio"
+local Probe = require "test.studio_layout_probe"
 
-local function measure(_font, s, px) return #tostring(s or "") * px * 0.55, px * 1.5 end
+local measure, find_hit, texts = Probe.measure, Probe.find_hit, Probe.texts
 
 local OVERVIEW = {
   artist = { id = "artist-1", name = "The Owner", slug = "owner", email = "owner@example.com", status = "live" },
@@ -29,22 +30,6 @@ local function view(over)
   local v = { view = "overview", section = "overview", overview = OVERVIEW }
   for k, value in pairs(over or {}) do v[k] = value end
   return v
-end
-
-local function find_hit(L, id, data)
-  for _, set in ipairs({ L.nav.hits, L.content.hits }) do
-    for _, h in ipairs(set) do
-      if h.id == id and (data == nil or h.data == data) then return h end
-    end
-  end
-  return nil
-end
-
-local function texts(L)
-  local list = {}
-  for _, op in ipairs(L.nav.ops) do if op.k == "text" then list[#list + 1] = op.s end end
-  for _, op in ipairs(L.content.ops) do if op.k == "text" then list[#list + 1] = op.s end end
-  return table.concat(list, "\n")
 end
 
 test("session status maps 401 to sign-in and 403 to the owner message", function()
@@ -204,13 +189,8 @@ test("the room cards fit inside the museum panel, wrapping when they cannot", fu
 end)
 
 test("SA-16: the overview, sign-in and message screens have a complete, stable Tab order", function()
+  Probe.check_tab_order({ view(), view({ view = "signin" }), view({ view = "forbidden" }), view({ view = "unavailable" }), view({ view = "soon", section = "hang" }) })
   local Focus = require "lua.studio_focus"
-  for _, size in ipairs({ { 1366, 768 }, { 390, 844 } }) do
-    for _, v in ipairs({ view(), view({ view = "signin" }), view({ view = "forbidden" }), view({ view = "unavailable" }), view({ view = "soon", section = "hang" }) }) do
-      local L = Studio.layout(v, size[1], size[2], measure)
-      eq(table.concat(Focus.audit(L, v.view), "; "), "", v.view .. " " .. size[1])
-    end
-  end
   local signin = Focus.order(Studio.layout(view({ view = "signin" }), 1366, 768, measure), "signin")
   local ids = {}
   for _, e in ipairs(signin) do ids[#ids + 1] = e.id end

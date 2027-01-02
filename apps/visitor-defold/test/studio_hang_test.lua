@@ -4,8 +4,9 @@
 package.path = "./?.lua;" .. package.path
 local H = require "lua.studio_hang"
 local Studio = require "lua.studio"
+local Probe = require "test.studio_layout_probe"
 
-local function measure(_font, s, px) return #tostring(s or "") * px * 0.55, px * 1.5 end
+local measure, find_hit, texts = Probe.measure, Probe.find_hit, Probe.texts
 
 local function body(room)
   local b = {
@@ -42,21 +43,6 @@ local function body(room)
     b.state.spots[1].pieceId = nil
   end
   return b
-end
-
-local function find_hit(L, id, key, value)
-  local hits = L.hits or (type(L.content) == "table" and L.content.hits) or {}
-  for _, h in ipairs(hits) do
-    if h.id == id and (key == nil or h[key] == value) then return h end
-  end
-  return nil
-end
-
-local function texts(L)
-  local list = {}
-  local ops = L.ops or (type(L.content) == "table" and L.content.ops) or {}
-  for _, op in ipairs(ops) do if op.k == "text" then list[#list + 1] = op.s end end
-  return table.concat(list, "\n")
 end
 
 test("hang: the board read normalises rooms, spots and works, and keeps the requested room", function()
@@ -160,8 +146,8 @@ end)
 test("hang: desktop keeps the wall beside the sidebar, with the room tabs and the tray", function()
   local board = H.from(body())
   local L = H.layout({ hang = { board = board, selected = "w2" } }, 1366, 768, measure, { x = 240, y = 0, w = 1126, h = 768 })
-  eq(find_hit(L, "hang_room", "data", "hall").r.w > 0, true)
-  eq(find_hit(L, "hang_room", "data", "atelier").r.w > 0, true)
+  eq(find_hit(L, "hang_room", "hall").r.w > 0, true)
+  eq(find_hit(L, "hang_room", "atelier").r.w > 0, true)
   local publish = find_hit(L, "hang_publish")
   ok(publish ~= nil); eq(publish.enabled, true)
   eq(find_hit(L, "hang_discard").enabled, true)
@@ -170,13 +156,13 @@ test("hang: desktop keeps the wall beside the sidebar, with the room tabs and th
   for _, im in ipairs(L.images) do seen[im.id] = true end
   ok(seen.w1 and seen.w2 and seen.w4)
   ok(find_hit(L, "hang_upload") ~= nil)
-  ok(find_hit(L, "hang_select", "data", "w1") ~= nil)
+  ok(find_hit(L, "hang_select", "w1") ~= nil)
   ok(find_hit(L, "hang_place") ~= nil, "the selected row painting has its nudge/Take down tools")
   local text = texts(L)
   ok(text:find("Hang paintings", 1, true) ~= nil)
   ok(text:find("In storage", 1, true) ~= nil)
   -- The sidebar starts to the right of the wall at this width.
-  local tab = find_hit(L, "hang_room", "data", "hall")
+  local tab = find_hit(L, "hang_room", "hall")
   ok(tab.r.x >= 280)
 end)
 

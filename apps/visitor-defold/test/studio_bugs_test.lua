@@ -3,8 +3,9 @@
 package.path = "./?.lua;" .. package.path
 local Bugs = require "lua.studio_bugs"
 local Studio = require "lua.studio"
+local Probe = require "test.studio_layout_probe"
 
-local function measure(_font, s, px) return #tostring(s or "") * px * 0.55, px * 1.5 end
+local measure, find_hit, texts = Probe.measure, Probe.find_hit, Probe.texts
 
 local REPORTS = {
   {
@@ -45,28 +46,6 @@ local function view(over)
   local v = { view = "bugs", section = "bugs", bugs = bugs }
   for k, value in pairs(over or {}) do v[k] = value end
   return v
-end
-
-local function texts(L)
-  local list = {}
-  for _, op in ipairs(L.ops) do if op.k == "text" then list[#list + 1] = op.s end end
-  return table.concat(list, "\n")
-end
-
-local function find_hit(L, id, data)
-  for _, h in ipairs(L.hits) do
-    if h.id == id and (data == nil or h.data == data) then return h end
-  end
-  return nil
-end
-
-local function find_shell_hit(L, id, data)
-  for _, set in ipairs({ L.nav.hits, L.content.hits }) do
-    for _, h in ipairs(set) do
-      if h.id == id and (data == nil or h.data == data) then return h end
-    end
-  end
-  return nil
 end
 
 test("bugs: the context summary is the web page's one line", function()
@@ -236,12 +215,12 @@ end)
 
 test("bugs: the shell keeps its sign-in nav, not the signed-out Back to the hall row", function()
   local wide = Studio.layout(view(), 1366, 768, measure)
-  ok(find_shell_hit(wide, "section", "hang"), "desktop sections stay")
-  ok(find_shell_hit(wide, "sign_out"), "desktop sign-out stays")
-  eq(find_shell_hit(wide, "close"), nil, "no signed-out Back to the hall")
+  ok(find_hit(wide, "section", "hang"), "desktop sections stay")
+  ok(find_hit(wide, "sign_out"), "desktop sign-out stays")
+  eq(find_hit(wide, "close"), nil, "no signed-out Back to the hall")
   local phone = Studio.layout(view(), 390, 844, measure)
   ok(phone.nav.clip, "the phone nav scroller is there")
-  ok(find_shell_hit(phone, "section", "overview"), "the phone pills stay")
+  ok(find_hit(phone, "section", "overview"), "the phone pills stay")
 end)
 
 test("bugs: the details test command expands the first report only", function()
@@ -253,8 +232,5 @@ test("bugs: the details test command expands the first report only", function()
 end)
 
 test("SA-16: the bug reports have a complete, stable Tab order", function()
-  local Focus = require "lua.studio_focus"
-  for _, size in ipairs({ { 1366, 768 }, { 390, 844 } }) do
-    eq(table.concat(Focus.audit(Studio.layout(view(), size[1], size[2], measure), "bugs"), "; "), "", "bugs " .. size[1])
-  end
+  Probe.check_tab_order({ view() })
 end)

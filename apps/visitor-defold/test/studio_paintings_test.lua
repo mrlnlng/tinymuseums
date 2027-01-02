@@ -3,8 +3,11 @@
 package.path = "./?.lua;" .. package.path
 local P = require "lua.studio_paintings"
 local Studio = require "lua.studio"
+local Probe = require "test.studio_layout_probe"
 
-local function measure(_font, s, px) return #tostring(s or "") * px * 0.55, px * 1.5 end
+local measure, texts = Probe.measure, Probe.texts
+-- The section alone: the nav has a "section" button too.
+local function find_hit(L, id, data) return Probe.find_hit(L.content, id, data) end
 
 local FIRST = {
   id = "piece-a",
@@ -65,20 +68,6 @@ local function view(over)
   }
   for k, value in pairs(over or {}) do v[k] = value end
   return v
-end
-
-local function find_hit(L, id, data)
-  for _, h in ipairs(L.content.hits) do
-    if h.id == id and (data == nil or h.data == data) then return h end
-  end
-  return nil
-end
-
-local function texts(L)
-  local out = {}
-  for _, op in ipairs(L.nav.ops) do if op.k == "text" then out[#out + 1] = op.s end end
-  for _, op in ipairs(L.content.ops) do if op.k == "text" then out[#out + 1] = op.s end end
-  return table.concat(out, "\n")
 end
 
 test("links and the four readiness checks follow the web editor", function()
@@ -225,10 +214,5 @@ test("the Studio shell dispatches the paintings view and keeps the nav current",
 end)
 
 test("SA-16: the painting library and editor have a complete, stable Tab order", function()
-  local Focus = require "lua.studio_focus"
-  for _, size in ipairs({ { 1366, 768 }, { 390, 844 } }) do
-    for _, v in ipairs({ view(), view({ confirm_delete = true }) }) do
-      eq(table.concat(Focus.audit(Studio.layout(v, size[1], size[2], measure), "paintings"), "; "), "", "paintings " .. size[1])
-    end
-  end
+  Probe.check_tab_order({ view(), view({ confirm_delete = true }) })
 end)

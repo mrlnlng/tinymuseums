@@ -76,22 +76,12 @@ local function panel(n, S, name, x, y, w, h)
   gui.set_scale(n, vmath.vector3(1 / DoboArt.SCALE, 1 / DoboArt.SCALE, 1))
 end
 
--- The kit's pill (Dobo.button's art) on a node made once in init(); `css` is design units per CSS px.
-local function pill_art(n, color, w, h, css)
+-- The kit's pill on a node made once in init(), placed at a CSS box; returns the face rect {x, y, w, h}
+-- where its label belongs (Dobo.button).
+local function pill(n, S, color, x, y, w, h)
   local name = "btn_pill_" .. color
   local a = DoboArt.art[name]
-  local k = h * css / a.th
-  gui.set_texture(n, Dobo.TEXTURE)
-  gui.play_flipbook(n, name)
-  gui.set_slice9(n, vmath.vector4(a.slice[1], 0, a.slice[3], 0))
-  gui.set_size(n, vmath.vector3(w * css / k, a.th, 0))
-  gui.set_scale(n, vmath.vector3(k, k, 1))
-  return a
-end
-
--- The same, placed at a CSS box; returns the face rect {x, y, w, h} where its label belongs (Dobo.button).
-local function pill(n, S, color, x, y, w, h)
-  local a = pill_art(n, color, w, h, S.css)
+  Dobo.skin(n, name, w, h, S.css, true)
   gui.set_position(n, vmath.vector3(S.left + (x + w / 2) * S.css, S.top - (y + h / 2) * S.css, 0))
   local top, bottom = a.face[1] * h, a.face[2] * h
   return { x = x, y = y + top, w = w, h = h - top - bottom }
@@ -308,7 +298,7 @@ function init(self)
   -- without it the pill was 20 x 15 at se and 25 x 20 at ph instead of the web's 25 x 24 (H2-17).
   self.hint = box(nil)
   self.hint_css = Screen.live().css
-  pill_art(self.hint, "cream", HINT.w, HINT.h, self.hint_css)
+  Dobo.skin(self.hint, "btn_pill_cream", HINT.w, HINT.h, self.hint_css, true)
   -- The "…" is a top-level label beside the pill, not its child: it keeps the old 15 CSS px size and
   -- 6.5 px lift without reasoning about the pill node's own 9-slice scale.
   self.dots = text(nil, "body", Dobo.INK, 15, gui.PIVOT_CENTER)

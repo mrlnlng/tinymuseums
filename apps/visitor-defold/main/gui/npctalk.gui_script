@@ -74,8 +74,8 @@ local function put_text(n, x, y, px, S)
 end
 
 -- The UI kit (main/ui_kit/dobo.lua) makes a node each time it draws a piece, but this box builds its
--- nodes once in make() and moves them whenever a face opens. Apply the same art to those existing nodes
--- here (the helper has no "draw into this node" call), so a reopened card never leaks nodes.
+-- nodes once in make() and moves them whenever a face opens, so a reopened card never leaks nodes. Pills
+-- and strips use Dobo.skin; the panels' corners scale differently, so they and the arrows are drawn here.
 local function dobo_art(n, name)
   local a = DoboArt.art[name]
   gui.set_texture(n, Dobo.TEXTURE)
@@ -95,23 +95,11 @@ end
 
 -- A pill stretched to w x h; returns the y of the painted face's centre, where its label belongs.
 local function dobo_pill(n, color, x, y, w, h, S)
-  local a = dobo_art(n, "btn_pill_" .. color)
+  local name = "btn_pill_" .. color
   put(n, x, y, w, h, S)
-  local k = h * S.css / a.th
-  gui.set_slice9(n, vmath.vector4(a.slice[1], 0, a.slice[3], 0))
-  gui.set_size(n, vmath.vector3(w * S.css / k, a.th, 0))
-  gui.set_scale(n, vmath.vector3(k, k, 1))
-  return y + (a.face[1] + (1 - a.face[1] - a.face[2]) / 2) * h
-end
-
--- A horizontally stretched strip (label_*, header_*, separator): the ends keep their painted size.
-local function dobo_strip(n, name, x, y, w, h, S)
-  local a = dobo_art(n, name)
-  put(n, x, y, w, h, S)
-  local k = h * S.css / a.th
-  gui.set_slice9(n, vmath.vector4(a.slice[1], 0, a.slice[3], 0))
-  gui.set_size(n, vmath.vector3(w * S.css / k, a.th, 0))
-  gui.set_scale(n, vmath.vector3(k, k, 1))
+  Dobo.skin(n, name, w, h, S.css, true)
+  local face = DoboArt.art[name].face
+  return y + (face[1] + (1 - face[1] - face[2]) / 2) * h
 end
 
 -- An arrow at its natural aspect, `k` times its size, centred on (cx, cy).
@@ -124,13 +112,10 @@ end
 -- The pack's wooden separator, laid along the same line the flat divider/rule used. `len` is the
 -- length along that line; a vertical one is the same strip turned a quarter turn about its centre.
 local function dobo_separator(n, x, y, len, S, vertical)
-  if vertical then
-    dobo_strip(n, "separator", x - len / 2, y + len / 2 - 1, len, 2, S)
-    gui.set_rotation(n, vmath.vector3(0, 0, 90))
-  else
-    dobo_strip(n, "separator", x, y, len, 2, S)
-    gui.set_rotation(n, vmath.vector3(0, 0, 0))
-  end
+  if vertical then x, y = x - len / 2, y + len / 2 - 1 end
+  put(n, x, y, len, 2, S)
+  Dobo.skin(n, "separator", len, 2, S.css, true)
+  gui.set_rotation(n, vmath.vector3(0, 0, vertical and 90 or 0))
 end
 
 local function label(n, s, px, S, max_w)

@@ -1,49 +1,30 @@
 // Focused paint easel lab for a test-hooks bundle. Runs on the shared browser gate.
-import { createServer } from 'node:http'
-import { readFile, mkdir, writeFile } from 'node:fs/promises'
-import { existsSync, readdirSync } from 'node:fs'
-import { extname, join, normalize } from 'node:path'
+import { mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from "sharp"
 import { chromium } from 'playwright'
-import { bootstrap, hallPage, artistPieces, guestNotes } from './fixture-hall.mjs'
+import { doors, startHallServer } from './hall-server.mjs'
+import { pondBrowserArgs } from './lib/pond-server.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? join(app, 'out/lab-field-mix')
 await mkdir(out, { recursive: true })
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' }
-const pieceDirs = [join(app, 'out/fixture-media/pieces'), join(app, 'assets/pieces')]
-const pieceMap = Object.fromEntries(pieceDirs.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
-
 let lastMix = null, seq = 0, writes = 0, mixes = 0, signedWall = null
 const roomArt = await sharp({
   create: { width: 160, height: 120, channels: 3, background: "#87a8ad" },
 }).png().toBuffer()
 const pots = { 0: { recipe: [[0, 1], [2, 2]] }, 2: { recipe: [[3, 1]] } }
-const visits = []
-const events = []
-// The fixture's doors, the pond door kept by a guide and named, so the guide and the plaque show.
-const doors = JSON.parse(bootstrap()).doors.map((d) => (d.to === 'pond'
-  ? { ...d, label: 'The pond', guide: { npc: 'percy', lines: ['The pond is just through here.', 'Mind the frogs!'] } }
-  : d))
-const server = createServer(async (req, res) => {
-  const u = new URL(req.url, 'http://x')
-  let path = normalize(decodeURIComponent(u.pathname)).replace(/^(\.\.[/\\])+/, '')
-  if (path.endsWith('/')) path += 'index.html'
-  const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
-  const read = async () => { let b = ''; for await (const c of req) b += c; try { return JSON.parse(b) } catch { return null } }
-  if (path === '/api/bootstrap') {
-    if (u.searchParams.get("room") === "r-paintlab") return json(200, {
-      v: 1, doors,
-      room: {
-        slug: "r-paintlab", theme: "cozy", ownerName: "Rose", open: false, canEdit: true, width: 12, dust: [],
-        placements: [{ id: "fixture-art", kind: "painting", ref: "art:fixture-art", zone: "wall", x: 6, y: 1.9 }],
-      },
-    })
-    return json(200, { v: 1, doors })
-  }
+const server = await startHallServer(root, async ({ res, url, path, json, read }) => {
+  if (path === '/api/bootstrap' && url.searchParams.get("room") === "r-paintlab") return json(200, {
+    v: 1, doors,
+    room: {
+      slug: "r-paintlab", theme: "cozy", ownerName: "Rose", open: false, canEdit: true, width: 12, dust: [],
+      placements: [{ id: "fixture-art", kind: "painting", ref: "art:fixture-art", zone: "wall", x: 6, y: 1.9 }],
+    },
+  })
   if (path === "/api/art/fixture-art/image") return res.writeHead(200, { "content-type": "image/png" }).end(roomArt)
   if (path === "/api/paint") return json(200, {
     tubes: { 0: 4, 2: 5, 3: 5, 4: 5, 7: 2 }, pots, canvases: { postcard: 2, study: 1, gallery: 1 },
@@ -77,24 +58,9 @@ const server = createServer(async (req, res) => {
   }
   if (path === "/api/wallet") return json(200, { balance: 1000, items: [], bait: {}, today: {} })
   if (path === '/api/me') return json(200, { member: process.env.ROOMPAINT ? { id: "fixture-painter" } : null })
-  if (path === '/api/guestboard') return json(200, guestNotes())
-  if (path === '/api/visit') { visits.push(await read()); return res.writeHead(204).end() }
-  if (path === '/api/events') { events.push(await read()); return res.writeHead(204).end() }
-  if (path === '/api/presence/ticket') return json(404, { error: 'off' })
-  if (path === '/api/wallet/claim') { await read(); return res.writeHead(401).end() }
-  if (path === '/api/hall') { const body = hallPage(req.url); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end() }
-  const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
-  if (artist) { const body = artistPieces(artist[1]); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(404).end() }
-  try {
-    const file = path.startsWith('/pieces/') ? pieceMap[path] : join(root, path)
-    if (!file) throw new Error('not mapped')
-    const data = await readFile(file)
-    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(data)
-  } catch { res.writeHead(404).end() }
 })
-await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 
-const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-watchdog', '--disable-gpu-process-crash-limit'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
+const browser = await chromium.launch({ args: pondBrowserArgs(process.env.TM_GPU) })
 const SIZES = [
   [390, 844], [757, 283], [1440, 900],
 ].filter(([w, h]) => !process.env.ONLY || process.env.ONLY === `${w}x${h}`)

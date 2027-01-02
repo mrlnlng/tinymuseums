@@ -2,56 +2,22 @@
 // Screenshots: <size>-ask.png (popover), <size>-confirm.png (sheet), <size>-sent.png.
 //   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-art-card.mjs [bundle-dir] [out-dir]
 //   bash /home/shan/tiny-museum/.omc/gate/gate.sh node scripts/lab-art-card.mjs [bundle-dir] [out-dir]
-import { createServer } from 'node:http'
-import { readFile, mkdir, writeFile } from 'node:fs/promises'
-import { existsSync, readdirSync } from 'node:fs'
-import { extname, join, normalize } from 'node:path'
+import { readFile, mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { bootstrap, hallPage, artistPieces, guestNotes } from './fixture-hall.mjs'
+import { pieceMap, startHallServer } from './hall-server.mjs'
 
 const app = fileURLToPath(new URL('..', import.meta.url))
 const root = process.argv[2] ?? join(app, 'dist/html5-hooks/TinyMuseums')
 const out = process.argv[3] ?? join(app, 'out/lab-art-card')
 await mkdir(out, { recursive: true })
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' }
-const pieceDirs = [join(app, 'out/fixture-media/pieces'), join(app, 'assets/pieces')]
-const pieceMap = Object.fromEntries(pieceDirs.flatMap((d) => (existsSync(d) ? readdirSync(d) : []).map((f) => [`/pieces/${f}`, join(d, f)])))
-
 const reports = []
-const visits = []
-const events = []
-// The fixture's doors, the pond door kept by a guide and named, so the guide and the plaque show.
-const doors = JSON.parse(bootstrap()).doors.map((d) => (d.to === 'pond'
-  ? { ...d, label: 'The pond', guide: { npc: 'percy', lines: ['The pond is just through here.', 'Mind the frogs!'] } }
-  : d))
-const server = createServer(async (req, res) => {
-  const u = new URL(req.url, 'http://x')
-  let path = normalize(decodeURIComponent(u.pathname)).replace(/^(\.\.[/\\])+/, '')
-  if (path.endsWith('/')) path += 'index.html'
-  const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
-  const read = async () => { let b = ''; for await (const c of req) b += c; try { return JSON.parse(b) } catch { return null } }
-  if (path === '/api/bootstrap') return json(200, { v: 1, doors })
-  if (path === '/api/me') return json(200, { member: null })
-  if (path === '/api/guestboard') return json(200, guestNotes())
-  if (path === '/api/visit') { visits.push(await read()); return res.writeHead(204).end() }
-  if (path === '/api/events') { events.push(await read()); return res.writeHead(204).end() }
+const server = await startHallServer(root, async ({ res, path, json }) => {
   if (path.match(/^\/api\/art\/[^/]+\/image$/)) { const f = Object.values(pieceMap).find((p) => /piece-[^@]+@640\.png$/.test(p)) ?? Object.values(pieceMap)[0]; try { return res.writeHead(200, { 'content-type': 'image/png' }).end(await readFile(f)) } catch { return res.writeHead(404).end() } }
   if (path.match(/^\/api\/art\/[^/]+\/report$/)) { reports.push(path); return json(200, { ok: true }) }
-  if (path === '/api/presence/ticket') return json(404, { error: 'off' })
-  if (path === '/api/wallet/claim') { await read(); return res.writeHead(401).end() }
-  if (path === '/api/hall') { const body = hallPage(req.url); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(400).end() }
-  const artist = path.match(/^\/api\/artists\/([^/]+)\/pieces$/)
-  if (artist) { const body = artistPieces(artist[1]); return body ? res.writeHead(200, { 'content-type': 'application/json' }).end(body) : res.writeHead(404).end() }
-  try {
-    const file = path.startsWith('/pieces/') ? pieceMap[path] : join(root, path)
-    if (!file) throw new Error('not mapped')
-    const data = await readFile(file)
-    res.writeHead(200, { 'content-type': types[extname(path)] ?? 'application/octet-stream' }).end(data)
-  } catch { res.writeHead(404).end() }
 })
-await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
 
 const browser = await chromium.launch({ args: (process.env.TM_GPU ? ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']) })
 const SIZES = [

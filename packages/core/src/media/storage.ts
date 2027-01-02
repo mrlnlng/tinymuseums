@@ -1,4 +1,4 @@
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { Readable } from 'node:stream'
@@ -135,10 +135,6 @@ export function getStorage(): Storage {
         : new FilesystemStorage(env.storageDir)
   }
   return storage
-}
-
-export function digestOf(body: Buffer): string {
-  return createHash('sha256').update(body).digest('hex').slice(0, 32)
 }
 
 export function originalKey(artistId: string, digest: string, extension: string): string {

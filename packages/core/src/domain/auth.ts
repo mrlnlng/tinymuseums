@@ -55,21 +55,3 @@ export async function artistForSession(token: string | undefined): Promise<Authe
 export async function destroySession(token: string): Promise<void> {
   await query(`delete from sessions where token = $1`, [hashToken(token)])
 }
-
-export async function uniqueSlug(displayName: string): Promise<string> {
-  const base =
-    displayName
-      .toLowerCase()
-      .normalize('NFKD')
-      .replace(/[̀-ͯ]/g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 48) || 'artist'
-
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const candidate = attempt === 0 ? base : `${base}-${attempt + 1}`
-    const taken = await queryOne(`select 1 from artists where slug = $1`, [candidate])
-    if (!taken) return candidate
-  }
-  return `${base}-${newToken(4)}`
-}

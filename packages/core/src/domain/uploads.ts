@@ -1,6 +1,6 @@
 import { queryOne } from '../infra/db.ts'
 import { enqueue } from '../infra/jobs.ts'
-import { digestOf, getStorage, originalKey, type PresignedUpload } from '../media/storage.ts'
+import { getStorage, originalKey, type PresignedUpload } from '../media/storage.ts'
 
 const ACCEPTED = new Map([
   ['image/jpeg', 'jpg'],
@@ -67,19 +67,4 @@ export async function registerUpload(
 
   await enqueue('derivatives', { assetId: row.id })
   return row.id
-}
-
-export async function createAssetFromUpload(
-  artistId: string,
-  mime: string,
-  body: Buffer,
-): Promise<string> {
-  const extension = ACCEPTED.get(mime)
-  if (!extension) throw new UploadRejected(`Unsupported image type: ${mime || 'unknown'}`)
-
-  const digest = digestOf(body)
-  const key = originalKey(artistId, digest, extension)
-  await getStorage().put(key, body, mime)
-
-  return registerUpload(artistId, mime, digest)
 }

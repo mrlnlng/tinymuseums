@@ -1,4 +1,4 @@
-import { query, queryOne, transaction } from '../infra/db.ts'
+import { query, queryOne } from '../infra/db.ts'
 import { enqueue } from '../infra/jobs.ts'
 import { pickDerivative } from '../media/derivatives.ts'
 import { frameAvifKey, getStorage } from '../media/storage.ts'
@@ -87,78 +87,6 @@ export async function getGallery(
     else storage.push(piece)
   }
   return { arranged, storage }
-}
-
-export async function movePiece(
-  artistId: string,
-  pieceId: string,
-  direction: 'up' | 'down',
-): Promise<void> {
-  await transaction(async (client) => {
-    const { rows } = await client.query<{ id: string; order_index: number }>(
-      `select id, order_index from pieces
-        where artist_id = $1 and order_index between 1 and $2
-       order by order_index`,
-      [artistId, MAX_STANDS],
-    )
-    const at = rows.findIndex((r) => r.id === pieceId)
-    if (at < 0) return
-    const target = direction === 'up' ? at - 1 : at + 1
-    if (target < 0 || target >= rows.length) return
-    const other = rows[target]
-    await client.query(`update pieces set order_index = 0 where id = $1`, [pieceId])
-    await client.query(`update pieces set order_index = $2 where id = $1`, [other.id, rows[at].order_index])
-    await client.query(`update pieces set order_index = $2 where id = $1`, [pieceId, other.order_index])
-  })
-
-  await enqueue('seal_epoch', { reason: 'rearranged' })
-}
-
-export async function hangPiece(artistId: string, pieceId: string): Promise<boolean> {
-  return transaction(async (client) => {
-    const piece = await client.query<{ order_index: number }>(
-      `select order_index from pieces where id = $1 and artist_id = $2`,
-      [pieceId, artistId],
-    )
-    const current = piece.rows[0]?.order_index
-    if (current === undefined) return false
-    if (current >= 1 && current <= MAX_STANDS) return true
-
-    const max = await client.query<{ m: number | null }>(
-      `select max(order_index) as m from pieces
-        where artist_id = $1 and order_index between 1 and $2`,
-      [artistId, MAX_STANDS],
-    )
-    const next = (max.rows[0]?.m ?? 0) + 1
-    if (next > MAX_STANDS) return false
-
-    await client.query(`update pieces set order_index = $3 where id = $1 and artist_id = $2`, [
-      pieceId,
-      artistId,
-      next,
-    ])
-    await enqueue('seal_epoch', { reason: 'rearranged' })
-    return true
-  })
-}
-
-export async function unhangPiece(artistId: string, pieceId: string): Promise<void> {
-  await transaction(async (client) => {
-    const piece = await client.query<{ order_index: number }>(
-      `select order_index from pieces where id = $1 and artist_id = $2`,
-      [pieceId, artistId],
-    )
-    const removed = piece.rows[0]?.order_index
-    if (!removed || removed < 1 || removed > MAX_STANDS) return
-
-    await client.query(`update pieces set order_index = 0 where id = $1`, [pieceId])
-    await client.query(
-      `update pieces set order_index = order_index - 1
-        where artist_id = $1 and id <> $2 and order_index > $3`,
-      [artistId, pieceId, removed],
-    )
-    await enqueue('seal_epoch', { reason: 'rearranged' })
-  })
 }
 
 export async function deletePiece(artistId: string, pieceId: string): Promise<void> {

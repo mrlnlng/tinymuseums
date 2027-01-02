@@ -11,7 +11,6 @@ export {
   createSession,
   destroySession,
   hashPassword,
-  uniqueSlug,
   verifyPassword,
   type AuthedArtist,
 } from './domain/auth.ts'
@@ -63,15 +62,11 @@ export {
   MAX_STANDS,
   deletePiece,
   getGallery,
-  hangPiece,
   piecesById,
-  movePiece,
-  unhangPiece,
 } from './domain/gallery.ts'
 export {
   MAX_UPLOAD_BYTES,
   UploadRejected,
-  createAssetFromUpload,
   presignUpload,
   registerUpload,
 } from './domain/uploads.ts'

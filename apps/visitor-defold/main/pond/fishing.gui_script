@@ -19,6 +19,7 @@ local Letters = require "lua.letters"
 local Session = require "main.session"
 local Panels = require "lua.pondpanels"
 local Motion = require "lua.motion"
+local Cinema = require "lua.pondcinema"
 local Art = require "lua.pondart"
 local Dobo = require "main.ui_kit.dobo"
 local Amb = require "lua.pondambience"
@@ -101,14 +102,16 @@ end
 local function save_path() return sys.get_save_file("TinyMuseums", "pond") end
 -- On html5 the preferences live in the page's localStorage under the web player's keys (tm:pond:reel,
 -- tm:pond:hook-tip, and the older tm:pond:easy-reel), so both players share them; native keeps a save file.
-local WEB_KEYS = { reel = "tm:pond:reel", hook_tip = "tm:pond:hook-tip", tutorial = "tm:pond:tutorial" }
+local WEB_KEYS = { reel = "tm:pond:reel", hook_tip = "tm:pond:hook-tip", tutorial = "tm:pond:tutorial",
+  reel_fx = "tm:pond:reel-fx", catch_fx = "tm:pond:catch-fx", fish_view = "tm:pond:fish-view" }
 local function web_get(key)
   local ok, v = pcall(html5.run, ("(function(){try{return localStorage.getItem(%q)||''}catch(e){return ''}})()"):format(key))
   return ok and v ~= "" and v or nil
 end
 local function load_prefs()
   if html5 then
-    local t = { reel = web_get(WEB_KEYS.reel), hook_tip = web_get(WEB_KEYS.hook_tip), tutorial = web_get(WEB_KEYS.tutorial) }
+    local t = {}
+    for field, key in pairs(WEB_KEYS) do t[field] = web_get(key) end
     if not t.reel and web_get("tm:pond:easy-reel") == "1" then t.reel = "easy" end
     return t
   end
@@ -381,6 +384,38 @@ local function place_art(self, n, anim, cx, cy, h, max_w)
   return w, nat.y * k
 end
 
+-- Fixed pools keep moving art out of the layout's node allocation path.
+local function cinema_pool(self, count)
+  local pool = { used = 0 }
+  for i = 1, count do pool[i] = { node = node(self) } end
+  pool.paint = function(texture, art, x, y, w, h, tint, alpha, angle)
+    if alpha and alpha <= 0 then return end
+    local slot = pool[pool.used + 1]
+    if not slot then return end
+    pool.used = pool.used + 1
+    if slot.texture ~= texture then gui.set_texture(slot.node, texture); slot.texture, slot.art = texture, nil end
+    if slot.art ~= art then gui.play_flipbook(slot.node, art); slot.art = art end
+    local dims = Art.SIZES[art]
+    if dims and art:sub(1, 6) == "catch-" then
+      local k = math.min(w / dims[1], h / dims[2])
+      w, h = dims[1] * k, dims[2] * k
+    end
+    place(self, slot.node, { x = x - w / 2, y = y - h / 2, w = w, h = h })
+    gui.set_color(slot.node, rgb(tint or 0xffffff, alpha or 1))
+    gui.set_rotation(slot.node, vmath.vector3(0, 0, angle or 0))
+    show(slot.node, true)
+  end
+  return pool
+end
+
+local function finish_pool(pool)
+  for i = pool.used + 1, pool.last or #pool do show(pool[i].node, false) end
+  pool.last, pool.used = pool.used, 0
+end
+
+local function first_person(self) return self.prefs.fish_view == "first" and self.tool ~= "net" end
+local function reel_style(self) return Cinema.choice(Cinema.SETTINGS[1], self.prefs) end
+
 -- Building ---------------------------------------------------------------------------------------------
 
 local net_mode
@@ -454,7 +489,13 @@ local function build(self)
   self.angler_paw = node(self, "angler", "angler-bunny", self.paw_clip)
   self.hat = node(self, "fish", "fish-fishing-hat")
   -- The float and the bite's "!" draw above the focus (web z-index 7 and 8).
+  self.reel_cinema = cinema_pool(self, 26)
   self.bobber = node(self, "fish", "fish-float")
+  self.pov_sleeve = node(self, "fish", "round")
+  self.pov_paw = node(self, "fish", "disc")
+  self.pov_thumb = node(self, "fish", "disc")
+  self.pov_spool = node(self, "fish", "disc")
+  self.pov_knob = node(self, "fish", "disc")
   -- .pond-bang: a gold disc with an ink border and a 34% gold halo, a red "!" (museum.css).
   self.bang_halo = node(self, "fish", "disc"); gui.set_color(self.bang_halo, rgb(0xffd84d, 0.34))
   self.bang_edge = node(self, "fish", "disc"); gui.set_color(self.bang_edge, rgb(0x50291d))
@@ -462,7 +503,8 @@ local function build(self)
   self.bang_mark = text(self, "title", rgb(0xb3261e))
   Up.build(self, { node = node, text = text, rgb = rgb, place = place, place_round = place_round, place_art = place_art,
     put_text = put_text, width_of = width_of, show = show, hide = hide, skin = skin, skin_plate = skin_plate,
-    still = still, net_mode = function(v) return net_mode(v) end, probe = probe, INK = Dobo.INK })
+    still = still, net_mode = function(v) return net_mode(v) end, probe = probe, INK = Dobo.INK,
+    cinema_pool = cinema_pool, finish_pool = finish_pool, first_person = first_person, reel_style = reel_style })
   -- Blossom let go from the trees on the left (.pond-petal), over everything in the water.
   self.petal_nodes = {}
   for i = 1, 9 do self.petal_nodes[i] = node(self, "fish", "disc"); gui.set_color(self.petal_nodes[i], rgb(0xffc9de)) end
@@ -489,6 +531,11 @@ local function build(self)
   self.settings_note = text(self, "body", SOFT2, gui.PIVOT_NW)
   self.check = plate(self, rgb(0x4f8a4b), rgb(0x4f8a4b))
   self.check_mark = node(self, "fish", "check")
+  self.style_rows = {}
+  for i = 1, #Cinema.SETTINGS do
+    self.style_rows[i] = { plate = plate(self, INK2, CREAM, PLATE), label = text(self, "body", INK2, gui.PIVOT_W),
+      value = text(self, "body", INK2, gui.PIVOT_E) }
+  end
 
   -- The cast or reel meter.
   self.meter_edge = rounded(self, WOOD_DARK)
@@ -665,6 +712,18 @@ local function build(self)
 
   -- The reveal card.
   -- pond-reveal-dim: rgb(4 8 18) from 48% in the middle to 86% at the edges, where the card leaves it showing.
+  self.reveal_cinema = cinema_pool(self, 48)
+  -- Keep the expanded settings above the action dock on short, landscape screens.
+  local settings_layer = self.reveal_cinema[1].node
+  for _, n in ipairs(plate_nodes(self.settings)) do gui.move_below(n, settings_layer) end
+  for _, n in ipairs({ self.settings_title, self.settings_small, self.settings_note }) do gui.move_below(n, settings_layer) end
+  for _, n in ipairs(plate_nodes(self.check)) do gui.move_below(n, settings_layer) end
+  gui.move_below(self.check_mark, settings_layer)
+  for _, row in ipairs(self.style_rows) do
+    for _, n in ipairs(plate_nodes(row.plate)) do gui.move_below(n, settings_layer) end
+    gui.move_below(row.label, settings_layer)
+    gui.move_below(row.value, settings_layer)
+  end
   self.dim = node(self, "fish", "reveal-dim")
   self.card_water = node(self, "fishing_water", "water")
   self.card_edge = rounded(self, TIER_BORDER.common)
@@ -963,6 +1022,14 @@ local function layout_world(self)
   local look = self.look or {}
   show(self.hat, not self.shadow_only and not (look.costume or look.top))
   layout_angler_layers(self, af, spec, kind)
+  local pov = first_person(self)
+  show(self.angler_shadow, not pov)
+  show(self.angler, not pov and not self.shadow_only)
+  show(self.angler_paw, not pov and not self.shadow_only)
+  if pov then
+    show(self.hat, false)
+    for _, layer in pairs(self.angler_layers) do show(layer.main, false); show(layer.paw, false) end
+  end
   if Session.hooks and self.clock - (self.angler_probe_at or -1) >= 0.5 then
     self.angler_probe_at = self.clock
     probe(("TM_FISH angler %s look=%s frame=%.1f,%.1f,%.1f,%.1f shadow=%.1f,%.1f paw=%.1f,%.1f"):format(
@@ -1260,20 +1327,37 @@ local function layout_hud(self)
   local open = self.settings_open
   for _, n in ipairs({ self.settings_title, self.settings_small, self.settings_note, self.check_mark }) do show(n, false) end
   hide(plate_nodes(self.settings)); hide(plate_nodes(self.check))
-  self.boxes.settings = open and base_rect(h.settings, f) or nil
+  self.boxes.settings, self.boxes.easy, self.boxes.styles = nil, nil, nil
+  for _, row in ipairs(self.style_rows) do
+    hide(plate_nodes(row.plate)); show(row.label, false); show(row.value, false)
+  end
   if open then
-    local r = h.settings
+    local height = math.min(231, self.H - h.settings.y - 6)
+    local r = { x = h.settings.x, y = h.settings.y, w = h.settings.w, h = height }
+    self.boxes.settings = base_rect(r, f)
+    self.boxes.styles = {}
     skin_plate(self, self.settings, "box_cream", r)
     put_text(self, self.settings_title, "Easy reel", r.x + 14, r.y + 14 + 8, 13)
     put_text(self, self.settings_small, "The green zone is bigger, so fish are easier to catch.", r.x + 14, r.y + 32.6, 11, 173.5)
-    put_text(self, self.settings_note, "Motion follows your device’s reduced-motion setting.", r.x + 14, r.y + 69, 11, 204)
-    local cbs = self.phone and 32 or 20
+    put_text(self, self.settings_note, "Motion follows your device’s reduced-motion setting.", r.x + 14, r.y + r.h - 28, 10, 204)
+    local cbs = self.phone and 28 or 20
     local cb = { x = r.x + r.w - 14 - cbs - 3, y = r.y + 14 + 22.5 - cbs / 2, w = cbs, h = cbs }
     if self.easy then plate_colors(self.check, rgb(0x4f8a4b), rgb(0x4f8a4b)) else plate_colors(self.check, rgb(0x767676), rgb(0xffffff)) end
     place_plate(self, self.check, cb, 3, 1)
     show(self.check_mark, self.easy)
     place(self, self.check_mark, { x = cb.x + 2, y = cb.y + 2, w = 16, h = 16 })
-    self.boxes.easy = base_rect({ x = r.x + 10, y = r.y + 10, w = r.w - 20, h = self.phone and 63 or 50 }, f)
+    self.boxes.easy = base_rect({ x = r.x + 10, y = r.y + 8, w = r.w - 20, h = 51 }, f)
+    local step = math.min(39, math.max(28, (r.h - 101) / #Cinema.SETTINGS))
+    for i, setting in ipairs(Cinema.SETTINGS) do
+      local row = self.style_rows[i]
+      local rect = { x = r.x + 10, y = r.y + 60 + (i - 1) * step, w = r.w - 20, h = step - 4 }
+      skin_plate(self, row.plate, "btn_pill_cream", rect, true)
+      local _, value = Cinema.choice(setting, self.prefs)
+      local middle = rect.y + rect.h * .48
+      put_text(self, row.label, setting.label, rect.x + 10, middle, 11)
+      put_text(self, row.value, value .. "  >", rect.x + rect.w - 9, middle, 11)
+      self.boxes.styles[i] = base_rect(rect, f)
+    end
   end
   pop_view(self, saved)
 end
@@ -2368,6 +2452,8 @@ end
 local function layout_tackle(self)
   local s, w = self.s, self.world
   local net = net_mode(self)
+  local pov = first_person(self) and not net
+  for _, n in ipairs({ self.pov_sleeve, self.pov_paw, self.pov_thumb, self.pov_spool, self.pov_knob }) do show(n, false) end
   show(self.rod_pivot, not net); show(self.rod, not net)
   show(self.net_pivot, net); show(self.net_art, net)
   if net then
@@ -2382,10 +2468,19 @@ local function layout_tackle(self)
     gui.set_size(self.net_art, vmath.vector3(nw * self.scale, nh * self.scale, 0))
     show(self.bobber, false); show(self.bubble, false); show(self.bang, false); show(self.bang_mark, false)
     for _, n in ipairs(self.line) do show(n, false) end
+    finish_pool(self.reel_cinema)
     return
   end
   local tension = s.reel and s.reel.tension or 0
   local lean = V.rod_angle(s.phase, s.power, s.phase == "flying" and math.min(1, s.elapsed / G.FLIGHT_SECONDS) or 0, tension)
+  local progress = s.reel and s.reel.progress
+  local reel_fx = not still(self) and progress and (s.phase == "reeling" or s.phase == "landing")
+  local style, pose
+  if reel_fx then
+    style = reel_style(self)
+    pose = Cinema.reel_pose(style, progress, s.landing)
+    lean = lean + pose.lean
+  end
   local rod = V.rod(lean, w)
   -- V.rod grips the baked bunny paw; move the rod to the visitor's own rig paw. The frame is CSS px,
   -- so convert both points to world fractions before subtracting (mixing them put non-bunny rods
@@ -2405,6 +2500,29 @@ local function layout_tackle(self)
       kind, paw_x, paw_y, px, py, px - paw_x, py - paw_y))
   end
   local rw, rh = rod.w * w.w, rod.h * w.h
+  if pov then
+    local reach = math.min(self.W * .45, self.H * .40)
+    local angle = math.rad(138 + (lean - 28) * .78)
+    local retract = s.phase == "reveal" and .09 or 0
+    px, py = self.W * (.79 + retract), self.H * (.72 + retract)
+    local end_x, end_y = px + math.cos(angle) * reach, py - math.sin(angle) * reach
+    rod.tip = { x = (end_x - w.x) / w.w, y = (end_y - w.y) / w.h }
+    local tip_dx, tip_dy = V.ROD.tip.x - rod.pivot.x, V.ROD.tip.y - rod.pivot.y
+    local k = reach / math.max(1, math.sqrt((tip_dx * rw) ^ 2 + (tip_dy * rh) ^ 2))
+    rod.turn = math.deg(math.atan2(end_y - py, end_x - px) - math.atan2(tip_dy * rh, tip_dx * rw))
+    rw, rh = rw * k, rh * k
+    local unit = math.max(.58, math.min(1.3, reach / 140))
+    local function grip(n, x, y, gw, gh, color, turn)
+      place(self, n, { x = px + (x - gw / 2) * unit, y = py + (y - gh / 2) * unit, w = gw * unit, h = gh * unit })
+      gui.set_color(n, rgb(color)); gui.set_rotation(n, vmath.vector3(0, 0, turn or 0)); show(n, true)
+    end
+    grip(self.pov_sleeve, 28, 34, 72, 112, 0x426758, 28)
+    grip(self.pov_paw, 4, 9, 46, 34, 0xc58f6b, 28)
+    grip(self.pov_thumb, -8, -1, 22, 12, 0xe9b18a, -16)
+    grip(self.pov_spool, -21, 18, 26, 26, 0x795642)
+    local spin = (progress or 0) * math.pi * 12
+    grip(self.pov_knob, -21 + math.cos(spin) * 7, 18 + math.sin(spin) * 7, 9, 9, 0xf4cc86)
+  end
   gui.set_position(self.rod_pivot, vmath.vector3(self.ox + px * self.scale, self.oy + (self.H - py) * self.scale, 0))
   gui.set_size(self.rod_pivot, vmath.vector3(1, 1, 0))
   gui.set_rotation(self.rod_pivot, vmath.vector3(0, 0, -rod.turn))
@@ -2418,9 +2536,18 @@ local function layout_tackle(self)
   show(self.bang, s.phase == "bite"); show(self.bang_mark, s.phase == "bite")
   local gold = s.reel and s.reel.treasure_revealed and not s.reel.treasure_grabbed
   show(self.bubble, cast and gold)
-  if not cast then self.float_key = nil; return end
+  if not cast then self.float_key = nil; finish_pool(self.reel_cinema); return end
   local bob, rest = V.bobber(s, rod.tip, self.clock, still(self))
-  if s.phase == "landing" then bob = { x = rod.tip.x - 0.01, y = rod.tip.y + 0.04 } end
+  if pose then
+    bob = pose
+    local unit = math.max(.52, math.min(1.35, math.min(self.W / 490, self.H / 350)))
+    local age = s.phase == "landing" and (self.clock - (self.land_fx_at or self.clock)) or 0
+    Cinema.reel_layer(self.reel_cinema.paint, style, progress, s.landing, function(p) return V.point(w, p) end, unit, age)
+  elseif s.phase == "landing" then
+    bob = { x = rod.tip.x - 0.01, y = rod.tip.y + 0.04 }
+  end
+  finish_pool(self.reel_cinema)
+  gui.set_color(self.bobber, rgb(0xffffff, 1 - (pose and pose.depth or 0) * .92))
   local bx, by = V.point(w, bob)
   local bait_art = self.bait and BAIT_ART[self.bait]
   local float_art = s.phase == "flying" and "fish-float-hook" or "fish-float"
@@ -2451,10 +2578,17 @@ local function layout_tackle(self)
   end
   local p0, p1, p2 = V.line(s.phase, tension, rod.tip, bob)
   local r, g, b = V.line_colour(tension)
+  if pose and style == "comet" and tension < G.DANGER_TENSION then g, b = g * .93, b * .68 end
   local n = #self.line
   local function at(t)
     local u = 1 - t
-    return V.point(w, { x = u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x, y = u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y })
+    local x, y = u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x, u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y
+    if pose and pose.wrap then
+      local mid_x, mid_y = (p0.x + 2 * p1.x + p2.x) / 4, (p0.y + 2 * p1.y + p2.y) / 4
+      local pull = math.sin(math.pi * t) ^ 2 * pose.wrap
+      x, y = x + (pose.lx - mid_x) * pull, y + (pose.ly - mid_y) * pull
+    end
+    return V.point(w, { x = x, y = y })
   end
   local ax, ay = at(0)
   local shake = V.line_shake(self.clock, s.phase == "reeling" and s.reel and s.reel.run_active, still(self))
@@ -2813,6 +2947,22 @@ local function layout_card2(self)
   self.boxes.card, self.boxes.bank, self.boxes.use_bait, self.boxes.breakdown, self.boxes.journal = nil, nil, nil, nil, nil
   self.boxes.share = nil
   self.card_shown = v ~= nil
+  local cinema = self.reveal_fx
+  if v and cinema and cinema.view == v and not self.settled and not still(self) then
+    local t = (self.clock - self.reveal_at) / cinema.duration
+    if t < 1 then
+      local land = self.s.landing
+      local point = { x = land.x - .2, y = land.y + .012 }
+      local px, py
+      if self.up then px, py = U.water(point, self.up) else px, py = V.point(self.world, point) end
+      local art = V.catch_of(v.species, v.variant)
+      Cinema.reveal_layer(self.reveal_cinema.paint, "catch-" .. art.id, cinema.style, t, self.W, self.H,
+        math.max(0, math.min(self.W, px)), math.max(0, math.min(self.H * .85, py)), first_person(self))
+      finish_pool(self.reveal_cinema)
+      return
+    end
+  end
+  finish_pool(self.reveal_cinema)
   if not v then return end
 
   local u = P.unit(self.W, self.H, self.phone, self.base and self.base.shrink)
@@ -3124,11 +3274,29 @@ local function reveal(self, view, found)
   self.pouch_open = false
   -- RevealCard.tsx: reduced motion caps the wait before the card settles at 1300 ms.
   local settle = V.TIER_SETTLE[view.tier] or 1
-  if still(self) then settle = math.min(1.3, settle) end
+  self.reveal_fx = nil
+  if still(self) then
+    settle = math.min(1.3, settle)
+  elseif not view.net then
+    local style = Cinema.reveal_style(view, self.prefs.catch_fx)
+    local duration = Cinema.DURATION[style]
+    self.reveal_fx = { view = view, style = style, duration = duration }
+    settle = duration
+  end
   local serial = self.reveal_serial + 1
   self.reveal_serial = serial
   after(self, settle, function() if self.reveal_serial == serial then self.settled = true end end)
-  play(V.TIER_SFX[view.tier] or "pond-plink")
+  local sound = V.TIER_SFX[view.tier] or "pond-plink"
+  if self.reveal_fx then
+    local fx = self.reveal_fx
+    play("pond-splash")
+    after(self, fx.duration * Cinema.ACCENT[fx.style], function()
+      if self.reveal_serial == serial and self.reveal == view then play(sound) end
+    end)
+    probe("TM_FISH cinema " .. fx.style)
+  else
+    play(sound)
+  end
   -- RevealCard.tsx: the rarer the catch, the longer the buzz.
   local buzz = ({ legendary = "[40,50,80,50,220]", rare = "[30,40,60]", uncommon = "30" })[view.tier]
   if buzz then vibrate(buzz) end
@@ -3267,7 +3435,11 @@ local function phase_changed(self, before, s)
     -- Keep the old web key in step for parity; the tutorial itself is finished by the first catch.
     if self.prefs.hook_tip ~= "1" then self.prefs.hook_tip = "1"; save_prefs(self.prefs) end
   end
-  if s.phase == "landing" and before.phase == "reeling" then splash(self, "bite", rest()); finish_reel(self, s, true) end
+  if s.phase == "landing" and before.phase == "reeling" then
+    self.land_fx_at = self.clock
+    splash(self, "bite", rest())
+    finish_reel(self, s, true)
+  end
   if s.phase == "lost" and before.phase ~= "lost" then
     self.stage = "again"
     self.lost_at = self.clock
@@ -3786,6 +3958,7 @@ local function select_tool(self, tool)
   self.picker_open, self.pouch_open = false, false
   self.tool = tool
   if tool == "net" then self.net_started = self.clock end
+  if self.prefs.fish_view == "first" then layout_world(self) end
   probe("TM_FISH tool " .. tool)
 end
 
@@ -3815,6 +3988,17 @@ local function tap_ui(self, x, y)
     return true
   end
   if b.settings and inside(b.settings, x, y) then
+    for i, rect in ipairs(b.styles or {}) do
+      if inside(rect, x, y) then
+        local setting = Cinema.SETTINGS[i]
+        self.prefs[setting.key] = Cinema.choice(setting, self.prefs, true)
+        save_prefs(self.prefs)
+        play("select")
+        if setting.key == "fish_view" then layout_world(self) end
+        if Session.hooks then probe("TM_FISH style " .. setting.key .. " " .. self.prefs[setting.key]) end
+        return true
+      end
+    end
     if inside(b.easy, x, y) then
       self.easy = not self.easy
       self.prefs.reel = self.easy and "easy" or "normal"; save_prefs(self.prefs)
@@ -3998,7 +4182,10 @@ function focus_stops(self)
   else
     -- Hud.tsx: the settings button (and its easy-reel switch), then "back to the bank".
     add("gear", b.gear)
-    if b.settings then add("easy", b.easy) end
+    if b.settings then
+      add("easy", b.easy)
+      for i, rect in ipairs(b.styles or {}) do add("style:" .. i, rect) end
+    end
     add("close", b.close)
     local p = b.picker
     if p then
@@ -4064,7 +4251,10 @@ function update(self, dt)
   publish_dom_cast(self)
   publish_native_cast(self)
   -- Losing the net (a sign-out, a stale state) puts the rod back in the paw.
-  if self.tool == "net" and not owns_net(self) then self.tool = "rod" end
+  if self.tool == "net" and not owns_net(self) then
+    self.tool = "rod"
+    if first_person(self) then layout_world(self) end
+  end
   local s = self.s
   if s.phase ~= "idle" then self.pouch_open = false end
   -- Test builds: a nibble is a 0.26 s window; probe it so the parity lab can tap inside it (NEW 2).
@@ -4161,10 +4351,10 @@ function update(self, dt)
     self.shadow_only = html5.run("window.__tmFishShadowOnly?1:0") == "1"
     if not self.up and self.shadow_only ~= self.shadow_hidden then
       self.shadow_hidden = self.shadow_only
-      for _, n in ipairs({ self.angler, self.angler_paw }) do show(n, not self.shadow_only) end
+      for _, n in ipairs({ self.angler, self.angler_paw }) do show(n, not first_person(self) and not self.shadow_only) end
       -- The hook must not undo the web's hat rule: it is worn only with no costume and no top (P2-9).
       local look = self.look or {}
-      show(self.hat, not self.shadow_only and not (look.costume or look.top))
+      show(self.hat, not first_person(self) and not self.shadow_only and not (look.costume or look.top))
     end
     if self.clock - (self.stats_at or 0) >= 0.5 then
       self.stats_at = self.clock
@@ -4227,7 +4417,10 @@ end
 local function over_control(self, x, y)
   local b = self.boxes
   if inside(b.close, x, y) or inside(b.gear, x, y) then return true end
-  if b.settings and inside(b.settings, x, y) then return inside(b.easy, x, y) end
+  if b.settings and inside(b.settings, x, y) then
+    for _, rect in ipairs(b.styles or {}) do if inside(rect, x, y) then return true end end
+    return inside(b.easy, x, y)
+  end
   local p = b.picker
   if p then
     if inside(p.close, x, y) or inside(p.cancel, x, y) or inside(p.lock, x, y) then return true end
@@ -4276,6 +4469,7 @@ function activate_focus(self, id)
   local r
   if id == "gear" then r = b.gear
   elseif id == "easy" then r = b.easy
+  elseif id:match("^style:") then r = b.styles and b.styles[tonumber(id:sub(7))]
   elseif id == "close" then r = b.close
   elseif id == "summary" then r = b.summary
   elseif id == "shop" then r = b.shop
@@ -4348,7 +4542,7 @@ function force_state(self, cmd)
       variant = w[4] or "shiny", sizeCm = num(5, 14.2), trophy = w[6] == "trophy", stamps = num(7, 7),
       breakdown = { base = 4, size = 1.1, variant = 2, streak = 1.25 }, isNewSpecies = false, isNewVariant = false,
       personalBest = false }, treasure = nil, trophyCollected = w[6] == "trophy" }
-    self.reveal = V.catch_view(reply)
+    self.reveal, self.reveal_fx = V.catch_view(reply), nil
     self.reveal_at, self.reveal_serial = self.clock - 5, self.reveal_serial + 1
     self.settled = true
     self.frozen = true

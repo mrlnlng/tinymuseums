@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tiny Museums · Fishing Reveal Lab</title>
+<link rel="stylesheet" href="style.css">
+<script src="lab.js" defer></script>
+</head>
+<body>
+<main>
+<header>
+  <p class="brand">Tiny Museums / Pond</p>
+  <h1>Fishing Reveal Lab</h1>
+  <p class="intro">Mix a reel-in with any catch reveal, then try it from the angler’s point of view.</p>
+</header>
+<div class="workspace">
+  <section class="preview" aria-label="Animation preview">
+    <div class="stage">
+      <canvas width="960" height="550" aria-hidden="true"></canvas>
+      <div id="phase" class="phase" aria-hidden="true">On the line</div>
+      <div class="result" id="result" aria-hidden="true"><small id="caption"></small><strong id="fish-name"></strong></div>
+      <span class="sr" id="announcement" role="status"></span>
+    </div>
+    <div class="controls">
+      <button id="reel" class="primary">Hold to reel</button>
+      <button id="play">Play preview</button>
+      <button id="reset">Reset</button>
+      <label class="motion"><input type="checkbox" id="spectacle" checked> Big effects</label>
+      <label class="motion"><input type="checkbox" id="motion"> Reduce motion</label>
+    </div>
+    <div class="timeline">
+      <label for="timeline">Timeline</label>
+      <input id="timeline" type="range" min="0" max="1000" value="0">
+      <output id="time" for="timeline">0.0 s</output>
+    </div>
+  </section>
+  <aside aria-label="Mock options">
+    <label class="catch">Sample catch
+      <select id="catch">
+        <option value="puffer">Puffer · Everyday</option>
+        <option value="blobfish">Blobfish · Everyday</option>
+        <option value="starry-goldfish">Starry Goldfish · Special</option>
+      </select>
+    </label>
+    <div class="setup">
+      <label class="catch">View
+        <select id="view">
+          <option value="bank">Pondside</option>
+          <option value="first">First person</option>
+        </select>
+      </label>
+      <label class="catch">Reel-in style
+        <select id="pull">
+          <option value="comet">Pond Comet</option>
+          <option value="deep">Deep Dive</option>
+          <option value="orbit">Lily Slingshot</option>
+        </select>
+      </label>
+    </div>
+    <p class="pull-note" id="pull-note"></p>
+    <div id="concepts" aria-label="Reveal style"></div>
+  </aside>
+</div>
+<details>
+  <summary>Design notes and research</summary>
+  <ul>
+    <li><strong>Make the pull readable.</strong> Line tension, changing wakes, and fish movement tell players how reeling is going. The game-feel survey describes this kind of feedback as amplification that communicates the importance of an event. <a href="https://researcher.itu.dk/p/en/research-outputs/designing-game-feel-a-survey">Pichlmair and Johansen, Designing Game Feel</a></li>
+    <li><strong>Give the catch one clear beat.</strong> A short pause and a focused burst of droplets or light are easier to read when they coincide with the fish breaking the surface. Bubble Boop builds to a decisive pop and then leaves room to read the catch. <a href="https://www.gdcvault.com/play/1016487/">GDC, Juice It or Lose It</a></li>
+    <li><strong>Match the spectacle to the occasion.</strong> Try Bubble Boop for routine catches, Pond Postcard for a first discovery, and Moonwake for a milestone. Reward-prediction research describes responses to outcomes differing from expectations. Whether a reveal is enjoyable after repeated catches is a playtest question. <a href="https://www.nature.com/articles/nature05051">Pessiglione et al., Nature</a></li>
+    <li><strong>Test repeated catches.</strong> Compare the same catch across styles. After five catches, ask which felt best to reel in, whether players noticed what they caught, and when they wanted to get back to fishing.</li>
+  </ul>
+</details>
+</main>
+</body>
+</html>

@@ -2,6 +2,7 @@
 -- paw, and the catch card. Where things are: lua/pondupright.lua.
 local U = require "lua.pondupright"
 local G = require "lua.pondgame"
+local Cinema = require "lua.pondcinema"
 local V = require "lua.pondview"
 local R = require "lua.pondrisk"
 local T = require "lua.pondtables"
@@ -42,6 +43,7 @@ function M.build(self, kit)
   for i = 1, #self.splash_nodes do n.splashes[i] = art(self, "up-splash") end
   for i = 1, LINE do n.line[i] = K.node(self) end
   n.splash = art(self, "up-splash")
+  n.reel_cinema = K.cinema_pool(self, 26)
   n.float = art(self, "up-bobber")
   n.treasure = K.node(self, "fish", "bubble")
   n.net = K.node(self, "fish", "fish-net")
@@ -173,14 +175,32 @@ function M.layout_scene(self)
       K.show(node, true)
     end
   end
-  if K.net_mode(self) then return net_scene(self) end
+  if K.net_mode(self) then
+    K.finish_pool(n.reel_cinema)
+    return net_scene(self)
+  end
 
   local tension, progress = s.reel and s.reel.tension or 0, s.reel and s.reel.progress or 0
   local flight = s.phase == "flying" and math.min(1, s.elapsed / G.FLIGHT_SECONDS) or 0
-  local rod = U.rod(s, flight, up)
+  local pose, style
+  if not calm and s.reel and (s.phase == "reeling" or s.phase == "landing") then
+    style = K.reel_style(self)
+    pose = Cinema.reel_pose(style, progress, s.landing)
+  end
+  local rod = U.rod(s, flight, up, pose and -pose.lean * .7, K.first_person(self))
   hold(self, rod); K.show(n.rod, true)
   local tip = rod.tip
   local x, y, k = U.water({ x = s.landing.x - progress * 0.2 }, up)
+  local function point(p)
+    local px, py = U.water(p, up)
+    return px, py + (p.y - s.landing.y - .012 * progress) * 640
+  end
+  if pose then
+    x, y = point(pose)
+    local age = s.phase == "landing" and (self.clock - (self.land_fx_at or self.clock)) or 0
+    Cinema.reel_layer(n.reel_cinema.paint, style, progress, s.landing, point, .92, age)
+  end
+  K.finish_pool(n.reel_cinema)
   local running = s.phase == "reeling" and s.reel and s.reel.run_active
   local in_water = IN_WATER[s.phase]
   local hooked = in_water and s.armed and s.shadow
@@ -215,7 +235,7 @@ function M.layout_scene(self)
   elseif s.phase == "flying" then
     local e = 1 - (1 - flight) ^ 3
     x, y, k = tip.x + (x - tip.x) * e, tip.y + (y - tip.y) * e - 50 * math.sin(math.pi * flight), 1
-  elseif s.phase == "landing" then
+  elseif s.phase == "landing" and not pose then
     local e = math.min(1, (s.elapsed or 0) / 0.5)
     x, y, k = x + (tip.x - x) * e, y + (tip.y + 46 - y) * e, 1
   end
@@ -224,6 +244,8 @@ function M.layout_scene(self)
   end
   gui.play_flipbook(n.float, in_water and "up-bobber-in" or "up-bobber")
   K.place(self, n.float, { x = x - 20 * k, y = y - 22 * k, w = 40 * k, h = (in_water and 37 or 66) * k })
+  local depth = pose and pose.depth or 0
+  gui.set_color(n.float, K.rgb(0xffffff, 1 - depth * .92))
   K.show(n.float, true)
 
   -- The line: straight from the reel to the tip, then to the bobber, slack while nothing pulls.
@@ -242,6 +264,12 @@ function M.layout_scene(self)
     local t = (i - 1) / (#n.line - 1)
     local zx = (1 - t) ^ 2 * tip.x + 2 * t * (1 - t) * bx + t * t * ex
     local zy = (1 - t) ^ 2 * tip.y + 2 * t * (1 - t) * by + t * t * ey
+    if pose and pose.wrap then
+      local lx, ly = point({ x = pose.lx, y = pose.ly })
+      local pull = math.sin(math.pi * t) ^ 2 * pose.wrap
+      zx = zx + (lx - (tip.x + 2 * bx + ex) / 4) * pull
+      zy = zy + (ly - (tip.y + 2 * by + ey) / 4) * pull
+    end
     local len = math.sqrt((zx - ax) ^ 2 + (zy - ay) ^ 2)
     K.place(self, seg, { x = (ax + zx - len - 0.6) / 2 + shake, y = (ay + zy - thick) / 2, w = len + 0.6, h = thick })
     gui.set_rotation(seg, vmath.vector3(0, 0, math.deg(math.atan2(ay - zy, zx - ax))))

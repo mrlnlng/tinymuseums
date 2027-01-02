@@ -71,13 +71,16 @@ end
 
 -- The rod (rod.png, 215 x 1283) held at x, y and leaning `turn` degrees clockwise: its size, its middle, its tip and the
 -- reel where the line leaves it. It goes back as a cast is held, whips forward, and bends to a fish.
-function M.rod(s, flight, up)
+function M.rod(s, flight, up, extra_lean, first_person)
   local lean = up.tall and 20 or 25
   if s.phase == "charging" then lean = lean - 9 * math.min(1, s.power * 4)
   elseif s.phase == "flying" then lean = lean - 9 * (1 - flight) ^ 2 + 12 * math.sin(math.pi * flight)
   elseif s.phase == "bite" then lean = lean + 7
   elseif s.phase == "reeling" then lean = lean + 3 + 5 * (s.reel and s.reel.tension or 0) end
-  local x, y, k, a = 88, up.deep - (up.tall and 66 or 52), up.tall and 0.29 or 0.215, math.rad(lean)
+  lean = lean + (extra_lean or 0)
+  local x, y, k = 88, up.deep - (up.tall and 66 or 52), up.tall and 0.29 or 0.215
+  if first_person then x, y, k = x - 18, y + 22, k * 1.16 end
+  local a = math.rad(lean)
   local function at(px, py)
     local dx, dy = (px - 69) * k, (py - 1170) * k
     return { x = x + dx * math.cos(a) - dy * math.sin(a), y = y + dx * math.sin(a) + dy * math.cos(a) }

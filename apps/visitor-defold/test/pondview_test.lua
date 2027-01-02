@@ -262,3 +262,10 @@ test("pondview: the server's lost notice keeps the near-miss words for a plain e
   eq(V.lost_notice("escaped", 0, 5, false, "huge", 0.8), "Missed the call (−5)")
   eq(V.lost_notice("escaped", 0, nil, true, "huge", 0.8), "The chest sank with it")
 end)
+
+test("each catch tier has its own sound, growing with rarity", function()
+  eq(V.TIER_SFX.common, "pond-plink")
+  eq(V.TIER_SFX.uncommon, "pond-chime2")
+  eq(V.TIER_SFX.rare, "pond-chime3")
+  eq(V.TIER_SFX.legendary, "pond-fanfare")
+end)

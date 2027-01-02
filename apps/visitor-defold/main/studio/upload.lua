@@ -16,10 +16,7 @@ local function later(self, fn)
   return function(r) self.inbox[#self.inbox + 1] = function() if gen == self.gen then fn(r) end end end
 end
 
-local function decode(body)
-  local ok, value = pcall(json.decode, body or "")
-  return ok and value or nil
-end
+local decode = require("main.json_reply").decode
 
 local function signed_out(self, status)
   if status == 401 then

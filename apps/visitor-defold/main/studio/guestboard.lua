@@ -6,10 +6,7 @@ local G = require "lua.studio_guestboard"
 
 local M = {}
 
-local function decode(body)
-  local ok, value = pcall(json.decode, body or "")
-  return ok and value or nil
-end
+local decode = require("main.json_reply").decode
 
 local function lost(shell, status)
   if status == 401 then

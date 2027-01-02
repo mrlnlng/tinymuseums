@@ -32,10 +32,7 @@ local EDGE = function(a) return vmath.vector4(139 / 255, 86 / 255, 65 / 255, a) 
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 local probe = require("main.probe").log
-local function decode(body)
-  local ok, v = pcall(json.decode, body or "")
-  return ok and v or nil
-end
+local decode = require("main.json_reply").decode
 
 ---------------------------------------------------------------- drawing (CSS px, y down)
 

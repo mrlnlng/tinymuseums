@@ -35,10 +35,7 @@ local DOOR_GROUP = Doors.GROUP
 
 local probe = require("main.probe").log
 
-local function decode(body)
-  local ok, value = pcall(json.decode, body or "")
-  return ok and value or nil
-end
+local decode = require("main.json_reply").decode
 
 -- Answers arrive in whichever script's update sent the request; queue them for this GUI's update.
 local function later(self, fn)

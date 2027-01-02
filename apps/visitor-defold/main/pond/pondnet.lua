@@ -12,10 +12,7 @@ local M = { net = nil, member = nil, state = nil, wallet = nil, ready = false, v
 local probe = require("main.probe").log
 M.probe = probe
 
-function M.decode(body)
-  local ok, value = pcall(json.decode, body or "")
-  return ok and value or nil
-end
+M.decode = require("main.json_reply").decode
 
 -- A new pond state (GET /api/pond/state, or the state field of a cast, reel or purchase answer).
 function M.set_state(state)

@@ -44,10 +44,7 @@ local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 local probe = require("main.probe").log
-local function decode(body)
-  local ok, v = pcall(json.decode, body or "")
-  return ok and v or nil
-end
+local decode = require("main.json_reply").decode
 
 -- The stage's CSS size (the web's .screen): what the drawer, the toolbar and the web's boxes are
 -- measured in. Not the 390x844 design: on a computer the stage is wider and shorter.

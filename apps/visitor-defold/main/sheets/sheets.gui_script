@@ -61,10 +61,7 @@ local probe = require("main.probe").log
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
-local function decode(body)
-  local ok, v = pcall(json.decode, body or "")
-  return ok and v or nil
-end
+local decode = require("main.json_reply").decode
 
 -- Text metrics in a font's own units (gui.get_text_metrics_from_node is gone in 1.14).
 local function metrics(self, font, text, width)

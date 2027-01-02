@@ -204,10 +204,7 @@ local function snap(self)
   probe("TM_CAMTOOL snap")
 end
 
-local function decode(body)
-  local ok, value = pcall(json.decode, body or "")
-  return ok and value or nil
-end
+local decode = require("main.json_reply").decode
 
 -- A signed-in guest's waiting photos, one at a time. Each leaves the list only once the server has answered for
 -- it, and repeats keep its key, so none is lost or saved twice. They belong to the first account that claims them.

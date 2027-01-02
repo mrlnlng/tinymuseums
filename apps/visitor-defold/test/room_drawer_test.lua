@@ -122,7 +122,7 @@ test("room drawer: reference desktop layout keeps two rows and the controls in t
   eq(L.done.x + L.done.w, 1366 - 24); eq(L.done.y, 14)
   near(L.grid.x + L.grid.w, L.next.x - 8)
   near(L.prev.x + L.prev.w, L.grid.x - 8)
-  local cols, rows = D.visible(L)
+  local cols, rows = L.cols, L.rows
   eq(cols, 8); eq(rows, 2)
   -- The top row fills to the edge, then the second row, then the next page starts.
   local a, b = D.tile_rect(L, 1), D.tile_rect(L, 2)
@@ -146,8 +146,7 @@ test("room drawer: phone layouts keep two rows, safe insets and accessible tabs"
   for _, size in ipairs({ { 390, 844, 44 }, { 1205, 557, 63 }, { 1250, 425, 94 } }) do
     local w, h, target = unpack(size)
     local L = D.layout(w, h, { safe = { left = 12, right = 12, bottom = 21 }, min_target = target })
-    local _, rows = D.visible(L)
-    eq(rows, 2)
+    eq(L.rows, 2)
     ok(L.panel.y > h * 0.36)
     ok(L.panel.x >= 12); ok(L.panel.x + L.panel.w <= w - 12)
     ok(L.panel.y + L.panel.h <= h - 21)

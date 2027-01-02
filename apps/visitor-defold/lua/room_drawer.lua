@@ -193,7 +193,7 @@ function M.layout(W, H, o)
   local right = W - (safe.right or 0) - 14 * k
   local bottom = H - (safe.bottom or 0) - 10 * k
   local target = o.min_target or 0
-  local L = { mode = "bottom", duck = o.duck == true, W = W, H = H, scale = k }
+  local L = { duck = o.duck == true, scale = k }
   local function rect(x, y, w, h) return { x = x, y = y, w = w, h = h } end
   local compact = right - left < 580
   local rail = math.max((compact and 64 or 72) * k, target)
@@ -239,7 +239,7 @@ function M.layout(W, H, o)
   L.step = (L.grid.w - L.tile) / math.max(1, L.cols - 1)
   L.page = L.step * L.cols
 
-  L.tab_axis, L.tab_w, L.tab_h, L.tab_gap = "x", 140 * k, math.max(80 * k, target + 20 * k), 8 * k
+  L.tab_w, L.tab_h, L.tab_gap = 140 * k, math.max(80 * k, target + 20 * k), 8 * k
   if compact then L.tab_w = 108 * k; L.tab_gap = 4 * k end
   L.tab_extra = compact and 0 or 10 * k
   L.line_join = 10 * k
@@ -263,7 +263,7 @@ function M.room_edge(L)
   return L.tab_area and math.min(L.panel.y, L.tab_area.y) or L.panel.y
 end
 
--- A tab's rect. Bottom drawers scroll sideways; side drawers scroll the vertical rail.
+-- A tab's rect in the sideways-scrolling tab line.
 function M.tab_rect(L, i, scroll, active)
   if not L.tab_area then return nil end
   local k = L.scale
@@ -285,22 +285,10 @@ function M.tile_rect(L, i, scroll)
   return { x = L.grid.x + page * L.page + col * L.step - scroll, y = L.grid.y + row * (L.tile_h + L.gap), w = L.tile, h = L.tile_h }
 end
 
--- The picture inside a tile, inset so the badges have room.
-function M.tile_art(tile, inset)
-  inset = inset or 10
-  return { x = tile.x + inset, y = tile.y + inset, w = math.max(0, tile.w - 2 * inset), h = math.max(0, tile.h - 2 * inset) }
-end
-
 -- How far the tiles can scroll for n cards.
 function M.scroll_max(L, n)
   if not L.grid then return 0 end
   return math.max(0, math.ceil((n or 0) / (L.cols * L.rows)) - 1) * L.page
-end
-
--- Visible columns/rows, for the tests and the scroll hint.
-function M.visible(L)
-  if not L.grid then return 0, 0 end
-  return L.cols, L.rows
 end
 
 -- Idle roller stays above the live toolbar when it is present.

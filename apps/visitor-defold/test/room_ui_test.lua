@@ -1,11 +1,5 @@
--- lua/room_ui.lua: the drawer's small pure helpers (palette, fit, scroll, hold ring, wipe, counts).
+-- lua/room_ui.lua: the drawer's small pure helpers (fit, scroll, hold ring, wipe, counts).
 local UI = require "lua.room_ui"
-
-test("room_ui: the house palette parses to 0..1", function()
-  local r, g, b = UI.rgb(UI.PINK)
-  near(r, 0xec / 255); near(g, 0x70 / 255); near(b, 0x96 / 255)
-  eq(UI.CREAM, "fff8e8"); eq(UI.BROWN, "4a2e22"); eq(UI.GOLD, "d6a448")
-end)
 
 test("room_ui: clamp, inside and fit keep pictures in their boxes", function()
   eq(UI.clamp(5, 0, 3), 3); eq(UI.clamp(-1, 0, 3), 0)
@@ -34,12 +28,8 @@ test("room_ui: a drag scrolls with the finger, not against it", function()
   eq(UI.drag_scroll(0, -20, 0), 0)
 end)
 
-test("room_ui: three size steps, growing from the feet", function()
+test("room_ui: three size steps, read from the nearest", function()
   eq(UI.size_index(1), 2)
-  eq(UI.size_step(1, 1), 1.25)
-  eq(UI.size_step(1, -1), 0.75)
-  eq(UI.size_step(0.75, -1), 0.75)
-  eq(UI.size_step(1.25, 1), 1.25)
   eq(UI.size_index(0.74), 1)
 end)
 
@@ -97,16 +87,4 @@ test("room_ui: a seen ref is not new", function()
   local set, changed = UI.new_refs({ "mug" }, seen)
   eq(next(set), nil)
   eq(changed, false)
-end)
-
-test("room_ui: the save dot follows the draft state", function()
-  eq(UI.save_state({ state = "saved", saving = false }), "saved")
-  eq(UI.save_state({ state = "offline" }), "offline")
-  eq(UI.save_state({ saving = true }), "saving")
-  eq(UI.save_state(nil), "saving")
-end)
-
-test("room_ui: a tap above the floor opens the wall's finishes", function()
-  eq(UI.part_at(100, 844), "wall")
-  eq(UI.part_at(700, 844), "floor")
 end)

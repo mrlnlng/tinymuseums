@@ -12,11 +12,9 @@ local UI = require "lua.decor_ui"
 local ART = require "lua.decor_art"
 local Drawer = require "lua.room_drawer"
 local ThemeModal = require "main.room.theme_picker"
-local RoomPacks = require "lua.room_packs"
 local Overlays = require "lua.overlays"
 local RoomUI = require "lua.room_ui"
 local Decorate = require "lua.decorate"
-local Draft = require "lua.decor_draft"
 local Letters = require "lua.letters"
 local Spec = require "lua.cozy_spec"
 local Catalog = require "lua.catalog"
@@ -41,11 +39,7 @@ local function rgb(hex, a)
 end
 local INK, INK_SOFT, SCRIPT = rgb("6d402e"), rgb("9a7361"), rgb("c22252")
 -- Corner radius of each picture's element, CSS px: the 9-slice keeps that much (and the shadow) whole.
-local RADIUS = { drawer = 21, chip = 15, ["chip-on"] = 15, count = 5.5, ["count-full"] = 5.5, ["new-badge"] = 6.5, card = 18,
-  ["folder-tab"] = 16, ["folder-tab-active"] = 16,
-  ["drawer-page-fill"] = 16, ["drawer-page-shadow"] = 16,
-  enter = 19, done = 15.4, ["icon-btn"] = 17, ["bar-track"] = 4, ["bar-fill"] = 4, mailbox = 20, badge = 10,
-  toolbar = 20, toast = 17, edge = 14, plaque = 6, catch = 14, ["teal-ring"] = 20, basket = 0, house = 0, roller = 0, themes = 0 }
+local RADIUS = { ["icon-btn"] = 17, toolbar = 20, plaque = 6, catch = 14 }
 
 local function art_meta(name) return ART[name] end
 Drawer.use_spec(Spec)
@@ -193,17 +187,6 @@ local function mixed_text(self, group, parent, s, px, x, y, color, origin, left)
   return w
 end
 
--- Words wrapped at w CSS px, as the browser breaks them.
-local function mixed_lines(s, px, w)
-  local lines, line = {}, nil
-  for word in s:gmatch("%S+") do
-    local try = line and line .. " " .. word or word
-    if line and mixed_width(try, px) > w then lines[#lines + 1] = line; line = word else line = try end
-  end
-  lines[#lines + 1] = line
-  return lines
-end
-
 -- Lines a wrapped text takes at `px` in `w` CSS px. `tracking` is the em advance the node is drawn with.
 local function lines_of(font, s, px, w, tracking)
   local fp = PX[font == hash("title") and "title" or font == hash("body") and "body" or "ui"]
@@ -236,14 +219,7 @@ end
 -- Letters ----------------------------------------------------------------------------------------
 
 local function letters_changed(self)
-  local waiting = self.progress and Letters.unopened_letters(self.progress) or {}
-  self.waiting = waiting
-  -- The toolbar's top-left Percy carries the unopened count now; the room's mailbox badge would be
-  -- the same number twice.
-  if self.mode == "idle" then
-    gui.set_enabled(self.badge, false)
-    gui.set_enabled(self.badge_text, false)
-  end
+  self.waiting = self.progress and Letters.unopened_letters(self.progress) or {}
 end
 
 local show_toast -- declared here so the letter path can explain an empty mailbox
@@ -282,7 +258,7 @@ local function open_pending_mail(self)
   open_letter(self, waiting_letter(self))
 end
 
--- Idle: Decorate and the mailbox -----------------------------------------------------------------
+-- Idle: Decorate --------------------------------------------------------------------------------
 
 local layout_action, show_keep, show_themes, layout_drawer
 
@@ -298,11 +274,6 @@ end
 
 
 local function layout_idle(self)
-  -- The toolbar's Percy is the mailbox now; the room's own mailbox would be a second, covered control.
-  self.mailbox_rect = nil
-  for _, n in ipairs({ self.mailbox, self.envelope, self.mail_label, self.badge, self.badge_text, self.mailbox_hit }) do
-    if n then gui.set_enabled(n, false) end
-  end
   layout_action(self)
   if Session.hooks then probe(("TM_DECOR idle decorate=%.1f,%.1f %.1f,%.1f"):format(self.action_rect.x, self.action_rect.y, self.action_rect.w, self.action_rect.h)) end
 end
@@ -543,7 +514,7 @@ local function build_tiles(self)
   local L = self.L
   if not L.grid then return end
   local holder, origin = clip_holder(self, L.grid, "cards")
-  self.cards_holder, self.cards_origin = holder, origin
+  self.cards_holder = holder
   self.cards = {}
   self.sparkled = self.sparkled or {}
   local list = self.card_list or {}
@@ -679,7 +650,6 @@ layout_drawer = function(self)
     set_text(self, n, "Drop here to put it away", 14, L.panel.x + 16, L.panel.y + L.panel.h / 2, gui.PIVOT_W)
     round_button(self, L.basket, "storage", 46 * L.scale, "drawer", self.catch == "over")
   end
-  self.basket_rect = L.basket
   drawer_scroll(self)
   local top, view_top = Drawer.room_edge(L), Drawer.room_edge(expanded)
   if self.drawer_top ~= top or self.drawer_view_top ~= view_top or self.drawer_height ~= self.H then
@@ -757,19 +727,12 @@ show_keep = function(self)
   local label = Drawer.keep_label(k.price)
   local tw = width_of(hash("ui"), label, 18)
   -- A 64 px bar: on a sideways phone the boosted layout draws 64 as 44.8 CSS px, so both answers are
-  -- a thumb's target. On the side drawer the bar sits over the room above DONE, never under it.
+  -- a thumb's target.
   local bh, bw = 64, 64
   local w = math.max(236, tw + 16 + 8 + bw + 8 + bw + 16)
-  local side = self.L and self.L.mode == "side"
-  local right = side and self.L.panel.x or (W - (self.safe.right or 0))
-  local x, y
-  if side then
-    x = right / 2 - w / 2
-    y = H - 16 - 64 - 10 - bh - (self.safe.bottom or 0)
-  else
-    x = W / 2 - w / 2
-    y = self.L and (self.L.panel.y - 10 - bh) or (H - 18 - 56 - 10 - bh - (self.safe.bottom or 0))
-  end
+  local right = W - (self.safe.right or 0)
+  local x = W / 2 - w / 2
+  local y = self.L and (self.L.panel.y - 10 - bh) or (H - 18 - 56 - 10 - bh - (self.safe.bottom or 0))
   x = RoomUI.clamp(x, 6 + (self.safe.left or 0), right - 6 - w)
   y = math.max(6 + (self.safe.top or 0), y)
   local r = { x = x, y = y, w = w, h = bh }
@@ -828,7 +791,7 @@ local function bought(self, item, outcome)
     require("lua.visit").track("market_buy")
     if p.after then p.after() end
     if p.bought then
-      self.just_bought, self.just_left = p.bought, 1.8
+      self.just_left = 1.8
       show_toast(self, p.bought.total and ("%s: you have %d now!"):format(p.bought.name, p.bought.total)
         or p.bought.name .. " is yours!", false, "success")
     end
@@ -888,7 +851,7 @@ local function build_status(self, status)
   local h = detail and 36 or 28
   local L = self.L
   local left = (self.safe.left or 0) + 8
-  local right = (L and L.mode == "side" and L.panel.x or self.W - (self.safe.right or 0)) - 8
+  local right = self.W - (self.safe.right or 0) - 8
   local cx = status.batch and (left + right) / 2 or status.x
   if cx < left or cx > right then return end
   w = math.min(w, right - left)
@@ -958,7 +921,7 @@ local function draw_fx(self)
   for _, ring in ipairs(fx.rings) do cleanup_status(self, ring) end
   if fx.build then build_status(self, fx.build) end
   if self.mode == "edit" and fx.edges and not self.theme_open then
-    local area_right = (self.L and self.L.mode == "side") and (self.L.panel.x - 10) or (self.W - 10 - (self.safe.right or 0))
+    local area_right = self.W - 10 - (self.safe.right or 0)
     for _, side in ipairs({ "left", "right" }) do
       local n = fx.edges[side]
       if n > 0 then
@@ -1001,7 +964,7 @@ end
 local function show_toolbar(self, x, y)
   clear_group(self, "toolbar")
   if not x or self.theme_open then
-    self.tool, self.tool_rects, self.toolbar_dim = nil, nil, nil
+    self.tool, self.tool_rects = nil, nil
     return
   end
   local n = 4
@@ -1010,17 +973,10 @@ local function show_toolbar(self, x, y)
   local w = n * btn + (n - 1) * gap + 2 * pad
   local h = btn + 2 * pad
   local left = 6 + (self.safe.left or 0)
-  -- In the side layout the drawer owns the right edge; the toolbar floats over the room only.
-  local right = (self.L and self.L.mode == "side") and (self.L.panel.x - 6) or (self.W - 6 - (self.safe.right or 0))
+  local right = self.W - 6 - (self.safe.right or 0)
   local tx = RoomUI.clamp(x - w / 2, left, math.max(left, right - w))
   local lo, hi = UI.toolbar_band(self.H, self.L, self.safe)
   local ty = RoomUI.clamp(y - h - 14, lo, math.max(lo, hi - h))
-  -- DONE sits in the side layout's bottom-right corner of the room; slide the toolbar off it rather
-  -- than covering the only way out of the editor.
-  if self.L and self.L.mode == "side" then
-    local done = { x = self.L.panel.x - 12 - 64, y = self.H - 16 - 64 - (self.safe.bottom or 0) }
-    if ty + h > done.y - 6 and tx + w > done.x - 6 then tx = math.max(left, done.x - 6 - w) end
-  end
   local t = { x = tx, y = ty, w = w, h = h }
   t.plus = { x = tx + pad, y = ty + pad, w = btn, h = btn }
   t.minus = { x = t.plus.x + btn + gap, y = t.plus.y, w = btn, h = btn }
@@ -1030,7 +986,6 @@ local function show_toolbar(self, x, y)
   self.tool_rects = { body = t, flip = t.flip, minus = t.minus, plus = t.plus, away = t.away }
   local bar = picture(self, "toolbar", "toolbar")
   place_picture(self, bar, "toolbar", t)
-  self.toolbar = bar
   local can_flip = not (self.view and self.view.can_flip == false)
   local can_shrink = not (self.view and self.view.can_shrink == false)
   local can_grow = not (self.view and self.view.can_grow == false)
@@ -1050,12 +1005,6 @@ local function show_toolbar(self, x, y)
   local cap_text = text(self, "sniglet", INK, "toolbar")
   set_text(self, cap_text, "Drag to move", 12, cap.x + cap.w / 2, cap.y + cap.h / 2, gui.PIVOT_CENTER)
   local step = RoomUI.size_index((self.view and self.view.size) or 1)
-  self.toolbar_hit = hit_area(self, t, "toolbar")
-  self.flip_hit = hit_area(self, t.flip, "toolbar")
-  self.minus_hit = hit_area(self, t.minus, "toolbar")
-  self.plus_hit = hit_area(self, t.plus, "toolbar")
-  self.away_hit = hit_area(self, t.away, "toolbar")
-  self.toolbar_dim = not can_flip
   if Session.hooks then
     probe(("TM_TOOLBAR_RECT %.1f,%.1f %.1f,%.1f flip=%.1f,%.1f,%.1f,%.1f minus=%.1f,%.1f,%.1f,%.1f plus=%.1f,%.1f,%.1f,%.1f away=%.1f,%.1f,%.1f,%.1f step=%d canflip=%s"):format(
       t.x, t.y, t.w, t.h, t.flip.x, t.flip.y, t.flip.w, t.flip.h, t.minus.x, t.minus.y, t.minus.w, t.minus.h,
@@ -1100,10 +1049,9 @@ local function set_mode(self, mode)
   self.mode = mode
   Overlays.set_decor(mode == "edit") -- the toolbar stands down while the drawer is open (main/presence/chat.lua)
   -- The drawer owns the bottom of the frame while decorating: the toolbar stands down until Done.
-  show_group(self, "idle", mode == "idle")
   if mode == "idle" then layout_idle(self); letters_changed(self) end
   if mode ~= "edit" then
-    self.pending, self.buying, self.just_bought, self.shop_note = nil, nil, nil, nil
+    self.pending, self.buying, self.shop_note = nil, nil, nil
     clear_group(self, "drawer"); clear_group(self, "tabs"); clear_group(self, "cards")
     clear_group(self, "keep"); clear_group(self, "themes"); clear_group(self, "hold"); clear_group(self, "wipe")
     self.catch, self.keep, self.wipe = nil, nil, nil
@@ -1388,8 +1336,8 @@ local function set_screen(self)
     self.safe = { top = (safe.top or 0) / unit_css, right = (safe.right or 0) / unit_css,
       bottom = (safe.bottom or 0) / unit_css, left = (safe.left or 0) / unit_css }
   end
-  if Session.hooks then probe(("TM_DECOR screen %.0fx%.0f css=%.4f fit=%.4f phone=%s side=%s safe=%.0f,%.0f,%.0f,%.0f"):format(
-    S.css_w, S.css_h, S.css, S.k, tostring(S.phone), tostring(self.side),
+  if Session.hooks then probe(("TM_DECOR screen %.0fx%.0f css=%.4f fit=%.4f phone=%s safe=%.0f,%.0f,%.0f,%.0f"):format(
+    S.css_w, S.css_h, S.css, S.k, tostring(S.phone),
     self.safe.left or 0, self.safe.right or 0, self.safe.top or 0, self.safe.bottom or 0)) end
   return true
 end
@@ -1397,7 +1345,7 @@ end
 -- The guest's demo room: a pill that says so and takes them to make an account (lua/demo_room.lua).
 local function show_demo(self)
   clear_group(self, "demo")
-  self.demo_rect, self.demo_hit = nil, nil
+  self.demo_hit = nil
   -- QA A1: while editing, the pill sat behind Undo/Redo on a phone and took their taps. The editor has
   -- its own Done and the demo toast, so the pill is hidden (and has no hit area) until the editor closes.
   if not self.demo or self.mode == "edit" then return end
@@ -1409,7 +1357,6 @@ local function show_demo(self)
   cozy(self, r, "btn_rect_cream", "demo")
   local t = text(self, "ui", INK, "demo")
   set_text(self, t, label, px, r.x + r.w / 2, r.y + r.h * 0.43, gui.PIVOT_CENTER)
-  self.demo_rect = r
   self.demo_hit = hit_area(self, r, "demo")
 end
 
@@ -1434,7 +1381,7 @@ function init(self)
   self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
   self.motion_poll = 0
-  self.groups = { cover = {}, idle = {}, drawer = {}, tabs = {}, cards = {}, toolbar = {}, toast = {}, fx = {}, notice = {}, arrival = {}, failed = {}, catch = {}, action = {}, keep = {}, themes = {}, hold = {}, wipe = {}, demo = {} }
+  self.groups = { cover = {}, drawer = {}, tabs = {}, cards = {}, toolbar = {}, toast = {}, fx = {}, notice = {}, arrival = {}, failed = {}, catch = {}, action = {}, keep = {}, themes = {}, hold = {}, wipe = {}, demo = {} }
   self.safe = { top = 0, right = 0, bottom = 0, left = 0 }
   set_screen(self)
   self.tab = "furniture"
@@ -1443,11 +1390,6 @@ function init(self)
   -- failed load). An opaque cover in the museum's cream hides it until the room is ready.
   self.cover = plain(self, rgb("fff1d2"), "cover")
   place_box(self, self.cover, { x = 0, y = 0, w = self.W, h = self.H })
-  self.mailbox = picture(self, "mailbox", "idle")
-  self.envelope = picture(self, "envelope", "idle")
-  self.mail_label = text(self, "ui", INK_SOFT, "idle")
-  self.badge = picture(self, "badge", "idle")
-  self.badge_text = text(self, "ui", vmath.vector4(1, 1, 1, 1), "idle")
   set_mode(self, "none")
   -- The web keeps the screen chrome above a room's drawer: the chat button (presence, order 0) must
   -- draw over the open drawer and the room. -1 keeps the whole decor layer under the chrome while
@@ -1467,7 +1409,7 @@ local function inside(r, x, y)
 end
 
 -- The decor controls the web has as buttons, in document order: the failed card's sign-in and back,
--- the idle Decorate and LETTERS buttons, the tidy and edit DONE,
+-- the idle Decorate button, the tidy and edit DONE,
 -- and the drawer's chips, cards, toolbar's flip/away and the edge pills.
 local function switch_tab(self, id)
   if id == self.tab or not Drawer.tab(id) then return end
@@ -1479,7 +1421,7 @@ local function switch_tab(self, id)
   self.cards_scroll, self.cards_goal = 0, nil
   -- Keep the selected folder-tab in view when a returned thing switches tabs for the owner.
   local L = self.L
-  if L and (L.tab_axis or "y") == "x" and L.tab_area then
+  if L and L.tab_area then
     local tab = Drawer.tab(id)
     local r = tab and Drawer.tab_rect(L, tab.index, 0, tab.index)
     if r then
@@ -1683,7 +1625,6 @@ function focus_stops(self)
     for _, control in ipairs(self.theme_controls or {}) do add(control.id, control.r) end
   elseif self.mode == "idle" then
     add("decorate", self.enter_rect)
-    add("letters", self.mailbox_rect)
     for _, badge in ipairs(Shared.fx and Shared.fx.badges or {}) do
       if badge.u and not badge.pending then add("repair:" .. badge.id, repair_rect(self, badge)) end
     end
@@ -1744,8 +1685,6 @@ function activate_focus(self, id)
     play("click"); msg.post(ROOM, "decorate")
   elseif id:match("^repair:") then
     msg.post(ROOM, "repair_spot", { id = id:sub(8) })
-  elseif id == "letters" then
-    open_letter(self, waiting_letter(self))
   elseif id == "done" then
     if self.view and not self.view.saving then stop_keep(self); play("click"); msg.post(ROOM, "done") end
   elseif id == "cancel" then
@@ -1818,7 +1757,7 @@ local function draw_wipe(self, dt)
   self.wipe.t = self.wipe.t + dt
   local p, done = RoomUI.wipe(self.wipe.t)
   if done then self.wipe = nil; return end
-  local bottom = (self.L and self.L.mode ~= "side") and self.L.panel.y or self.H
+  local bottom = self.L and self.L.panel.y or self.H
   local top = is_floor_zone(self.wipe.zone) and bottom * 0.79 or 0
   local lead = p * (self.W + 70)
   local band = plain(self, rgb("ec7096", 0.17), "wipe")
@@ -1850,7 +1789,7 @@ function update(self, dt)
   if self.just_left then
     self.just_left = self.just_left - dt
     if self.just_left <= 0 then
-      self.just_left, self.just_bought = nil, nil
+      self.just_left = nil
       if self.mode == "edit" then layout_drawer(self) end
     end
   end
@@ -2147,10 +2086,6 @@ function on_input(self, action_id, action)
     if action_id ~= PRESS then return false end
     if hit(self.action_hit, action) then
       if action.released then play("click"); msg.post(ROOM, "decorate") end
-      return true
-    end
-    if hit(self.mailbox_hit, action) then
-      if action.released then open_letter(self, waiting_letter(self)) end
       return true
     end
     return false

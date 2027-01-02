@@ -260,6 +260,16 @@ end
 
 ---------------------------------------------------------------- building
 
+-- The stamp meter: the water shows through a mask, so its bubbles and the wood frame keep their shape at any fill.
+local function build_meter(self, x, y, w, h)
+  box(self.hud_stats, "cozy-stamp-tube", x, y, w, h)
+  local clip = box(self.hud_stats, nil, x, y, 1, h)
+  gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
+  gui.set_clipping_visible(clip, false)
+  box(clip, "cozy-stamp-tube-full", 0, 0, w, h)
+  self.meter_clip, self.meter_box = clip, { w = w, h = h }
+end
+
 -- The HUD: the timer pill top-left, "N x" and the life ring top-right, the points with the stamp meter under
 -- them, and the round button beside the timer: pause during a run, the way out otherwise (lua/odyssey_ui.lua
 -- hud_button). It keeps a floor size on small phones (lua/odyssey_ui.lua hud_scale).
@@ -279,13 +289,7 @@ local function build_upright_hud(self)
   -- The rings left stand in front of the life ring.
   self.rings_text = text(stats, tostring(self.game.rings), 302 * m, 29 * m, 28 * m, "body", NAVY)
   box(stats, "cozy-life-ring", 316 * m, 7 * m, 42 * m, 44 * m)
-  local sx, my, sw, mh = 93 * m, 56 * m, 180 * m, 25 * m
-  box(stats, "cozy-stamp-tube", sx, my, sw, mh)
-  local clip = box(stats, nil, sx, my, 1, mh)
-  gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
-  gui.set_clipping_visible(clip, false)
-  box(clip, "cozy-stamp-tube-full", 0, 0, sw, mh)
-  self.meter_clip, self.meter_box = clip, { w = sw, h = mh }
+  build_meter(self, 93 * m, 56 * m, 180 * m, 25 * m)
   self.meter_text = text(stats, "", self.W / 2, 91 * m, 15 * m, "body", NAVY)
   self.hud_hits = {}
 end
@@ -354,15 +358,8 @@ local function build_hud(self)
   box(stats, "cozy-score-plaque", sx, py - 2 * m, sw, ph + 4 * m)
   kit_box(stats, "i_star", sx + 16 * m, py + 8 * m, 38 * m, 35 * m)
   self.points_text = text(stats, "0", sx + 132 * m, py + ph / 2, 24 * m, "ui", CREAM)
-  -- Reveal the water through a mask so its bubbles and the wood frame keep their shape at any fill.
-  local my, mh = py + ph + 25 * m, 31 * m
-  box(stats, "cozy-stamp-tube", sx, my, sw, mh)
-  local clip = box(stats, nil, sx, my, 1, mh)
-  gui.set_clipping_mode(clip, gui.CLIPPING_MODE_STENCIL)
-  gui.set_clipping_visible(clip, false)
-  box(clip, "cozy-stamp-tube-full", 0, 0, sw, mh)
-  self.meter_clip = clip
-  self.meter_box = { w = sw, h = mh }
+  local my = py + ph + 25 * m
+  build_meter(self, sx, my, sw, 31 * m)
   self.meter_text = text(stats, "", sx + sw / 2, my - 11 * m, 18 * m, "body", NAVY)
   local bw, bx = 66 * m, sx + sw + 8 * m
   kit_box(stats, "btn_pill_yellow", bx, py + 5 * m, bw, ph - 10 * m, true)
@@ -608,6 +605,15 @@ local function text_at(ui, s, x, cy, px, font, color, pivot)
   return n
 end
 
+-- One sailor's line: the rank and the points end at their x, and the name gets what is left of `room`.
+local function board_row(ui, r, y, px, rank_x, name_x, score_x, room)
+  local function width(s) return resource.get_text_metrics(gui.get_font_resource("ui"), s).width * px / SIZE.ui end
+  text_at(ui, tostring(r.rank), rank_x, y, px, "ui", BROWN, gui.PIVOT_E)
+  local score = thousands(r.points)
+  text_at(ui, score, score_x, y, px, "ui", NAVY, gui.PIVOT_E)
+  text_at(ui, ellipsis(r.name, room - width(score), width), name_x, y, px, "ui", NAVY, gui.PIVOT_W)
+end
+
 local function build_board(self, m, oy)
   local ui = self.ui
   local cw = 860 * m
@@ -617,8 +623,7 @@ local function build_board(self, m, oy)
   text(ui, "Leaderboard", cx - 195 * m, top + 66 * m, 36 * m, "title", NAVY)
   text(ui, "Best runs", cx + 198 * m, top + 66 * m, 30 * m, "title", BROWN)
   local board = self.board
-  local px, page_w = 22 * m, 316 * m
-  local function width(s) return resource.get_text_metrics(gui.get_font_resource("ui"), s).width * px / SIZE.ui end
+  local page_w = 316 * m
   for i, r in ipairs(board and board.rows or {}) do
     local right = i > Board.PAGE
     local x = cx + (right and 40 or -353) * m
@@ -627,10 +632,7 @@ local function build_board(self, m, oy)
       local lit = box(ui, nil, x - 8 * m, y - 23 * m, page_w + 16 * m, 46 * m)
       gui.set_color(lit, hex("f7b92b", 0.45))
     end
-    text_at(ui, tostring(r.rank), x + 32 * m, y, px, "ui", BROWN, gui.PIVOT_E)
-    local score = thousands(r.points)
-    text_at(ui, score, x + page_w, y, px, "ui", NAVY, gui.PIVOT_E)
-    text_at(ui, ellipsis(r.name, page_w - 56 * m - width(score), width), x + 44 * m, y, px, "ui", NAVY, gui.PIVOT_W)
+    board_row(ui, r, y, 22 * m, x + 32 * m, x + 44 * m, x + page_w, page_w - 56 * m)
   end
   local note = Board.footer(self.board_state, board, self.member)
   if note then
@@ -661,15 +663,10 @@ local function build_upright_board(self)
   local function X(x) return ox + x * m end
   page(ui, X(4), 2 * m, 358 * m, 332 * m, m)
   text(ui, "Leaderboard", X(183), 32 * m, 28 * m, "title", NAVY)
-  local px = 17 * m
-  local function width(s) return resource.get_text_metrics(gui.get_font_resource("ui"), s).width * px / SIZE.ui end
   for i, r in ipairs(board and board.rows or {}) do
     local y = (64 + (i - 1) * 24) * m
     if r.mine then gui.set_color(box(ui, nil, X(20), y - 12 * m, 326 * m, 24 * m), hex("f7b92b", 0.45)) end
-    text_at(ui, tostring(r.rank), X(46), y, px, "ui", BROWN, gui.PIVOT_E)
-    local score = thousands(r.points)
-    text_at(ui, score, X(338), y, px, "ui", NAVY, gui.PIVOT_E)
-    text_at(ui, ellipsis(r.name, 270 * m - width(score), width), X(58), y, px, "ui", NAVY, gui.PIVOT_W)
+    board_row(ui, r, y, 17 * m, X(46), X(58), X(338), 270 * m)
   end
   local note = Board.footer(self.board_state, board, self.member)
   if note then
@@ -686,6 +683,24 @@ local function share_score(self, points)
   play("click")
   Share.send(Share.odyssey_text(thousands(points), Share.link(Share.PATHS.odyssey)))
   self.sharing = true
+end
+
+-- What the card of a paused or finished run says; nil while there is none.
+local function run_card(self)
+  local g = self.game
+  local paused = g.phase == "playing" and g.paused
+  if g.phase ~= "game_over" and not paused then return end
+  local r = g.result or { points = g.points, seconds = math.floor(g.elapsed) }
+  local per = Tuning.stamps.points_per_stamp
+  return {
+    paused = paused,
+    points = r.points,
+    title = paused and "Paused" or r.best and r.points > 0 and "New best!" or "Good run!",
+    score = thousands(r.points) .. " points",
+    time = Odyssey.clock(r.seconds) .. " at sea",
+    stamps = paused and UI.pause_line(Odyssey.stamps_for(g.points), per) or UI.result_stamp_line(r.stamps, Odyssey.next_stamp(r.points), per),
+    best = not paused and self.place_line or ("Best  %s"):format(thousands(g.best)),
+  }
 end
 
 local function build_upright_ui(self)
@@ -705,20 +720,17 @@ local function build_upright_ui(self)
     add(3, "top10", "Leaderboard", 268, 364, 170, 54, board, 0.7)
     return
   end
-  local paused = g.phase == "playing" and g.paused
-  if g.phase ~= "game_over" and not paused then return end
-  local r = g.result or { points = g.points, seconds = math.floor(g.elapsed), stamps = 0 }
-  local per = Tuning.stamps.points_per_stamp
-  local stamps = paused and UI.pause_line(Odyssey.stamps_for(g.points), per) or UI.result_stamp_line(r.stamps, Odyssey.next_stamp(r.points), per)
+  local card = run_card(self)
+  if not card then return end
   page(ui, X(4), 2 * m, 358 * m, 246 * m, m)
-  text(ui, paused and "Paused" or r.best and r.points > 0 and "New best!" or "Good run!", X(183), 42 * m, 32 * m, "title", NAVY)
-  text(ui, thousands(r.points) .. " points", X(183), 86 * m, 28 * m, "body", NAVY)
-  text(ui, Odyssey.clock(r.seconds) .. " at sea", X(183), 120 * m, 18 * m, "body", NAVY)
-  local n = text(ui, (stamps:gsub("  ·  ", "\n")), X(183), 158 * m, 18 * m, "body", NAVY)
+  text(ui, card.title, X(183), 42 * m, 32 * m, "title", NAVY)
+  text(ui, card.score, X(183), 86 * m, 28 * m, "body", NAVY)
+  text(ui, card.time, X(183), 120 * m, 18 * m, "body", NAVY)
+  local n = text(ui, (card.stamps:gsub("  ·  ", "\n")), X(183), 158 * m, 18 * m, "body", NAVY)
   gui.set_size(n, vmath.vector3(300 * SIZE.body / 18, 100, 0))
   gui.set_line_break(n, true)
-  text(ui, not paused and self.place_line or ("Best  %s"):format(thousands(g.best)), X(183), 206 * m, 18 * m, "body", RED)
-  if paused then
+  text(ui, card.best, X(183), 206 * m, 18 * m, "body", RED)
+  if card.paused then
     add(1, "resume", "Keep sailing", 183, 284, 300, 62, function() self:resume_run() end, 0.9)
     self.ui_hits[2] = { label = "museum", r = button(ui, "Back to museum", X(183), 354 * m, 300 * m, 56 * m, 0.9 * m), fn = function() self.leave(self) end }
     return
@@ -726,7 +738,7 @@ local function build_upright_ui(self)
   add(1, "retry", "Try again!", 183, 284, 330, 62, function() self:retry() end, 0.9)
   local share = Share.available()
   add(3, "top10", "Leaderboard", share and 261 or 183, 354, share and 174 or 330, 56, board, 0.75)
-  if share then add(2, "share", "Share", 93, 354, 150, 56, function() share_score(self, r.points) end, 0.75) end
+  if share then add(2, "share", "Share", 93, 354, 150, 56, function() share_score(self, card.points) end, 0.75) end
 end
 
 -- The beach title scroll and the voyage log for a paused or finished run.
@@ -757,35 +769,19 @@ local function build_ui(self)
     self.ui_hits[3] = { label = "how_to_play", r = how, fn = function() self:show_tutorial() end }
     return
   end
-  local per = Tuning.stamps.points_per_stamp
-  local paused = g.phase == "playing" and g.paused
-  if g.phase ~= "game_over" and not paused then return end
-  local r = g.result or { points = g.points, seconds = math.floor(g.elapsed), stamps = 0 }
-  local title, label, fn, name = r.best and r.points > 0 and "New best!" or "Good run!", "Try again!", self.retry, "retry"
-  local lines
-  if paused then
-    title, label, fn, name = "Paused", "Keep sailing", self.resume_run, "resume"
-    lines = {
-      ("%s at sea   ·   %s points"):format(Odyssey.clock(g.elapsed), thousands(g.points)),
-      UI.pause_line(Odyssey.stamps_for(g.points), per),
-      ("Best  %s"):format(thousands(g.best)),
-    }
-  else
-    lines = {
-      ("%s at sea   ·   %s points"):format(Odyssey.clock(r.seconds), thousands(r.points)),
-      UI.result_stamp_line(r.stamps, Odyssey.next_stamp(r.points), per),
-      ("Best  %s"):format(thousands(g.best)),
-    }
-  end
+  local card = run_card(self)
+  if not card then return end
+  local paused = card.paused
+  local label, fn, name = "Try again!", self.retry, "retry"
+  if paused then label, fn, name = "Keep sailing", self.resume_run, "resume" end
   local cw = 732 * m
   local ch = cw * 663 / 1140
   local cx, top = self.W / 2, oy + 172 * m
   box(ui, "cozy-logbook", cx - cw / 2, top, cw, ch)
   log_find(ui, g.caught, cx - 166 * m, top, m, paused)
   local summary_x = cx + 169 * m
-  if self.place_line and not paused then lines[3] = self.place_line end
-  text(ui, title, summary_x, top + 96 * m, 36 * m, "title", NAVY)
-  for i, ln in ipairs(lines) do
+  text(ui, card.title, summary_x, top + 96 * m, 36 * m, "title", NAVY)
+  for i, ln in ipairs({ card.time .. "   ·   " .. card.score, card.stamps, card.best }) do
     local line = ln:gsub("  ·  ", "\n")
     local n = text(ui, line, summary_x, top + (159 + (i - 1) * 70) * m, 21 * m, "body", NAVY)
     gui.set_size(n, vmath.vector3(266 * SIZE.body / 21, 100, 0))
@@ -799,7 +795,7 @@ local function build_ui(self)
     b, c = row[1], row[2]
     if s then
       local rs = button(ui, "Share", s.x + s.w / 2, s.y + s.h / 2, s.w, s.h, m, true)
-      self.ui_hits[4] = { label = "share", r = rs, fn = function() share_score(self, r.points) end }
+      self.ui_hits[4] = { label = "share", r = rs, fn = function() share_score(self, card.points) end }
     end
     local rc = button(ui, "Leaderboard", c.x + c.w / 2, c.y + c.h / 2, c.w, c.h, m, true)
     self.ui_hits[3] = { label = "top10", r = rc, fn = function() self:show_board(true) end }

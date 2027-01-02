@@ -4,8 +4,6 @@ local Plan = require "lua.hall_plan"
 
 local M = {}
 
-M.X = -4.4 -- in the straight hall; only lua/npc_places.lua still reads it
-
 local REACH_IN = 430 * Plan.U -- either side of its stage
 function M.inside(plan, x, y)
   local at = plan.places.photo

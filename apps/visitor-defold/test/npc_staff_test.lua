@@ -17,7 +17,7 @@ local function personal(placements)
 end
 
 local function job(o)
-  local j = { visits = { "seat", "desk", "board" }, order = "errand", dwell = { 1, 2 }, emote = "🧳", meet = "🎩", stand = 0, roam = 0, keep_out = true }
+  local j = { visits = { "seat", "desk", "board" }, dwell = { 1, 2 }, emote = "🧳", meet = "🎩", stand = 0, roam = 0, keep_out = true }
   for k, v in pairs(o or {}) do j[k] = v end
   return j
 end

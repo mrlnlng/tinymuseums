@@ -24,18 +24,6 @@ test("npc places: an end near a door is skipped; no doors keeps both ends", func
   eq(xs(Places.room_places(0, 10, {}), "end"), "0.6,9.4")
 end)
 
-test("npc places: the hall lists every painting, its desks, boards, seat and both doors once", function()
-  local layout = { centerX = { 6, 9, 14 }, pedestalX = { 7.5 }, totalLength = 20, giftShopX = 20, cafeX = 14.5, guestBoardX = 16 }
-  local info = Places.hall_info(layout, -9.1)
-  eq(info.minX, -9.1); eq(info.maxX, 20)
-  eq(xs(info, "painting"), "6,9,14"); eq(xs(info, "plinth"), "7.5")
-  ok(xs(info, "desk"):find("14.5") and xs(info, "desk"):find("20"))
-  ok(xs(info, "board"):find("16")); eq(xs(info, "seat"), tostring(16 - 1.119))
-  local names = {}
-  for _, p in ipairs(info.places) do if p.kind == "door" then names[#names + 1] = p.name end end
-  eq(table.concat(names, ","), "atelier,entrance")
-end)
-
 test("npc places: each room has a door and an end, and every resident has a room with work", function()
   for room, kinds in pairs(Cast.ROOM_KINDS) do
     ok(Cast.has(kinds, "door") and Cast.has(kinds, "end"), room)
@@ -54,54 +42,6 @@ test("npc cast: the idle timeline holds neutral, breathes and blinks once per 3.
   eq(Cast.idle_cel(3200 + 700), 1)
   eq(Cast.member("pip").anchorX, 146)
   ok(not pcall(Cast.member, "nobody"))
-end)
-
-test("npc places: the atelier has its gallery door, wardrobe rail and both rooms' paintings", function()
-  local A = require "lua.atelier"
-  local E = A.ENTRANCE_PX
-  local max_x = A.FLOOR.max
-  local info = Places.atelier_info(-3.1, max_x)
-  eq(info.minX, -3.1); near(info.maxX, max_x, 1e-9)
-  eq(xs(info, "door"), "-3.1"); near(tonumber(xs(info, "rail")), A.pano_x(A.WARDROBE_X), 1e-9)
-  local px = {}
-  for _, p in ipairs(info.places) do if p.kind == "painting" then px[#px + 1] = p.x end end
-  eq(#px, 6)
-  near(px[1], (E + 560 - 371 - 297) / 198, 1e-9)
-  near(px[2], (E + 560 + 148 - 297) / 198, 1e-9)
-  near(px[3], (E + 560 + 336 - 297) / 198, 1e-9)
-  near(px[4], A.pano_x(A.CORNER_PX + 283), 1e-9)
-end)
-
-test("npc places: the pond lists only its gate and ripples, and carries the ground", function()
-  local data = {
-    min_x = -5.6, max_x = 13, door_x = -5.6,
-    spots = { { x = 3 }, { x = 5 } },
-    landmarks = {
-      { kind = "exit", x = -5.6 },
-      { kind = "bounties", x = -2.7, stand_x = -1.8 },
-      { kind = "fishmonger", x = 0.6, stand_x = 2.25 },
-      { kind = "fishdex", x = 12.6, stand_x = 11.3 },
-    },
-    ground = { place = function() return { lift = 0, scale = 1 } end },
-  }
-  local info = Places.pond_info(data)
-  eq(xs(info, "door"), "-5.6"); eq(xs(info, "water"), "3,5")
-  eq(xs(info, "desk"), ""); eq(xs(info, "board"), "")
-  ok(info.ground ~= nil)
-end)
-
-test("npc places: pond ripples are nudged back onto the walkable bank", function()
-  local area = { outline = { { x = 0, d = 0 }, { x = 10, d = 0 }, { x = 10, d = 0.4 }, { x = 0, d = 0.4 } } }
-  local info = Places.pond_info({
-    min_x = -1, max_x = 11, door_x = -1, spots = { { x = 3 }, { x = 12 } }, area = area,
-    to_floor = function(x, d) return { x = x, d = d } end,
-    depth_of = function(p) return p.d end,
-  })
-  local door = info.places[1]
-  eq(door.kind, "door"); near(door.x, 0, 0.001); near(door.d, 0, 0.001)
-  for _, p in ipairs(info.places) do
-    if p.kind == "water" then ok(p.x <= 10, p.x) end
-  end
 end)
 
 test("npc places: a personal room lists its hall door and only the seats, desks and boards", function()

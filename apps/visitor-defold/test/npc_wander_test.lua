@@ -20,7 +20,7 @@ local function mulberry32(seed)
 end
 
 local function job(o)
-  local j = { visits = { "painting" }, order = "errand", dwell = { 2, 3 }, emote = "✨", meet = "😊", stand = 0, roam = 0 }
+  local j = { visits = { "painting" }, dwell = { 2, 3 }, emote = "✨", meet = "😊", stand = 0, roam = 0 }
   for k, v in pairs(o or {}) do j[k] = v end
   return j
 end
@@ -35,12 +35,7 @@ local function context(o)
   return c
 end
 local function start_idle(w) w.mode = "idle"; w.timer = 0 end
-local function P(x, kind, name, d) return { x = x, kind = kind, name = name, d = d } end
-local L_GROUND = { route = function(from, to)
-  if math.abs(from.x - to.x) < 1e-9 or math.abs(from.d - to.d) < 1e-9 then return { { x = from.x, d = from.d }, { x = to.x, d = to.d } } end
-  return { { x = from.x, d = from.d }, { x = to.x, d = from.d }, { x = to.x, d = to.d } }
-end }
-local function gdist(a, b) return math.sqrt((b.x - a.x) ^ 2 + ((b.d - a.d) * 2.6) ^ 2) end
+local function P(x, kind, name) return { x = x, kind = kind, name = name } end
 
 test("npc wander: the seeded random source matches mulberry32 in JS", function()
   local r = mulberry32(1)
@@ -238,45 +233,7 @@ test("npc wander: a meeting shows a's meet, then b's, and ends after 6-8 s", fun
   ok(a.mode ~= "meet" and b.mode ~= "meet"); eq(a.partner, nil); ok(a.meetCooldown > 0 and b.meetCooldown > 0)
 end)
 
-test("npc wander: a tour visits places in floor order and turns back at the ends", function()
-  local rand = mulberry32(70)
-  local w = W.create("a", 0, rand, job({ visits = { "painting" }, order = "tour", dwell = { 0.5, 0.5 }, emote = "📋" }))
-  local ctx = context({ rand = rand, info = room({ places = { P(6, "painting"), P(2, "painting"), P(4, "painting"), P(8, "seat") } }) })
-  local visited = {}
-  start_idle(w)
-  for _ = 1, 120 * 60 do
-    if #visited >= 5 then break end
-    local before = w.mode
-    W.step(w, 1 / 60, ctx)
-    if before ~= "work" and w.mode == "work" and w.stop then visited[#visited + 1] = w.stop.x end
-  end
-  eq(table.concat(visited, ","), "2,4,6,4,2")
-end)
-
-test("npc wander: with a ground, walks follow its route and stop at the place's depth", function()
-  local rand = mulberry32(90)
-  local info = room({ places = { P(2, "desk", nil, 0.1), P(7, "desk", nil, 0.45), P(9.5, "door", "entrance", 0) }, ground = L_GROUND })
-  local j = job({ visits = { "desk" }, stand = 0.3, dwell = { 0.3, 0.5 }, roam = 0 })
-  local w = W.create("a", 5, rand, j)
-  local ctx = context({ rand = rand, info = info, speed = 0.8 })
-  local walked, worked = 0, 0
-  start_idle(w)
-  for i = 1, 10 * 60 * 60 do
-    local before = { x = w.x, d = w.d }
-    W.step(w, 1 / 60, ctx)
-    ok(gdist(before, w) <= 0.8 / 60 + 1e-9, "jumped at " .. i)
-    ok(w.d >= 0 and w.d <= 0.5)
-    if w.walk then walked = walked + 1 end
-    if w.mode == "work" and w.stop then
-      worked = worked + 1
-      local at = W.stand_spot(w.stop, j, info)
-      eq(w.x, at.x); eq(w.d, at.d)
-    end
-  end
-  ok(walked > 0 and worked > 0)
-end)
-
-test("npc wander: flat rooms keep depth 0 and measure walks along x", function()
+test("npc wander: walks are measured along x", function()
   local rand = mulberry32(92)
   local w = W.create("a", 5, rand, job({ visits = { "desk" }, dwell = { 0.3, 0.5 }, roam = 0 }))
   local ctx = context({ rand = rand, info = room({ places = { P(2, "desk"), P(7, "desk") } }), speed = 0.8 })
@@ -284,7 +241,6 @@ test("npc wander: flat rooms keep depth 0 and measure walks along x", function()
   start_idle(w)
   for _ = 1, 5 * 60 * 60 do
     W.step(w, 1 / 60, ctx)
-    eq(w.d, 0)
     if w.walk then walked = walked + 1; near(w.walk.done, math.abs(w.x - w.walk.from.x), 1e-6) end
   end
   ok(walked > 0)

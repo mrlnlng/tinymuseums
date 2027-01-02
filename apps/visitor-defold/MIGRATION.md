@@ -572,7 +572,7 @@ shader failed to load.
     pinned notes, the beanbag, keyboard lift, fades between board screens. The visitor stops short of the
     gift shop's counter (traversal max_x), unlike the web.
 - **Account, help, bug reports, NPCs and sign text** (merged `66d2982`):
-  - **NPCs:** `main/npcs/` draws `lua/npc_layer.lua`'s cast (at most four in the hall): walk and idle
+  - **NPCs:** `main/npcs/` draws `lua/npc_hall.lua`'s cast in the hall and `lua/npc_layer.lua`'s elsewhere: walk and idle
     sheets streamed from `assets/pieces/npc-*` as each nears the view, floor shadows, emote badges. The
     smoke test checks `TM_NPC ready`.
   - **Cards:** `main/sheets/` (bootstrap collection) draws the account card, the bug report and the help

@@ -192,7 +192,7 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 | Each change writes `PUT /api/me/slots/outfit`, restamping only changed places | atelier/room.ts, wardrobe.ts | lua/wardrobe.lua | done | | wardrobe_test "a change restamps only the places that changed"; lab-atelier "the server keeps the cat" | |
 | Entering earns secret `atelier` | atelier/room.ts:183 | - | done | S | lab-atelier "entering earns the atelier secret" | |
 | Atelier shares a presence room (`atelier`) | atelier/room.ts:177 | main/atelier/atelier.script, main/presence/presence.go | done | S | lab-presence (test-hooks) "TM_PRESENCE join atelier", both see each other | Only the hall joins presence |
-| NPCs in the atelier | atelier/room.ts:169 npc info | lua/npc_places.lua, main/npcs/npcs.script | done | M | lab-atelier "the atelier mounts the room NPCs", "an NPC stands in the atelier" | Same base cast as the hall. |
+| NPCs in the atelier | atelier/room.ts:169 npc info | lua/npc_places.lua, main/npcs/npcs.script | done | M | lab-atelier "the atelier mounts the room NPCs", "an NPC stands in the atelier" | Percy alone, at the wardrobe rail. |
 | Atelier wallet via economy (`Session.wallet`) | economy/store.ts | atelier.script:96,125 (own fetch/buy) | done | | lab-atelier 30 ok | MIGRATION "to join" |
 | Guest's device outfit merged into the member slot on sign-in | economy/slots | - | done | S | lab-atelier "the guest's outfit is merged into the member's slot", "the device copy is cleared once claimed" | MIGRATION not-done |
 
@@ -230,16 +230,16 @@ Web paths are under `apps/web/src/`; Defold paths under `apps/visitor-defold/`. 
 
 | Feature / rule | Web source | Defold source | Status | Size | Evidence | Notes |
 |---|---|---|---|---|---|---|
-| Cast and day schedule match the web sample for sample | npcs/schedule.ts, cast.ts | lua/npc_schedule.lua, npc_cast.lua | done | | npc_schedule_test "matches the web schedule's output sample for sample" | |
-| At most four NPCs in the hall, residents nearest the entrance first | npc-layer.ts | lua/npc_layer.lua | done | | npc_layer_test "the hall draws at most four NPCs..." | |
-| Wander: stops only at their kinds, keep clear of neighbours and player | npcs/wander.ts | lua/npc_wander.lua | done | | npc_wander_test (14 tests) | |
+| Cast and room shifts match the web sample for sample | npcs/schedule.ts, cast.ts | lua/npc_schedule.lua, npc_cast.lua | done | | npc_schedule_test "matches the web schedule's rooms sample for sample" | The hall's strolls are its own (lua/npc_hall.lua). |
+| A small hall cast: four at their posts, the two on shift, who stayed on and one local face | npc-layer.ts | lua/npc_hall.lua | done | | npc_hall_test "the pairs take turns..." | |
+| Wander: stops only at their kinds, keep clear of neighbours and player | npcs/wander.ts | lua/npc_wander.lua | done | | npc_wander_test | |
 | Greets the player once per visit; work and meet emotes | wander.ts | lua/npc_wander.lua, main/npcs/emotes.lua | done | | npc_wander_test "greets only when the player enters range..." | |
-| Places: paintings, desks, boards, seat, doors | npcs/places.ts, room-places.ts | lua/npc_places.lua | done | | npc_places_test (5 tests), including pond-bank clamping | |
+| Places: desks, boards, seats, doors of a personal room | npcs/places.ts, room-places.ts | lua/npc_places.lua | done | | npc_places_test | |
 | Walk/idle sheets streamed as each nears view; floor shadows | npc-layer.ts:150 | main/npcs/npcs.script | done | | smoke "TM_NPC ready" | |
 | New cast sheets (Bram colourways, Percy spruce/white) | public/assets/npcs/ (untracked) | lua/npc_cast.lua, tools/export-npcs.mjs | done | S | cast.ts names only `npcs/bram-walk` and `npcs/percy-walk` (grep) | The colourway PNGs are not referenced on gamma, so the game keeps the base sheets; none of the PNGs were committed from apps/web. |
-| Fade in/out (250 ms) entering side rooms | npc-layer.ts FADE_MS | lua/npc_layer.lua | done | S | npc_layer_test "a side room fades a face in over 250 ms; the hall draws it at once" | Residents and wanderers fade over 250 ms in atelier/pond/personal; the hall draws them at once. |
+| Fade in/out (250 ms) entering side rooms | npc-layer.ts FADE_MS | lua/npc_layer.lua | done | S | npc_layer_test "...fades in over 250 ms...", "...fades out and stays away" | The hall draws its faces at once. |
 | Reduced motion holds idle cels still | npc-layer.ts:133 | lua/npc_layer.lua, main/npcs/npcs.script, lua/motion.lua | done | S | npc_layer_test "...still"; motion_test; lab-motion still.png | npcs.script passes `still` from lua/motion.lua and re-reads the media query every second. |
-| NPCs in atelier, pond, personal rooms | rooms/*/room.ts npc | lua/npc_places.lua, main/npcs/npcs.script, main/{atelier,pond,room} collections | done | M | npc_places_test (4 new); lab-atelier "an NPC stands in the atelier"; pond-lab "an NPC stands in the pond"; room-lab "the personal room mounts its NPCs"; pairs out/w3/part4/{web,defold}/{atelier,pond}.png | Pond NPCs walk in depth with the web's scale and lift, with every work spot clamped onto the bank; a personal room lists the furniture it actually stands. |
+| NPCs in atelier, pond, personal rooms | rooms/*/room.ts npc | lua/npc_places.lua, main/npcs/npcs.script, main/{atelier,pond,room} collections | done | M | npc_places_test, npc_layer_test; lab-atelier "an NPC stands in the atelier"; pond-lab "an NPC stands in the pond"; room-lab "the personal room mounts its NPCs"; pairs out/w3/part4/{web,defold}/{atelier,pond}.png | Percy keeps a post in the atelier and Wade one at the pond, at the web's scale and lift; a personal room lists the furniture it actually stands. |
 | Door guides standing at their doors | hall/scene/door-guide.ts | lua/guide_talk.lua, main/npcs/npcs.script | done | M | lab-hall "the guided door does not open" | See hall |
 
 ### Audio

@@ -41,7 +41,7 @@ M.CAST = {
 }
 
 -- The six residents follow one shared schedule; the four wanderers stay local to each device. Ochre
--- (bun) and Sothebys (sprig, scheduled but never drawn from the schedule) are neither: they keep a fixed post (lua/npc_places.lua HALL_KEEPERS).
+-- (bun) and Sothebys (sprig, scheduled but never drawn from the schedule) are neither: they keep a fixed post (lua/npc_hall.lua DESKS).
 M.RESIDENT_IDS = { "opal", "tuck", "sprig", "sorrel", "percy", "kip" }
 M.WANDERER_IDS = { "pip", "bram", "moss", "button" }
 
@@ -56,25 +56,24 @@ function M.member(id)
   return BY_ID[id] or error("Unknown NPC: " .. tostring(id))
 end
 
--- visits: place kinds worked at, most important first. order: "tour" walks them in floor order and
--- back, "errand" picks another at random. dwell: seconds at each stop. emote: shown on arriving and
--- just before moving on. meet: shown when meeting another NPC. stand: x offset from the place.
+-- visits: place kinds worked at, one after another at random. dwell: seconds at each stop. emote: shown on
+-- arriving and just before moving on. meet: shown when meeting another NPC. stand: x offset from the place.
 -- roam: chance per stop to head for a door.
-local function job(visits, order, dmin, dmax, emote, meet, stand, roam)
-  return { visits = visits, order = order, dwell = { dmin, dmax }, emote = emote, meet = meet, stand = stand, roam = roam }
+local function job(visits, dmin, dmax, emote, meet, stand, roam)
+  return { visits = visits, dwell = { dmin, dmax }, emote = emote, meet = meet, stand = stand, roam = roam }
 end
 M.JOBS = {
-  percy = job({ "desk", "door", "board" }, "errand", 4, 6, "✉️", "📬", 0.3, 0.25),
-  opal = job({ "board", "painting", "desk" }, "errand", 5, 8, "📜", "✨", -0.3, 0.2),
-  tuck = job({ "door", "seat" }, "errand", 5, 8, "🔦", "🙂", 0.3, 0.2),
-  sprig = job({ "desk", "rail" }, "errand", 5, 8, "📋", "✅", 0.3, 0.15),
-  sorrel = job({ "desk", "door", "board" }, "errand", 4, 6, "📦", "📬", 0.3, 0.25),
-  kip = job({ "door" }, "errand", 6, 10, "🎩", "👋", 0.35, 0.15),
-  pip = job({ "desk", "board" }, "errand", 5, 8, "📮", "😊", -0.3, 0.15),
-  bram = job({ "door", "desk", "seat" }, "errand", 4, 7, "🧳", "🎩", 0.3, 0.25),
-  moss = job({ "water", "painting", "seat" }, "errand", 10, 16, "✏️", "🎨", 0.5, 0.15),
-  bun = job({ "door", "desk" }, "errand", 4, 7, "🧳", "📦", -0.3, 0.25),
-  button = job({ "door", "board" }, "errand", 4, 6, "👉", "😊", -0.3, 0.2),
+  percy = job({ "desk", "door", "board" }, 4, 6, "✉️", "📬", 0.3, 0.25),
+  opal = job({ "board", "painting", "desk" }, 5, 8, "📜", "✨", -0.3, 0.2),
+  tuck = job({ "door", "seat" }, 5, 8, "🔦", "🙂", 0.3, 0.2),
+  sprig = job({ "desk", "rail" }, 5, 8, "📋", "✅", 0.3, 0.15),
+  sorrel = job({ "desk", "door", "board" }, 4, 6, "📦", "📬", 0.3, 0.25),
+  kip = job({ "door" }, 6, 10, "🎩", "👋", 0.35, 0.15),
+  pip = job({ "desk", "board" }, 5, 8, "📮", "😊", -0.3, 0.15),
+  bram = job({ "door", "desk", "seat" }, 4, 7, "🧳", "🎩", 0.3, 0.25),
+  moss = job({ "water", "painting", "seat" }, 10, 16, "✏️", "🎨", 0.5, 0.15),
+  bun = job({ "door", "desk" }, 4, 7, "🧳", "📦", -0.3, 0.25),
+  button = job({ "door", "board" }, 4, 6, "👉", "😊", -0.3, 0.2),
 }
 
 -- The place kinds each room builds; a resident takes a room only when one of its job kinds is here.
@@ -87,16 +86,6 @@ M.ROOM_KINDS = {
 function M.has(list, value)
   for _, v in ipairs(list) do if v == value then return true end end
   return false
-end
-
--- Places by x, stable as Array.prototype.toSorted is.
-function M.sorted_by_x(list)
-  local idx = {}
-  for i, p in ipairs(list) do idx[i] = { p = p, i = i } end
-  table.sort(idx, function(a, b) if a.p.x ~= b.p.x then return a.p.x < b.p.x end return a.i < b.i end)
-  local out = {}
-  for i, e in ipairs(idx) do out[i] = e.p end
-  return out
 end
 
 -- Every emote a job can show, plus the greeting wave, for the emote art.

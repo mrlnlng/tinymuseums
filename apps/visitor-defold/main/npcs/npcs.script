@@ -15,9 +15,7 @@ local Art = require "lua.art"
 local Gate = require "lua.fetch_gate"
 local Motion = require "lua.motion"
 local Connection = require "lua.connection"
-local Atelier = require "lua.atelier"
 local W = require "lua.pondwalk"
-local Floor = require "lua.floor"
 local Session = require "main.session"
 local Letters = require "lua.letters"
 local Site = require "main.site"
@@ -262,27 +260,8 @@ local function draw(self, d, cam_x, cam_y, vw, ppu, S, vh)
   local _ = bh
 end
 
--- The pond's ground for the schedule and wanderers: depth units in, the walker's own floor area routes.
-local function pond_ground()
-  return {
-    route = function(from, to)
-      local start = W.to_floor(from.x, from.d)
-      local route = { { x = start.x, d = W.depth_of(start) } }
-      for _, p in ipairs(Floor.find_path(W.FLOOR, start, W.to_floor(to.x, to.d))) do
-        local d = W.depth_of(p)
-        local last = route[#route]
-        if math.abs(p.x - last.x) > 1e-9 or math.abs(d - last.d) > 1e-9 then route[#route + 1] = { x = p.x, d = d } end
-      end
-      return route
-    end,
-    place = function(d) return { lift = W.lift_at(d), scale = W.scale_at(d) } end,
-  }
-end
-
-local function pond_info()
-  return Places.pond_info({ min_x = W.MIN_X, max_x = W.MAX_X, door_x = W.EXIT_X, spots = W.SPOTS,
-    landmarks = W.LANDMARKS, area = W.FLOOR, to_floor = W.to_floor, depth_of = W.depth_of, ground = pond_ground() })
-end
+-- The pond has depth; its NPCs are scaled and lifted by where they stand.
+local POND_INFO = { ground = { place = function(d) return { lift = W.lift_at(d), scale = W.scale_at(d) } end } }
 
 function init(self)
   self.views = {}
@@ -290,7 +269,6 @@ function init(self)
   self.room = "hall"
   self.layer = Layer.new("hall")
   self.age = 0
-  self.age_start = socket.gettime() * 1000
   self.motion = Motion.new(Motion.from_web(html5 and html5.run(Motion.WEB_QUERY) or nil,
     Motion.setting(sys.get_config_int("tiny.reduced_motion", 0))))
   self.defer_prefetch = false
@@ -320,8 +298,8 @@ function on_message(self, message_id, message)
     self.hall = self.hall or HallCast.new()
     self.hall:set_plan(Plan.new(message.plan))
   elseif message_id == hash("npc_room") then
-    -- A side room says which room it is; atelier and pond build their places here, a personal room
-    -- passes the furniture it actually stands (rooms/*/room.ts npc info).
+    -- A side room says which room it is; a personal room also passes the furniture it actually stands
+    -- (rooms/*/room.ts npc info).
     self.room = message.room
     self.layer.room = self.room
     -- A room may stand above a shade plane (the personal room does); its NPCs use that room's layers.
@@ -329,9 +307,7 @@ function on_message(self, message_id, message)
     -- The owner's room keeps its staff; a visitor looking round someone else's room does not.
     self.staff_enabled = message.staff == true
     relayer(self)
-    if self.room == "atelier" then self.info = Places.atelier_info(Atelier.DOOR.x, Atelier.FLOOR.max)
-    elseif self.room == "pond" then self.info = pond_info()
-    else self.info = message.info end
+    self.info = self.room == "pond" and POND_INFO or message.info or {}
     self.staff_base = self.room == "personal" and self.staff_enabled and Places.personal_staff(self.info) or nil
     if self.room == "pond" then self.staff_base = Places.pond_keepers() end
     -- The atelier's only face is Percy (QA A3): no scheduled residents, no local wanderers.
@@ -438,8 +414,7 @@ function update(self, dt)
   local now = socket.gettime() * 1000
   local player_x = Here.self and Here.self.x or 0
   local S = Screen.live()
-  -- The personal room's staff (docs/staff-storyline.md): Gus and Juno. Percy walks the
-  -- galleries, so he is drawn by the shared schedule there, never in the owner's room.
+  -- The personal room's staff (docs/staff-storyline.md): Gus and Juno.
   if self.builders_t then
     self.builders_t = self.builders_t - dt
     if self.builders_t <= 0 then
@@ -456,24 +431,13 @@ function update(self, dt)
     for _, s in ipairs(self.staff_base) do staff[#staff + 1] = s end
     self.staff_draw = staff
   end
-  local out = self.layer:update({ dt = dt, now = now, clock = now, info = self.info, player_x = player_x,
+  local out = self.layer:update({ dt = dt, now = now, info = self.info, player_x = player_x,
     staff = staff,
     player_d = Here.self and Here.self.d or 0, talk = self.talking,
     still = Motion.still(self.motion) })
-  -- Percy carries the mail: an envelope sits over him while a letter waits. If the shared schedule
-  -- has walked him elsewhere, bring him to the gallery entrance so the waiting letter is reachable.
-  local mail, has_percy = mail_waits(), false
-  for _, d in ipairs(out) do
-    if d.id == "percy" then
-      has_percy = true
-      if mail and not self.talking then d.emote = "✉️" end
-    end
-  end
-  if mail and not has_percy and self.room == "atelier" and self.info then
-    local x = math.min(self.info.maxX - 0.9, self.info.minX + 2.0)
-    out[#out + 1] = { id = "percy", x = x, sheet = "idle",
-      cel = Motion.still(self.motion) and 0 or Cast.idle_cel(now - self.age_start),
-      facing = player_x < x and -1 or 1, emote = "✉️" }
+  -- Percy carries the mail: an envelope sits over him while a letter waits.
+  if not self.talking and mail_waits() then
+    for _, d in ipairs(out) do if d.id == "percy" then d.emote = "✉️" end end
   end
   local builder = self.room == "personal" and self.staff_enabled and RoomShared.builder
   for _, v in pairs(self.views) do v.drawn = false end

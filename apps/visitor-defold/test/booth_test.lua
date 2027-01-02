@@ -68,13 +68,6 @@ test("booth: a photo holds the whole booth on every window", function()
   end
 end)
 
-test("booth: the hall tells its NPCs not to stop there", function()
-  local Places, Wander = require "lua.npc_places", require "lua.npc_wander"
-  local info = Places.hall_info({ centerX = { 8 }, pedestalX = {}, totalLength = 20 }, -9.1)
-  ok(Wander.pass_by(info, Booth.X) and Wander.pass_by(info, Booth.X + 2.5))
-  for _, p in ipairs(info.places) do ok(not Wander.pass_by(info, p.x), p.kind) end
-end)
-
 test("booth: a tap on each prop picks it", function()
   local Hit = require "main.hit"
   local n = 0

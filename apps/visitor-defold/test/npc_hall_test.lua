@@ -254,3 +254,14 @@ test("npc hit: the hall's boxes are in world units, picked through the camera th
   end
   NpcHit.begin()
 end)
+
+test("npc hall: a new door assignment replaces the same local face", function()
+  local c = cast()
+  local first = by_id(c:update(0.1, 0, CLOCK, door.x, door.y))
+  ok(first.pip and not first.pip.guide)
+  c:set_guides({ WADE, { npc = "pip", fx = door.x, fy = door.y, facing = -1 } })
+  local out = by_id(c:update(0.1, 100, CLOCK + 100, door.x, door.y))
+  ok(out.pip and out.pip.guide)
+  ok(out.bram and not out.bram.guide)
+  eq(out.pip.x, door.x); eq(out.pip.y, door.y)
+end)

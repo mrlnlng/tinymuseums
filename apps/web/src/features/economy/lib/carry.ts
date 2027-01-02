@@ -12,15 +12,6 @@ export function carryPrune(entries: readonly CarryEntry[], today: string): Carry
   return entries.filter((entry) => entry.day === null || entry.day === today)
 }
 
-export function carryAdd(
-  entries: readonly CarryEntry[],
-  entry: CarryEntry,
-  cap = CARRY_CAP,
-): CarryEntry[] {
-  if (entries.some((existing) => existing.key === entry.key)) return [...entries]
-  return [...entries, entry].slice(-cap)
-}
-
 export function carryRemove(
   entries: readonly CarryEntry[],
   keys: Iterable<string>,

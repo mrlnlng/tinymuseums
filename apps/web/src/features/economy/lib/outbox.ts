@@ -1,6 +1,5 @@
 import type { ClaimRequest } from './claim.ts'
 
-export const OUTBOX_CAP = 200
 export const RETRY_BASE_MS = 1_000
 export const RETRY_MAX_MS = 60_000
 
@@ -19,15 +18,6 @@ export function retryDelay(attempts: number): number {
 
 function sameEntry(entry: OutboxEntry, memberId: string, key: string): boolean {
   return entry.memberId === memberId && entry.key === key
-}
-
-export function outboxAdd(
-  entries: readonly OutboxEntry[],
-  entry: OutboxEntry,
-  cap = OUTBOX_CAP,
-): OutboxEntry[] {
-  const without = entries.filter((existing) => !sameEntry(existing, entry.memberId, entry.key))
-  return [...without, entry].slice(-cap)
 }
 
 export function outboxRemove(

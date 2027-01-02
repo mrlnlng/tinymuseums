@@ -43,6 +43,9 @@ test("economy: carry and outbox helpers match lib/carry.ts and lib/outbox.ts", f
   eq(#E.outbox_due(box, "m", 4), 0); eq(#E.outbox_due(box, "x", 9), 0)
   E.outbox_fail(box, "m", "k", 100)
   eq(box[1].attempts, 1); eq(box[1].nextAt, 1100)
+  local full = {}
+  for i = 1, 202 do full = E.outbox_add(full, { memberId = "m", key = "k" .. i, attempts = 0, nextAt = 0 }) end
+  eq(#full, 200); eq(full[1].key, "k3"); eq(full[200].key, "k202")
 end)
 
 test("economy: ownership and labels", function()

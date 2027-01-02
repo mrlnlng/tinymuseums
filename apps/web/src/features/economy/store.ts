@@ -3,15 +3,9 @@ import { localDay } from '@tiny/core/economy'
 import { readLocal, writeLocal } from '@/shared/lib/browser-storage'
 import { defaultStore } from '@/shared/lib/slots'
 import { track } from '@/shared/lib/visit'
-import { buildClaim, tzOffsetNow, type BuiltClaim, type EarnDetail, type EarnSource, type ClaimRequest } from './lib/claim.ts'
-import { CARRY_CAP, carryAdd, carryPrune, carryRemove, chunk, type CarryEntry } from './lib/carry.ts'
-import {
-  outboxAdd,
-  outboxDue,
-  outboxFail,
-  outboxRemove,
-  type OutboxEntry,
-} from './lib/outbox.ts'
+import { tzOffsetNow, type ClaimRequest } from './lib/claim.ts'
+import { CARRY_CAP, carryPrune, carryRemove, chunk, type CarryEntry } from './lib/carry.ts'
+import { outboxDue, outboxFail, outboxRemove, type OutboxEntry } from './lib/outbox.ts'
 
 export interface WalletSnapshot {
   isMember: boolean
@@ -21,27 +15,8 @@ export interface WalletSnapshot {
   today: WalletView['today'] | null
 }
 
-export interface EarnedEvent {
-  type: 'earned'
-  source: EarnSource
-  granted: number
-  capped: boolean
-  already: boolean
-}
-
-export interface InviteEvent {
-  type: 'invite'
-}
-
-export type EconomyEvent = EarnedEvent | InviteEvent
-
-export type BuyOutcome = 'ok' | 'insufficient' | 'error'
-
-export { allowedCharacter, owns, walletReady } from './lib/ownership.ts'
-
 const CARRY_KEY = 'tm:economy:carry'
 const OUTBOX_KEY = 'tm:economy:outbox'
-const INVITE_KEY = 'tm:economy:invite-shown'
 const BATCH = 64
 
 const EMPTY_BAIT: Record<string, number> = {}
@@ -55,11 +30,8 @@ let snapshot = NON_MEMBER
 let flushing: Promise<void> | null = null
 let flushQueued = false
 let retryTimer: number | null = null
-let inviteShown = false
-let shuttingDown = false
 const cappedTracked = new Set<string>()
 const walletListeners = new Set<() => void>()
-const eventListeners = new Set<(event: EconomyEvent) => void>()
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -112,20 +84,6 @@ function writeOutbox(entries: readonly OutboxEntry[]): void {
   writeLocal(OUTBOX_KEY, JSON.stringify(entries))
 }
 
-function readSession(key: string): boolean {
-  try {
-    return window.sessionStorage.getItem(key) === '1'
-  } catch {
-    return false
-  }
-}
-
-function writeSession(key: string): void {
-  try {
-    window.sessionStorage.setItem(key, '1')
-  } catch {}
-}
-
 function publish(): void {
   const next: WalletSnapshot =
     memberId === null
@@ -147,27 +105,12 @@ function publish(): void {
   if (changed) for (const listener of walletListeners) listener()
 }
 
-function emit(event: EconomyEvent): void {
-  for (const listener of eventListeners) listener(event)
-}
-
-function emitEarned(source: EarnSource, result: {
-  granted: number
-  capped: boolean
-  already?: boolean
-}): void {
+function trackEarned(source: string, result: { granted: number; capped: boolean }): void {
   if (result.granted > 0) track('coins_earned')
   if (result.capped && !cappedTracked.has(source)) {
     cappedTracked.add(source)
     track('daily_cap_reached')
   }
-  emit({
-    type: 'earned',
-    source,
-    granted: result.granted,
-    capped: result.capped,
-    already: result.already === true,
-  })
 }
 
 function setBalance(balance: number): void {
@@ -180,51 +123,10 @@ function setBalance(balance: number): void {
   publish()
 }
 
-function maybeInvite(): void {
-  if (inviteShown) return
-  inviteShown = true
-  writeSession(INVITE_KEY)
-  track('coins_invite_shown')
-  emit({ type: 'invite' })
-}
-
-function storeCarry(claim: BuiltClaim, now: Date): void {
-  const tzOffset = tzOffsetNow(now)
-  const today = localDay(tzOffset, now)
-  writeCarry(carryAdd(carryPrune(readCarry(), today), claim, CARRY_CAP))
-}
-
-function queueClaim(claim: BuiltClaim): void {
-  if (memberId === null) return
-  const entry: OutboxEntry = {
-    memberId,
-    key: claim.key,
-    request: claim.request,
-    attempts: 0,
-    nextAt: Date.now(),
-  }
-  writeOutbox(outboxAdd(readOutbox(), entry))
-  void flushOutbox()
-}
-
-export function earn(source: EarnSource, detail: EarnDetail = {}): void {
-  ensureStarted()
-  const now = new Date()
-  const claim = buildClaim(source, detail, now)
-  if (!claim) return
-  if (memberId === null) {
-    storeCarry(claim, now)
-    maybeInvite()
-    return
-  }
-  queueClaim(claim)
-}
-
 function isClaimReply(value: unknown): value is {
   granted: number
   balance: number
   capped: boolean
-  already?: boolean
 } {
   return (
     isRecord(value) &&
@@ -304,7 +206,7 @@ async function flushOnce(id: string): Promise<void> {
       writeOutbox(entries)
       if (isClaimReply(body)) {
         setBalance(body.balance)
-        emitEarned(entry.request.source, body)
+        trackEarned(entry.request.source, body)
       }
       continue
     }
@@ -322,7 +224,7 @@ async function flushOnce(id: string): Promise<void> {
   }
 }
 
-export function flushOutbox(): Promise<void> {
+function flushOutbox(): Promise<void> {
   if (memberId === null) return Promise.resolve()
   if (flushing !== null) {
     flushQueued = true
@@ -414,10 +316,9 @@ function memberChanged(): void {
   if (next !== null) void syncMember(next)
 }
 
-export function ensureStarted(): void {
+function ensureStarted(): void {
   if (started || typeof window === 'undefined') return
   started = true
-  inviteShown = readSession(INVITE_KEY)
   const store = defaultStore()
   memberId = store.getMemberSnapshot()?.id ?? null
   publish()
@@ -430,14 +331,6 @@ function onOnline(): void {
   void flushOutbox()
 }
 
-export function shutdown(): void {
-  if (shuttingDown || !started) return
-  shuttingDown = true
-  window.removeEventListener('online', onOnline)
-  if (retryTimer !== null) window.clearTimeout(retryTimer)
-  retryTimer = null
-}
-
 export function subscribeWallet(listener: () => void): () => void {
   walletListeners.add(listener)
   ensureStarted()
@@ -448,35 +341,6 @@ export function subscribeWallet(listener: () => void): () => void {
 
 export function getWalletSnapshot(): WalletSnapshot {
   return snapshot
-}
-
-export async function buy(itemId: string): Promise<BuyOutcome> {
-  ensureStarted()
-  const id = memberId
-  if (id === null) return 'error'
-  let response: Response
-  try {
-    response = await fetch('/api/wallet/buy', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-TM-Member': id },
-      body: JSON.stringify({ itemId }),
-    })
-  } catch {
-    return 'error'
-  }
-  if (response.status === 402) return 'insufficient'
-  if (!response.ok) return 'error'
-  const body: unknown = await response.json().catch(() => null)
-  if (memberId !== id || !isBuyReply(body)) return 'error'
-  wallet = {
-    balance: body.balance,
-    items: body.items,
-    bait: body.bait,
-    today: wallet?.today ?? EMPTY_TODAY,
-  }
-  publish()
-  track('item_kept')
-  return 'ok'
 }
 
 /** Admin mode only: the server refuses this outside gamma and local development. */
@@ -515,16 +379,4 @@ export async function undoAdminUnlock(): Promise<'ok' | 'error'> {
   wallet = { balance: body.balance, items: body.items, bait: body.bait, today: wallet?.today ?? EMPTY_TODAY }
   publish()
   return 'ok'
-}
-
-export function subscribeEvents(listener: (event: EconomyEvent) => void): () => void {
-  eventListeners.add(listener)
-  ensureStarted()
-  return () => {
-    eventListeners.delete(listener)
-  }
-}
-
-export function refreshWalletNow(): Promise<void> {
-  return refreshWallet()
 }

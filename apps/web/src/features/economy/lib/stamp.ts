@@ -37,11 +37,6 @@ export const STAMP_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -5
 </g>
 </svg>`
 
-/** The stamp's width over its height, as drawn. */
-export const STAMP_ASPECT = 54 / 62
-
-export const STAMP_URL = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(STAMP_SVG)}`
-
 export function stampLabel(amount: number): string {
   return `${amount} ${amount === 1 ? 'stamp' : 'stamps'}`
 }

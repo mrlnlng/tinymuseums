@@ -192,10 +192,9 @@ function M.painter(W, H, measure)
   return setmetatable({ W = W, H = H, ops = {}, hits = {}, measure = measure, layer = "fixed" }, Painter)
 end
 
--- A flat rectangle (the scrim, a text underline) or a Dobo panel/button/slot (`o.art`). The kit draws those itself.
-function Painter:box(r, color, o)
-  o = o or {}
-  self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = r, art = o.art, color = color }
+-- A flat rectangle: the scrim.
+function Painter:box(r, color)
+  self.ops[#self.ops + 1] = { k = "box", layer = self.layer, r = r, color = color }
 end
 
 -- A Dobo picture at its natural aspect, `size` tall and centred on (cx, cy): a pack piece or an outline
@@ -229,8 +228,9 @@ end
 
 function Painter:image(texture, anim, r, o)
   o = o or {}
+  local cut = o.cut -- nine-slice: `cut` source px become `border` CSS px
   self.ops[#self.ops + 1] = { k = "image", layer = self.layer, texture = texture, anim = anim, r = r,
-    color = o.color, cut = o.cut, border = o.border }
+    color = o.color, slice = cut and { cut, cut, cut, cut }, art_scale = cut and cut / o.border }
 end
 
 function Painter:text(s, x, y, px, o)
@@ -302,7 +302,7 @@ local function guest_notice(p, x, y, w, status, ask)
     local text = "Opening your backpack…"
     local th = p:height(text, px, "body", full_w)
     local h = math.max(48, th + 16)
-    p:box({ x = x, y = y, w = w, h = h }, nil, { art = "box_cream" })
+    p:image("dobo", "box_cream", { x = x, y = y, w = w, h = h })
     p:art("i_timer", x + pad + icon / 2, y + h / 2, icon)
     p:text(text, text_x, y + (h - th) / 2, px, { pivot = "nw", wrap = full_w, color = C.ink })
     return h
@@ -315,7 +315,7 @@ local function guest_notice(p, x, y, w, status, ask)
   local th = p:height(link .. rest, px, "body", full_w)
   local h = math.max(52, th + 16)
   local ty = y + (h - th) / 2
-  p:box({ x = x, y = y, w = w, h = h }, nil, { art = "box_cream" })
+  p:image("dobo", "box_cream", { x = x, y = y, w = w, h = h })
   p:art("i_info", x + pad + icon / 2, y + h / 2, icon)
   if quiet then
     p:text(rest, text_x, ty, px, { pivot = "nw", wrap = full_w, color = C.ink })
@@ -408,7 +408,7 @@ function M.layout(m, W, H, measure, safe, center)
   p:box({ x = 0, y = 0, w = W, h = H }, C.scrim)
   p:hit("scrim", { x = 0, y = 0, w = W, h = H })
 
-  p:box(c, nil, { art = "box_cream" })
+  p:image("dobo", "box_cream", c)
   p:hit("card", c)
   sheet_head(p, c)
   local clip = { x = c.x + 20, y = c.y + M.HEAD + 12, w = c.w - 40, h = c.h - M.HEAD - 32 }

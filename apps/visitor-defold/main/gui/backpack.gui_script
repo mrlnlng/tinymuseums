@@ -1,10 +1,10 @@
 -- The toolbar's Backpack Inventory (owner mock toolbar-mock.png): Objects, Outfits and Characters in a
 -- cream sheet with a red title ribbon and folder tabs at the window's top right. Layout and item lists:
--- lua/backpack.lua; ops: main/gui/backpack_ops.lua.
+-- lua/backpack.lua; ops: main/pond/ops.lua.
 -- Opened by the toolbar's "toolbar_backpack" game message; also "open" { tab } for tests. Closes with the X,
 -- a scrim tap or Escape. It reads the pond bucket and applies wardrobe changes in the current room.
 local B = require "lua.backpack"
-local Ops = require "main.gui.backpack_ops"
+local Ops = require "main.pond.ops"
 local Session = require "main.session"
 local Account = require "main.account"
 local Letters = require "lua.letters"

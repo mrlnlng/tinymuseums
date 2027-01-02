@@ -1,10 +1,10 @@
--- Turns lua/pondpanels.lua draw ops into GUI nodes (call from a gui_script). Ops are CSS px with y down on a
--- W x H screen; "scroll" ops go under a stencil clip and a scroll node the caller moves.
+-- Turns draw ops (lua/pondpanels.lua, lua/backpack.lua, the Studio) into GUI nodes (call from a gui_script).
+-- Ops are CSS px with y down on a W x H screen; "scroll" ops go under a stencil clip and a scroll node the caller moves.
 local Dobo = require "main.ui_kit.dobo"
 local M = {}
 local Art = require "lua.pondart"
 
-local FONT_PX = { title = 48, body = 32, ui = 32 }
+local FONT_PX = { title = 48, body = 32, ui = 32, sniglet = 32 }
 local PIVOT = { w = gui.PIVOT_W, e = gui.PIVOT_E, c = gui.PIVOT_CENTER, nw = gui.PIVOT_NW, ne = gui.PIVOT_NE, n = gui.PIVOT_N }
 M.FONT_PX = FONT_PX
 

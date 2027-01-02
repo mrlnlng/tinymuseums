@@ -17,6 +17,7 @@ import { STARTER_DUST, dustSpotsFor, isRepair, isSweepId, sweptPlacements, witho
 import { hungPaintings } from './paint-wall.ts'
 import { nameOf } from './members.ts'
 import { sealEpoch } from './epoch.ts'
+import { lockWallet } from './wallet-lock.ts'
 import { advent, hungTreats } from '../slots/advent.ts'
 
 /** The member's own Christmas tree (slots/advent.ts): owned by starting the hunt, not through the wallet. */
@@ -207,8 +208,7 @@ export async function restartInCloset(memberId: string): Promise<RoomRow> {
   return transaction(async (client) => {
     await client.query(`select pg_advisory_xact_lock(hashtext($1))`, [`personal-room:${memberId}`])
     // Sizes and paid cleaning go back, with their stamps, so the closet can be grown and cleaned again.
-    await client.query(`insert into wallets (member_id) values ($1) on conflict do nothing`, [memberId])
-    await client.query(`select balance from wallets where member_id = $1 for update`, [memberId])
+    await lockWallet(client, memberId)
     const refunded = await client.query<{ price: number }>(
       `delete from wallet_items where member_id = $1 and (item_id like 'room:%' or item_id like 'clean:%') returning price`,
       [memberId],

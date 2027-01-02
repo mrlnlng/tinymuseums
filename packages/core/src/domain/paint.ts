@@ -6,6 +6,7 @@ import { PAINTINGS_PER_TUBE, pigmentOf } from '../paint/pigments.ts'
 import { reduceRecipe, validRecipe, type Recipe } from '../paint/pots.ts'
 import { hangOnWall, hungPaintings, lockPaintRoom, takeOffWall, type WallSpot } from './paint-wall.ts'
 import { MAX_BYTES, MAX_STROKES, decodeStrokes, encodeStrokes, type Stroke } from '../paint/strokes.ts'
+import { lockWallet } from './wallet-lock.ts'
 
 /** Paint inventory: tubes, canvases, the starter kit and the member-wide pots (spec 3.3, 9.1). */
 
@@ -39,11 +40,6 @@ const isWell = (w: unknown): w is number => typeof w === 'number' && Number.isIn
 
 async function lockPaintingSlots(client: PoolClient, memberId: string): Promise<void> {
   await client.query("select pg_advisory_xact_lock(hashtext('painting-slots:' || $1))", [memberId])
-}
-
-async function lockWallet(client: PoolClient, memberId: string): Promise<void> {
-  await client.query(`insert into wallets (member_id) values ($1) on conflict do nothing`, [memberId])
-  await client.query(`select balance from wallets where member_id = $1 for update`, [memberId])
 }
 
 /** The paints of `ids` the member owns. An owned paint never runs out, whatever its row's `uses` says. */

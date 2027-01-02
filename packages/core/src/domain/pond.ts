@@ -65,6 +65,7 @@ import {
 } from '../economy/pond.ts'
 import { hit } from '../infra/rate-limit.ts'
 import { transaction } from '../infra/db.ts'
+import { lockWallet } from './wallet-lock.ts'
 
 export interface PondState {
   streak: number
@@ -130,15 +131,6 @@ async function walletBalance(client: PoolClient, memberId: string): Promise<numb
   await client.query(`insert into wallets (member_id) values ($1) on conflict do nothing`, [memberId])
   const { rows } = await client.query<{ balance: number }>(
     `select balance from wallets where member_id = $1`,
-    [memberId],
-  )
-  return rows[0]?.balance ?? 0
-}
-
-async function lockWalletBalance(client: PoolClient, memberId: string): Promise<number> {
-  await client.query(`insert into wallets (member_id) values ($1) on conflict do nothing`, [memberId])
-  const { rows } = await client.query<{ balance: number }>(
-    `select balance from wallets where member_id = $1 for update`,
     [memberId],
   )
   return rows[0]?.balance ?? 0
@@ -354,7 +346,7 @@ export async function buyPondBait(memberId: string, baitId: string): Promise<Pon
   const { pack, cost } = POND_BAIT_COST[baitId]
   return transaction(async (client) => {
     const state = await readPondState(client, memberId, 'lock')
-    const balance = await lockWalletBalance(client, memberId)
+    const balance = await lockWallet(client, memberId)
     if (balance < cost) return { error: 'insufficient' }
     await spendStamps(client, memberId, cost)
     await client.query(
@@ -372,7 +364,7 @@ export type PondNetResult = { state: PondStateView } | { error: 'insufficient' |
 export async function buyPondNet(memberId: string): Promise<PondNetResult> {
   return transaction(async (client) => {
     const state = await readPondState(client, memberId, 'lock')
-    const balance = await lockWalletBalance(client, memberId)
+    const balance = await lockWallet(client, memberId)
     if (state.ownsNet) return { error: 'owned' as const }
     if (balance < POND_NET_COST) return { error: 'insufficient' as const }
     await spendStamps(client, memberId, POND_NET_COST)
@@ -435,7 +427,7 @@ export async function castPond(
 
   return transaction(async (client) => {
     const state = await readPondState(client, memberId, 'lock')
-    const balance = await lockWalletBalance(client, memberId)
+    const balance = await lockWallet(client, memberId)
     const day = utcDay(now)
     const wagered = state.wageredDay === day ? state.wageredToday : 0
 
@@ -694,7 +686,7 @@ export async function reelPond(
 
   return transaction(async (client) => {
     const state = await readPondState(client, memberId, 'lock')
-    await lockWalletBalance(client, memberId)
+    await lockWallet(client, memberId)
     const species = pondSpeciesById(check.species)
 
     if (!landed) {
@@ -819,7 +811,7 @@ export async function scoopPond(
 ): Promise<PondScoopResult> {
   return transaction(async (client) => {
     const state = await readPondState(client, memberId, 'lock')
-    await lockWalletBalance(client, memberId)
+    await lockWallet(client, memberId)
     if (!state.ownsNet) return { error: 'no_net' as const }
     if (state.lastScoopAt !== null && now.getTime() - state.lastScoopAt.getTime() < POND_SCOOP_GAP_MS) {
       return { error: 'too_soon' as const }
@@ -1000,7 +992,7 @@ export async function claimPondBounty(
   if (typeof bountyId !== 'string') return { error: 'invalid' }
   return transaction(async (client) => {
     const state = await readPondState(client, memberId, 'lock')
-    await lockWalletBalance(client, memberId)
+    await lockWallet(client, memberId)
     const day = utcDay(now)
     const bounty = pondBountiesFor(day).find((entry) => entry.id === bountyId)
     if (!bounty) return { error: 'invalid' as const }
@@ -1086,7 +1078,7 @@ export async function tradePondItem(
 
   return transaction(async (client) => {
     const state = await readPondState(client, memberId, 'lock')
-    await lockWalletBalance(client, memberId)
+    await lockWallet(client, memberId)
 
     const held = await client.query<{ variant: PondVariant; count: number }>(
       `select variant, count from pond_bucket

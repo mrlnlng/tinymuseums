@@ -6,6 +6,7 @@ import { ROOM_SIZES, roomSizesInOrder } from '../rooms/sizes.ts'
 import { localDay } from '../economy/day.ts'
 import { query, queryOne, transaction } from '../infra/db.ts'
 import { baitOf } from './pond.ts'
+import { lockWallet } from './wallet-lock.ts'
 
 export { buyPondBait as buyBait, type PondBaitResult as BuyBaitResult } from './pond.ts'
 
@@ -53,15 +54,6 @@ const MAX_BATCH = 64
 
 export async function ensureWallet(memberId: string): Promise<void> {
   await query(`insert into wallets (member_id) values ($1) on conflict do nothing`, [memberId])
-}
-
-async function lockWallet(client: PoolClient, memberId: string): Promise<number> {
-  await client.query(`insert into wallets (member_id) values ($1) on conflict do nothing`, [memberId])
-  const { rows } = await client.query<{ balance: number }>(
-    `select balance from wallets where member_id = $1 for update`,
-    [memberId],
-  )
-  return rows[0]?.balance ?? 0
 }
 
 async function itemsOf(client: PoolClient, memberId: string): Promise<string[]> {

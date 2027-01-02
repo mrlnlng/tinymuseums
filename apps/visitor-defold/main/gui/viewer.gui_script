@@ -141,11 +141,9 @@ local function place_frame(self, slot)
   local r = self.L.frame
   local wide = (self.piece and self.piece.aspect or 1) > 1
   place(self, self.frames[slot], self.ornament and painting_rect(self, r) or r)
-  if self.frame_art then
-    gui.play_flipbook(self.frame_art[slot], wide and "frame-landscape" or "frame")
-    place(self, self.frame_art[slot], r)
-    gui.set_enabled(self.frame_art[slot], self.ornament == true)
-  end
+  gui.play_flipbook(self.frame_art[slot], wide and "frame-landscape" or "frame")
+  place(self, self.frame_art[slot], r)
+  gui.set_enabled(self.frame_art[slot], self.ornament == true)
   for i, n in ipairs(self.shadows[slot]) do
     -- The web's drop-shadow follows the frame ornament's silhouette (.wt-frame filter), not the
     -- painting inside its opening.
@@ -162,10 +160,6 @@ local function text_height(n)
   local m = resource.get_text_metrics(gui.get_font_resource(gui.get_font(n)), gui.get_text(n),
     { width = gui.get_size(n).x, line_break = true, leading = gui.get_leading(n), tracking = gui.get_tracking(n) })
   return m.height
-end
-
-local function inside(self, n, action)
-  return gui.is_enabled(n) and gui.pick_node(n, action.x, action.y)
 end
 
 local function in_rect(r, x, y)
@@ -416,7 +410,7 @@ local function layout(self)
   end
   local p = self.piece
   if not p then return end
-  local title_text = self.title_text or collapse(p.title)
+  local title_text = self.title_text
   -- The title wraps in its box first, so the frame below knows where to start.
   local Mx = sideways and Viewer.sideways_metrics(C, self.H, p.aspect) or nil
   local L0 = Viewer.layout(C, self.H, safe_top, p.aspect, nil, { x0 = self.col_x, sideways = sideways })
@@ -639,21 +633,27 @@ local function hover(self, action)
 end
 
 local function cancel_anims(self, slot)
-  local nodes = { self.frames[slot] }
-  if self.frame_art then nodes[#nodes + 1] = self.frame_art[slot] end
-  for _, n in ipairs(self.shadows[slot]) do nodes[#nodes + 1] = n end
-  for _, n in ipairs(nodes) do
+  for _, n in ipairs({ self.frames[slot], self.frame_art[slot], unpack(self.shadows[slot]) }) do
     gui.cancel_animations(n, "position.x")
     gui.cancel_animations(n, "color.w")
   end
 end
 
+-- Takes a slot's painting, ornament and shadows off the screen.
+local function hide_slot(self, slot)
+  gui.set_enabled(self.frames[slot], false)
+  gui.set_enabled(self.frame_art[slot], false)
+  for _, n in ipairs(self.shadows[slot]) do gui.set_enabled(n, false) end
+end
+
+-- The open slot at rest: in place, opaque, its painting shown once it has a picture (a box node with no
+-- texture draws a white rectangle, H2-15); the bundled ornament needs none.
 local function snap_active(self)
   if not (self.L and self.slot) then return end
   cancel_anims(self, self.slot)
   place_frame(self, self.slot)
   gui.set_alpha(self.frames[self.slot], 1)
-  if self.frame_art then gui.set_alpha(self.frame_art[self.slot], 1) end
+  gui.set_alpha(self.frame_art[self.slot], 1)
   set_shadows(self, self.slot, true)
   gui.set_enabled(self.frames[self.slot], self.textures[self.slot] ~= nil)
 end
@@ -665,9 +665,7 @@ local function finish_slide(self, gen)
   local old = self.old_slot
   if not old then return end
   cancel_anims(self, old)
-  gui.set_enabled(self.frames[old], false)
-  if self.frame_art then gui.set_enabled(self.frame_art[old], false) end
-  for _, n in ipairs(self.shadows[old]) do gui.set_enabled(n, false) end
+  hide_slot(self, old)
   release_texture(self, old)
   self.old_slot = nil
 end
@@ -686,17 +684,23 @@ local function reveal_content(self)
   if Session.hooks then probe("TM_VIEWER content ready") end
 end
 
--- Upload one decoded image into the slot's GUI texture and enable its frame/shadows. Shared by the
--- ordinary http answer, a bundled work and a picture the prefetch already decoded (NEW 9).
-local function use_texture(self, slot, name, w, h)
+-- Draw a w x h texture in a slot. It places nothing and keeps image_aspect, so the zoom can swap in a
+-- sharper picture without moving.
+local function bind_texture(self, slot, name, w, h)
   self.textures[slot] = name
-  self.image_aspect = h > 0 and w / h or nil
   self.image_size = { w = w, h = h }
   gui.set_texture(self.frames[slot], name)
-  gui.set_enabled(self.frames[slot], true)
   if not self.ornament then
     for _, n in ipairs(self.shadows[slot]) do gui.set_texture(n, name) end
   end
+end
+
+-- Show a texture as the slot's picture, with its frame and shadows. Shared by the ordinary http answer,
+-- a bundled work and a picture the prefetch already decoded (NEW 9).
+local function use_texture(self, slot, name, w, h)
+  self.image_aspect = h > 0 and w / h or nil
+  bind_texture(self, slot, name, w, h)
+  gui.set_enabled(self.frames[slot], true)
   set_shadows(self, slot, true)
   -- The painting's own aspect decides the cover crop; a running slide snaps its rect when it settles.
   if self.L and not self.old_slot then place_frame(self, slot) end
@@ -876,58 +880,38 @@ end
 -- Walkthrough.tsx:26-30 and :263: the incoming piece enters from the side it heads from, the outgoing
 -- one leaves the other way, both fading over a 0.7 s spring with no bounce.
 local function slide_in(self, old_slot, dir, gen)
-  local s = Viewer.slide(dir)
-  local active, a_shadows = self.frames[self.slot], self.shadows[self.slot]
-  local out, o_shadows = self.frames[old_slot], self.shadows[old_slot]
-  local f = self.L.frame
+  local s, f = Viewer.slide(dir), self.L.frame
+  local function move(n, x, alpha, done)
+    gui.animate(n, "position.x", x, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
+    gui.animate(n, "color.w", alpha, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS, 0, done)
+  end
+  local function enter(n, x, y, alpha, on, done)
+    gui.set_position(n, vmath.vector3(x + s.from, y, 0))
+    gui.set_alpha(n, 0)
+    gui.set_enabled(n, on)
+    move(n, x, alpha, done)
+  end
+  local function leave(n) move(n, gui.get_position(n).x + s.to, 0) end
+
+  local painted = self.textures[self.slot] ~= nil
   -- The painting sits in the frame's window; the ornament slides with it, as one .wt-frame.
   local pr = self.ornament and painting_rect(self, f) or f
-  local art, old_art = self.frame_art and self.frame_art[self.slot], self.frame_art and self.frame_art[old_slot]
-  local ax, ay = pr.x + s.from, -pr.y
-  gui.set_position(active, vmath.vector3(ax, ay, 0))
-  gui.set_alpha(active, 0)
-  gui.set_enabled(active, self.textures[self.slot] ~= nil)
-  if art then
-    gui.set_position(art, vmath.vector3(f.x + s.from, -f.y, 0))
-    gui.set_alpha(art, 0)
-    gui.set_enabled(art, self.ornament == true)
-  end
-  for i, n in ipairs(a_shadows) do
-    local layer = SHADOW_LAYERS[i]
-    local ex, ey = f.w * layer.spread / 2, f.h * layer.spread / 2
-    gui.set_position(n, vmath.vector3(f.x - ex + s.from, -(f.y + layer.dy - ey), 0))
-    gui.set_alpha(n, 0)
-    gui.set_enabled(n, self.ornament or self.textures[self.slot] ~= nil)
-  end
-  gui.set_enabled(out, true)
-  local ox = gui.get_position(out).x
-  local oax = old_art and gui.get_position(old_art).x
-  local osx = {}
-  for i, n in ipairs(o_shadows) do gui.set_enabled(n, true); osx[i] = gui.get_position(n).x end
-  local function done()
+  enter(self.frames[self.slot], pr.x, -pr.y, 1, painted, function()
     finish_slide(self, gen)
     if self.gen == gen then snap_active(self) end
+  end)
+  enter(self.frame_art[self.slot], f.x, -f.y, 1, self.ornament == true)
+  for i, n in ipairs(self.shadows[self.slot]) do
+    local layer = SHADOW_LAYERS[i]
+    local ex, ey = f.w * layer.spread / 2, f.h * layer.spread / 2
+    enter(n, f.x - ex, -(f.y + layer.dy - ey), layer.alpha, self.ornament or painted)
   end
-  gui.animate(active, "position.x", pr.x, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
-  gui.animate(active, "color.w", 1, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS, 0, done)
-  if art then
-    gui.animate(art, "position.x", f.x, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
-    gui.animate(art, "color.w", 1, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
-  end
-  for i, n in ipairs(a_shadows) do
-    local ex = f.w * SHADOW_LAYERS[i].spread / 2
-    gui.animate(n, "position.x", f.x - ex, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
-    gui.animate(n, "color.w", SHADOW_LAYERS[i].alpha, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
-  end
-  gui.animate(out, "position.x", ox + s.to, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
-  gui.animate(out, "color.w", 0, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
-  if old_art then
-    gui.animate(old_art, "position.x", oax + s.to, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
-    gui.animate(old_art, "color.w", 0, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
-  end
-  for i, n in ipairs(o_shadows) do
-    gui.animate(n, "position.x", osx[i] + s.to, gui.EASING_OUTQUAD, Viewer.SLIDE_SECONDS)
-    gui.animate(n, "color.w", 0, gui.EASING_LINEAR, Viewer.SLIDE_SECONDS)
+  gui.set_enabled(self.frames[old_slot], true)
+  leave(self.frames[old_slot])
+  leave(self.frame_art[old_slot])
+  for _, n in ipairs(self.shadows[old_slot]) do
+    gui.set_enabled(n, true)
+    leave(n)
   end
 end
 
@@ -970,13 +954,10 @@ local function swap_in(self, gen, slot, body, ornament, url)
   if not gui.new_texture(name, img.width, img.height, img.type, img.buffer, false) then return false end
   cache_texture(self, name, incoming.kind, img.width, img.height)
   local old = self.textures[slot]
-  self.textures[slot] = name
   self.image_aspect = img.height > 0 and img.width / img.height or nil
-  self.image_size = { w = img.width, h = img.height }
   self.ornament = ornament == true
-  gui.set_texture(self.frames[slot], name)
+  bind_texture(self, slot, name, img.width, img.height)
   gui.set_enabled(self.frames[slot], true)
-  if not self.ornament then for _, n in ipairs(self.shadows[slot]) do gui.set_texture(n, name) end end
   if self.L and not self.old_slot and not self.zoom_on then place_frame(self, slot) end
   if old and old ~= name then drop_texture(self, old) end
   self.shown_url = url
@@ -1145,6 +1126,27 @@ local function retry_load(self, why)
   pump(self)
 end
 
+-- The piece's title, text and links, for the next layout().
+local function set_details(self, p)
+  -- The page collapses runs of white space, line breaks included (white-space: normal).
+  local function collapse(s) return (tostring(s or ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")) end
+  self.title_text = collapse(p.title)
+  gui.set_text(self.body, collapse(p.description))
+  self.links = {}
+  if type(p.shopUrl) == "string" and p.shopUrl ~= "" then self.links[#self.links + 1] = { label = "Shop print", url = p.shopUrl, secondary = true, hit = "shop" } end
+  if type(p.wallpaperUrl) == "string" and p.wallpaperUrl ~= "" then self.links[#self.links + 1] = { label = "Get wallpaper", url = p.wallpaperUrl, hit = "wallpaper" } end
+  -- Walkthrough's fixed `works` set (the atelier's booth, A2-10) carries the room artist's links:
+  -- the first is .button.secondary like the shop link, the rest .button.
+  for i, link in ipairs(type(p.artistLinks) == "table" and p.artistLinks or {}) do
+    local href = type(link) == "table" and (link.href or link.url) or nil
+    if type(href) == "string" and href ~= "" then
+      local label = link.label or "Artist"
+      self.links[#self.links + 1] = { label = label, url = href,
+        secondary = i == 1, hit = label:lower() }
+    end
+  end
+end
+
 local function show(self, p, dir)
   if self.old_slot then finish_slide(self); snap_active(self) end
   local old_slot = self.slot
@@ -1174,23 +1176,7 @@ local function show(self, p, dir)
   -- H2-15: the web's `!piece` branch ends here (title, plaque, frame, arrows and buttons), before the
   -- painting's own image; the picture paints into the opening when it arrives.
   if Session.hooks then probe("TM_VIEWER content shown") end
-  -- The page collapses runs of white space, line breaks included (white-space: normal).
-  local function collapse(s) return (tostring(s or ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")) end
-  self.title_text = collapse(p.title)
-  gui.set_text(self.body, collapse(p.description))
-  self.links = {}
-  if type(p.shopUrl) == "string" and p.shopUrl ~= "" then self.links[#self.links + 1] = { label = "Shop print", url = p.shopUrl, secondary = true, hit = "shop" } end
-  if type(p.wallpaperUrl) == "string" and p.wallpaperUrl ~= "" then self.links[#self.links + 1] = { label = "Get wallpaper", url = p.wallpaperUrl, hit = "wallpaper" } end
-  -- Walkthrough's fixed `works` set (the atelier's booth, A2-10) carries the room artist's links:
-  -- the first is .button.secondary like the shop link, the rest .button.
-  for i, link in ipairs(type(p.artistLinks) == "table" and p.artistLinks or {}) do
-    local href = type(link) == "table" and (link.href or link.url) or nil
-    if type(href) == "string" and href ~= "" then
-      local label = link.label or "Artist"
-      self.links[#self.links + 1] = { label = label, url = href,
-        secondary = i == 1, hit = label:lower() }
-    end
-  end
+  set_details(self, p)
   layout(self)
   probe(("TM_VIEWER shadow frame=1 column=%d layers=%d alpha=%.2f"):format(self.L.column and 1 or 0,
     #SHADOW_LAYERS, SHADOW_LAYERS[1].alpha))
@@ -1243,17 +1229,9 @@ local function show(self, p, dir)
     slide_in(self, old_slot, dir, gen)
   else
     local other = 3 - self.slot
-    gui.set_enabled(self.frames[other], false)
-    if self.frame_art then gui.set_enabled(self.frame_art[other], false) end
-    for _, n in ipairs(self.shadows[other]) do gui.set_enabled(n, false) end
+    hide_slot(self, other)
     release_texture(self, other)
-    place_frame(self, self.slot)
-    gui.set_alpha(self.frames[self.slot], 1)
-    if self.frame_art then gui.set_alpha(self.frame_art[self.slot], 1) end
-    set_shadows(self, self.slot, true)
-    -- The painting waits for its image; a box node with none draws a white rectangle (H2-15). The
-    -- ornament is a bundled texture and stays up, as the web's .wt-frame-art does.
-    gui.set_enabled(self.frames[self.slot], self.textures[self.slot] ~= nil)
+    snap_active(self)
   end
   -- A bundled work loads where the http answer would land, after the frame is placed.
   if p.resource and not hit then show_image(self, gen, sys.load_resource(p.resource), self.slot) end
@@ -1277,12 +1255,7 @@ local function refresh_details(self, p)
   if not cur then return end
   p.first = cur.first
   self.piece = p
-  local function collapse(s) return (tostring(s or ""):gsub("%s+", " "):gsub("^ ", ""):gsub(" $", "")) end
-  self.title_text = collapse(p.title)
-  gui.set_text(self.body, collapse(p.description))
-  self.links = {}
-  if type(p.shopUrl) == "string" and p.shopUrl ~= "" then self.links[#self.links + 1] = { label = "Shop print", url = p.shopUrl, secondary = true, hit = "shop" } end
-  if type(p.wallpaperUrl) == "string" and p.wallpaperUrl ~= "" then self.links[#self.links + 1] = { label = "Get wallpaper", url = p.wallpaperUrl, hit = "wallpaper" } end
+  set_details(self, p)
   layout(self)
   if self.slot then place_frame(self, self.slot) end
 end
@@ -1318,9 +1291,7 @@ local function show_loading(self)
   self.gen = (self.gen or 0) + 1
   set_content(self, false)
   for i = 1, 2 do
-    gui.set_enabled(self.frames[i], false)
-    if self.frame_art then gui.set_enabled(self.frame_art[i], false) end
-    for _, n in ipairs(self.shadows[i]) do gui.set_enabled(n, false) end
+    hide_slot(self, i)
     release_texture(self, i)
   end
   gui.set_enabled(self.loading_text, true)
@@ -1479,10 +1450,7 @@ function request_sharp(self)
     local name = "piece-" .. gen .. "-" .. slot .. "-sharp" .. img.width
     if not gui.new_texture(name, img.width, img.height, img.type, img.buffer, false) then return end
     local old = self.textures[slot]
-    self.textures[slot] = name
-    self.image_size = { w = img.width, h = img.height }
-    gui.set_texture(self.frames[slot], name)
-    if not self.ornament then for _, n in ipairs(self.shadows[slot]) do gui.set_texture(n, name) end end
+    bind_texture(self, slot, name, img.width, img.height)
     if old then drop_texture(self, old) end
     self.shown_url = url
     probe(("TM_VIEWER zoom sharp %dx%d"):format(img.width, img.height))
@@ -1576,9 +1544,7 @@ local function finish_close(self)
   for i = 1, 2 do
     cancel_anims(self, i)
     release_texture(self, i)
-    gui.set_enabled(self.frames[i], false)
-    if self.frame_art then gui.set_enabled(self.frame_art[i], false) end
-    for _, n in ipairs(self.shadows[i]) do gui.set_enabled(n, false) end
+    hide_slot(self, i)
   end
   gui.set_enabled(self.loading_text, false)
   self.anim_scale, self.anim_alpha = 1, 0
@@ -1647,11 +1613,7 @@ local function open(self, m, sender)
   Overlays.set("viewer", true)
   set_visible(self, true)
   -- Nothing textured yet: a box node with no texture would draw white (H2-15).
-  for i = 1, 2 do
-    gui.set_enabled(self.frames[i], false)
-    gui.set_enabled(self.frame_art[i], false)
-    for _, n in ipairs(self.shadows[i]) do gui.set_enabled(n, false) end
-  end
+  for i = 1, 2 do hide_slot(self, i) end
   msg.post(".", "acquire_input_focus")
   -- Walkthrough `works` mode (A2-10): a fixed set the room sends, opened on one of them, with no wall
   -- request and no loading line (the web passes works and initialIndex straight to the dialog).

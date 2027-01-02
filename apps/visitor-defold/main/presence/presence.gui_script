@@ -16,6 +16,7 @@ local Account = require "main.account"
 local History = require "main.presence.history"
 local Screen = require "lua.screen"
 local Cursor = require "lua.cursor"
+local Keys = require "main.focus_keys"
 local Session = require "main.session"
 
 local INK = vmath.vector4(0x6d / 255, 0x40 / 255, 0x2e / 255, 1)
@@ -770,20 +771,14 @@ end
 function on_input(self, action_id, action)
   if Here.covered then return false end
   if action_id == nil then hover(self, action) end
-  local TAB, ENTER, JUMP = hash("tab"), hash("enter"), hash("jump")
-  if action_id == TAB and action.pressed and not self.chat.open and not self.card.pid then
-    local f = Cursor.tab(html5 and html5.run("window.__tmShift?'1':''") == "1")
+  if not self.chat.open and not self.card.pid and Keys.tab(action_id, action) then
+    local f = Cursor.focused()
     probe("TM_PRESENCE focus " .. (f and f.id or "none"))
     return true
   end
-  local f = Cursor.focused()
-  if f and f.owner == "presence" then
-    if action_id == ENTER and action.pressed then activate_stop(self, f); return true end
-    if action_id == JUMP then
-      if action.released and f.kind == "button" and html5 and html5.run("window.__tmLastKey||''") == " " then activate_stop(self, f) end
-      return true
-    end
-  end
+  local used, stop = Keys.press("presence", action_id, action, true)
+  if stop then activate_stop(self, stop) end
+  if used then return true end
   if action_id == PRESS and action.pressed and Cursor.focused() then Cursor.clear() end
   if Chat.input(self.chat, action_id, action) then return true end
   if action_id ~= PRESS then return false end

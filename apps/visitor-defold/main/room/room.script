@@ -3,6 +3,7 @@
 -- The visitor walks it as in the hall. The door at its left end leads back.
 local Camera = require "lua.camera"
 local Cursor = require "lua.cursor"
+local Keys = require "main.focus_keys"
 local Overlays = require "lua.overlays"
 local Screen = require "lua.screen"
 local NpcHit = require "lua.npc_hit"
@@ -38,7 +39,6 @@ local PaintRoom = require "main.room.paint"
 local TAP_PX = 12
 local RADIUS = 9 -- backdrop tiles exist this far either side of the camera
 local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
-local TAB = hash("tab")
 local show_cursor
 local AUDIO, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/economy#economy"
 local SHADOW = vmath.vector4(0x2a / 255, 0x14 / 255, 0x0c / 255, 1)
@@ -1150,15 +1150,6 @@ function on_message(self, message_id, message)
   end
 end
 
--- Test builds: the focused stop, for scripts/lab-cursor-world.mjs (owner, id, ring box).
-local function focus_probe()
-  if not Session.hooks then return end
-  local f = Cursor.focused()
-  if not f then return probe("TM_FOCUS none") end
-  local r = Cursor.ring()
-  probe(("TM_FOCUS %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(f.owner, f.id, f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color))
-end
-
 function on_input(self, action_id, action)
   if Overlays.open.npctalk then return false end
   local t = self.t
@@ -1177,10 +1168,8 @@ function on_input(self, action_id, action)
   end
   if not self.choose_paint_wall and Broom.on_input(self, action_id, action) then return true end
   if Decor.on_input(self, action_id, action) then return true end
-  if action_id == TAB and action.pressed then
-    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
-    Cursor.tab(back)
-    focus_probe()
+  if Keys.tab(action_id, action) then
+    Keys.probe()
     return true
   end
   if action_id == LEFT or action_id == RIGHT then

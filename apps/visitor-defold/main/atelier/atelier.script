@@ -30,13 +30,14 @@ local Announce = require "lua.announce"
 local Audio = require "lua.audio"
 local Blur = require "lua.blur"
 local Cursor = require "lua.cursor"
+local Keys = require "main.focus_keys"
 local Overlays = require "lua.overlays"
 local Screen = require "lua.screen"
 local NpcHit = require "lua.npc_hit"
 local Layers = require "lua.layers"
 local fixture = require "main.fixture"
 
-local PRESS, LEFT, RIGHT, JUMP, TAB, ENTER = hash("press"), hash("left"), hash("right"), hash("jump"), hash("tab"), hash("enter")
+local PRESS, LEFT, RIGHT, JUMP = hash("press"), hash("left"), hash("right"), hash("jump")
 local AUDIO, UI, HUD, BAG = "bootstrap:/audio#audio", "ui#gui", "bootstrap:/hud#hud", "ui#bag"
 local MINIMAP = "minimap#minimap"
 local LOADING = "ui#loading"
@@ -934,34 +935,18 @@ function activate_focus(self, tap)
   end
 end
 
--- Test builds: the focused stop, for scripts/lab-cursor-world.mjs (owner, id, ring box).
-local function focus_probe()
-  if not Session.hooks then return end
-  local f = Cursor.focused()
-  if not f then return probe("TM_FOCUS none") end
-  local r = Cursor.ring()
-  probe(("TM_FOCUS %s %s %.1f %.1f %.1f %.1f ring %.1f %.1f %.1f %.1f %d %s"):format(f.owner, f.id, f.x, f.y, f.w, f.h, r.x, r.y, r.w, r.h, r.width, r.color))
-end
-
 function on_input(self, action_id, action)
   if self.stage or self.bag or self.leaving or Overlays.open.npctalk then return false end
   local t = self.t
   -- Keyboard focus (D2-10/H2-24): Tab walks every open owner's stops (the room's buttons, the keep
   -- stamps, the chrome); Enter presses the focused one and Space a focused button.
-  if action_id == TAB and action.pressed then
-    local back = html5 and html5.run("window.__tmShift?'1':''") == "1"
-    Cursor.tab(back)
-    focus_probe()
+  if Keys.tab(action_id, action) then
+    Keys.probe()
     return true
   end
-  local focused = Cursor.focused()
-  if focused and focused.owner == "atelier" then
-    if action_id == ENTER and action.pressed then activate_focus(self, focused.id); return true end
-    if action_id == JUMP then
-      if action.released and html5 and html5.run("window.__tmLastKey||''") == " " then activate_focus(self, focused.id) end
-      return true
-    end
-  end
+  local used, stop = Keys.press("atelier", action_id, action)
+  if stop then activate_focus(self, stop.id) end
+  if used then return true end
   if action_id == LEFT or action_id == RIGHT then
     local name = action_id == LEFT and "left" or "right"
     if action.pressed then t:key(name, true) elseif action.released then t:key(name, false) end

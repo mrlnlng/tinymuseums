@@ -16,6 +16,7 @@ local Net = require "lua.net"
 local Site = require "main.site"
 local Account = require "main.account"
 local Cursor = require "lua.cursor"
+local Keys = require "main.focus_keys"
 local Overlays = require "lua.overlays"
 local Here = require "main.presence.here"
 local Chat = require "main.presence.chat"
@@ -29,7 +30,7 @@ local MARGIN = 12 -- .screen-chrome top/right
 local TEXT = 32 -- ui.font size; text nodes scale down from it
 local PANEL_W, PANEL_H, ROW_H, HEAD = Settings.PANEL_W, Settings.PANEL_H, Settings.ROW_H, Settings.HEAD
 local TRACK_X, TRACK_W = Settings.TRACK_X, Settings.TRACK_W
-local HASH = { PRESS = hash("press"), BACK = hash("back"), ENTER = hash("enter"), JUMP = hash("jump") }
+local HASH = { PRESS = hash("press"), BACK = hash("back") }
 -- AdminTools.tsx under the audio block, in gamma and dev builds only (admin-mode.ts ADMIN_MODE): the
 -- tiny.test_switches key (game.project, off; on in bench/defold/test-hooks.settings or TEST_SWITCHES=1).
 -- The server enforces its own flag on /api/wallet/admin and /api/rooms/closet. Offsets are CSS px from
@@ -1209,14 +1210,9 @@ function on_input(self, action_id, action)
     probe("TM_HUD focus " .. (st and st.id or "none"))
     return true
   end
-  local f = Cursor.focused()
-  if f and f.owner == "hud" then
-    if action_id == HASH.ENTER and action.pressed then activate_stop(self, f); return true end
-    if action_id == HASH.JUMP then
-      if action.released and f.kind == "button" and html5 and html5.run("window.__tmLastKey||''") == " " then activate_stop(self, f) end
-      return true
-    end
-  end
+  local used, stop = Keys.press("hud", action_id, action, true)
+  if stop then activate_stop(self, stop) end
+  if used then return true end
   if action_id == HASH.PRESS and action.pressed and Cursor.focused() then Cursor.clear() end
   local press = action_id == HASH.PRESS
   if press and (action.pressed or action.released) then probe_pointer(self, action) end

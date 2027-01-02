@@ -12,9 +12,7 @@ local Wheel = require "lua.wheel"
 local Pack = require "lua.pack"
 local PackDriver = require "main.pack_driver"
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 local HUD = "bootstrap:/hud#hud"
 local COVER_SECONDS = 0.45 -- room-passage.ts: the floor dips to dark before the room changes

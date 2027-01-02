@@ -13,9 +13,7 @@ local Site = require "main.site"
 local Account = require "main.account"
 local Session = require "main.session"
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 -- A guest's demo progress lives on this device, under the web's own key and record shape
 -- (apps/web/src/features/letters/progress.ts). The member's slot stays on the server.

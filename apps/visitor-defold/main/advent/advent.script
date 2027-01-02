@@ -15,9 +15,7 @@ local Session = require "main.session"
 local VIEW = "#gui"
 local ASK_AGAIN, NO_ANSWER = 10, 45 -- seconds until /api/me is asked again: after a failure, after silence
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 -- As main/quests/quests.script load_member: only an account switch makes the answer stale.
 local function load_member(self)

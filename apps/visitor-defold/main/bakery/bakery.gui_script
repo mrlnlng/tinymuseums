@@ -30,10 +30,7 @@ local VIEW = { morning = "morning", open = "shopfront", piping = "shopfront", pr
   closed = "closed", finale = "finale", table = "table" }
 local LAYERS = { "screen", "queue", "work", "fx", "words", "slip", "top", "ring" }
 
-local function probe(line)
-  if not Session.hooks then return end
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").lab
 
 local function muted(self) return self.g.s.settings.mute end
 local function play(self, name) if not muted(self) then msg.post(AUDIO, "play", { name = name }) end end

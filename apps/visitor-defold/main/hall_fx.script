@@ -9,9 +9,7 @@ local SIZE, TINT, ALPHA = hash("size"), hash("tint"), hash("tint.w")
 local TREE = "hall-christmas-tree"
 local pos, size, tint, turn = vmath.vector3(), vmath.vector3(), vmath.vector4(), vmath.quat() -- reused: engine calls copy them
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 local function place(s, x, y, z)
   pos.x, pos.y, pos.z = x, y, z

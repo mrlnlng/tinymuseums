@@ -23,9 +23,7 @@ local TEXT, BACKSPACE, ENTER = hash("text"), hash("backspace"), hash("enter")
 local FONT = 32 -- every .font here is 32 px
 local INK = 0x662f14
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 local function rgb(hex, a) return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1) end
 

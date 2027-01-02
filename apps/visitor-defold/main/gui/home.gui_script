@@ -13,10 +13,7 @@ local socket = require "socket"
 
 local AUDIO = "bootstrap:/audio#audio"
 
-local function probe(line)
-  if not Session.hooks then return end
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").lab
 
 local function go_home(self)
   if not self.net then probe("TM_HOME offline") return end

@@ -11,9 +11,7 @@ local Net = require "lua.net"
 local Site = require "main.site"
 local Note = require "main.gui.guestboard_note"
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 local function fetch(self)
   if not self.net then return end

@@ -12,9 +12,7 @@ local M = {}
 
 local W, H = Ask.CARD_W, Ask.CARD_H
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 M.new = Notice.new
 

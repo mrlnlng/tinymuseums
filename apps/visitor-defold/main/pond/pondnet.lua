@@ -9,9 +9,7 @@ local Outfit = require "lua.outfit"
 
 local M = { net = nil, member = nil, state = nil, wallet = nil, ready = false, version = 0 }
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 M.probe = probe
 
 function M.decode(body)

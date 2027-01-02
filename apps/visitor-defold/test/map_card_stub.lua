@@ -38,11 +38,12 @@ return function(w, h, session, view, measure)
   session.hooks, session.enter = true, function(room) out.entered[#out.entered + 1] = room end
   local fakes = { ["main.session"] = session, ["main.account"] = {}, ["lua.hall_view"] = view, ["lua.visit"] = { track = function() end },
     ["lua.screen"] = { ui_live = function() return screen end, press = function(a) return a.screen_x, a.screen_y end } }
-  local own = { "main.gui.hall_plan_view", "main.ui_kit.dobo", "main.paint.ui" }
+  local own = { "main.gui.hall_plan_view", "main.ui_kit.dobo", "main.paint.ui", "main.probe" }
   local kept, real = {}, {}
   function out.run(fn)
     for k, v in pairs(globals) do real[k] = rawget(_G, k); _G[k] = v end
     for k, v in pairs(fakes) do kept[k] = package.loaded[k]; package.loaded[k] = v end
+    for _, k in ipairs(own) do package.loaded[k] = nil end
     local good, err = pcall(fn)
     for k in pairs(globals) do _G[k] = real[k] end
     for k in pairs(fakes) do package.loaded[k] = kept[k] end

@@ -29,9 +29,7 @@ local HOP = 0.36 -- seconds a speaker hops for (HOP_MS)
 local Z_STEP = 0.028 -- each peer is a step behind the local visitor; the room's figure z carries its layer
 local SAVE = sys.get_save_file("TinyMuseums", "presence")
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 -- The visitor's name seed (the web's presence slot): random once, then kept.
 local function seed()

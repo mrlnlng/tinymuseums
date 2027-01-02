@@ -33,9 +33,7 @@ local FRAME_WINDOW = Viewer.FRAME_WINDOW
 
 local function clamp(lo, v, hi) return math.max(lo, math.min(v, hi)) end
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 -- The browser page's polite live region for the open piece (Walkthrough.tsx's <h2>). Native has no page.
 local LIVE_JS = [[(function () {

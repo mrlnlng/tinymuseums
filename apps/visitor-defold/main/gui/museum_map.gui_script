@@ -23,10 +23,7 @@ local SIGN_IN = "Sign in to get your own room."
 local OWNER = "museum_map"
 local SLIDES_AFTER = 6 -- CSS px a press may wander and still be a tap
 
-local function probe(line)
-  if not Session.hooks then return end
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").lab
 
 local function is_guest() return Session.guest(Account.version) == true end
 

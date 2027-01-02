@@ -46,9 +46,7 @@ local MINIGAMES = { -- minigames/registry.ts
   -- The lily pond and The Odyssey Dash have their own doors in the hall, so the computer does not list them.
 }
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
 -- Saved bests and choices, under the web's localStorage names.

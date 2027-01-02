@@ -29,9 +29,7 @@ local MSG_STRIPS =              hash("strips")
 local Screen = require "lua.screen"
 local Strip = require "lua.strip_view"
 
-local function probe(line)
-    if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 local DEFAULT_NEAR = -1
 local DEFAULT_FAR =   1

@@ -60,10 +60,7 @@ local function draw_passage(self)
   gui.set_color(self.passage, vmath.vector4(58 / 255, 7 / 255, 7 / 255, HallView.still and shut or 1))
 end
 
-local function probe(line)
-  if not Session.hooks then return end
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").lab
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 

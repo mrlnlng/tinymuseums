@@ -26,9 +26,7 @@ local BADGE = 13 -- the verified badge beside a name
 local TAG_CREAM = vmath.vector4(1, 0.923, 0.793, 1)
 local BUBBLE_MAX = 200
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 local function bubble_seconds(text)
   local _, chars = text:gsub("[^\128-\191]", "")

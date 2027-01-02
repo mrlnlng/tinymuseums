@@ -28,9 +28,7 @@ end
 local PAPER, EDGE = color(247, 233, 203), color(107, 32, 56)
 local GOLD, ROSE = color(233, 196, 106), color(201, 127, 136)
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 local function art_id(p)
   return p.kind == "painting" and p.ref:match("^art:(.+)$")

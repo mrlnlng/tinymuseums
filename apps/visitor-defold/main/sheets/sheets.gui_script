@@ -57,9 +57,7 @@ local MONTH_SHARE = 0.56
 
 local function now_s() return socket and socket.gettime and socket.gettime() or os.clock() end
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 

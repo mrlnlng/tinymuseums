@@ -14,9 +14,7 @@ go.property("title_font", resource.font("/main/gui/title.font"))
 local TITLE_Z = Plan.Z.label
 local BODY_EM, TITLE_EM = 32, 48 -- main/gui/body.font, title.font sizes
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 local function make(kind, x, y, z, scale)
   local id = factory.create("#" .. kind, vmath.vector3(x, y, z), nil, nil, scale)

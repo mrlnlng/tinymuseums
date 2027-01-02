@@ -10,9 +10,7 @@ local View = require "lua.hall_view"
 
 local M = {}
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 function M.new(room, factory_url) return { room = room, factory = factory_url, active = {}, sprites = {} } end
 

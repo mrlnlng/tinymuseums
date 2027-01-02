@@ -21,9 +21,7 @@ local FONT_PX = 32
 -- .door-guide-hint's pill (25 x 24 CSS px).
 local HINT = { w = 25, h = 24 }
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 -- A mirrored talk button (main/a11y/a11y.script) has the page's focus: Enter and Space are its click,
 -- delivered back as a11y_activate, so the on_input key path must not also advance the line.

@@ -12,10 +12,7 @@ local INK = vmath.vector4(109 / 255, 64 / 255, 46 / 255, 1) -- --ink
 local TEXT = 32 -- ui.font size
 local TOP = 0.08 -- .swipe-hint top: 8%
 
-local function probe(line)
-  if not Session.hooks then return end
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").lab
 
 -- The web's font: clamp(13px, calc(var(--screen-width) * 0.04), 17px), --screen-width being the
 -- phone mock's width (min(430, vw - 24, (vh - 24) * 9/16)), not the full stage on a computer.

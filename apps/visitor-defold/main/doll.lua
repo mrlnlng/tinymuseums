@@ -31,9 +31,7 @@ for _, rig in pairs(RIGS) do
   for _, p in ipairs(rig.parts) do rig.owner[p.node], rig.order[p.node] = p.costume, p.order or 0 end
 end
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 -- factory: the collection factory's address. o: { parent = game object the body rides, remote = another visitor's,
 -- hide(enabled) = the caller's last word on which parts show, ready(doll) = a body has just come to stand }.

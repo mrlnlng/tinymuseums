@@ -30,10 +30,7 @@ local function rgb(hex, a)
   return vmath.vector4(math.floor(hex / 65536) / 255, math.floor(hex / 256) % 256 / 255, hex % 256 / 255, a or 1)
 end
 
-local function probe(line)
-  if not Session.hooks then return end
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").lab
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 local function announce(text) msg.post(AUDIO, "announce", { text = text }) end

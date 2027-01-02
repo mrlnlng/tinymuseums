@@ -18,9 +18,7 @@ local DARK = vmath.vector4(23 / 255, 3 / 255, 12 / 255, 1) -- #17030c
 local FONT_PX = 32
 local PRESS, ENTER = hash("press"), hash("enter")
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 -- The page's focus flag (main/a11y/a11y.script SETUP): a real mirrored button has the focus, so Enter
 -- belongs to it. Without this the landing's Enter-to-start also ran and did two things at once.

@@ -46,9 +46,7 @@ Drawer.use_spec(Spec)
 local EDIT_INK, PLUM, CREAM = rgb("4a2c22"), rgb("7a1f3d"), rgb("fcf1d1")
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 -- Nodes ------------------------------------------------------------------------------------------
 

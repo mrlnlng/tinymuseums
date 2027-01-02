@@ -18,9 +18,7 @@ local song_web = require "main.audio.song_web"
 local SAVE = sys.get_save_file("tinymuseums", "sound")
 local EFFECTS, MUSIC = hash("effects"), hash("music")
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 local function apply(self)
   sound.set_group_gain(EFFECTS, Audio.effects_gain(self.audio))

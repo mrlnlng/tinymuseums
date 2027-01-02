@@ -64,10 +64,7 @@ local function thousands(n)
   return (out:gsub("^,", ""))
 end
 
-local function probe(line)
-  if not Session.hooks then return end
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").lab
 local function play(name, gain) msg.post(AUDIO, "play", { name = name, gain = gain }) end
 
 -- Music: the beach's track on the landing, the sea's track on the run (borrowed from the room under the

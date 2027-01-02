@@ -43,9 +43,7 @@ local FLOOR_GLOW, WALL_GLOW, TAKEN_GLOW = 0.95, 0.24, 0.9
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 local function decode(body)
   local ok, v = pcall(json.decode, body or "")
   return ok and v or nil

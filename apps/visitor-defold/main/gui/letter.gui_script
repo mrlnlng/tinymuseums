@@ -44,9 +44,7 @@ local META = {
 }
 local RADIUS = { sheet = 24, quest = 14, ["quest-done"] = 14, done = 15.4, chip = 15 }
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 local function box(self, name, parent)
   local n = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0))

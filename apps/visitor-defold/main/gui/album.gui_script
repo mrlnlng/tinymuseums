@@ -40,10 +40,7 @@ window.__tmAlbumPics = window.__tmAlbumPics || { got: {},
 }
 ]]
 
-local function probe(line)
-  if not Session.hooks then return end
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").lab
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 
 local function decode(r)

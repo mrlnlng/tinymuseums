@@ -21,10 +21,7 @@ local Owned = require "lua.owned"
 local AUDIO, HUD, ECONOMY = "bootstrap:/audio#audio", "bootstrap:/hud#hud", "bootstrap:/economy#economy"
 local PRESS, BACK = hash("press"), hash("back")
 
-local function probe(line)
-  if not Session.hooks then return end
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").lab
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
 

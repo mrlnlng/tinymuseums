@@ -31,9 +31,7 @@ local INK, SOFT, SCRIPT, BAD = hex("6d402e"), hex("9a7361"), hex("c22252"), hex(
 local EDGE = function(a) return vmath.vector4(139 / 255, 86 / 255, 65 / 255, a) end
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 local function decode(body)
   local ok, v = pcall(json.decode, body or "")
   return ok and v or nil

@@ -45,9 +45,7 @@ local SHADOW = vmath.vector4(0x2a / 255, 0x14 / 255, 0x0c / 255, 1)
 local SHADE = vmath.vector4(0x22 / 255, 0x10 / 255, 0x0a / 255, 1)
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 -- The player's local hour, for the arched window. The lab sets window.__tmHour to fake the clock;
 -- os.date("*t") is local time (the economy's timezone code uses the same call).

@@ -81,6 +81,7 @@ local function harness(W, H)
   local dobo = setfenv(assert(loadfile("main/ui_kit/dobo.lua")), env)()
   env.require = function(name)
     if name == "main.ui_kit.dobo" then return dobo end
+    if name == "main.probe" then return setfenv(assert(loadfile("main/probe.lua")), env)() end
     if name == "main.site" then return { base = function() end } end -- no server: the leaderboard stays away
     return require(name)
   end

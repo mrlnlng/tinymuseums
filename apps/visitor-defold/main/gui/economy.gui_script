@@ -27,9 +27,7 @@ local SHOW = 1.6           -- SHOW_MS
 local EDGE = 6              -- the toast surface is drawn this much wider than the text box, so painted corners clear the text
 local UNIT = { left = 0, top = 0, css = 1 } -- the toast's local space: one CSS px per unit
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 local function save_path() return sys.get_save_file("TinyMuseums", "economy") end
 

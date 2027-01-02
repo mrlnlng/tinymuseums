@@ -38,9 +38,7 @@ local FLOOR_Y = 0.12 - 1.36 / 2 -- config.ts character.centerY - height / 2: whe
 local Z = Layers.NPC -- the visitor stands at Layers.PLAYER
 local BADGE_PAD = 10 -- emotes.lua: the badge image's shadow margin, CSS px
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 -- One vector for every go call, which copies it: drawing makes none.
 local shared = vmath.vector3()

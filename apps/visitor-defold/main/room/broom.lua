@@ -26,9 +26,7 @@ local ARROW = { margin = 34, lift = 0.45, bottom_clear = 140, decorate_clear = 1
 local TAP_PAD = 0.14
 
 local function play(name) msg.post(AUDIO, "play", { name = name }) end
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 local function css_of(self, x, y, screen)
   local S = screen or Screen.live()

@@ -13,9 +13,7 @@ local SIZE = hash("size")
 local TRACKED = { tracking = 0.06 } -- main/signs/label.go
 local PLAIN = {}
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 local function picture(ids, kind, image, x, y, z, w, h, scale)
   local id = factory.create(kind, vmath.vector3(x, y, z), nil, nil, scale)

@@ -33,9 +33,7 @@ local CODE_GROUP = Codes.GROUP
 local PAINTING_GROUP = "tm-studio-paintings"
 local DOOR_GROUP = Doors.GROUP
 
-local function probe(line)
-  if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
-end
+local probe = require("main.probe").log
 
 local function decode(body)
   local ok, value = pcall(json.decode, body or "")

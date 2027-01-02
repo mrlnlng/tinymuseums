@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { AuthedArtist } from '@tiny/core'
 import { createVisitsHttp } from './visits-http.ts'
-import { createVisitsService, visitDays, VISIT_RANGES, type AnalyticsSummary, type VisitsSummary } from './visits-service.ts'
+import { REPORT_DAYS, reportDays } from './report-days.ts'
+import { createVisitsService, type AnalyticsSummary, type VisitsSummary } from './visits-service.ts'
 
 const OWNER: AuthedArtist = {
   id: 'artist-1',
@@ -48,14 +49,14 @@ function fakeCore(calls: Array<{ what: string; value: unknown }>) {
   }
 }
 
-test('visitDays accepts the three web ranges and defaults everything else to 7', () => {
-  assert.deepEqual(VISIT_RANGES.map((range) => range.days), [1, 7, 30])
-  assert.equal(visitDays('1'), 1)
-  assert.equal(visitDays(' 7 '), 7)
-  assert.equal(visitDays('30'), 30)
-  assert.equal(visitDays(30), 30)
+test('reportDays accepts the three report ranges and defaults everything else to 7', () => {
+  assert.deepEqual(REPORT_DAYS, [1, 7, 30])
+  assert.equal(reportDays('1'), 1)
+  assert.equal(reportDays(' 7 '), 7)
+  assert.equal(reportDays('30'), 30)
+  assert.equal(reportDays(30), 30)
   for (const value of [undefined, null, '', '0', '2', '14', 'abc', '7.5', {}, []]) {
-    assert.equal(visitDays(value), 7, `expected the 7-day default for ${JSON.stringify(value)}`)
+    assert.equal(reportDays(value), 7, `expected the 7-day default for ${JSON.stringify(value)}`)
   }
 })
 

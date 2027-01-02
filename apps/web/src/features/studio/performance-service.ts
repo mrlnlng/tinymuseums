@@ -1,4 +1,5 @@
 import * as core from '@tiny/core'
+import { reportDays } from './report-days.ts'
 
 /**
  * The Core Web Vitals report. The Studio's Metrics page and
@@ -9,27 +10,6 @@ import * as core from '@tiny/core'
  */
 
 type Core = Pick<typeof import('@tiny/core'), 'summarizeVitals'>
-
-export interface PerformanceRange {
-  days: 1 | 7 | 30
-  label: string
-}
-
-/** The report's three periods. */
-export const PERFORMANCE_RANGES: readonly PerformanceRange[] = [
-  { days: 1, label: '24 hours' },
-  { days: 7, label: '7 days' },
-  { days: 30, label: '30 days' },
-]
-
-export type PerformanceDays = PerformanceRange['days']
-
-/** `?days=`: one of the three ranges, otherwise the 7-day default. */
-export function performanceDays(value: unknown): PerformanceDays {
-  const raw = typeof value === 'number' ? value : typeof value === 'string' ? Number(value.trim()) : NaN
-  const found = PERFORMANCE_RANGES.find((range) => range.days === raw)
-  return found ? found.days : 7
-}
 
 /** The web report's page labels (`PAGES` in the old server component). */
 export const VITAL_PAGES: Readonly<Record<string, string>> = {
@@ -85,7 +65,7 @@ export interface PerformanceService {
 
 export function createPerformanceService(deps: { core: Core }): PerformanceService {
   return {
-    summary: (days) => deps.core.summarizeVitals(performanceDays(days)),
+    summary: (days) => deps.core.summarizeVitals(reportDays(days)),
   }
 }
 

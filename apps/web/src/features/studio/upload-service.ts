@@ -1,4 +1,5 @@
 import type { AuthedArtist } from '@tiny/core'
+import { pieceFields } from './piece-fields.ts'
 
 /**
  * The painting upload's business rules (SA-07), shared by the web editor's two REST calls and
@@ -107,17 +108,13 @@ export function createUploadService(deps: UploadServiceDeps): UploadService {
     const blocked = limited(await core.hit(`piece:artist:${artist.id}`, UPLOAD_LIMIT))
     if (blocked) return blocked
 
-    const title = String(input.title ?? '').trim()
-    if (!title) return { ok: false, status: 400, error: 'Give the work a title' }
-
-    const shopUrl = String(input.shopUrl ?? '').trim() || null
-    if (shopUrl && !deps.isHttpUrl(shopUrl)) {
-      return { ok: false, status: 400, error: 'The shop link must start with http:// or https://' }
-    }
-    const wallpaperUrl = String(input.wallpaperUrl ?? '').trim() || null
-    if (wallpaperUrl && !deps.isHttpUrl(wallpaperUrl)) {
-      return { ok: false, status: 400, error: 'The wallpaper link must start with http:// or https://' }
-    }
+    const fields = pieceFields({
+      title: String(input.title ?? ''),
+      shopUrl: String(input.shopUrl ?? ''),
+      wallpaperUrl: String(input.wallpaperUrl ?? ''),
+    }, deps)
+    if (!fields.ok) return fields
+    const { title, shopUrl, wallpaperUrl } = fields
 
     let assetId: string
     try {

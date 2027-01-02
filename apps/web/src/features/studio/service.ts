@@ -1,6 +1,8 @@
 import type { AuthedArtist, GuestNotePageDto } from '@tiny/core'
 import { createDoorsService, type DoorsService } from './doors-service.ts'
 import { studioGuestNotes } from './guestboard-service.ts'
+import { hungIn } from './hang-service.ts'
+import { pieceFields } from './piece-fields.ts'
 
 /**
  * The one place the Studio's business rules live. The Next server actions and the REST
@@ -207,11 +209,11 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
     ])
 
     const works = [...gallery.arranged, ...gallery.storage]
-    const hungIds = states.flatMap((state) => [...state.row, ...state.spots.flatMap((spot) => (spot.pieceId ? [spot.pieceId] : []))])
+    const hungIds = states.flatMap(hungIn)
     const others = await core.piecesById(hungIds.filter((id) => !works.some((work) => work.id === id)))
     const byId = new Map([...works, ...others].map((work) => [work.id, work]))
     const ready = works.filter((work) => work.status === 'ready')
-    const hung = new Set(states.flatMap((state) => [...state.row, ...state.spots.map((spot) => spot.pieceId)]))
+    const hung = new Set(hungIds)
     const stored = ready.filter((work) => !hung.has(work.id))
     const emptyFrames = states.flatMap((state) =>
       state.spots.filter((spot) => !spot.pieceId).map((spot) => ({ state, spot })),
@@ -356,18 +358,9 @@ export function createStudioService(deps: StudioServiceDeps): StudioService {
   }
 
   async function updatePiece(artist: AuthedArtist, input: PieceUpdate): Promise<StudioOk | StudioFailure> {
-    const title = input.title.trim()
-    if (!title) return failure(400, 'Give the work a title')
-
-    const shopUrl = input.shopUrl?.trim() || null
-    if (shopUrl && !deps.isHttpUrl(shopUrl)) {
-      return failure(400, 'The shop link must start with http:// or https://')
-    }
-
-    const wallpaperUrl = input.wallpaperUrl?.trim() || null
-    if (wallpaperUrl && !deps.isHttpUrl(wallpaperUrl)) {
-      return failure(400, 'The wallpaper link must start with http:// or https://')
-    }
+    const fields = pieceFields(input, deps)
+    if (!fields.ok) return fields
+    const { title, shopUrl, wallpaperUrl } = fields
 
     const updated = await core.query<{ id: string }>(
       `update pieces

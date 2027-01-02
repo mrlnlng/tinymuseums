@@ -256,33 +256,6 @@ export function createStudioHttp(deps: StudioHttpDeps) {
     return result.ok ? json(result) : failed(result)
   }
 
-  const saveDoors: StudioRouteHandler = async (request) => {
-    const guard = await actor()
-    if (!guard.ok) return guard.response
-    const blocked = denied(request, true)
-    if (blocked) return blocked
-    const parsed = await body(request)
-    if (!parsed.ok) return parsed.response
-    const result = await deps.service.saveDoors(parsed.body.doors, parsed.body)
-    return result.ok ? json(result) : failed(result)
-  }
-
-  const publishDoors: StudioRouteHandler = async (request) => {
-    const guard = await actor()
-    if (!guard.ok) return guard.response
-    const blocked = denied(request, false)
-    if (blocked) return blocked
-    return json(await deps.service.publishDoors())
-  }
-
-  const discardDoors: StudioRouteHandler = async (request) => {
-    const guard = await actor()
-    if (!guard.ok) return guard.response
-    const blocked = denied(request, false)
-    if (blocked) return blocked
-    return json(await deps.service.discardDoors())
-  }
-
   return {
     session,
     overview,
@@ -302,9 +275,6 @@ export function createStudioHttp(deps: StudioHttpDeps) {
     nudge,
     publishLocation,
     discardLocation,
-    saveDoors,
-    publishDoors,
-    discardDoors,
   }
 }
 

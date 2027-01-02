@@ -1,5 +1,6 @@
 import type { AuthedArtist } from '@tiny/core'
-import { performanceDays, type PerformanceService } from './performance-service.ts'
+import type { PerformanceService } from './performance-service.ts'
+import { reportDays } from './report-days.ts'
 
 /**
  * The HTTP shell for the performance report. It repeats http.ts's actor check exactly (401
@@ -26,7 +27,7 @@ export function createPerformanceHttp(deps: PerformanceHttpDeps) {
     const artist = await deps.currentArtist()
     if (!artist) return json({ error: 'unauthorized' }, 401)
     if (!deps.mayUseStudio(artist)) return json({ error: 'forbidden' }, 403)
-    const days = performanceDays(new URL(request.url).searchParams.get('days'))
+    const days = reportDays(new URL(request.url).searchParams.get('days'))
     return json(await deps.service.summary(days))
   }
 

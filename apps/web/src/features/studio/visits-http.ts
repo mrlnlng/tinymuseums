@@ -1,5 +1,6 @@
 import type { AuthedArtist } from '@tiny/core'
-import { visitDays, type VisitsService } from './visits-service.ts'
+import { reportDays } from './report-days.ts'
+import type { VisitsService } from './visits-service.ts'
 
 /**
  * The HTTP shell for the two report reads. It repeats http.ts's actor check exactly (401 without a
@@ -32,7 +33,7 @@ export function createVisitsHttp(deps: VisitsHttpDeps) {
   const visits: VisitsRouteHandler = async (request) => {
     const guard = await actor()
     if (!guard.ok) return guard.response
-    const days = visitDays(new URL(request.url).searchParams.get('days'))
+    const days = reportDays(new URL(request.url).searchParams.get('days'))
     return json(await deps.service.visits(days))
   }
 

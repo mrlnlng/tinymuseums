@@ -50,6 +50,10 @@ export function roomFor(states: readonly LocationState[], room?: string | null):
   return states.find((state) => state.id === room) ?? states[0]
 }
 
+export function hungIn(state: LocationState): string[] {
+  return [...state.row, ...state.spots.flatMap((spot) => (spot.pieceId ? [spot.pieceId] : []))]
+}
+
 export function createHangService(deps: HangServiceDeps): HangService {
   const { core } = deps
 
@@ -59,14 +63,8 @@ export function createHangService(deps: HangServiceDeps): HangService {
     if (!state) return null
 
     const own = [...gallery.arranged, ...gallery.storage]
-    const here = new Set([
-      ...state.row,
-      ...state.spots.flatMap((spot) => (spot.pieceId ? [spot.pieceId] : [])),
-    ])
-    const hung = states.flatMap((candidate) => [
-      ...candidate.row,
-      ...candidate.spots.flatMap((spot) => (spot.pieceId ? [spot.pieceId] : [])),
-    ])
+    const here = new Set(hungIn(state))
+    const hung = states.flatMap(hungIn)
     const others = await core.piecesById(hung.filter((id) => !own.some((work) => work.id === id)))
 
     // Whatever already hangs here is shown even without a finished image; only finished works

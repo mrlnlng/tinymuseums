@@ -1,4 +1,5 @@
 import * as core from '@tiny/core'
+import { reportDays } from './report-days.ts'
 
 /**
  * The visits and "who came by" reports. The Studio's Metrics page and
@@ -6,27 +7,6 @@ import * as core from '@tiny/core'
  */
 
 type Core = Pick<typeof import('@tiny/core'), 'summarizeVisits' | 'analyticsFor'>
-
-export interface VisitRange {
-  days: 1 | 7 | 30
-  label: string
-}
-
-/** The report's three periods. */
-export const VISIT_RANGES: readonly VisitRange[] = [
-  { days: 1, label: '24 hours' },
-  { days: 7, label: '7 days' },
-  { days: 30, label: '30 days' },
-]
-
-export type VisitDays = VisitRange['days']
-
-/** `?days=`: one of the three ranges, otherwise the 7-day default. */
-export function visitDays(value: unknown): VisitDays {
-  const raw = typeof value === 'number' ? value : typeof value === 'string' ? Number(value.trim()) : NaN
-  const found = VISIT_RANGES.find((range) => range.days === raw)
-  return found ? found.days : 7
-}
 
 export type VisitsSummary = Awaited<ReturnType<Core['summarizeVisits']>>
 export type AnalyticsSummary = Awaited<ReturnType<Core['analyticsFor']>>
@@ -40,7 +20,7 @@ export interface VisitsService {
 
 export function createVisitsService(deps: { core: Core }): VisitsService {
   return {
-    visits: (days) => deps.core.summarizeVisits(visitDays(days)),
+    visits: (days) => deps.core.summarizeVisits(reportDays(days)),
     analytics: (artistId) => deps.core.analyticsFor(artistId),
   }
 }

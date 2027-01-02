@@ -72,13 +72,6 @@ export async function publishAction(): Promise<void> {
   back('/studio', 'Published. You will appear in the hall in a few minutes.')
 }
 
-export async function unpublishAction(): Promise<void> {
-  const artist = await requireArtist()
-  await studioService.unpublish(artist)
-  revalidatePath('/studio')
-  back('/studio', 'Taken down. Your wall is hidden immediately.')
-}
-
 export async function createCodeAction(formData: FormData): Promise<{ error?: string }> {
   const artist = await requireArtist()
   const result = await studioService.createCode(artist, String(formData.get('placement') ?? ''))

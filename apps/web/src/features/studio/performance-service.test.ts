@@ -6,8 +6,6 @@ import {
   createPerformanceService,
   formatVital,
   gradeVital,
-  PERFORMANCE_RANGES,
-  performanceDays,
   VITAL_METRICS,
   VITAL_PAGES,
   type PerformanceSummary,
@@ -26,17 +24,6 @@ const SUMMARY: PerformanceSummary = [
   { page: '/', metric: 'CLS', device: 'desktop', samples: 4, p50: 0.05, p75: 0.3, goodShare: null },
   { page: '/museum', metric: 'TTFB', device: 'desktop', samples: 3, p50: 600, p75: 2400, goodShare: 1 },
 ]
-
-test('performanceDays accepts the three web ranges and defaults everything else to 7', () => {
-  assert.deepEqual(PERFORMANCE_RANGES.map((range) => range.days), [1, 7, 30])
-  assert.equal(performanceDays('1'), 1)
-  assert.equal(performanceDays(' 7 '), 7)
-  assert.equal(performanceDays('30'), 30)
-  assert.equal(performanceDays(30), 30)
-  for (const value of [undefined, null, '', '0', '2', '14', 'abc', '7.5', {}, []]) {
-    assert.equal(performanceDays(value), 7, `expected the 7-day default for ${JSON.stringify(value)}`)
-  }
-})
 
 test('the web report labels and metrics stay in their published order', () => {
   assert.deepEqual(VITAL_METRICS.map((metric) => metric.name), ['first_painting', 'LCP', 'FCP', 'INP', 'CLS', 'TTFB'])

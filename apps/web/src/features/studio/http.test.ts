@@ -129,9 +129,6 @@ function protectedRoutes(h: Harness): Array<{ name: string; status?: number; cal
     { name: 'nudge', call: () => h.http.nudge(request('POST', '/api/studio/locations/nudge', { location: 'hall', id: 'p1', by: 'up' })) },
     { name: 'publishLocation', call: () => h.http.publishLocation(request('POST', '/api/studio/locations/publish', { location: 'hall' })) },
     { name: 'discardLocation', call: () => h.http.discardLocation(request('POST', '/api/studio/locations/discard', { location: 'hall' })) },
-    { name: 'saveDoors', call: () => h.http.saveDoors(request('PUT', '/api/studio/doors', { doors: [] })) },
-    { name: 'publishDoors', call: () => h.http.publishDoors(request('POST', '/api/studio/doors/publish')) },
-    { name: 'discardDoors', call: () => h.http.discardDoors(request('POST', '/api/studio/doors/discard')) },
   ]
 }
 

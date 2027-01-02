@@ -156,7 +156,7 @@ function M.disc(parent, color, icon, cx, cy, d)
   return n
 end
 
--- The notice --------------------------------------------------------------------------------------------
+-- The root and body the notice, the player card and the rps panel share ---------------------------------
 
 function M.new()
   local n = { root = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0)) }
@@ -165,22 +165,54 @@ function M.new()
   return n
 end
 
+-- Deletes what is drawn and hides the root.
+function M.clear(n)
+  if n.body then gui.delete_node(n.body) end
+  n.body = nil
+  gui.set_enabled(n.root, false)
+end
+
+-- A fresh empty body in place of the last one.
+function M.body(n)
+  if n.body then gui.delete_node(n.body) end
+  n.body = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
+  gui.set_color(n.body, vmath.vector4(1, 1, 1, 1)) -- a zero-size box draws nothing; its alpha is inherited
+  gui.set_parent(n.body, n.root)
+  gui.set_inherit_alpha(n.body, true)
+  return n.body
+end
+
+-- Puts the root at CSS (x, y) with its content `unit` GUI units per CSS px.
+function M.put_root(n, S, x, y, unit, alpha)
+  gui.set_position(n.root, vmath.vector3(S.left + x * S.css, S.top - y * S.css, 0))
+  gui.set_scale(n.root, vmath.vector3(unit, unit, 1))
+  gui.set_alpha(n.root, alpha)
+end
+
+-- A press in GUI units, in the root's own CSS px.
+function M.to_local(n, unit, gx, gy)
+  local p = gui.get_position(n.root)
+  return (gx - p.x) / unit, (p.y - gy) / unit
+end
+
+function M.within(lx, ly, r, grow)
+  return lx >= r.x - grow and lx <= r.x + r.w + grow and ly >= r.y - grow and ly <= r.y + r.h + grow
+end
+
+-- The notice --------------------------------------------------------------------------------------------
+
 function M.shown(n) return n.spec and n.spec.id end
 
 function M.hide(n)
-  if n.body then gui.delete_node(n.body) end
-  n.body, n.spec, n.hits = nil, nil, nil
-  gui.set_enabled(n.root, false)
+  M.clear(n)
+  n.spec, n.hits = nil, nil
 end
 
 -- Builds the card at full size (W x H CSS px from lua/ask.lua).
 local function build(n, spec)
   local W = Ask.NOTICE_W
-  local body = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
-  gui.set_color(body, vmath.vector4(1, 1, 1, 1)) -- a zero-size box draws nothing; its alpha is inherited
-  gui.set_parent(body, n.root)
-  gui.set_inherit_alpha(body, true)
-  n.body, n.hits = body, {}
+  local body = M.body(n)
+  n.hits = {}
   local plain = #(spec.buttons or {}) == 0
   local title_w = W - 108 - 22
   local lines = M.lines("body", 20, spec.title, title_w)
@@ -235,10 +267,7 @@ function M.update(n, clock, top)
   local place = Ask.notice_place(W, Hh, fit, top)
   local a, s = pop(clock - n.at)
   n.k, n.S, n.place = fit, S, place
-  local unit = S.css * fit
-  gui.set_position(n.root, vmath.vector3(S.left + (place.x + place.w * (1 - s) / 2) * S.css, S.top - place.y * S.css, 0))
-  gui.set_scale(n.root, vmath.vector3(unit * s, unit * s, 1))
-  gui.set_alpha(n.root, a)
+  M.put_root(n, S, place.x + place.w * (1 - s) / 2, place.y, S.css * fit * s, a)
   if n.logged ~= n.at and html5 then
     n.logged = n.at
     html5.run(("console.log('TM_NOTICE at %.1f %.1f %.1f %.3f')"):format(place.x, place.y, place.w, fit))
@@ -248,13 +277,11 @@ end
 -- A press in GUI units: a button answers; anywhere else on the card is just the card's.
 function M.press(n, gx, gy)
   if not n.spec or not n.place then return false end
-  local unit = n.S.css * n.k
-  local p = gui.get_position(n.root)
-  local lx, ly = (gx - p.x) / unit, (p.y - gy) / unit
+  local lx, ly = M.to_local(n, n.S.css * n.k, gx, gy)
   -- Buttons keep a 44 CSS px target even when the card is drawn small.
   local grow = math.max(0, (44 / n.k - 52) / 2)
   for _, h in ipairs(n.hits or {}) do
-    if lx >= h.x - grow and lx <= h.x + h.w + grow and ly >= h.y - grow and ly <= h.y + h.h + grow then
+    if M.within(lx, ly, h, grow) then
       local spec = n.spec
       M.hide(n)
       if spec.on_press then spec.on_press(h.id) end

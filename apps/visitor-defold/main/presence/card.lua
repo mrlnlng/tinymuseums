@@ -16,19 +16,13 @@ local function probe(line)
   if html5 then html5.run("console.log(" .. string.format("%q", line) .. ")") else print(line) end
 end
 
-function M.new()
-  local k = { root = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0)) }
-  gui.set_color(k.root, vmath.vector4(1, 1, 1, 1))
-  gui.set_enabled(k.root, false)
-  return k
-end
+M.new = Notice.new
 
 function M.shown_for(k) return k.pid end
 
 function M.hide(k)
-  if k.body then gui.delete_node(k.body) end
-  k.body, k.pid, k.home, k.drawn, k.place = nil, nil, nil, nil, nil
-  gui.set_enabled(k.root, false)
+  Notice.clear(k)
+  k.pid, k.home, k.drawn, k.place = nil, nil, nil, nil
 end
 
 -- The ask action: "Ask to visit / their place", or "Asked! / waiting..." while we wait for them.
@@ -58,12 +52,7 @@ local function draw_rps(k, body, waiting)
 end
 
 local function build(k, waiting, pointer)
-  if k.body then gui.delete_node(k.body) end
-  local body = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
-  gui.set_color(body, vmath.vector4(1, 1, 1, 1)) -- a zero-size box draws nothing; its alpha is inherited
-  gui.set_parent(body, k.root)
-  gui.set_inherit_alpha(body, true)
-  k.body = body
+  local body = Notice.body(k)
   Notice.card(body, W, H)
   if pointer then k.tail = Notice.pic(body, "presence", "ask-tail", pointer - 11, H - 4.5, 22, 14) else k.tail = nil end
   Notice.portrait(body, k.kind, 56, 56, 76)
@@ -118,39 +107,33 @@ function M.update(k, clock, at, waiting, top, avoid)
   gui.set_enabled(k.root, true)
   local t = clock - k.shown_at
   local a, pop = math.min(1, t / 0.12), t < 0.12 and 0.9 + 0.1 * t / 0.12 or 1
-  local unit = S.css * s
   k.S, k.s, k.place = S, s, place
-  gui.set_position(k.root, vmath.vector3(S.left + (place.x + place.w * (1 - pop) / 2) * S.css, S.top - (place.y + place.h * (1 - pop)) * S.css, 0))
-  gui.set_scale(k.root, vmath.vector3(unit * pop, unit * pop, 1))
-  gui.set_alpha(k.root, a)
+  Notice.put_root(k, S, place.x + place.w * (1 - pop) / 2, place.y + place.h * (1 - pop), S.css * s * pop, a)
   if k.logged ~= k.shown_at then
     k.logged = k.shown_at
     probe(("TM_CARD at %.0f %.0f %.0fx%.0f"):format(place.x, place.y, place.w, place.h))
   end
 end
 
-local function within(lx, ly, x, y, w, h, grow)
-  return lx >= x - grow and lx <= x + w + grow and ly >= y - grow and ly <= y + h + grow
-end
+local ASK_AREA = { x = 12, y = 120, w = 160, h = 54 }
+local RPS_AREA = { x = 170, y = 120, w = 160, h = 54 }
 
 -- A press in GUI units: the X closes, the actions call k.on_ask / k.on_rps; true when the card took it.
 function M.press(k, gx, gy)
   if not k.pid or not k.place or not gui.is_enabled(k.root) then return false end
-  local unit = k.S.css * k.s
-  local p = gui.get_position(k.root)
-  local lx, ly = (gx - p.x) / unit, (p.y - gy) / unit
+  local lx, ly = Notice.to_local(k, k.S.css * k.s, gx, gy)
   local grow = math.max(0, (44 / k.s - 48) / 2)
   if (lx - (W - 6)) ^ 2 + (ly - 7) ^ 2 <= (22 + grow) ^ 2 then
     probe("TM_CARD close")
     M.hide(k)
     return true
   end
-  if within(lx, ly, 12, 120, 160, 54, grow) then
+  if Notice.within(lx, ly, ASK_AREA, grow) then
     local pid = k.pid
     if k.on_ask and not (k.drawn and k.drawn.waiting) then k.on_ask(pid, k.label, k.home, k.kind) end
     return true
   end
-  if within(lx, ly, 170, 120, 160, 54, grow) then
+  if Notice.within(lx, ly, RPS_AREA, grow) then
     probe("TM_CARD rps " .. k.pid)
     if k.on_rps and not (k.drawn and k.drawn.waiting) then k.on_rps(k.pid, k.label, k.kind) end
     return true

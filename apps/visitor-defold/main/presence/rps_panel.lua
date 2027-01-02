@@ -19,20 +19,19 @@ local SOFT = vmath.vector4(0x8a / 255, 0x4a / 255, 0x56 / 255, 1)
 local CHOICE_W = { rock = 108, paper = 84, scissors = 100 }
 
 function M.new()
-  local p = { dim = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0)), root = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0)) }
-  gui.set_color(p.dim, vmath.vector4(0.16, 0.04, 0.09, 0.45))
-  gui.set_enabled(p.dim, false)
-  gui.set_color(p.root, vmath.vector4(1, 1, 1, 1))
-  gui.set_enabled(p.root, false)
+  local dim = gui.new_box_node(vmath.vector3(), vmath.vector3(1, 1, 0)) -- made first: it draws under the panel
+  gui.set_color(dim, vmath.vector4(0.16, 0.04, 0.09, 0.45))
+  gui.set_enabled(dim, false)
+  local p = Notice.new()
+  p.dim = dim
   return p
 end
 
 function M.shown(p) return p.body ~= nil end
 
 function M.hide(p)
-  if p.body then gui.delete_node(p.body) end
-  p.body, p.sig, p.hits, p.place = nil, nil, nil, nil
-  gui.set_enabled(p.root, false)
+  Notice.clear(p)
+  p.sig, p.hits, p.place = nil, nil, nil
   gui.set_enabled(p.dim, false)
 end
 
@@ -66,15 +65,11 @@ local function button(body, color, icon, label, cx, cy)
 end
 
 local function build(p, g, me_kind, name, kind)
-  if p.body then gui.delete_node(p.body) end
   local W = M.W
   local result = g.phase == "result"
   local H = result and RESULT_H or PICK_H
-  local body = gui.new_box_node(vmath.vector3(), vmath.vector3(0, 0, 0))
-  gui.set_color(body, vmath.vector4(1, 1, 1, 1))
-  gui.set_parent(body, p.root)
-  gui.set_inherit_alpha(body, true)
-  p.body, p.h, p.hits = body, H, {}
+  local body = Notice.body(p)
+  p.h, p.hits = H, {}
   Notice.card(body, W, H)
   centred(body, 31, PLUM, "Rock, paper, scissors!", W / 2, 42)
   Notice.kit(body, "iconr_close", W - 35, 37, 46)
@@ -149,16 +144,13 @@ function M.update(p, g, clock, top, me_kind, name, kind)
   local t = clock - (p.at or clock)
   local a, s = math.min(1, t / 0.15), t < 0.15 and 0.92 + 0.08 * t / 0.15 or 1
   p.k, p.S, p.place = k, S, place
-  local unit = S.css * k
   gui.set_enabled(p.dim, true)
   local GW, GH = gui.get_width(), gui.get_height()
   gui.set_position(p.dim, vmath.vector3(GW / 2, GH / 2, 0))
   gui.set_size(p.dim, vmath.vector3(GW * 4, GH * 4, 0))
   gui.set_alpha(p.dim, 0.45 * a)
   gui.set_enabled(p.root, true)
-  gui.set_position(p.root, vmath.vector3(S.left + (place.x + w * (1 - s) / 2) * S.css, S.top - (place.y + h * (1 - s) / 2) * S.css, 0))
-  gui.set_scale(p.root, vmath.vector3(unit * s, unit * s, 1))
-  gui.set_alpha(p.root, a)
+  Notice.put_root(p, S, place.x + w * (1 - s) / 2, place.y + h * (1 - s) / 2, S.css * k * s, a)
   if p.logged ~= sig and html5 then
     p.logged = sig
     html5.run(("console.log('TM_RPS panel %s at %.1f %.1f %.1f %.3f')"):format(g.phase, place.x, place.y, w, k))
@@ -169,12 +161,10 @@ end
 -- dimmed and takes no presses), or nil when there is no panel.
 function M.press(p, gx, gy)
   if not p.body or not p.place then return nil end
-  local unit = p.S.css * p.k
-  local pos = gui.get_position(p.root)
-  local lx, ly = (gx - pos.x) / unit, (pos.y - gy) / unit
+  local lx, ly = Notice.to_local(p, p.S.css * p.k, gx, gy)
   local grow = math.max(0, (44 / p.k - 52) / 2)
   for _, h in ipairs(p.hits or {}) do
-    if lx >= h.x - grow and lx <= h.x + h.w + grow and ly >= h.y - grow and ly <= h.y + h.h + grow then return h.id end
+    if Notice.within(lx, ly, h, grow) then return h.id end
   end
   return true
 end

@@ -2,9 +2,23 @@
 name: defold
 on:
   push:
-    paths: ['apps/visitor-defold/**', '.github/workflows/defold.yml']
+    paths:
+      - 'apps/visitor-defold/**'
+      - 'packages/core/src/economy/pond.ts'
+      - 'apps/web/src/features/pondgame/lib/tables.ts'
+      - 'packages/core/src/paint/fixtures/mix-golden.json'
+      - 'amplify.yml'
+      - 'package-lock.json'
+      - '.github/workflows/defold.yml'
   pull_request:
-    paths: ['apps/visitor-defold/**', '.github/workflows/defold.yml']
+    paths:
+      - 'apps/visitor-defold/**'
+      - 'packages/core/src/economy/pond.ts'
+      - 'apps/web/src/features/pondgame/lib/tables.ts'
+      - 'packages/core/src/paint/fixtures/mix-golden.json'
+      - 'amplify.yml'
+      - 'package-lock.json'
+      - '.github/workflows/defold.yml'
 
 jobs:
   html5:

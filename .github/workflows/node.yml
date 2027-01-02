@@ -1,0 +1,45 @@
+name: node
+on:
+  push:
+    paths:
+      - 'packages/**'
+      - 'apps/web/**'
+      - 'apps/presence/**'
+      - 'apps/worker/**'
+      - 'apps/visitor-defold/lua/config.lua'
+      - 'apps/visitor-defold/lua/hall_doors.lua'
+      - 'apps/visitor-defold/lua/hall_plan*.lua'
+      - 'apps/visitor-defold/test/hall-doors-cases.json'
+      - 'apps/visitor-defold/toolchain/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - '.github/workflows/node.yml'
+  pull_request:
+    paths:
+      - 'packages/**'
+      - 'apps/web/**'
+      - 'apps/presence/**'
+      - 'apps/worker/**'
+      - 'apps/visitor-defold/lua/config.lua'
+      - 'apps/visitor-defold/lua/hall_doors.lua'
+      - 'apps/visitor-defold/lua/hall_plan*.lua'
+      - 'apps/visitor-defold/test/hall-doors-cases.json'
+      - 'apps/visitor-defold/toolchain/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'tsconfig.base.json'
+      - '.github/workflows/node.yml'
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.2'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck

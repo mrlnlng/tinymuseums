@@ -60,26 +60,11 @@ export const PACKS = {
   },
 }
 
-// The pack a room's proxy asks for. Keep in step with lua/pack.lua M.PACKED.
-export const PACK_FOR_ROOM = {
-  pond: 'pond',
-  atelier: 'atelier',
-  personal: 'rooms',
-  studio: 'rooms',
-  landing: 'landing',
-  odyssey: 'odyssey',
-  bakery: 'bakery',
-}
-
 // Room order for the idle prefetch: the pond is the hall's first door and the largest pack.
 export const PACK_ORDER = ['pond', 'atelier', 'rooms', 'odyssey', 'bakery', 'landing']
 
 // The compiled collection node that starts each pack's deferred subgraph.
-export const PACK_ROOTS = {
-  pond: ['/main/pond/pond.collectionc'],
-  atelier: ['/main/atelier/atelier.collectionc'],
-  rooms: ['/main/room/room.collectionc', '/main/studio/studio.collectionc'],
-  odyssey: ['/main/odyssey/odyssey.collectionc'],
-  bakery: ['/main/bakery/bakery.collectionc'],
-  landing: ['/main/landing/landing.collectionc'],
+export const PACK_ROOTS = {}
+for (const { pack, collection } of Object.values(PACKS)) {
+  (PACK_ROOTS[pack] ??= []).push(`${collection}c`)
 }

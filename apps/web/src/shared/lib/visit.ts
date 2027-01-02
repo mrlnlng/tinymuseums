@@ -1,5 +1,5 @@
 import type { VisitFeature, VisitLandmark } from '@tiny/core/visit-features'
-import { VISIT_LANDMARKS, isVisitFeature } from '@tiny/core/visit-features'
+import { isVisitFeature } from '@tiny/core/visit-features'
 
 const HEARTBEAT_MS = 60_000
 const FIRST_REPORT_MS = 3_000
@@ -21,18 +21,6 @@ let state: VisitState | null = null
 export function track(feature: VisitFeature): void {
   if (!state) return
   state.features.set(feature, (state.features.get(feature) ?? 0) + 1)
-  state.isDirty = true
-}
-
-export function reachPainting(count: number): void {
-  if (!state || count <= state.paintings) return
-  state.paintings = count
-  state.isDirty = true
-}
-
-export function reachLandmark(landmark: VisitLandmark): void {
-  if (!state || VISIT_LANDMARKS.indexOf(landmark) <= VISIT_LANDMARKS.indexOf(state.furthest)) return
-  state.furthest = landmark
   state.isDirty = true
 }
 

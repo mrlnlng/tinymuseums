@@ -19,9 +19,7 @@ mkdirSync(out, { recursive: true })
 const manifest = JSON.parse(readFileSync(join(web, 'src/generated/asset-manifest.json'), 'utf8'))
 const layout = JSON.parse(readFileSync(join(web, 'public/assets/pond/layout.json'), 'utf8'))
 
-// The module's painters are private: export them in memory (the file on disk is untouched), and stand
-// three in with just what a painter touches (CanvasTexture keeps its canvas).
-const EXPORTS = 'tuftTexture, glowTexture, shadowTexture, rayTexture, vignetteTexture, frontTexture, FRONT_ROWS, petalTexture, wingTexture, starTexture, ringTexture, fishTexture'
+// Stand three in with just what a painter touches (CanvasTexture keeps its canvas).
 const bundle = await build({
   entryPoints: [source],
   absWorkingDir: web,
@@ -32,16 +30,12 @@ const bundle = await build({
   globalName: 'Amb',
   logLevel: 'error',
   plugins: [{
-    name: 'ambience',
+    name: 'three-stub',
     setup(b) {
       b.onResolve({ filter: /^three$/ }, () => ({ path: 'three', namespace: 'stub' }))
       b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
         contents: 'export class CanvasTexture { constructor(c) { this.image = c } }\nexport const SRGBColorSpace = 1, LinearMipmapLinearFilter = 1, LinearFilter = 1\n',
         loader: 'js',
-      }))
-      b.onLoad({ filter: /rooms\/pond\/ambience\.ts$/ }, () => ({
-        contents: readFileSync(source, 'utf8') + `\nexport { ${EXPORTS} }\n`,
-        loader: 'ts',
       }))
     },
   }],
